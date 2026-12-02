@@ -381,6 +381,7 @@ export default function PhaserBackground(): ReactElement {
 	return (
 		<div
 			ref={hostRef}
+			className="[&>canvas]:block [&>canvas]:h-full [&>canvas]:w-full"
 			style={{
 				width: "100%",
 				height: "100%",

@@ -320,18 +320,18 @@ function ProfileEditModalBody({
 					className="relative flex w-full max-w-4xl flex-col overflow-hidden rounded-[30px] border border-zinc-700/60 bg-lessDarkBg/95 shadow-[0_32px_120px_rgba(0,0,0,0.55)] max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-2rem)]"
 				>
 					<div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top_left,rgba(103,79,248,0.34),transparent_42%),linear-gradient(180deg,rgba(103,79,248,0.14),rgba(20,23,26,0.02)_28%,rgba(20,23,26,0.78)_100%)]" />
-					<div className="relative flex items-center justify-between border-b border-zinc-700/50 px-6 py-5 sm:px-8">
-						<div>
+					<div className="relative flex items-center justify-between gap-3 border-b border-zinc-700/50 px-4 py-4 sm:px-8 sm:py-5">
+						<div className="min-w-0">
 							<h3
 								id="edit-profile-title"
-								className="text-3xl font-somerton uppercase text-wheat"
+								className="text-2xl font-somerton uppercase text-wheat sm:text-3xl"
 							>
 								{messages.profileEdit.title}
 							</h3>
 						</div>
 						<button
 							type="button"
-							className="rounded-full border border-zinc-600/50 bg-greyBg/70 px-4 py-2 text-sm font-semibold text-zinc-100 transition-colors hover:border-zinc-500/70 hover:text-wheat"
+							className="shrink-0 rounded-full border border-zinc-600/50 bg-greyBg/70 px-4 py-2 text-sm font-semibold text-zinc-100 transition-colors hover:border-zinc-500/70 hover:text-wheat"
 							onClick={onClose}
 							aria-label={messages.common.close}
 						>
@@ -339,8 +339,8 @@ function ProfileEditModalBody({
 						</button>
 					</div>
 
-					<div className="relative grid min-h-0 flex-1 gap-6 overflow-y-auto px-6 py-6 sm:px-8 xl:grid-cols-[320px_minmax(0,1fr)]">
-						<div className="rounded-[28px] border border-zinc-700/50 bg-greyBg/70 p-5 shadow-xl shadow-zinc-950/20">
+					<div className="relative grid min-h-0 flex-1 grid-cols-1 gap-6 overflow-y-auto px-4 py-5 sm:px-8 sm:py-6 xl:grid-cols-[320px_minmax(0,1fr)]">
+						<div className="min-w-0 rounded-[28px] border border-zinc-700/50 bg-greyBg/70 p-4 shadow-xl shadow-zinc-950/20 sm:p-5">
 							<p className="text-xs uppercase tracking-[0.24em] text-zinc-500">
 								{messages.profileEdit.preview}
 							</p>
@@ -409,7 +409,7 @@ function ProfileEditModalBody({
 							) : null}
 						</div>
 
-						<div className="grid grid-cols-1 gap-5">
+						<div className="grid min-w-0 grid-cols-1 gap-5">
 							{submitError ? (
 								<p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-300">
 									{submitError}
@@ -631,7 +631,7 @@ function ProfileEditModalBody({
 						</div>
 					</div>
 
-					<div className="relative flex items-center justify-end gap-3 border-t border-zinc-700/50 px-6 pb-6 pt-5 sm:px-8">
+					<div className="relative flex flex-wrap items-center justify-end gap-3 border-t border-zinc-700/50 px-4 pb-5 pt-4 sm:px-8 sm:pb-6 sm:pt-5">
 						<button
 							type="button"
 							className="rounded-full border border-zinc-600/50 bg-greyBg/75 px-5 py-3 text-sm font-semibold text-zinc-100 transition-colors hover:border-zinc-500/70 hover:text-wheat"

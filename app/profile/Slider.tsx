@@ -37,13 +37,13 @@ function SliderItem({ item }: { item: ProfilePost }) {
 	return (
 		<LocalizedLink
 			href={`/post/${item.slug}`}
-			className="group w-[280px] shrink-0 rounded-[24px] border border-zinc-700/50 bg-greyBg/65 p-3 shadow-lg shadow-zinc-950/10 transition-transform hover:-translate-y-1"
+			className="group w-[min(280px,calc(100vw-4.5rem))] shrink-0 rounded-[24px] border border-zinc-700/50 bg-greyBg/65 p-3 shadow-lg shadow-zinc-950/10 transition-transform hover:-translate-y-1 sm:w-[280px]"
 		>
 			<div className="relative flex h-40 flex-col justify-end overflow-hidden rounded-[20px] border border-zinc-700/40 bg-[radial-gradient(circle_at_top_left,rgba(103,79,248,0.35),transparent_56%),linear-gradient(180deg,rgba(52,56,64,0.35),rgba(23,25,29,0.95))] p-4">
-				<p className="text-xs uppercase tracking-[0.3em] text-zinc-500">
+				<p className="truncate text-xs uppercase tracking-[0.3em] text-zinc-500">
 					{item.slug}
 				</p>
-				<p className="mt-3 line-clamp-2 text-2xl font-somerton uppercase text-wheat">
+				<p className="mt-3 line-clamp-2 break-words text-2xl font-somerton uppercase text-wheat">
 					{item.title}
 				</p>
 				<button
@@ -85,12 +85,12 @@ export default function Slider({ title, iconKey, items = [] }: SliderProps) {
 	const Icon = icons[iconKey];
 
 	return (
-		<section className="rounded-[30px] border border-zinc-700/50 bg-lessDarkBg/90 p-5 shadow-xl shadow-zinc-950/20 sm:p-6">
+		<section className="min-w-0 w-full rounded-[30px] border border-zinc-700/50 bg-lessDarkBg/90 p-4 shadow-xl shadow-zinc-950/20 sm:p-6">
 			<div className="mb-5 flex items-center gap-3 text-wheat">
-				<div className="rounded-full border border-zinc-600/50 bg-greyBg/80 p-2">
+				<div className="shrink-0 rounded-full border border-zinc-600/50 bg-greyBg/80 p-2">
 					{Icon ? <Icon /> : null}
 				</div>
-				<div>
+				<div className="min-w-0">
 					<h3 className="font-somerton text-2xl uppercase">{title}</h3>
 					<p className="text-sm text-zinc-400">
 						{messages.profile.itemCount(list.length)}
@@ -98,7 +98,7 @@ export default function Slider({ title, iconKey, items = [] }: SliderProps) {
 				</div>
 			</div>
 
-			<div className="flex gap-4 overflow-x-auto pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+			<div className="flex max-w-full gap-4 overflow-x-auto pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
 				{list.map((item) => (
 					<SliderItem key={item.id} item={item} />
 				))}

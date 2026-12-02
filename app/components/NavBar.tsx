@@ -160,7 +160,10 @@ export default function NavBar() {
 
 	return (
 		<>
-			<div className="bg-darkBg px-4 pb-4 sm:px-6 lg:px-8">
+			<div
+				data-site-chrome="nav"
+				className="bg-darkBg px-4 pb-4 sm:px-6 lg:px-8"
+			>
 				<div className="mx-auto max-w-[1440px] rounded-b-[30px] border border-t-0 border-zinc-700/50 bg-greyBg/75 shadow-xl shadow-zinc-950/10">
 					<div className="px-4 py-4 sm:px-6">
 						<div className="flex flex-wrap items-center justify-between gap-3 lg:justify-start">
@@ -208,7 +211,10 @@ export default function NavBar() {
 			</div>
 
 			{isMenuOpen ? (
-				<div className="fixed inset-0 z-[70] overflow-y-auto bg-black/60 px-4 py-4 backdrop-blur-sm sm:px-6">
+				<div
+					data-site-chrome="nav-menu"
+					className="fixed inset-0 z-[70] overflow-y-auto bg-black/60 px-4 py-4 backdrop-blur-sm sm:px-6"
+				>
 					<div className="mx-auto max-w-[1440px] rounded-[30px] border border-zinc-700/50 bg-lessDarkBg/95 shadow-[0_24px_80px_rgba(0,0,0,0.45)]">
 						<div className="border-b border-zinc-700/50 px-6 py-5 sm:px-8">
 							<div className="flex items-center justify-between gap-4">
@@ -332,6 +338,7 @@ export default function NavBar() {
 			) : null}
 
 			<div
+				data-site-chrome="nav-fixed"
 				className={`fixed inset-x-0 top-4 z-[60] transition-all duration-300 ${
 					isScrolled && !hasModalOpen
 						? "translate-y-0 opacity-100"

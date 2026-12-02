@@ -83,11 +83,11 @@ export default function Header({
 		localizedRoleLabels[role as keyof typeof defaultRoleLabels] || user.role;
 
 	return (
-		<div className="relative overflow-hidden rounded-[30px] border border-zinc-700/50 bg-lessDarkBg/90 shadow-xl shadow-zinc-950/20">
+		<div className="relative min-w-0 overflow-hidden rounded-[30px] border border-zinc-700/50 bg-lessDarkBg/90 shadow-xl shadow-zinc-950/20">
 			<div className="pointer-events-none absolute inset-0 bg-[radial-gradient(155%_155%_at_8%_10%,rgba(103,79,248,0.52)_0%,rgba(103,79,248,0.32)_28%,rgba(84,67,198,0.2)_48%,rgba(51,47,108,0.14)_68%,rgba(34,37,44,0.08)_82%,rgba(34,37,44,0)_100%),linear-gradient(135deg,rgba(34,37,44,0.18),rgba(34,37,44,0.72))]" />
-			<div className="relative px-6 py-8 sm:px-8">
+			<div className="relative px-4 py-6 sm:px-8 sm:py-8">
 				{user.isCurrentUser ? (
-					<div className="absolute right-6 top-6 flex flex-wrap items-center justify-end gap-3">
+					<div className="mb-6 flex flex-wrap items-center justify-center gap-2 sm:justify-end sm:gap-3">
 						<button
 							type="button"
 							onClick={onEdit}
@@ -107,23 +107,23 @@ export default function Header({
 					</div>
 				) : null}
 
-				<div className="mt-10 grid gap-6 lg:grid-cols-[auto_minmax(0,1fr)] lg:items-end">
-					<div className="mx-auto h-28 w-28 overflow-hidden rounded-[28px] border-2 border-zinc-200/70 shadow-xl shadow-zinc-950/30 sm:h-32 sm:w-32 lg:mx-0">
+				<div className="grid grid-cols-1 gap-6 lg:grid-cols-[auto_minmax(0,1fr)] lg:items-end">
+					<div className="mx-auto h-28 w-28 shrink-0 overflow-hidden rounded-[28px] border-2 border-zinc-200/70 shadow-xl shadow-zinc-950/30 sm:h-32 sm:w-32 lg:mx-0">
 						<img
 							className="h-full w-full object-cover"
 							src={user.profilePicture}
 							alt={messages.profile.profileAlt(user.name)}
 						/>
 					</div>
-					<div className="flex flex-col gap-5">
-						<div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-							<div>
+					<div className="flex min-w-0 flex-col gap-5">
+						<div className="flex min-w-0 flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+							<div className="min-w-0">
 								<div className="flex flex-wrap items-center justify-center gap-3 lg:justify-start">
-									<h2 className="text-center font-europa text-3xl text-zinc-100 lg:text-left">
+									<h2 className="break-words text-center font-europa text-2xl text-zinc-100 sm:text-3xl lg:text-left">
 										{user.name}
 									</h2>
 									<div
-										className={`flex items-center gap-2 rounded-full px-3 py-1.5 text-sm text-white ${color}`}
+										className={`flex shrink-0 items-center gap-2 rounded-full px-3 py-1.5 text-sm text-white ${color}`}
 									>
 										<RoleIcon className="text-xs" />
 										<span
@@ -133,14 +133,14 @@ export default function Header({
 										</span>
 									</div>
 								</div>
-								<p className="mx-auto mt-3 max-w-3xl text-center text-sm text-zinc-400 lg:mx-0 lg:text-left">
+								<p className="mx-auto mt-3 max-w-3xl break-words text-center text-sm text-zinc-400 lg:mx-0 lg:text-left">
 									@{user.slug}
 								</p>
-								<p className="mx-auto mt-4 max-w-3xl text-center text-sm leading-7 text-zinc-300 lg:mx-0 lg:text-left sm:text-base">
+								<p className="mx-auto mt-4 max-w-3xl break-words text-center text-sm leading-7 text-zinc-300 lg:mx-0 lg:text-left sm:text-base">
 									{user.description || messages.common.noDescriptionYet}
 								</p>
 							</div>
-							<div className="lg:max-w-[360px]">
+							<div className="min-w-0 lg:max-w-[360px]">
 								<SocialLinks links={user.socialLinks} />
 							</div>
 						</div>

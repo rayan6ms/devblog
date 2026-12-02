@@ -17,6 +17,10 @@ body {
 	background: rgba(20, 23, 26, 0.8);
 }
 
+body:has([data-not-found-page]) [data-site-chrome] {
+	display: none;
+}
+
 ::-webkit-scrollbar {
 	width: 12px;
 	height: 12px;

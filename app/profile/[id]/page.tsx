@@ -37,12 +37,14 @@ function MetaCard({
 	children?: ReactNode;
 }) {
 	return (
-		<div className="rounded-2xl border border-zinc-700/50 bg-greyBg/75 px-4 py-4">
+		<div className="min-w-0 rounded-2xl border border-zinc-700/50 bg-greyBg/75 px-4 py-4">
 			<p className="text-xs uppercase tracking-[0.2em] text-zinc-500">
 				{label}
 			</p>
 			{value ? (
-				<p className="mt-2 text-sm font-semibold text-zinc-100">{value}</p>
+				<p className="mt-2 break-words text-sm font-semibold text-zinc-100">
+					{value}
+				</p>
 			) : (
 				children
 			)}
@@ -151,16 +153,16 @@ export default function Profile() {
 
 	return (
 		<>
-			<div className="min-h-screen bg-darkBg text-gray">
+			<div className="min-h-screen overflow-x-clip bg-darkBg text-gray">
 				<section className="mx-auto w-full max-w-[1440px] px-4 pb-10 pt-8 sm:px-6 lg:px-8">
 					{isLoading ? (
-						<div className="rounded-[30px] border border-zinc-700/50 bg-lessDarkBg/90 px-6 py-16 text-center shadow-xl shadow-zinc-950/20 sm:px-8">
+						<div className="rounded-[30px] border border-zinc-700/50 bg-lessDarkBg/90 px-4 py-16 text-center shadow-xl shadow-zinc-950/20 sm:px-8">
 							<h1 className="text-3xl font-somerton uppercase text-wheat">
 								{messages.common.preparingPage}
 							</h1>
 						</div>
 					) : error || !user ? (
-						<div className="rounded-[30px] border border-zinc-700/50 bg-lessDarkBg/90 px-6 py-16 text-center shadow-xl shadow-zinc-950/20 sm:px-8">
+						<div className="rounded-[30px] border border-zinc-700/50 bg-lessDarkBg/90 px-4 py-16 text-center shadow-xl shadow-zinc-950/20 sm:px-8">
 							<h1 className="text-3xl font-somerton uppercase text-wheat">
 								{error || messages.profile.loadError}
 							</h1>
@@ -174,11 +176,11 @@ export default function Profile() {
 							) : null}
 						</div>
 					) : (
-						<div className="grid gap-6">
-							<div className="rounded-[30px] border border-zinc-700/50 bg-lessDarkBg/90 px-6 py-8 shadow-xl shadow-zinc-950/20 sm:px-8">
-								<div className="mb-6 grid gap-4 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end">
-									<div className="max-w-3xl">
-										<h1 className="text-4xl font-somerton uppercase text-wheat sm:text-5xl">
+						<div className="grid grid-cols-1 gap-6">
+							<div className="min-w-0 rounded-[30px] border border-zinc-700/50 bg-lessDarkBg/90 px-4 py-6 shadow-xl shadow-zinc-950/20 sm:px-8 sm:py-8">
+								<div className="mb-6 grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end">
+									<div className="min-w-0 max-w-3xl">
+										<h1 className="break-words text-4xl font-somerton uppercase text-wheat sm:text-5xl">
 											{user.isCurrentUser
 												? messages.profile.yourProfile
 												: user.name}
@@ -187,7 +189,7 @@ export default function Profile() {
 											{messages.profile.description}
 										</p>
 									</div>
-									<div className="grid gap-3 sm:grid-cols-3">
+									<div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-3">
 										<MetaCard
 											label={messages.profile.bookmarks}
 											value={`${user.stats.bookmarks}`}
@@ -212,8 +214,10 @@ export default function Profile() {
 							</div>
 
 							<div
-								className={`grid gap-4 ${
-									user.isCurrentUser ? "lg:grid-cols-4" : "lg:grid-cols-3"
+								className={`grid min-w-0 grid-cols-1 gap-4 ${
+									user.isCurrentUser
+										? "sm:grid-cols-2 lg:grid-cols-4"
+										: "sm:grid-cols-3"
 								}`}
 							>
 								<MetaCard
@@ -258,7 +262,7 @@ export default function Profile() {
 								</MetaCard>
 							</div>
 
-							<div className="grid gap-6 xl:grid-cols-2">
+							<div className="grid min-w-0 grid-cols-1 gap-6 xl:grid-cols-2">
 								<Slider
 									title={messages.profile.bookmarks}
 									iconKey="bookmarks"
