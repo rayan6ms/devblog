@@ -106,12 +106,13 @@ export default function Accordion({ posts }: AccordionProps) {
 							fill
 							src={post.image}
 							alt={post.imageAlt}
+							quality={90}
 							className={`object-cover transition-[filter,transform] duration-700 ${
 								isActive
 									? "scale-100 brightness-[0.74]"
 									: "scale-105 brightness-[0.80]"
 							}`}
-							sizes="(max-width: 960px) 100vw, 30vw"
+							sizes="(max-width: 960px) 100vw, 65vw"
 						/>
 						<div
 							className={`absolute inset-0 bg-gradient-to-t from-darkBg/95 via-darkBg/65 to-darkBg/5 transition-opacity duration-500 ${

@@ -114,14 +114,15 @@ export default function RecentItem({
 						src={image}
 						alt={imageAlt}
 						fill
+						quality={90}
 						preload={preload}
 						loading={preload ? "eager" : undefined}
 						className={`shadow-inner object-cover transform group-hover:scale-110 transition-transform group-hover:duration-1000 duration-1000
             w-full h-full`}
 						sizes={
 							isBig
-								? "(max-width: 768px) 100vw, (max-width: 1400px) 420px, 600px"
-								: "(max-width: 768px) 100vw, (max-width: 1400px) 420px, 320px"
+								? "(max-width: 768px) 100vw, 960px"
+								: "(max-width: 768px) 100vw, 520px"
 						}
 					/>
 					{hasStartedReading && (

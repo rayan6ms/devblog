@@ -57,9 +57,11 @@ export default function Main({ posts }: MainProps) {
 							</h2>
 						</div>
 						{recommendedPosts.length > 0 ? (
-							<div className="flex flex-col divide-y divide-zinc-700/60 [&>*]:py-4 [&>*:first-child]:pt-0 [&>*:last-child]:pb-0">
+							<div className="flex flex-col divide-y divide-zinc-700/60">
 								{recommendedPosts.map((post: IPost) => (
-									<RecommendedItem key={post.id} post={post} />
+									<div key={post.id} className="py-4 first:pt-0 last:pb-0">
+										<RecommendedItem post={post} />
+									</div>
 								))}
 							</div>
 						) : (

@@ -34,10 +34,10 @@ export default function RecommendedItem({
 	return (
 		<LocalizedLink
 			href={getPostHref(post)}
-			className={`group flex h-[92px] w-full rounded-t-[18px] transition-colors duration-300 hover:bg-[#1d2026] ${addSeparation && "mt-5"}`}
+			className={`group flex min-h-[92px] w-full items-center rounded-xl transition-colors duration-300 hover:bg-[#1d2026] ${addSeparation ? "mt-5" : ""}`}
 		>
-			<div className="flex h-full min-w-0 flex-1 flex-col justify-center pr-4">
-				<div className="flex justify-between items-center">
+			<div className="flex min-w-0 flex-1 flex-col justify-center pr-4">
+				<div className="flex items-center justify-between gap-2">
 					<button
 						type="button"
 						onClick={(e) => handleRouteButtonClick(e, `/tag?selected=${tagId}`)}
@@ -48,18 +48,18 @@ export default function RecommendedItem({
 					<Popover post={post} iconSize="lg" />
 				</div>
 				<h3
-					className="w-full max-h-[70px] text-lg font-sans font-semibold leading-6 line-clamp-3"
+					className="mt-1 w-full text-lg font-sans font-semibold leading-6 line-clamp-2"
 					title={title}
 				>
 					{title}
 				</h3>
 			</div>
-			<div className="relative flex h-[92px] min-w-[92px] max-w-[92px] overflow-hidden rounded-lg border border-zinc-700/50">
+			<div className="relative flex h-[92px] w-[92px] shrink-0 overflow-hidden rounded-lg border border-zinc-700/50">
 				<Image
 					src={image}
 					alt={imageAlt}
-					width={120}
-					height={120}
+					width={184}
+					height={184}
 					quality={90}
 					className="w-full h-full rounded-lg object-cover transform group-hover:scale-110 transition-transform group-hover:duration-1000 duration-1000 ease-out"
 				/>

@@ -80,8 +80,9 @@ function RankedPostRow({ post, index }: { post: IPost; index: number }) {
 					fill
 					src={post.image}
 					alt={post.imageAlt}
+					quality={90}
 					className="object-cover transition-transform duration-700 hover:scale-105"
-					sizes="112px"
+					sizes="(max-width: 640px) 100vw, 240px"
 				/>
 			</LocalizedLink>
 
@@ -153,6 +154,7 @@ function SpotlightPostCard({ post }: { post: IPost }) {
 					fill
 					src={post.image}
 					alt={post.imageAlt}
+					quality={90}
 					className="object-cover transition-transform duration-700 hover:scale-105"
 					sizes="(max-width: 1024px) 100vw, 50vw"
 				/>
