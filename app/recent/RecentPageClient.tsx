@@ -113,6 +113,7 @@ function RecentPostCard({ post }: { post: IPost }) {
 					fill
 					src={post.image}
 					alt={post.imageAlt}
+					quality={90}
 					className="object-cover transition-transform duration-700 group-hover:scale-105"
 					sizes="(max-width: 768px) 100vw, (max-width: 1280px) 50vw, 33vw"
 				/>
@@ -273,6 +274,7 @@ export default function RecentPageClient({
 										fill
 										src={newestPost.image}
 										alt={newestPost.imageAlt}
+										quality={90}
 										className="object-cover transition-transform duration-700 hover:scale-105"
 										sizes="(max-width: 1024px) 100vw, 60vw"
 									/>

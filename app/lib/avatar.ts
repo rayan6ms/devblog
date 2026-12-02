@@ -34,7 +34,7 @@ export function buildLetterAvatar(name?: string | null, fallback = "User") {
 			</defs>
 			<rect width="${AVATAR_SIZE}" height="${AVATAR_SIZE}" rx="28" fill="url(#avatarGradient)" />
 			<circle cx="102" cy="26" r="22" fill="rgba(255,255,255,0.14)" />
-			<text x="50%" y="53%" dominant-baseline="middle" text-anchor="middle" fill="#fdf8ef" font-family="Inter, Arial, sans-serif" font-size="56" font-weight="700">
+			<text x="50%" y="53%" dominant-baseline="middle" text-anchor="middle" fill="#fdf8ef" font-family="'IBM Plex Sans', Arial, sans-serif" font-size="56" font-weight="700">
 				${initial}
 			</text>
 		</svg>

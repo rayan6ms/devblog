@@ -17,7 +17,7 @@ export default function Main({ posts }: MainProps) {
 	const { messages } = useI18n();
 	const recentHighlights = posts.recent.slice(0, 2);
 	const featuredRecent = posts.recent[2];
-	const recommendedPosts = posts.recommended.slice(0, 4);
+	const recommendedPosts = posts.recommended.slice(0, 5);
 
 	function handleScrollDown() {
 		const section = document.getElementById("home-trending");
@@ -34,24 +34,24 @@ export default function Main({ posts }: MainProps) {
 
 	return (
 		<>
-			<main className="mx-auto grid w-full max-w-[1280px] items-start gap-8 xl:grid-cols-[minmax(280px,320px)_minmax(0,1fr)] xxl:grid-cols-[minmax(280px,320px)_minmax(520px,600px)_minmax(320px,360px)]">
+			<main className="grid w-full items-start gap-6 xl:grid-cols-[minmax(300px,1fr)_minmax(0,1.45fr)] xl:gap-7 xxl:grid-cols-[minmax(300px,1fr)_minmax(500px,1.45fr)_minmax(340px,1.1fr)]">
 				{recentHighlights.length > 0 ? (
 					<div className="grid gap-6 md:grid-cols-2 xl:grid-cols-1">
 						{recentHighlights.map((post: IPost, index: number) => (
-							<div key={post.id} className="mx-auto w-full max-w-[420px]">
+							<div key={post.id} className="w-full">
 								<RecentItem post={post} fluid compact preload={index === 0} />
 							</div>
 						))}
 					</div>
 				) : null}
 				{featuredRecent ? (
-					<div className="mx-auto w-full max-w-[600px] xl:col-start-2">
+					<div className="w-full xl:col-start-2">
 						<RecentItem post={featuredRecent} isBig={true} fluid preload />
 					</div>
 				) : null}
 				<div className="xl:col-start-2 xxl:col-start-3">
 					<div className="h-fit rounded-[26px] border border-zinc-700/50 bg-greyBg/70 p-4 shadow-lg shadow-zinc-950/10 lg:p-5">
-						<div className="mb-6">
+						<div className="mb-5">
 							<h2 className="text-2xl font-somerton uppercase text-wheat">
 								{messages.home.editorPicks}
 							</h2>
@@ -59,7 +59,7 @@ export default function Main({ posts }: MainProps) {
 						{recommendedPosts.length > 0 ? (
 							<div className="flex flex-col divide-y divide-zinc-700/60">
 								{recommendedPosts.map((post: IPost) => (
-									<div key={post.id} className="py-4 first:pt-0 last:pb-0">
+									<div key={post.id} className="py-3.5 first:pt-0 last:pb-0">
 										<RecommendedItem post={post} />
 									</div>
 								))}

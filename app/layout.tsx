@@ -2,7 +2,7 @@ import "./globals.css";
 import { Analytics } from "@vercel/analytics/next";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 import type { Metadata } from "next";
-import { Inter } from "next/font/google";
+import { IBM_Plex_Sans } from "next/font/google";
 import localFont from "next/font/local";
 import type { ReactNode } from "react";
 import AuthProvider from "@/components/AuthProvider";
@@ -19,7 +19,12 @@ import {
 	serializeJsonLd,
 } from "@/lib/seo";
 
-const inter = Inter({ subsets: ["latin"] });
+const ibmPlexSans = IBM_Plex_Sans({
+	subsets: ["latin", "latin-ext", "cyrillic"],
+	weight: ["400", "500", "600", "700"],
+	variable: "--font-ibm-plex-sans",
+	display: "swap",
+});
 const somerton = localFont({
 	src: "./SomertonDense-Regular.otf",
 	variable: "--font-somerton",
@@ -93,7 +98,9 @@ export default async function RootLayout({
 					}}
 				/>
 			</head>
-			<body className={`${inter.className} ${somerton.variable}`}>
+			<body
+				className={`${ibmPlexSans.className} ${ibmPlexSans.variable} ${somerton.variable}`}
+			>
 				<LocaleProvider initialLocale={locale}>
 					<AuthProvider session={session}>
 						<Header />

@@ -58,8 +58,8 @@ export default function RecommendedItem({
 				<Image
 					src={image}
 					alt={imageAlt}
-					width={184}
-					height={184}
+					fill
+					sizes="320px"
 					quality={90}
 					className="w-full h-full rounded-lg object-cover transform group-hover:scale-110 transition-transform group-hover:duration-1000 duration-1000 ease-out"
 				/>

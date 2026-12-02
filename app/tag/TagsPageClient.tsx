@@ -88,6 +88,7 @@ function TagPostCard({
 					fill
 					src={post.image}
 					alt={post.imageAlt}
+					quality={90}
 					className="object-cover transition-transform duration-700 group-hover:scale-105"
 					sizes="(max-width: 768px) 100vw, (max-width: 1280px) 50vw, 33vw"
 				/>
@@ -128,17 +129,19 @@ function TagPostCard({
 				</div>
 
 				<div className="mt-5 flex flex-wrap gap-2">
-					{Array.from(new Set(post.tags.map((tag) => tag.trim()).filter(Boolean)))
+					{Array.from(
+						new Set(post.tags.map((tag) => tag.trim()).filter(Boolean)),
+					)
 						.slice(0, 4)
 						.map((tag) => (
-						<button
-							key={tag}
-							type="button"
-							className="capitalize rounded-full border border-zinc-700/60 bg-darkBg px-3 py-1.5 text-xs font-medium text-zinc-400 transition-colors hover:border-zinc-500 hover:text-wheat"
-							onClick={() => onSelectTag(tag)}
-						>
-							{tag}
-						</button>
+							<button
+								key={tag}
+								type="button"
+								className="capitalize rounded-full border border-zinc-700/60 bg-darkBg px-3 py-1.5 text-xs font-medium text-zinc-400 transition-colors hover:border-zinc-500 hover:text-wheat"
+								onClick={() => onSelectTag(tag)}
+							>
+								{tag}
+							</button>
 						))}
 				</div>
 			</div>

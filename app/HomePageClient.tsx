@@ -62,7 +62,7 @@ export default function HomePageClient({
 								</div>
 							</div>
 						</div>
-						<div className="px-4 py-5 sm:px-6">
+						<div className="px-6 py-6 sm:px-8">
 							<Main
 								posts={{ recent: recentPosts, recommended: recommendedPosts }}
 							/>

@@ -20,9 +20,10 @@ module.exports = {
 				purpleContrast: "#674FF8",
 			},
 			fontFamily: {
+				sans: ["var(--font-ibm-plex-sans)", "system-ui", "sans-serif"],
 				somerton: ["var(--font-somerton)", "sans-serif"],
-				europa: ["Europa", "sans-serif"],
-				roboto: ["Roboto", "sans-serif"],
+				europa: ["var(--font-ibm-plex-sans)", "system-ui", "sans-serif"],
+				roboto: ["var(--font-ibm-plex-sans)", "system-ui", "sans-serif"],
 			},
 			lineClamp: {
 				10: "10",
