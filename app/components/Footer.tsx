@@ -8,6 +8,7 @@ import {
 	FaSquareTwitter,
 	FaSquareYoutube,
 } from "react-icons/fa6";
+import { normalizeAppPathname } from "@/lib/i18n-shared";
 import { useI18n } from "./LocaleProvider";
 import LocalizedLink from "./LocalizedLink";
 
@@ -43,7 +44,7 @@ const socialLinks: { href: string; icon: IconType; label: string }[] = [
 ];
 
 export default function Footer() {
-	const pathname = usePathname();
+	const pathname = normalizeAppPathname(usePathname());
 	const { messages } = useI18n();
 	const localizedLinks = coreLinks.map((item) => ({
 		...item,

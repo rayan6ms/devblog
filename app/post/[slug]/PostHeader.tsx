@@ -1,13 +1,17 @@
 import type { ReactNode } from "react";
 import { FaBookmark, FaClock, FaEye } from "react-icons/fa6";
 import LocalizedLink from "@/components/LocalizedLink";
-import { getIntlLocale, getMessages, getLocaleLabel } from "@/lib/i18n";
+import {
+	getIntlLocale,
+	getLocaleLabel,
+	getMessages,
+	type Locale,
+} from "@/lib/i18n";
 import {
 	getReadingTimeMinutes,
 	type PostPageData,
 	slugifyPostValue,
 } from "@/lib/post-shared";
-import { getRequestLocale } from "@/lib/request-locale";
 
 function formatViews(value: number) {
 	return value >= 1000 ? `${(value / 1000).toFixed(1)}k` : `${value}`;
@@ -21,14 +25,15 @@ function getInitials(name: string) {
 		.join("");
 }
 
-export default async function PostHeader({
+export default function PostHeader({
 	post,
+	locale,
 	editAction,
 }: {
 	post: PostPageData;
+	locale: Locale;
 	editAction?: ReactNode;
 }) {
-	const locale = await getRequestLocale();
 	const messages = getMessages(locale);
 	const formattedDate = new Date(post.postedAt).toLocaleDateString(
 		getIntlLocale(locale),
@@ -105,6 +110,8 @@ export default async function PostHeader({
 								<img
 									src={post.author.profilePicture}
 									alt={post.author.name}
+									loading="lazy"
+									decoding="async"
 									className="h-9 w-9 rounded-full border border-zinc-600/60 object-cover"
 								/>
 							) : (
@@ -169,6 +176,8 @@ export default async function PostHeader({
 					<img
 						src={post.thumbnail}
 						alt={post.thumbnailAlt}
+						fetchPriority="high"
+						decoding="async"
 						className="h-full w-full object-cover"
 					/>
 				) : null}

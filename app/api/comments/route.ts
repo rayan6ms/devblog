@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import prisma from "@/database/prisma";
 import { auth } from "@/lib/auth";
+import { revalidateCommentCaches } from "@/lib/cache-invalidation";
 import { getCommentsForPost, mapCommentRecord } from "@/lib/comments";
 import { createCommentSchema } from "@/lib/validation/content";
 
@@ -49,6 +50,7 @@ export async function POST(req: Request) {
 		where: { id: parsed.data.postId },
 		select: {
 			id: true,
+			slug: true,
 			status: true,
 		},
 	});
@@ -77,6 +79,8 @@ export async function POST(req: Request) {
 			},
 		},
 	});
+
+	revalidateCommentCaches(post.id, post.slug);
 
 	return NextResponse.json(mapCommentRecord(comment), { status: 201 });
 }

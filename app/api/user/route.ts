@@ -3,6 +3,7 @@ import { z } from "zod";
 import prisma from "@/database/prisma";
 import { auth } from "@/lib/auth";
 import { buildLetterAvatar } from "@/lib/avatar";
+import { revalidatePostCaches } from "@/lib/cache-invalidation";
 import { hashPassword, verifyPassword } from "@/lib/password";
 import { normalizeSocialLinks, validateSocialLinks } from "@/lib/social-links";
 import { getCurrentUserProfile } from "@/lib/user-profile";
@@ -37,6 +38,8 @@ export async function GET() {
 	if (!session?.user?.id) {
 		return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 	}
+
+	revalidatePostCaches();
 
 	const profile = await getCurrentUserProfile(session.user.id);
 	if (!profile) {
@@ -216,6 +219,8 @@ export async function PATCH(req: Request) {
 				: {}),
 		},
 	});
+
+	revalidatePostCaches();
 
 	const profile = await getCurrentUserProfile(session.user.id);
 	if (!profile) {

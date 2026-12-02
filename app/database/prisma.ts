@@ -37,8 +37,6 @@ export const prisma =
 		log: ["error"],
 	});
 
-if (process.env.NODE_ENV !== "production") {
-	globalForPrisma.prisma = prisma;
-}
+globalForPrisma.prisma = prisma;
 
 export default prisma;

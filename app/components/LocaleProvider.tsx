@@ -1,37 +1,55 @@
 "use client";
 
-import { useSearchParams } from "next/navigation";
-import { createContext, type ReactNode, useContext, useMemo } from "react";
-import { getMessages } from "@/lib/i18n";
+import {
+	createContext,
+	type ReactNode,
+	useContext,
+	useEffect,
+	useMemo,
+} from "react";
 import {
 	LOCALE_QUERY_PARAM,
 	type Locale,
+	persistLocaleCookie,
 	resolveLocale,
 } from "@/lib/i18n-shared";
+import type { MessageDictionary } from "@/lib/messages/en";
 
 type LocaleContextValue = {
 	locale: Locale;
-	messages: ReturnType<typeof getMessages>;
+	messages: MessageDictionary;
 };
 
 const LocaleContext = createContext<LocaleContextValue | null>(null);
 
 export default function LocaleProvider({
 	children,
-	initialLocale,
+	locale,
+	messages,
 }: {
 	children: ReactNode;
-	initialLocale: Locale;
+	locale: Locale;
+	messages: MessageDictionary;
 }) {
-	const searchParams = useSearchParams();
-	const locale =
-		resolveLocale(searchParams.get(LOCALE_QUERY_PARAM)) || initialLocale;
+	useEffect(() => {
+		if (typeof window === "undefined") {
+			return;
+		}
+
+		const queryLocale = resolveLocale(
+			new URLSearchParams(window.location.search).get(LOCALE_QUERY_PARAM),
+		);
+		if (queryLocale) {
+			persistLocaleCookie(queryLocale);
+		}
+	}, [locale]);
+
 	const value = useMemo(
 		() => ({
 			locale,
-			messages: getMessages(locale),
+			messages,
 		}),
-		[locale],
+		[locale, messages],
 	);
 
 	return (

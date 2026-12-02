@@ -15,6 +15,7 @@ import {
 import { getAdminCopy } from "@/admin/copy";
 import { useLocaleNavigation } from "@/hooks/useLocaleNavigation";
 import { canManageUsers } from "@/lib/admin";
+import { normalizeAppPathname } from "@/lib/i18n-shared";
 import Icons from "./Icons";
 import LanguageSwitcher from "./LanguageSwitcher";
 import { useI18n } from "./LocaleProvider";
@@ -23,7 +24,7 @@ import SuggestModal from "./SuggestModal";
 import { useClientAuth } from "./useClientAuth";
 
 export default function Header() {
-	const pathname = usePathname();
+	const pathname = normalizeAppPathname(usePathname());
 	const hideHeader =
 		pathname === "/login" ||
 		pathname === "/register" ||

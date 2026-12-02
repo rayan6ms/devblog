@@ -1,16 +1,30 @@
 "use client";
 
+import { useSession } from "next-auth/react";
 import { FaPenToSquare } from "react-icons/fa6";
 import { useI18n } from "@/components/LocaleProvider";
 import { useLocaleNavigation } from "@/hooks/useLocaleNavigation";
+import { canEditPost } from "@/lib/post-shared";
 
 export default function PostEditButton({
 	slug,
+	authorId,
 }: {
 	slug: string;
+	authorId?: string;
 }) {
 	const { messages } = useI18n();
 	const { push } = useLocaleNavigation();
+	const { data: session, status } = useSession();
+
+	if (authorId) {
+		if (
+			status !== "authenticated" ||
+			!canEditPost({ authorId }, session?.user)
+		) {
+			return null;
+		}
+	}
 
 	return (
 		<button

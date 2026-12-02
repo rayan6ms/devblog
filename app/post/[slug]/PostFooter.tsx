@@ -1,9 +1,8 @@
 import type { IconType } from "react-icons";
 import { FaGithub, FaLinkedin, FaTwitter, FaYoutube } from "react-icons/fa6";
 import LocalizedLink from "@/components/LocalizedLink";
-import { getMessages } from "@/lib/i18n";
+import { getMessages, type Locale } from "@/lib/i18n";
 import { type PostPageData, slugifyPostValue } from "@/lib/post-shared";
-import { getRequestLocale } from "@/lib/request-locale";
 
 const SOCIAL_ICON_MAP: Record<string, IconType> = {
 	twitter: FaTwitter,
@@ -20,8 +19,14 @@ function getInitials(name: string) {
 		.join("");
 }
 
-export default async function PostFooter({ post }: { post: PostPageData }) {
-	const messages = getMessages(await getRequestLocale());
+export default function PostFooter({
+	post,
+	locale,
+}: {
+	post: PostPageData;
+	locale: Locale;
+}) {
+	const messages = getMessages(locale);
 	const relatedTopics = post.tags.slice(0, 2);
 	const authorDescription = messages.post.authorDescription(
 		post.author.name,
@@ -40,6 +45,8 @@ export default async function PostFooter({ post }: { post: PostPageData }) {
 						<img
 							src={post.author.profilePicture}
 							alt={post.author.name}
+							loading="lazy"
+							decoding="async"
 							className="h-20 w-20 rounded-[24px] border border-zinc-700/60 object-cover"
 						/>
 					) : (

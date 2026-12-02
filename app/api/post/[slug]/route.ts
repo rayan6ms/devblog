@@ -1,7 +1,7 @@
-import { revalidatePath } from "next/cache";
 import { type NextRequest, NextResponse } from "next/server";
 import prisma from "@/database/prisma";
 import { auth } from "@/lib/auth";
+import { revalidatePostCaches } from "@/lib/cache-invalidation";
 import {
 	buildPostDescription,
 	canEditPost,
@@ -150,7 +150,7 @@ export async function PATCH(
 			},
 		});
 		if (existing.status === "published" || post.status === "published") {
-			revalidatePath("/feed.xml");
+			revalidatePostCaches([existing.slug, post.slug]);
 		}
 
 		return NextResponse.json({

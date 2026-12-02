@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { FaArrowLeft, FaArrowRight } from "react-icons/fa6";
 import slugify from "slugify";
 import Footer from "@/components/Footer";
@@ -12,6 +12,12 @@ import { getIntlLocale } from "@/lib/i18n-shared";
 import { getAuthorHref, getPostHref, type IPost } from "@/lib/posts-client";
 
 const MAX_PAGE_BUTTONS = 5;
+const ITEMS_PER_PAGE = 12;
+
+function parsePageParam(value: string | null) {
+	const parsed = Number.parseInt(value || "1", 10);
+	return Number.isFinite(parsed) && parsed > 0 ? parsed : 1;
+}
 
 function normalizeValue(value: string) {
 	return slugify(value, { lower: true, strict: true });
@@ -175,26 +181,41 @@ function RecentPostCard({ post }: { post: IPost }) {
 }
 
 export default function RecentPageClient({
-	currentPage,
-	newestPost,
-	posts,
+	allPosts,
 	recentTopics,
-	startIndex,
-	totalPages,
-	totalPosts,
 	totalViews,
 }: {
-	currentPage: number;
-	newestPost: IPost | null;
-	posts: IPost[];
+	allPosts: IPost[];
 	recentTopics: Array<{ count: number; label: string }>;
-	startIndex: number;
-	totalPages: number;
-	totalPosts: number;
 	totalViews: number;
 }) {
 	const { locale, messages } = useI18n();
-	const { push } = useLocaleNavigation();
+	const { localizeHref } = useLocaleNavigation();
+	const totalPosts = allPosts.length;
+	const totalPages = Math.max(1, Math.ceil(totalPosts / ITEMS_PER_PAGE));
+	const [currentPage, setCurrentPage] = useState(1);
+
+	useEffect(() => {
+		const syncFromUrl = () => {
+			const page = parsePageParam(
+				new URLSearchParams(window.location.search).get("page"),
+			);
+			setCurrentPage(Math.min(page, totalPages));
+		};
+
+		syncFromUrl();
+		window.addEventListener("popstate", syncFromUrl);
+		return () => window.removeEventListener("popstate", syncFromUrl);
+	}, [totalPages]);
+
+	const safeCurrentPage = Math.min(currentPage, totalPages);
+	const startIndex = (safeCurrentPage - 1) * ITEMS_PER_PAGE;
+	const posts = useMemo(
+		() => allPosts.slice(startIndex, startIndex + ITEMS_PER_PAGE),
+		[allPosts, startIndex],
+	);
+	const newestPost = allPosts[0] ?? null;
+
 	const dateFormatter = useMemo(
 		() =>
 			new Intl.DateTimeFormat(getIntlLocale(locale), {
@@ -212,11 +233,14 @@ export default function RecentPageClient({
 			: messages.recent.noPublishedShort;
 
 	const handlePageChange = (page: number) => {
-		if (page < 1 || page > totalPages || page === currentPage) {
+		if (page < 1 || page > totalPages || page === safeCurrentPage) {
 			return;
 		}
 
-		push(`/recent?page=${page}`);
+		setCurrentPage(page);
+		const nextHref = localizeHref(page === 1 ? "/recent" : `/recent?page=${page}`);
+		window.history.pushState(null, "", nextHref);
+		window.scrollTo({ top: 0, behavior: "smooth" });
 	};
 
 	return (
@@ -249,7 +273,7 @@ export default function RecentPageClient({
 											{messages.recent.currentPage}
 										</p>
 										<p className="mt-2 text-3xl font-semibold text-wheat">
-											{currentPage}/{totalPages}
+											{safeCurrentPage}/{totalPages}
 										</p>
 									</div>
 									<div className="rounded-2xl border border-zinc-700/50 bg-greyBg/75 px-4 py-4">
@@ -338,7 +362,7 @@ export default function RecentPageClient({
 									{visibleRangeLabel}
 								</p>
 								<p className="mt-2 text-sm text-zinc-500">
-									{messages.recent.pageOf(currentPage, totalPages)}
+									{messages.recent.pageOf(safeCurrentPage, totalPages)}
 								</p>
 							</div>
 
@@ -348,7 +372,7 @@ export default function RecentPageClient({
 								</p>
 								<div className="mt-3">
 									<PaginationControls
-										currentPage={currentPage}
+										currentPage={safeCurrentPage}
 										totalPages={totalPages}
 										onPageChange={handlePageChange}
 									/>
@@ -395,7 +419,7 @@ export default function RecentPageClient({
 									</div>
 
 									<PaginationControls
-										currentPage={currentPage}
+										currentPage={safeCurrentPage}
 										totalPages={totalPages}
 										onPageChange={handlePageChange}
 									/>

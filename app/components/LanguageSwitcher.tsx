@@ -1,6 +1,5 @@
 "use client";
 
-import { useSearchParams } from "next/navigation";
 import { type HTMLAttributes, useEffect, useId, useRef, useState } from "react";
 import { FaCheck, FaGlobe } from "react-icons/fa6";
 import { useLocaleNavigation } from "@/hooks/useLocaleNavigation";
@@ -26,14 +25,12 @@ export default function LanguageSwitcher({
 	...props
 }: LanguageSwitcherProps) {
 	const { locale, messages } = useI18n();
-	const searchParams = useSearchParams();
 	const { replaceWithLocale } = useLocaleNavigation();
 	const [isOpen, setIsOpen] = useState(false);
 	const ref = useRef<HTMLDivElement>(null);
 	const menuRef = useRef<HTMLDivElement>(null);
 	const menuId = useId();
 	const [menuPosition, setMenuPosition] = useState<MenuPosition | null>(null);
-	const currentQuery = searchParams.toString();
 	const activeLocale = localeOptions.find((option) => option.value === locale);
 
 	useEffect(() => {
@@ -150,6 +147,10 @@ export default function LanguageSwitcher({
 										aria-checked={isActive}
 										onClick={() => {
 											setIsOpen(false);
+											const currentQuery =
+												typeof window !== "undefined"
+													? window.location.search.replace(/^\?/, "")
+													: "";
 											replaceWithLocale(
 												currentQuery ? `?${currentQuery}` : "?",
 												option.value,

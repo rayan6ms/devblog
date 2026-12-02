@@ -1,5 +1,5 @@
 import slugify from "slugify";
-import type { Locale } from "@/lib/i18n";
+import type { Locale } from "@/lib/i18n-shared";
 import type { SocialLinks } from "@/lib/social-links";
 
 const GLOBAL_POST_ROLES = new Set(["admin", "owner"]);

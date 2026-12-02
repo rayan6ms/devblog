@@ -1,16 +1,18 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import FirstSection from "@/components/FirstSection";
 import Footer from "@/components/Footer";
 import { useI18n } from "@/components/LocaleProvider";
 import Main from "@/components/Main";
 import SecondSection from "@/components/SecondSection";
+import { useClientAuth } from "@/components/useClientAuth";
 import type { IPost } from "@/lib/posts-client";
 
 export default function HomePageClient({
 	popularPosts,
-	recentPosts,
-	recommendedPosts,
+	recentPosts: initialRecentPosts,
+	recommendedPosts: initialRecommendedPosts,
 	trendingPosts,
 }: {
 	popularPosts: IPost[];
@@ -18,7 +20,63 @@ export default function HomePageClient({
 	recommendedPosts: IPost[];
 	trendingPosts: IPost[];
 }) {
-	const { messages } = useI18n();
+	const { locale, messages } = useI18n();
+	const { isAuthed } = useClientAuth();
+	const [recentPosts, setRecentPosts] = useState(initialRecentPosts);
+	const [recommendedPosts, setRecommendedPosts] = useState(
+		initialRecommendedPosts,
+	);
+
+	useEffect(() => {
+		setRecentPosts(initialRecentPosts);
+	}, [initialRecentPosts]);
+
+	useEffect(() => {
+		setRecommendedPosts(initialRecommendedPosts);
+	}, [initialRecommendedPosts]);
+
+	useEffect(() => {
+		if (!isAuthed) {
+			return;
+		}
+
+		let cancelled = false;
+		const excludeIds = initialRecentPosts.map((post) => post.id).join(",");
+		const langQuery = encodeURIComponent(locale);
+
+		void Promise.all([
+			fetch(`/api/post?sort=recent&page=1&limit=3&lang=${langQuery}`, {
+				cache: "no-store",
+			}).then((res) =>
+				res.ok ? (res.json() as Promise<{ posts?: IPost[] }>) : null,
+			),
+			fetch(
+				`/api/post?sort=recommended&limit=5&lang=${langQuery}${excludeIds ? `&excludeIds=${encodeURIComponent(excludeIds)}` : ""}`,
+				{
+					cache: "no-store",
+				},
+			).then((res) =>
+				res.ok ? (res.json() as Promise<{ posts?: IPost[] }>) : null,
+			),
+		])
+			.then(([recentData, recommendedData]) => {
+				if (cancelled) {
+					return;
+				}
+				if (recentData?.posts) {
+					setRecentPosts(recentData.posts);
+				}
+				if (recommendedData?.posts) {
+					setRecommendedPosts(recommendedData.posts);
+				}
+			})
+			.catch(() => {});
+
+		return () => {
+			cancelled = true;
+		};
+	}, [initialRecentPosts, isAuthed, locale]);
+
 	return (
 		<>
 			<div className="min-h-screen bg-darkBg text-gray">

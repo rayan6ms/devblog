@@ -22,7 +22,13 @@ const icons: Record<SliderProps["iconKey"], IconType> = {
 	pendingReview: FaClock,
 };
 
-function SliderItem({ item }: { item: ProfilePost }) {
+function SliderItem({
+	item,
+	isPreview = false,
+}: {
+	item: ProfilePost;
+	isPreview?: boolean;
+}) {
 	const { push } = useLocaleNavigation();
 	const { messages } = useI18n();
 
@@ -36,7 +42,7 @@ function SliderItem({ item }: { item: ProfilePost }) {
 
 	return (
 		<LocalizedLink
-			href={`/post/${item.slug}`}
+			href={isPreview ? `/post/${item.slug}/preview` : `/post/${item.slug}`}
 			className="group w-[min(280px,calc(100vw-4.5rem))] shrink-0 rounded-[24px] border border-zinc-700/50 bg-greyBg/65 p-3 shadow-lg shadow-zinc-950/10 transition-transform hover:-translate-y-1 sm:w-[280px]"
 		>
 			<div className="relative flex h-40 flex-col justify-end overflow-hidden rounded-[20px] border border-zinc-700/40 bg-[radial-gradient(circle_at_top_left,rgba(103,79,248,0.35),transparent_56%),linear-gradient(180deg,rgba(52,56,64,0.35),rgba(23,25,29,0.95))] p-4">
@@ -100,7 +106,11 @@ export default function Slider({ title, iconKey, items = [] }: SliderProps) {
 
 			<div className="flex max-w-full gap-4 overflow-x-auto pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
 				{list.map((item) => (
-					<SliderItem key={item.id} item={item} />
+					<SliderItem
+						key={item.id}
+						item={item}
+						isPreview={iconKey === "drafts" || iconKey === "pendingReview"}
+					/>
 				))}
 				{list.length === 0 ? (
 					<div className="rounded-2xl border border-dashed border-zinc-700/60 bg-greyBg/45 px-4 py-6 text-sm text-zinc-400">

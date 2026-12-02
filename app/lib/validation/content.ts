@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { LOCALES } from "@/lib/i18n";
+import { LOCALES } from "@/lib/i18n-shared";
 import { PENDING_IMAGE_PREFIX } from "@/lib/image-upload";
 
 export const MAX_POST_TITLE = 120;

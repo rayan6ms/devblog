@@ -5,7 +5,7 @@ import {
 	LOCALE_HEADER,
 	type Locale,
 	resolveLocale,
-} from "@/lib/i18n";
+} from "@/lib/i18n-shared";
 
 export async function getRequestLocale(): Promise<Locale> {
 	const headerStore = await headers();

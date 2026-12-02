@@ -7,6 +7,9 @@ export const LOCALE_COOKIE = "devblog-locale";
 export const LOCALE_QUERY_PARAM = "lang";
 export const LOCALE_HEADER = "x-devblog-locale";
 
+const INTERNAL_LOCALE_PREFIX_PATTERN =
+	/^\/l\/(?:en|pt-BR|es|de|ru|fr|ja)(?=\/|$)/;
+
 const LOCALE_TO_INTL: Record<Locale, string> = {
 	en: "en-US",
 	"pt-BR": "pt-BR",
@@ -79,6 +82,19 @@ export function isExternalHref(href: string) {
 	return /^(?:[a-z][a-z\d+\-.]*:|\/\/)/i.test(href);
 }
 
+export function normalizeAppPathname(pathname: string) {
+	const stripped = pathname.replace(INTERNAL_LOCALE_PREFIX_PATTERN, "");
+	return stripped || "/";
+}
+
+export function persistLocaleCookie(locale: Locale) {
+	if (typeof document === "undefined") {
+		return;
+	}
+
+	document.cookie = `${LOCALE_COOKIE}=${encodeURIComponent(locale)}; Path=/; Max-Age=${60 * 60 * 24 * 365}; SameSite=Lax`;
+}
+
 export function withLocaleQuery(href: string, locale: Locale) {
 	if (!href || isExternalHref(href)) {
 		return href;
@@ -87,7 +103,11 @@ export function withLocaleQuery(href: string, locale: Locale) {
 	const [withoutHash, hash = ""] = href.split("#");
 	const [pathname = "", rawQuery = ""] = withoutHash.split("?");
 	const params = new URLSearchParams(rawQuery);
-	params.set(LOCALE_QUERY_PARAM, locale);
+	if (locale === DEFAULT_LOCALE) {
+		params.delete(LOCALE_QUERY_PARAM);
+	} else {
+		params.set(LOCALE_QUERY_PARAM, locale);
+	}
 	const query = params.toString();
 
 	return `${pathname}${query ? `?${query}` : ""}${hash ? `#${hash}` : ""}`;

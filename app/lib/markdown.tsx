@@ -154,6 +154,8 @@ export function createMarkdownComponents({
 					<img
 						src={resolvedSrc}
 						alt={alt || ""}
+						loading="lazy"
+						decoding="async"
 						className="max-h-[32rem] w-auto max-w-full rounded-[24px] border border-zinc-700/50 bg-darkBg/45 object-contain shadow-lg shadow-zinc-950/15"
 					/>
 					{alt ? (

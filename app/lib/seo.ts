@@ -5,7 +5,7 @@ import {
 	LOCALES,
 	LOCALE_QUERY_PARAM,
 	type Locale,
-} from "@/lib/i18n";
+} from "@/lib/i18n-shared";
 
 export const SITE_NAME = "DevBlog";
 export const SITE_DESCRIPTION =

@@ -1,14 +1,15 @@
-import { revalidatePath } from "next/cache";
 import { NextResponse } from "next/server";
 import prisma from "@/database/prisma";
 import { auth } from "@/lib/auth";
-import { getRequestLocale } from "@/lib/request-locale";
+import { revalidatePostCaches } from "@/lib/cache-invalidation";
+import { resolveLocale } from "@/lib/i18n-shared";
 import { buildPostDescription, canWriteRole } from "@/lib/post-shared";
 import {
 	ensureUniquePostSlug,
 	getPostCatalog,
 	getRecommendedPostCatalog,
 } from "@/lib/posts";
+import { getRequestLocale } from "@/lib/request-locale";
 import { createPostSchema } from "@/lib/validation/content";
 
 function parsePositiveInt(
@@ -28,9 +29,12 @@ function parsePositiveInt(
 }
 
 export async function GET(request: Request) {
-	const session = await auth();
-	const locale = await getRequestLocale();
+	const [session, fallbackLocale] = await Promise.all([
+		auth(),
+		getRequestLocale(),
+	]);
 	const { searchParams } = new URL(request.url);
+	const locale = resolveLocale(searchParams.get("lang")) || fallbackLocale;
 	const sort = searchParams.get("sort");
 	const query = searchParams.get("q")?.trim() || undefined;
 	const page = parsePositiveInt(searchParams.get("page"), { fallback: 1 });
@@ -39,6 +43,10 @@ export async function GET(request: Request) {
 		.split(",")
 		.map((tag) => tag.trim())
 		.filter(Boolean);
+	const excludeIds = (searchParams.get("excludeIds") || "")
+		.split(",")
+		.map((id) => id.trim())
+		.filter(Boolean);
 
 	try {
 		if (sort === "recommended") {
@@ -46,6 +54,7 @@ export async function GET(request: Request) {
 				userId: session?.user?.id ?? null,
 				limit,
 				locale,
+				excludeIds,
 			});
 
 			return NextResponse.json(recommendations);
@@ -124,7 +133,7 @@ export async function POST(req: Request) {
 			},
 		});
 		if (post.status === "published") {
-			revalidatePath("/feed.xml");
+			revalidatePostCaches([post.slug]);
 		}
 
 		return NextResponse.json({

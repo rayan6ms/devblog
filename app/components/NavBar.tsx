@@ -15,6 +15,7 @@ import {
 import { getAdminCopy } from "@/admin/copy";
 import { useLocaleNavigation } from "@/hooks/useLocaleNavigation";
 import { canManageUsers } from "@/lib/admin";
+import { normalizeAppPathname } from "@/lib/i18n-shared";
 import HamburgerMenu from "./HamburgerMenu";
 import Icons from "./Icons";
 import LanguageSwitcher from "./LanguageSwitcher";
@@ -83,7 +84,7 @@ function LinkPill({
 }
 
 export default function NavBar() {
-	const pathname = usePathname();
+	const pathname = normalizeAppPathname(usePathname());
 	const hideNav =
 		pathname === "/login" ||
 		pathname === "/register" ||

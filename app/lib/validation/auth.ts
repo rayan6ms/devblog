@@ -1,11 +1,9 @@
 import { z } from "zod";
-import { DEFAULT_LOCALE, getMessages } from "@/lib/i18n";
+import { enMessages, type MessageDictionary } from "@/lib/messages/en";
 
 const MAX_PASSWORD_LENGTH = 128;
 
-export type AuthValidationMessages = ReturnType<
-	typeof getMessages
->["authValidation"];
+export type AuthValidationMessages = MessageDictionary["authValidation"];
 
 function createEmailSchema(messages: AuthValidationMessages) {
 	return z
@@ -72,7 +70,7 @@ export function createRegisterFormSchema(messages: AuthValidationMessages) {
 		});
 }
 
-const defaultAuthMessages = getMessages(DEFAULT_LOCALE).authValidation;
+const defaultAuthMessages = enMessages.authValidation;
 
 export const passwordSchema = createPasswordSchema(defaultAuthMessages);
 export const loginSchema = createLoginSchema(defaultAuthMessages);

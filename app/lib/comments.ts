@@ -1,6 +1,9 @@
 import "server-only";
 
+import { unstable_cache } from "next/cache";
+import { cache } from "react";
 import prisma from "@/database/prisma";
+import { postCommentsCacheTag } from "@/lib/cache-invalidation";
 import { resolveProfilePicture } from "@/lib/user-profile";
 
 type CommentRecord = {
@@ -86,3 +89,18 @@ export async function getCommentsForPost(postId: string) {
 
 	return comments.map(mapCommentRecord);
 }
+
+export const getCachedCommentsForPost = cache(
+	async (postId: string): Promise<PostComment[]> => {
+		const cachedQuery = unstable_cache(
+			async () => getCommentsForPost(postId),
+			["post-comments", postId],
+			{
+				revalidate: 300,
+				tags: [postCommentsCacheTag(postId)],
+			},
+		);
+
+		return cachedQuery();
+	},
+);

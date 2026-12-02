@@ -1,6 +1,7 @@
 import { type NextRequest, NextResponse } from "next/server";
 import prisma from "@/database/prisma";
 import { auth } from "@/lib/auth";
+import { revalidatePostCaches } from "@/lib/cache-invalidation";
 import { DEFAULT_LOCALE, resolveLocale } from "@/lib/i18n";
 import { getMessages } from "@/lib/i18n";
 import { canEditPost, canWriteRole } from "@/lib/post-shared";
@@ -133,6 +134,10 @@ export async function POST(
 				updatedAt: true,
 			},
 		});
+
+		if (post.status === "published") {
+			revalidatePostCaches([post.slug]);
+		}
 
 		return NextResponse.json({
 			locale: translation.locale,
