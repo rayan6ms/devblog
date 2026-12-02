@@ -35,13 +35,13 @@ export default function TrendingItem({
 	return (
 		<LocalizedLink
 			href={getPostHref(post)}
-			className={`group flex gap-6 transition-colors duration-300
+			className={`group flex gap-4 sm:gap-6 transition-colors duration-300
         ${
 					section
 						? "w-full max-w-none items-start border-r border-zinc-700/70 pr-4 hover:bg-[#1d2026]/70"
 						: "w-full h-[130px] rounded-[18px] border border-zinc-700/50 bg-greyBg/70 pr-2 shadow-lg shadow-zinc-950/10 hover:bg-[#1d2026] sm:h-[180px] md:w-[320px] md:h-[120px] lg:w-[380px] lg:h-[150px] xxl:w-[300px] xxl:h-[100px]"
 				}
-        box-content ${addSeparation && "mt-5"}`}
+        ${addSeparation && "mt-5"}`}
 		>
 			<div
 				className={`relative flex overflow-hidden ${

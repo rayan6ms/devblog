@@ -602,10 +602,10 @@ export default function Form({
 	}
 
 	return (
-		<form className="w-full" onSubmit={(event) => event.preventDefault()}>
-			<div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
-				<div className="grid gap-6">
-					<section className="rounded-[28px] border border-zinc-700/50 bg-greyBg/80 p-6 shadow-lg shadow-zinc-950/10 sm:p-7">
+		<form className="w-full min-w-0" onSubmit={(event) => event.preventDefault()}>
+			<div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
+				<div className="grid min-w-0 grid-cols-1 gap-6">
+					<section className="min-w-0 rounded-[28px] border border-zinc-700/50 bg-greyBg/80 p-5 shadow-lg shadow-zinc-950/10 sm:p-7">
 						<div className="flex flex-wrap items-start justify-between gap-4">
 							<div className="min-w-0">
 								<div className="flex items-center gap-3">
@@ -795,7 +795,7 @@ export default function Form({
 						</div>
 					</section>
 
-					<section className="rounded-[28px] border border-zinc-700/50 bg-greyBg/80 p-6 shadow-lg shadow-zinc-950/10 sm:p-7">
+					<section className="min-w-0 rounded-[28px] border border-zinc-700/50 bg-greyBg/80 p-5 shadow-lg shadow-zinc-950/10 sm:p-7">
 						<div className="mb-5 flex items-center gap-3">
 							<div className="flex h-11 w-11 items-center justify-center rounded-2xl border border-zinc-700/60 bg-darkBg/45 text-wheat">
 								<FaImage />
@@ -809,7 +809,7 @@ export default function Form({
 								</h3>
 							</div>
 						</div>
-						<div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,0.9fr)]">
+						<div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,0.9fr)]">
 							<div>
 								<div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
 									<div className="min-w-0">
@@ -877,8 +877,8 @@ export default function Form({
 						</div>
 					</section>
 
-					<section className="rounded-[28px] border border-zinc-700/50 bg-greyBg/80 p-6 shadow-lg shadow-zinc-950/10 sm:p-7">
-						<div className="mb-5 flex items-center justify-between gap-4">
+					<section className="min-w-0 rounded-[28px] border border-zinc-700/50 bg-greyBg/80 p-5 shadow-lg shadow-zinc-950/10 sm:p-7">
+						<div className="mb-5 flex flex-wrap items-center justify-between gap-4">
 							<div className="min-w-0">
 								<div className="flex items-center gap-3">
 									<div className="flex h-11 w-11 items-center justify-center rounded-2xl border border-zinc-700/60 bg-darkBg/45 text-wheat">
@@ -940,7 +940,7 @@ export default function Form({
 					</section>
 				</div>
 
-				<aside className="grid gap-6 xl:sticky xl:top-24 xl:self-start">
+				<aside className="grid min-w-0 grid-cols-1 gap-6 xl:sticky xl:top-24 xl:self-start">
 					<section className="rounded-[28px] border border-zinc-700/50 bg-greyBg/80 p-6 shadow-lg shadow-zinc-950/10">
 						<div className="flex items-center gap-3">
 							<div className="flex h-11 w-11 items-center justify-center rounded-2xl border border-zinc-700/60 bg-darkBg/45 text-wheat">

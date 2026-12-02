@@ -89,7 +89,7 @@ export default function CommentSection({
 						{avatarLetter}
 					</div>
 				)}
-				<div className="flex h-full w-full flex-col overflow-hidden rounded-[24px] border border-zinc-700/50 bg-greyBg/90 shadow-md shadow-zinc-900">
+				<div className="flex h-full min-w-0 flex-1 flex-col overflow-hidden rounded-[24px] border border-zinc-700/50 bg-greyBg/90 shadow-md shadow-zinc-900">
 					<textarea
 						value={draft}
 						className="border-b border-zinc-700/50 bg-greyBg/90 p-5 text-zinc-300 outline-none placeholder:text-zinc-500"
@@ -102,7 +102,7 @@ export default function CommentSection({
 							if (!isAuthed) setIsLoginOpen(true);
 						}}
 					/>
-					<div className="flex items-center justify-between px-4 py-3">
+					<div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
 						<p className="text-xs uppercase tracking-[0.16em] text-zinc-500">
 							{isAuthed
 								? messages.post.commentAs(currentUser)

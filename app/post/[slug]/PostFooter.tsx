@@ -33,10 +33,9 @@ export default async function PostFooter({ post }: { post: PostPageData }) {
 	);
 
 	return (
-		<section className="rounded-[28px] border border-zinc-700/50 bg-greyBg/85 p-6 shadow-lg shadow-zinc-950/10">
-
+		<section className="min-w-0 rounded-[28px] border border-zinc-700/50 bg-greyBg/85 p-5 shadow-lg shadow-zinc-950/10 sm:p-6">
 			<div className="rounded-[24px] border border-zinc-700/50 bg-darkBg/45 p-5">
-				<div className="grid gap-5 sm:grid-cols-[80px_minmax(0,1fr)]">
+				<div className="grid grid-cols-1 gap-5 sm:grid-cols-[80px_minmax(0,1fr)]">
 					{post.author.profilePicture ? (
 						<img
 							src={post.author.profilePicture}
@@ -53,13 +52,13 @@ export default async function PostFooter({ post }: { post: PostPageData }) {
 						<LocalizedLink
 							href={`/profile/${post.author.slug}`}
 							rel="author"
-							className="block text-2xl font-semibold text-zinc-100 transition-colors hover:text-wheat"
+							className="block break-words text-2xl font-semibold text-zinc-100 transition-colors hover:text-wheat"
 						>
 							{post.author.name}
 						</LocalizedLink>
 					</div>
 
-					<p className="text-sm leading-7 text-zinc-400 sm:col-span-2">
+					<p className="break-words text-sm leading-7 text-zinc-400 sm:col-span-2">
 						{authorDescription}
 					</p>
 				</div>

@@ -470,7 +470,7 @@ export default function PostTranslationForm({
 	}
 
 	return (
-		<section className="rounded-[28px] border border-zinc-700/50 bg-greyBg/80 p-6 shadow-lg shadow-zinc-950/10 sm:p-7">
+		<section className="min-w-0 rounded-[28px] border border-zinc-700/50 bg-greyBg/80 p-5 shadow-lg shadow-zinc-950/10 sm:p-7">
 			<div className="flex flex-wrap items-start justify-between gap-4">
 				<div className="min-w-0">
 					<div className="flex items-center gap-3">
@@ -509,8 +509,8 @@ export default function PostTranslationForm({
 					{messages.newPost.translationNoLocales}
 				</p>
 			) : (
-				<div className="mt-6 grid gap-6 xl:grid-cols-[280px_minmax(0,1fr)]">
-					<aside className="grid gap-5">
+				<div className="mt-6 grid grid-cols-1 gap-6 xl:grid-cols-[280px_minmax(0,1fr)]">
+					<aside className="grid min-w-0 grid-cols-1 gap-5">
 						<div className="rounded-[24px] border border-zinc-700/50 bg-darkBg/45 p-4">
 							<label className="block">
 								<span className="text-sm font-semibold uppercase tracking-[0.12em] text-zinc-300">
@@ -569,8 +569,8 @@ export default function PostTranslationForm({
 						</div>
 					</aside>
 
-					<div className="grid gap-5">
-						<div className="rounded-[24px] border border-zinc-700/50 bg-darkBg/45 p-5">
+					<div className="grid min-w-0 grid-cols-1 gap-5">
+						<div className="min-w-0 rounded-[24px] border border-zinc-700/50 bg-darkBg/45 p-5">
 							<div className="flex flex-wrap items-start justify-between gap-4">
 								<div>
 									<p className="text-xs uppercase tracking-[0.16em] text-zinc-500">
@@ -592,7 +592,7 @@ export default function PostTranslationForm({
 								</button>
 							</div>
 
-							<div className="mt-5 grid gap-5">
+							<div className="mt-5 grid min-w-0 grid-cols-1 gap-5">
 								<label className="block">
 									<div className="flex items-center gap-2 text-sm font-semibold uppercase tracking-[0.12em] text-zinc-300">
 										<FaFileLines className="text-xs text-zinc-500" />
@@ -685,7 +685,7 @@ export default function PostTranslationForm({
 							</div>
 						) : null}
 
-						<div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+						<div className="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
 							<LocalizedLink
 								href={`/post/${postSlug}`}
 								className="inline-flex items-center justify-center gap-2 rounded-full border border-zinc-700/60 bg-darkBg/55 px-5 py-3 text-sm font-semibold text-zinc-200 transition-colors hover:border-zinc-500/70 hover:text-wheat"

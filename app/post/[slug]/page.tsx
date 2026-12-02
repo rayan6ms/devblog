@@ -110,7 +110,7 @@ export default async function Page({ params }: PostPageProps) {
 
 	return (
 		<>
-			<div className="min-h-screen bg-darkBg text-gray">
+			<div className="min-h-screen overflow-x-clip bg-darkBg text-gray">
 				<script
 					type="application/ld+json"
 					dangerouslySetInnerHTML={{
@@ -118,7 +118,7 @@ export default async function Page({ params }: PostPageProps) {
 					}}
 				/>
 				<section className="mx-auto w-full max-w-[1440px] px-4 pb-10 pt-5 sm:px-6 sm:pt-6 lg:px-8">
-					<div className="grid gap-6">
+					<div className="grid grid-cols-1 gap-6">
 						<PostHeader
 							post={post}
 							editAction={
@@ -126,8 +126,8 @@ export default async function Page({ params }: PostPageProps) {
 							}
 						/>
 
-						<div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
-							<div className="min-w-0 rounded-[30px] border border-zinc-700/50 bg-lessDarkBg/90 px-5 py-6 shadow-xl shadow-zinc-950/20 sm:px-7 sm:py-7">
+						<div className="grid min-w-0 grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
+							<div className="min-w-0 w-full max-w-full rounded-[30px] border border-zinc-700/50 bg-lessDarkBg/90 px-4 py-6 shadow-xl shadow-zinc-950/20 sm:px-7 sm:py-7">
 								{post.status === "published" ? (
 									<ReadingProgressTracker postId={post.id} postSlug={post.slug} />
 								) : null}
@@ -137,20 +137,20 @@ export default async function Page({ params }: PostPageProps) {
 								) : null}
 							</div>
 
-							<aside className="grid gap-6 xl:sticky xl:top-28 xl:self-start">
+							<aside className="grid min-w-0 grid-cols-1 gap-6 xl:sticky xl:top-28 xl:self-start">
 								<PostFooter post={post} />
 
 								{relatedPosts.length > 0 ? (
-									<section className="rounded-[28px] border border-zinc-700/50 bg-greyBg/85 p-5 shadow-lg shadow-zinc-950/10">
+									<section className="min-w-0 rounded-[28px] border border-zinc-700/50 bg-greyBg/85 p-5 shadow-lg shadow-zinc-950/10">
 										<h2 className="text-2xl font-somerton uppercase text-wheat">
 											{messages.post.moreFromThisLane}
 										</h2>
 
-										<div className="mt-5 grid gap-4">
+										<div className="mt-5 grid grid-cols-1 gap-4">
 											{relatedPosts.map((item) => (
 												<article
 													key={item.id}
-													className="overflow-hidden rounded-[24px] border border-zinc-700/50 bg-darkBg/45"
+													className="min-w-0 overflow-hidden rounded-[24px] border border-zinc-700/50 bg-darkBg/45"
 												>
 													<LocalizedLink
 														href={`/post/${item.slug}`}
@@ -173,11 +173,11 @@ export default async function Page({ params }: PostPageProps) {
 														</LocalizedLink>
 														<LocalizedLink
 															href={`/post/${item.slug}`}
-															className="mt-3 block text-lg font-semibold leading-7 text-wheat transition-colors hover:text-zinc-100"
+															className="mt-3 block break-words text-lg font-semibold leading-7 text-wheat transition-colors hover:text-zinc-100"
 														>
 															{item.title}
 														</LocalizedLink>
-														<p className="mt-3 line-clamp-3 text-sm leading-6 text-zinc-400">
+														<p className="mt-3 line-clamp-3 break-words text-sm leading-6 text-zinc-400">
 															{item.description}
 														</p>
 													</div>

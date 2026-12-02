@@ -264,7 +264,7 @@ export default function RecentPageClient({
 						</div>
 
 						{newestPost ? (
-							<div className="grid gap-4 px-4 py-5 sm:px-6 lg:grid-cols-[minmax(0,1.2fr)_minmax(320px,0.8fr)]">
+							<div className="grid grid-cols-1 gap-4 px-4 py-5 sm:px-6 lg:grid-cols-[minmax(0,1.2fr)_minmax(320px,0.8fr)]">
 								<LocalizedLink
 									href={getPostHref(newestPost)}
 									className="relative block aspect-[16/10] overflow-hidden rounded-[26px]"
@@ -319,8 +319,8 @@ export default function RecentPageClient({
 				</section>
 
 				<section className="mx-auto w-full max-w-[1440px] px-4 pb-10 sm:px-6 lg:px-8">
-					<div className="grid gap-6 xl:grid-cols-[340px_minmax(0,1fr)]">
-						<aside className="self-start rounded-[26px] border border-zinc-700/50 bg-lessDarkBg/90 p-5 shadow-xl shadow-zinc-950/20 xl:sticky xl:top-24">
+					<div className="grid grid-cols-1 gap-6 xl:grid-cols-[340px_minmax(0,1fr)]">
+						<aside className="min-w-0 self-start rounded-[26px] border border-zinc-700/50 bg-lessDarkBg/90 p-5 shadow-xl shadow-zinc-950/20 xl:sticky xl:top-24">
 							<h2 className="text-3xl font-somerton uppercase text-wheat">
 								{messages.recent.stayOriented}
 							</h2>
@@ -380,7 +380,7 @@ export default function RecentPageClient({
 							</div>
 						</aside>
 
-						<div className="space-y-6">
+						<div className="min-w-0 space-y-6">
 							<section className="rounded-[26px] border border-zinc-700/50 bg-lessDarkBg/90 p-5 shadow-xl shadow-zinc-950/20">
 								<div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
 									<div>

@@ -88,7 +88,7 @@ export default function TagsInput({
 	};
 
 	return (
-		<div className="grid gap-3 rounded-[24px] border border-zinc-700/50 bg-darkBg/55 p-3">
+		<div className="grid min-w-0 grid-cols-1 gap-3 rounded-[24px] border border-zinc-700/50 bg-darkBg/55 p-3">
 			<div className="flex flex-wrap gap-2">
 				{value.map((tag) => (
 					<button
@@ -108,7 +108,7 @@ export default function TagsInput({
 					onChange={handleInputChange}
 					onKeyDown={handleKeyDown}
 					onBlur={commitPendingInput}
-					className="min-w-[14rem] flex-1 bg-transparent px-2 py-1.5 text-zinc-100 outline-none placeholder:text-zinc-500"
+					className="min-w-[9rem] flex-1 bg-transparent px-2 py-1.5 text-zinc-100 outline-none placeholder:text-zinc-500"
 					placeholder={
 						value.length < maxTags
 							? messages.newPost.tagsPlaceholder

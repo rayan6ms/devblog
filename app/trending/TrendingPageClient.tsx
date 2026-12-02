@@ -276,8 +276,8 @@ export default function TrendingPageClient({ posts }: { posts: IPost[] }) {
 				</section>
 
 				<section className="mx-auto w-full max-w-[1440px] px-4 pb-10 sm:px-6 lg:px-8">
-					<div className="grid gap-6 xl:grid-cols-[340px_minmax(0,1fr)]">
-						<aside className="self-start rounded-[26px] border border-zinc-700/50 bg-lessDarkBg/90 p-5 shadow-xl shadow-zinc-950/20 xl:sticky xl:top-24">
+					<div className="grid grid-cols-1 gap-6 xl:grid-cols-[340px_minmax(0,1fr)]">
+						<aside className="min-w-0 self-start rounded-[26px] border border-zinc-700/50 bg-lessDarkBg/90 p-5 shadow-xl shadow-zinc-950/20 xl:sticky xl:top-24">
 							<h2 className="text-3xl font-somerton uppercase text-wheat">
 								{messages.trending.topicRadar}
 							</h2>
@@ -329,7 +329,7 @@ export default function TrendingPageClient({ posts }: { posts: IPost[] }) {
 							)}
 						</aside>
 
-						<div className="space-y-6">
+						<div className="min-w-0 space-y-6">
 							<section className="rounded-[26px] border border-zinc-700/50 bg-lessDarkBg/90 p-5 shadow-xl shadow-zinc-950/20">
 								<div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
 									<div>

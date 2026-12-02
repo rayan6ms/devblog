@@ -50,7 +50,7 @@ export default function Header() {
 			>
 				<div className="mx-auto max-w-[1440px] rounded-t-[30px] border border-b-0 border-zinc-700/50 bg-lessDarkBg/90">
 					<div className="border-b border-zinc-700/50 px-6 py-6 sm:px-8">
-						<div className="grid gap-4 lg:gap-5 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center">
+						<div className="grid grid-cols-1 gap-4 lg:gap-5 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center">
 							<div className="min-w-0">
 								<LocalizedLink href="/" aria-label={messages.header.homeAria}>
 									<h1 className="text-5xl font-somerton text-wheat sm:text-6xl">

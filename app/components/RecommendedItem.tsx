@@ -34,13 +34,7 @@ export default function RecommendedItem({
 	return (
 		<LocalizedLink
 			href={getPostHref(post)}
-			className={`group flex
-        h-[92px] w-full
-        sm:w-[460px]
-        md:w-[360px]
-        lg:w-[420px]
-        xxl:w-[320px]
-        box-content rounded-t-[18px] transition-colors duration-300 hover:bg-[#1d2026] ${addSeparation && "mt-5"}`}
+			className={`group flex h-[92px] w-full rounded-t-[18px] transition-colors duration-300 hover:bg-[#1d2026] ${addSeparation && "mt-5"}`}
 		>
 			<div className="flex h-full min-w-0 flex-1 flex-col justify-center pr-4">
 				<div className="flex justify-between items-center">

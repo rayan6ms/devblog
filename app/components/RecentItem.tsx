@@ -82,7 +82,7 @@ export default function RecentItem({
 			className={`group flex h-fit flex-col overflow-hidden border border-zinc-700/50 bg-greyBg/70 shadow-lg shadow-zinc-950/10 transition-colors duration-300 hover:bg-[#1d2026] ${cardRadiusClass} ${
 				fluid
 					? "w-full max-w-none"
-					: "w-[360px] sm:w-[460px] md:w-[360px] lg:w-[420px]"
+					: "w-full max-w-[360px] sm:max-w-[460px] md:max-w-[360px] lg:max-w-[420px]"
 			}
         ${
 					isBig

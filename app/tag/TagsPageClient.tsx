@@ -303,7 +303,7 @@ export default function TagsPageClient({
 				</section>
 
 				<section className="mx-auto w-full max-w-[1440px] px-4 pb-10 sm:px-6 lg:px-8">
-					<div className="grid gap-6 xl:grid-cols-[340px_minmax(0,1fr)]">
+					<div className="grid grid-cols-1 gap-6 xl:grid-cols-[340px_minmax(0,1fr)]">
 						<Sidebar
 							tagQuery={tagQuery}
 							selectedTags={selectedTags}
@@ -316,7 +316,7 @@ export default function TagsPageClient({
 							onTagQueryChange={setTagQuery}
 						/>
 
-						<div className="space-y-6">
+						<div className="min-w-0 space-y-6">
 							<SelectedTags
 								tags={selectedTagDetails}
 								resultsCount={posts.length}

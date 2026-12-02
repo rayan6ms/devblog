@@ -51,9 +51,9 @@ export default async function PostHeader({
 			: messages.common.lastSaved;
 
 	return (
-		<section className="overflow-hidden rounded-[28px] border border-zinc-700/50 bg-greyBg/80 shadow-lg shadow-zinc-950/10">
-			<div className="grid gap-6 border-b border-zinc-700/50 p-6 sm:p-8 lg:grid-cols-[minmax(0,1fr)_260px] lg:items-start">
-				<div>
+		<section className="min-w-0 overflow-hidden rounded-[28px] border border-zinc-700/50 bg-greyBg/80 shadow-lg shadow-zinc-950/10">
+			<div className="grid grid-cols-1 gap-6 border-b border-zinc-700/50 p-5 sm:p-8 lg:grid-cols-[minmax(0,1fr)_260px] lg:items-start">
+				<div className="min-w-0">
 					<div className="flex flex-wrap items-start justify-between gap-3">
 						<div className="flex flex-wrap gap-2">
 							<LocalizedLink
@@ -89,17 +89,17 @@ export default async function PostHeader({
 						{editAction ? <div className="shrink-0">{editAction}</div> : null}
 					</div>
 
-					<h1 className="mt-5 text-4xl font-somerton uppercase leading-tight text-wheat sm:text-5xl">
+					<h1 className="mt-5 break-words text-3xl font-somerton uppercase leading-tight text-wheat sm:text-5xl">
 						{post.title}
 					</h1>
-					<p className="mt-4 max-w-3xl text-base leading-8 text-zinc-300">
+					<p className="mt-4 max-w-3xl break-words text-base leading-8 text-zinc-300">
 						{post.description}
 					</p>
 
 					<div className="mt-6 flex flex-wrap gap-3">
 						<LocalizedLink
 							href={`/profile/${post.author.slug}`}
-							className="inline-flex items-center gap-3 rounded-full border border-zinc-700/60 bg-darkBg/55 px-3 py-2 text-sm text-zinc-200 transition-colors hover:border-zinc-500/70 hover:text-wheat"
+							className="inline-flex max-w-full items-center gap-3 rounded-full border border-zinc-700/60 bg-darkBg/55 px-3 py-2 text-sm text-zinc-200 transition-colors hover:border-zinc-500/70 hover:text-wheat"
 						>
 							{post.author.profilePicture ? (
 								<img
@@ -139,8 +139,8 @@ export default async function PostHeader({
 					</div>
 				</div>
 
-				<div className="rounded-[24px] border border-zinc-700/50 bg-darkBg/50 p-4">
-					<div className="grid gap-3 text-sm text-zinc-400 sm:grid-cols-2 lg:grid-cols-1">
+				<div className="min-w-0 rounded-[24px] border border-zinc-700/50 bg-darkBg/50 p-4">
+					<div className="grid grid-cols-1 gap-3 text-sm text-zinc-400 sm:grid-cols-2 lg:grid-cols-1">
 						<div className="flex items-center justify-between">
 							<span>{dateLabel}</span>
 							<time dateTime={post.postedAt}>{formattedDate}</time>

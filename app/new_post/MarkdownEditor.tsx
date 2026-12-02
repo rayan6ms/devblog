@@ -417,8 +417,8 @@ export default function MarkdownEditor({
 	];
 	const editorGridClass =
 		mode === "split"
-			? "grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]"
-			: "grid gap-4 grid-cols-1";
+			? "grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]"
+			: "grid grid-cols-1 gap-4";
 
 	function allowPreviewImageUrls(url: string) {
 		if (url.startsWith("pending-upload://") || url.startsWith("blob:")) {
@@ -473,8 +473,8 @@ export default function MarkdownEditor({
 	);
 
 	return (
-		<div className="grid gap-4">
-			<div className="rounded-[26px] border border-zinc-700/50 bg-greyBg/65 p-4 sm:p-5">
+		<div className="grid min-w-0 grid-cols-1 gap-4">
+			<div className="min-w-0 rounded-[26px] border border-zinc-700/50 bg-greyBg/65 p-4 sm:p-5">
 				<div className="flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between">
 					<div className="min-w-0">
 						<div className="flex items-center gap-3">
@@ -495,7 +495,7 @@ export default function MarkdownEditor({
 						</p>
 					</div>
 
-					<div className="grid gap-2 sm:grid-cols-3 xl:w-[26rem]">
+					<div className="grid grid-cols-1 gap-2 sm:grid-cols-3 xl:w-[26rem]">
 						{modeOptions.map((option) => {
 							const Icon = option.icon;
 							const active = mode === option.value;
@@ -526,7 +526,7 @@ export default function MarkdownEditor({
 
 			<div className={editorGridClass}>
 				{mode !== "preview" ? (
-					<div className="overflow-hidden rounded-[26px] border border-zinc-700/50 bg-darkBg/55">
+					<div className="min-w-0 overflow-hidden rounded-[26px] border border-zinc-700/50 bg-darkBg/55">
 						<div className="flex flex-col gap-2 border-b border-zinc-700/50 px-4 py-4 sm:flex-row sm:items-start sm:justify-between">
 							<div className="min-w-0">
 								<div className="flex items-center gap-2 text-xs uppercase tracking-[0.18em] text-zinc-500">
@@ -565,7 +565,7 @@ export default function MarkdownEditor({
 				) : null}
 
 				{mode !== "write" ? (
-					<div className="overflow-hidden rounded-[26px] border border-zinc-700/50 bg-lessDarkBg/90">
+					<div className="min-w-0 overflow-hidden rounded-[26px] border border-zinc-700/50 bg-lessDarkBg/90">
 						<div className="flex flex-col gap-2 border-b border-zinc-700/50 px-4 py-4 sm:flex-row sm:items-start sm:justify-between">
 							<div className="min-w-0">
 								<div className="flex items-center gap-2 text-xs uppercase tracking-[0.18em] text-zinc-500">

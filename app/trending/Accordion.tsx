@@ -83,7 +83,7 @@ export default function Accordion({ posts }: AccordionProps) {
 	return (
 		<div
 			className={`grid gap-4 transition-[grid-template-columns,grid-template-rows] duration-700 ${
-				isMobile ? "h-[720px]" : "h-[520px]"
+				isMobile ? "h-[720px] grid-cols-1" : "h-[520px]"
 			}`}
 			style={trackStyle}
 			onMouseEnter={() => setIsPaused(true)}
@@ -98,7 +98,7 @@ export default function Accordion({ posts }: AccordionProps) {
 				return (
 					<article
 						key={`${post.title}-${post.author}-${index}`}
-						className={`group relative overflow-hidden rounded-[28px] border border-zinc-700/50 bg-greyBg shadow-lg shadow-zinc-950/20 transition-all duration-500 ${
+						className={`group relative min-w-0 overflow-hidden rounded-[28px] border border-zinc-700/50 bg-greyBg shadow-lg shadow-zinc-950/20 transition-all duration-500 ${
 							isActive ? "shadow-zinc-950/30" : "hover:border-zinc-500/60"
 						}`}
 					>
