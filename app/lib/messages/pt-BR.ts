@@ -710,6 +710,15 @@ export const ptBrMessages = {
 		submitReport: "Enviar denúncia",
 		submitting: "Enviando...",
 		reportValidation: "Preencha todos os campos obrigatórios.",
+		galleryLabel: "Galeria",
+		galleryImageCounter: (current: number, total: number) =>
+			`Imagem ${current} de ${total}`,
+		galleryOpenImage: "Abrir imagem na galeria",
+		galleryZoomIn: "Aumentar zoom",
+		galleryZoomOut: "Diminuir zoom",
+		galleryResetZoom: "Redefinir",
+		galleryOpenNewTab: "Abrir imagem em nova aba",
+		galleryThumbnail: (index: number) => `Miniatura ${index}`,
 	},
 	authValidation: {
 		emailRequired: "Email é obrigatório.",

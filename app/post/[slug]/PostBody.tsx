@@ -1,11 +1,12 @@
 import ReactMarkdown, { defaultUrlTransform } from "react-markdown";
 import { PENDING_IMAGE_PREFIX } from "@/lib/image-upload";
 import {
+	createMarkdownComponents,
 	MARKDOWN_ARTICLE_CLASS,
-	markdownComponents,
 	markdownRehypePlugins,
 	markdownRemarkPlugins,
 } from "@/lib/markdown";
+import PostImageGallery from "@/post/[slug]/PostImageGallery";
 
 function allowMissingUploadImageUrls(url: string) {
 	if (url.startsWith(PENDING_IMAGE_PREFIX)) {
@@ -15,20 +16,33 @@ function allowMissingUploadImageUrls(url: string) {
 	return defaultUrlTransform(url);
 }
 
-export default function PostBody({ markdown }: { markdown: string }) {
+export default function PostBody({
+	markdown,
+	openImageLabel,
+}: {
+	markdown: string;
+	openImageLabel?: string;
+}) {
+	const components = createMarkdownComponents({
+		interactiveImages: true,
+		openImageLabel,
+	});
+
 	return (
-		<article
-			className={MARKDOWN_ARTICLE_CLASS}
-			data-reading-progress-root="true"
-		>
-			<ReactMarkdown
-				remarkPlugins={markdownRemarkPlugins}
-				rehypePlugins={markdownRehypePlugins}
-				urlTransform={allowMissingUploadImageUrls}
-				components={markdownComponents}
+		<PostImageGallery>
+			<article
+				className={MARKDOWN_ARTICLE_CLASS}
+				data-reading-progress-root="true"
 			>
-				{markdown}
-			</ReactMarkdown>
-		</article>
+				<ReactMarkdown
+					remarkPlugins={markdownRemarkPlugins}
+					rehypePlugins={markdownRehypePlugins}
+					urlTransform={allowMissingUploadImageUrls}
+					components={components}
+				>
+					{markdown}
+				</ReactMarkdown>
+			</article>
+		</PostImageGallery>
 	);
 }

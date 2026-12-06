@@ -695,6 +695,15 @@ export const enMessages = {
 		submitReport: "Submit report",
 		submitting: "Submitting...",
 		reportValidation: "Please complete all required fields.",
+		galleryLabel: "Gallery",
+		galleryImageCounter: (current: number, total: number) =>
+			`Image ${current} of ${total}`,
+		galleryOpenImage: "Open image in gallery",
+		galleryZoomIn: "Zoom in",
+		galleryZoomOut: "Zoom out",
+		galleryResetZoom: "Reset",
+		galleryOpenNewTab: "Open image in new tab",
+		galleryThumbnail: (index: number) => `Thumbnail ${index}`,
 	},
 	authValidation: {
 		emailRequired: "Email is required.",

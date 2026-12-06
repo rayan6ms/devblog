@@ -291,6 +291,42 @@ body:has([data-not-found-page]) [data-site-chrome] {
 	font-weight: 700;
 }
 
+dialog:modal {
+	overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+	overflow: hidden;
+	overscroll-behavior: contain;
+}
+
+.post-gallery-dialog {
+	margin: auto;
+	padding: 0;
+	border: 0;
+	max-width: min(80rem, calc(100dvw - 1.5rem));
+	max-height: calc(100dvh - 1.5rem);
+	width: 100%;
+	overflow: hidden;
+}
+
+@media (min-width: 640px) {
+	.post-gallery-dialog {
+		max-width: min(80rem, calc(100dvw - 3rem));
+		max-height: calc(100dvh - 3rem);
+	}
+}
+
+.post-gallery-dialog[open] {
+	display: flex;
+	flex-direction: column;
+}
+
+.post-gallery-dialog::backdrop {
+	background: rgba(14, 17, 26, 0.8);
+	backdrop-filter: blur(6px);
+}
+
 @media (prefers-reduced-motion: reduce) {
 	html {
 		scroll-behavior: auto;

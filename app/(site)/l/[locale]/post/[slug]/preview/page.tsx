@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import Footer from "@/components/Footer";
 import { auth } from "@/lib/auth";
+import { getMessages } from "@/lib/i18n";
 import { DEFAULT_LOCALE, resolveLocale } from "@/lib/i18n-shared";
 import { canEditPost, canViewPost } from "@/lib/post-shared";
 import {
@@ -53,6 +54,7 @@ export default async function PreviewPostPage({
 		notFound();
 	}
 
+	const messages = getMessages(locale);
 	const post = mapPostForPage(postRecord, locale);
 	const canEditCurrentPost = canEditPost(postRecord, session?.user);
 
@@ -71,7 +73,10 @@ export default async function PreviewPostPage({
 
 						<div className="grid min-w-0 grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
 							<div className="min-w-0 w-full max-w-full rounded-[30px] border border-zinc-700/50 bg-lessDarkBg/90 px-4 py-6 shadow-xl shadow-zinc-950/20 sm:px-7 sm:py-7">
-								<PostBody markdown={post.content} />
+								<PostBody
+									markdown={post.content}
+									openImageLabel={messages.post.galleryOpenImage}
+								/>
 							</div>
 
 							<aside className="grid min-w-0 grid-cols-1 gap-6 xl:sticky xl:top-28 xl:self-start">

@@ -717,6 +717,15 @@ export const esMessages = {
 		submitReport: "Enviar reporte",
 		submitting: "Enviando...",
 		reportValidation: "Completa todos los campos obligatorios.",
+		galleryLabel: "Galería",
+		galleryImageCounter: (current: number, total: number) =>
+			`Imagen ${current} de ${total}`,
+		galleryOpenImage: "Abrir imagen en la galería",
+		galleryZoomIn: "Acercar",
+		galleryZoomOut: "Alejar",
+		galleryResetZoom: "Restablecer",
+		galleryOpenNewTab: "Abrir imagen en nueva pestaña",
+		galleryThumbnail: (index: number) => `Miniatura ${index}`,
 	},
 	authValidation: {
 		emailRequired: "El email es obligatorio.",

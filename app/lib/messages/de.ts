@@ -735,6 +735,15 @@ export const deMessages = {
 		submitReport: "Meldung senden",
 		submitting: "Wird gesendet...",
 		reportValidation: "Bitte alle Pflichtfelder ausfüllen.",
+		galleryLabel: "Galerie",
+		galleryImageCounter: (current: number, total: number) =>
+			`Bild ${current} von ${total}`,
+		galleryOpenImage: "Bild in der Galerie öffnen",
+		galleryZoomIn: "Vergrößern",
+		galleryZoomOut: "Verkleinern",
+		galleryResetZoom: "Zurücksetzen",
+		galleryOpenNewTab: "Bild in neuem Tab öffnen",
+		galleryThumbnail: (index: number) => `Vorschau ${index}`,
 	},
 	authValidation: {
 		...enMessages.authValidation,

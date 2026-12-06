@@ -701,6 +701,15 @@ export const jaMessages = {
 		submitReport: "報告を送信",
 		submitting: "送信中...",
 		reportValidation: "必須項目をすべて入力してください。",
+		galleryLabel: "ギャラリー",
+		galleryImageCounter: (current: number, total: number) =>
+			`画像 ${current} / ${total}`,
+		galleryOpenImage: "ギャラリーで画像を開く",
+		galleryZoomIn: "拡大",
+		galleryZoomOut: "縮小",
+		galleryResetZoom: "リセット",
+		galleryOpenNewTab: "新しいタブで画像を開く",
+		galleryThumbnail: (index: number) => `サムネイル ${index}`,
 	},
 	authValidation: {
 		emailRequired: "メールアドレスは必須です。",

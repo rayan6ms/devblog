@@ -731,6 +731,15 @@ export const frMessages = {
 		submitReport: "Envoyer le signalement",
 		submitting: "Envoi...",
 		reportValidation: "Veuillez remplir tous les champs obligatoires.",
+		galleryLabel: "Galerie",
+		galleryImageCounter: (current: number, total: number) =>
+			`Image ${current} sur ${total}`,
+		galleryOpenImage: "Ouvrir l’image dans la galerie",
+		galleryZoomIn: "Zoomer",
+		galleryZoomOut: "Dézoomer",
+		galleryResetZoom: "Réinitialiser",
+		galleryOpenNewTab: "Ouvrir l’image dans un nouvel onglet",
+		galleryThumbnail: (index: number) => `Miniature ${index}`,
 	},
 	authValidation: {
 		emailRequired: "L'email est requis.",

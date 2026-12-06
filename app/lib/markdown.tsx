@@ -1,5 +1,6 @@
 /* eslint-disable @next/next/no-img-element */
 import { Children, isValidElement, type ReactNode } from "react";
+import { FaMagnifyingGlassPlus } from "react-icons/fa6";
 import type { Components } from "react-markdown";
 import rehypeHighlight from "rehype-highlight";
 import remarkGfm from "remark-gfm";
@@ -9,22 +10,45 @@ import { PENDING_IMAGE_PREFIX } from "@/lib/image-upload";
 export const MARKDOWN_ARTICLE_CLASS =
 	"markdown-article min-w-0 w-full max-w-full break-words text-zinc-300 [&_a]:break-words [&_a]:text-wheat [&_a]:underline [&_a]:underline-offset-4 [&_blockquote]:my-6 [&_blockquote]:border-l-2 [&_blockquote]:border-purpleContrast/50 [&_blockquote]:bg-darkBg/35 [&_blockquote]:px-5 [&_blockquote]:py-3 [&_blockquote]:text-zinc-300 [&_h1]:mt-10 [&_h1]:text-3xl [&_h1]:font-somerton [&_h1]:uppercase [&_h1]:text-wheat [&_h2]:mt-10 [&_h2]:text-2xl [&_h2]:font-semibold [&_h2]:text-wheat [&_h3]:mt-8 [&_h3]:text-xl [&_h3]:font-semibold [&_h3]:text-zinc-100 [&_hr]:my-10 [&_hr]:border-zinc-700/60 [&_li]:my-2 [&_ol]:my-6 [&_ol]:pl-6 [&_p]:my-5 [&_p]:text-base [&_p]:leading-8 [&_strong]:text-zinc-100 [&_table]:min-w-full [&_table]:border-collapse [&_tbody_tr]:border-b [&_tbody_tr]:border-zinc-800 [&_td]:border [&_td]:border-zinc-700/50 [&_td]:px-3 [&_td]:py-2 [&_td]:align-top [&_th]:border [&_th]:border-zinc-700/50 [&_th]:bg-darkBg/65 [&_th]:px-3 [&_th]:py-2 [&_th]:text-left [&_th]:align-top [&_ul]:my-6 [&_ul]:list-disc [&_ul]:pl-6";
 
-export const markdownRemarkPlugins: PluggableList = [remarkGfm];
-
-export const markdownRehypePlugins: PluggableList = [
-	[rehypeHighlight, { detect: true }],
-];
-
 type MarkdownComponentOptions = {
 	resolveImageSrc?: (src: string) => string;
+	interactiveImages?: boolean;
+	openImageLabel?: string;
 };
 
 type MarkdownNode = {
 	type?: string;
 	tagName?: string;
 	value?: string;
+	properties?: Record<string, unknown>;
 	children?: MarkdownNode[];
 };
+
+function markLinkedImages() {
+	return (tree: MarkdownNode) => {
+		const walk = (node: MarkdownNode, insideLink: boolean) => {
+			const nextInsideLink =
+				insideLink || (node.type === "element" && node.tagName === "a");
+			if (node.type === "element" && node.tagName === "img" && insideLink) {
+				node.properties = {
+					...(node.properties || {}),
+					dataGalleryLinked: "true",
+				};
+			}
+			for (const child of node.children || []) {
+				walk(child, nextInsideLink);
+			}
+		};
+		walk(tree, false);
+	};
+}
+
+export const markdownRemarkPlugins: PluggableList = [remarkGfm];
+
+export const markdownRehypePlugins: PluggableList = [
+	[rehypeHighlight, { detect: true }],
+	markLinkedImages,
+];
 
 function getCodeLanguage(children: ReactNode) {
 	for (const child of Children.toArray(children)) {
@@ -85,6 +109,8 @@ function isImageOnlyParagraphNode(node?: MarkdownNode) {
 
 export function createMarkdownComponents({
 	resolveImageSrc,
+	interactiveImages = false,
+	openImageLabel = "Open image in gallery",
 }: MarkdownComponentOptions = {}): Components {
 	return {
 		a({ node: _node, ...props }) {
@@ -123,7 +149,7 @@ export function createMarkdownComponents({
 				</div>
 			);
 		},
-		img({ alt, src }) {
+		img({ node, alt, src }) {
 			if (typeof src !== "string" || !src) {
 				return null;
 			}
@@ -145,6 +171,43 @@ export function createMarkdownComponents({
 								{resolvedSrc}
 							</code>
 						</div>
+					</figure>
+				);
+			}
+
+			const nodeProperties = (node as MarkdownNode | undefined)?.properties;
+			const isInsideLink =
+				nodeProperties?.dataGalleryLinked === "true" ||
+				nodeProperties?.["data-gallery-linked"] === "true";
+
+			if (interactiveImages && !isInsideLink) {
+				return (
+					<figure className="my-8 flex min-w-0 max-w-full flex-col items-center gap-3">
+						<button
+							type="button"
+							data-post-gallery-trigger="true"
+							aria-label={alt ? `${openImageLabel}: ${alt}` : openImageLabel}
+							className="group relative inline-flex max-w-full cursor-zoom-in overflow-hidden rounded-[24px] border border-zinc-700/50 bg-darkBg/45 shadow-lg shadow-zinc-950/15 transition-colors hover:border-purpleContrast/60 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-purpleContrast"
+						>
+							<img
+								src={resolvedSrc}
+								alt={alt || ""}
+								loading="lazy"
+								decoding="async"
+								className="max-h-[32rem] w-auto max-w-full object-contain transition-transform duration-300 group-hover:scale-[1.015]"
+							/>
+							<span
+								aria-hidden="true"
+								className="pointer-events-none absolute bottom-3 right-3 inline-flex h-9 w-9 items-center justify-center rounded-full border border-zinc-500/40 bg-darkBg/80 text-wheat opacity-0 shadow-md backdrop-blur-sm transition-opacity duration-200 group-hover:opacity-100 group-focus-visible:opacity-100"
+							>
+								<FaMagnifyingGlassPlus className="h-4 w-4" />
+							</span>
+						</button>
+						{alt ? (
+							<figcaption className="max-w-full break-words text-center text-sm text-zinc-500">
+								{alt}
+							</figcaption>
+						) : null}
 					</figure>
 				);
 			}

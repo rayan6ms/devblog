@@ -142,7 +142,10 @@ export default async function Page({ params }: PostPageProps) {
 						<div className="grid min-w-0 grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
 							<div className="min-w-0 w-full max-w-full rounded-[30px] border border-zinc-700/50 bg-lessDarkBg/90 px-4 py-6 shadow-xl shadow-zinc-950/20 sm:px-7 sm:py-7">
 								<ReadingProgressTracker postId={post.id} postSlug={post.slug} />
-								<PostBody markdown={post.content} />
+								<PostBody
+									markdown={post.content}
+									openImageLabel={messages.post.galleryOpenImage}
+								/>
 								<CommentSection postId={post.id} initialComments={comments} />
 							</div>
 

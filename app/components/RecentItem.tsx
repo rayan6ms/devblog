@@ -79,7 +79,7 @@ export default function RecentItem({
 	return (
 		<LocalizedLink
 			href={getPostHref(post)}
-			className={`group flex h-fit flex-col overflow-hidden border border-zinc-700/50 bg-greyBg/70 shadow-lg shadow-zinc-950/10 transition-colors duration-300 hover:bg-[#1d2026] ${cardRadiusClass} ${
+			className={`group flex ${isBig && fluid ? "h-fit lg:h-full xxl:h-fit" : "h-fit"} flex-col overflow-hidden border border-zinc-700/50 bg-greyBg/70 shadow-lg shadow-zinc-950/10 transition-colors duration-300 hover:bg-[#1d2026] ${cardRadiusClass} ${
 				fluid
 					? "w-full max-w-none"
 					: "w-full max-w-[360px] sm:max-w-[460px] md:max-w-[360px] lg:max-w-[420px]"
@@ -98,7 +98,7 @@ export default function RecentItem({
 				className={`relative w-full border-b border-zinc-700/50 ${imageRadiusClass} ${
 					isBig
 						? fluid
-							? "h-[320px] lg:h-[420px] xxl:h-[520px]"
+							? "h-[320px] lg:h-auto lg:min-h-[420px] lg:flex-1 xxl:flex-none xxl:h-[520px]"
 							: "h-[280px] sm:h-[340px] lg:h-[380px] xxl:h-[550px]"
 						: fluid
 							? compact
@@ -107,9 +107,7 @@ export default function RecentItem({
 							: "h-[220px] sm:h-[270px] xxl:h-[210px]"
 				}`}
 			>
-				<div
-					className={`relative h-full w-full overflow-hidden ${imageRadiusClass}`}
-				>
+				<div className={`absolute inset-0 overflow-hidden ${imageRadiusClass}`}>
 					<Image
 						src={image}
 						alt={imageAlt}

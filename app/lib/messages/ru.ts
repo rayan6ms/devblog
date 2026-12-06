@@ -732,6 +732,15 @@ export const ruMessages = {
 		submitReport: "Отправить жалобу",
 		submitting: "Отправка...",
 		reportValidation: "Пожалуйста, заполните все обязательные поля.",
+		galleryLabel: "Галерея",
+		galleryImageCounter: (current: number, total: number) =>
+			`Изображение ${current} из ${total}`,
+		galleryOpenImage: "Открыть изображение в галерее",
+		galleryZoomIn: "Увеличить",
+		galleryZoomOut: "Уменьшить",
+		galleryResetZoom: "Сбросить",
+		galleryOpenNewTab: "Открыть изображение в новой вкладке",
+		galleryThumbnail: (index: number) => `Миниатюра ${index}`,
 	},
 	authValidation: {
 		...enMessages.authValidation,
