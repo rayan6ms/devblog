@@ -123,17 +123,13 @@ function RootDocument() {
 				/>
 			</head>
 			<body className="font-sans">
-				{messages ? (
-					<LocaleProvider locale={locale} messages={messages}>
-						<HotkeysProvider>
-							<Header />
-							<NavBar />
-							<Outlet />
-						</HotkeysProvider>
-					</LocaleProvider>
-				) : (
-					<Outlet />
-				)}
+				<LocaleProvider locale={locale} messages={messages}>
+					<HotkeysProvider>
+						<Header />
+						<NavBar />
+						<Outlet />
+					</HotkeysProvider>
+				</LocaleProvider>
 				{import.meta.env.DEV && mounted ? (
 					<Suspense fallback={null}>
 						<Devtools />

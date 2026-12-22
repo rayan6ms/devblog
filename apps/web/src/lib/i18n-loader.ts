@@ -1,7 +1,7 @@
 import type { Locale } from "@/lib/i18n-shared";
-import type { MessageDictionary } from "@/lib/messages/en";
+import { enMessages, type MessageDictionary } from "@/lib/messages/en";
 
-const cache = new Map<Locale, MessageDictionary>();
+const cache = new Map<Locale, MessageDictionary>([["en", enMessages]]);
 
 export async function loadMessages(locale: Locale): Promise<MessageDictionary> {
 	const cached = cache.get(locale);
@@ -30,7 +30,7 @@ export async function loadMessages(locale: Locale): Promise<MessageDictionary> {
 			loaded = (await import("@/lib/messages/ja")).jaMessages;
 			break;
 		default:
-			loaded = (await import("@/lib/messages/en")).enMessages;
+			loaded = enMessages;
 			break;
 	}
 
@@ -38,6 +38,6 @@ export async function loadMessages(locale: Locale): Promise<MessageDictionary> {
 	return loaded;
 }
 
-export function getLoadedMessages(locale: Locale): MessageDictionary | undefined {
-	return cache.get(locale);
+export function getLoadedMessages(locale: Locale): MessageDictionary {
+	return cache.get(locale) ?? enMessages;
 }
