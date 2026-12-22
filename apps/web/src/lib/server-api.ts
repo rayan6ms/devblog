@@ -1,5 +1,9 @@
 import { createServerFn } from "@tanstack/react-start";
-import { getCookie, getRequestHeader } from "@tanstack/react-start/server";
+import {
+	getCookie,
+	getRequestHeader,
+	getRequestUrl,
+} from "@tanstack/react-start/server";
 import type {
 	AdminManagedUser,
 	AdminPendingPost,
@@ -23,8 +27,31 @@ import {
 import type { IPost } from "@/lib/posts-client";
 import { renderArticleMarkdownHtml } from "@/lib/render-markdown.server";
 
-function getForwardCookieHeader() {
-	return getRequestHeader("cookie") || undefined;
+function getServerFetchOptions() {
+	const cookieHeader = getRequestHeader("cookie") || undefined;
+	const headers = new Headers();
+	const bypassHeader = getRequestHeader("x-vercel-protection-bypass");
+	if (bypassHeader) {
+		headers.set("x-vercel-protection-bypass", bypassHeader);
+	}
+
+	let baseUrl: string | undefined;
+	if (!process.env.API_INTERNAL_URL && process.env.VERCEL) {
+		try {
+			baseUrl = getRequestUrl({
+				xForwardedHost: true,
+				xForwardedProto: true,
+			}).origin;
+		} catch {
+			// Fall back to getServerApiBaseUrl() (VERCEL_URL / localhost).
+		}
+	}
+
+	return {
+		baseUrl,
+		cookieHeader,
+		headers,
+	};
 }
 
 function asPosts(items: Array<PostListItem> | null | undefined): IPost[] {
@@ -50,9 +77,10 @@ export const resolveRequestLocaleServerFn = createServerFn({ method: "GET" })
 
 export const getSessionServerFn = createServerFn({ method: "GET" }).handler(
 	async (): Promise<AuthSessionState> => {
-		const res = await apiFetchJson<AuthSessionState>("/api/auth/session", {
-			cookieHeader: getForwardCookieHeader(),
-		});
+		const res = await apiFetchJson<AuthSessionState>(
+			"/api/auth/session",
+			getServerFetchOptions(),
+		);
 		if (!res.ok || !res.data) {
 			return { authenticated: false, user: null, providers: [] };
 		}
@@ -69,7 +97,7 @@ export const getHomeCatalogsServerFn = createServerFn({ method: "GET" })
 	.handler(async ({ data }) => {
 		const res = await apiFetchJson<HomeCatalogsResponse>(
 			`/api/post/home?lang=${encodeURIComponent(data.lang)}`,
-			{ cookieHeader: getForwardCookieHeader() },
+			getServerFetchOptions(),
 		);
 		return {
 			popular: asPosts(res.data?.popular),
@@ -101,7 +129,7 @@ export const getPostCatalogServerFn = createServerFn({ method: "GET" })
 
 		const res = await apiFetchJson<PostCatalogResponse>(
 			`/api/post?${params.toString()}`,
-			{ cookieHeader: getForwardCookieHeader() },
+			getServerFetchOptions(),
 		);
 		return {
 			posts: asPosts(res.data?.posts),
@@ -114,7 +142,7 @@ export const getTagCatalogServerFn = createServerFn({ method: "GET" })
 	.handler(async ({ data }) => {
 		const res = await apiFetchJson<PostTagCatalogResponse>(
 			`/api/post/tags?lang=${encodeURIComponent(data.lang)}`,
-			{ cookieHeader: getForwardCookieHeader() },
+			getServerFetchOptions(),
 		);
 		return {
 			mainTags: res.data?.mainTags ?? [],
@@ -126,9 +154,7 @@ export const getPostMainTagsServerFn = createServerFn({ method: "GET" }).handler
 	async (): Promise<string[]> => {
 		const res = await apiFetchJson<{ mainTags: string[] | null }>(
 			"/api/post/main-tags",
-			{
-				cookieHeader: getForwardCookieHeader(),
-			},
+			getServerFetchOptions(),
 		);
 		return res.ok && res.data?.mainTags ? res.data.mainTags : [];
 	},
@@ -144,7 +170,7 @@ export const getPostBundleServerFn = createServerFn({ method: "GET" })
 		const [res, messages] = await Promise.all([
 			apiFetchJson<PostPageBundle>(
 				`/api/post/${encodeURIComponent(data.slug)}/bundle?lang=${encodeURIComponent(data.lang)}`,
-				{ cookieHeader: getForwardCookieHeader() },
+				getServerFetchOptions(),
 			),
 			loadMessages(data.lang),
 		]);
@@ -169,7 +195,7 @@ export const getPostEditBundleServerFn = createServerFn({ method: "GET" })
 		}): Promise<{ status: number; bundle: PostEditBundle | null }> => {
 			const res = await apiFetchJson<PostEditBundle>(
 				`/api/post/${encodeURIComponent(data.slug)}/edit-bundle`,
-				{ cookieHeader: getForwardCookieHeader() },
+				getServerFetchOptions(),
 			);
 			return { status: res.status, bundle: res.ok ? res.data : null };
 		},
@@ -180,7 +206,7 @@ export const getUserProfileServerFn = createServerFn({ method: "GET" })
 	.handler(async ({ data }): Promise<ProfileUser | null> => {
 		const res = await apiFetchJson<ProfileUser>(
 			`/api/user/${encodeURIComponent(data.slug)}`,
-			{ cookieHeader: getForwardCookieHeader() },
+			getServerFetchOptions(),
 		);
 		return res.ok ? res.data : null;
 	});
@@ -194,7 +220,7 @@ export const getAdminUsersServerFn = createServerFn({ method: "GET" }).handler(
 		const res = await apiFetchJson<{
 			users: AdminManagedUser[] | null;
 			pendingReviewPosts: AdminPendingPost[] | null;
-		}>("/api/admin/users", { cookieHeader: getForwardCookieHeader() });
+		}>("/api/admin/users", getServerFetchOptions());
 		return {
 			status: res.status,
 			users: res.ok && res.data?.users ? res.data.users : [],

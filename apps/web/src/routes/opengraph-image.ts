@@ -4,7 +4,7 @@ import { createSiteOgImageResponse } from "@/lib/og-image";
 export const Route = createFileRoute("/opengraph-image")({
 	server: {
 		handlers: {
-			GET: async () => createSiteOgImageResponse(),
+			GET: async ({ request }) => createSiteOgImageResponse(request),
 		},
 	},
 });

@@ -4,6 +4,7 @@ import { Resvg } from "@resvg/resvg-js";
 import type { ReactNode } from "react";
 import satori from "satori";
 import { enMessages } from "@/lib/messages/en";
+import { getSiteUrl } from "@/lib/seo";
 
 export const OG_IMAGE_SIZE = {
 	width: 1200,
@@ -18,20 +19,55 @@ const TAG_PILLS = [
 
 let fontsPromise: Promise<[Buffer, Buffer, Buffer]> | null = null;
 
-function loadOgFonts() {
+async function readOgFont(filename: string, request?: Request): Promise<Buffer> {
+	const diskCandidates = [
+		path.join(process.cwd(), "public", "fonts", filename),
+		path.join(process.cwd(), ".output", "public", "fonts", filename),
+	];
+	for (const filePath of diskCandidates) {
+		try {
+			return await readFile(filePath);
+		} catch {
+			// Try next candidate or remote static asset on serverless deployments.
+		}
+	}
+
+	const origin = request ? new URL(request.url).origin : getSiteUrl();
+	const headers = new Headers();
+	const cookie = request?.headers.get("cookie");
+	if (cookie) {
+		headers.set("cookie", cookie);
+	}
+	const bypass = request?.headers.get("x-vercel-protection-bypass");
+	if (bypass) {
+		headers.set("x-vercel-protection-bypass", bypass);
+	}
+
+	const response = await fetch(`${origin}/fonts/${filename}`, { headers });
+	if (!response.ok) {
+		throw new Error(`Failed to fetch OG font ${filename} (${response.status})`);
+	}
+	return Buffer.from(await response.arrayBuffer());
+}
+
+function loadOgFonts(request?: Request) {
 	if (!fontsPromise) {
-		const fontsDir = path.join(process.cwd(), "public", "fonts");
 		fontsPromise = Promise.all([
-			readFile(path.join(fontsDir, "SomertonDense-Regular.otf")),
-			readFile(path.join(fontsDir, "IBMPlexSans-Regular.woff")),
-			readFile(path.join(fontsDir, "IBMPlexSans-SemiBold.woff")),
-		]);
+			readOgFont("SomertonDense-Regular.otf", request),
+			readOgFont("IBMPlexSans-Regular.woff", request),
+			readOgFont("IBMPlexSans-SemiBold.woff", request),
+		]).catch((err) => {
+			fontsPromise = null;
+			throw err;
+		});
 	}
 	return fontsPromise;
 }
 
-export async function createSiteOgImageResponse(): Promise<Response> {
-	const [somerton, plexRegular, plexSemiBold] = await loadOgFonts();
+export async function createSiteOgImageResponse(
+	request?: Request,
+): Promise<Response> {
+	const [somerton, plexRegular, plexSemiBold] = await loadOgFonts(request);
 
 	const element = {
 		type: "div",

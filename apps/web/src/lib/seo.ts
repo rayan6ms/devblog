@@ -39,7 +39,10 @@ export function getSiteUrl() {
 	}
 	return (
 		normalizeSiteUrl(process.env.SITE_URL) ||
+		normalizeSiteUrl(process.env.NEXT_PUBLIC_SITE_URL) ||
 		normalizeSiteUrl(process.env.VITE_SITE_URL) ||
+		normalizeSiteUrl(process.env.VERCEL_PROJECT_PRODUCTION_URL) ||
+		normalizeSiteUrl(process.env.VERCEL_URL) ||
 		"http://localhost:3000"
 	);
 }

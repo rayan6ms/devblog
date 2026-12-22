@@ -5,6 +5,7 @@ import (
 	"bufio"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -37,9 +38,14 @@ type Config struct {
 func Load() Config {
 	loadDotEnv(".env", "../.env", "../../.env")
 
+	vercelProdURL := normalizeOrigin(os.Getenv("VERCEL_PROJECT_PRODUCTION_URL"))
+	vercelURL := normalizeOrigin(os.Getenv("VERCEL_URL"))
+
 	siteURL := strings.TrimRight(firstNonEmpty(
 		os.Getenv("SITE_URL"),
 		os.Getenv("NEXT_PUBLIC_SITE_URL"),
+		vercelProdURL,
+		vercelURL,
 		"http://localhost:3000",
 	), "/")
 
@@ -60,15 +66,9 @@ func Load() Config {
 	authSecret := firstNonEmpty(os.Getenv("AUTH_SECRET"), os.Getenv("NEXTAUTH_SECRET"))
 
 	corsRaw := firstNonEmpty(os.Getenv("CORS_ALLOWED_ORIGINS"), siteURL+",http://localhost:3000,http://127.0.0.1:3000")
-	var corsOrigins []string
-	for _, entry := range strings.Split(corsRaw, ",") {
-		trimmed := strings.TrimRight(strings.TrimSpace(entry), "/")
-		if trimmed != "" {
-			corsOrigins = append(corsOrigins, trimmed)
-		}
-	}
+	corsOrigins := parseOrigins(corsRaw, vercelProdURL, vercelURL)
 
-	secureCookies := strings.HasPrefix(siteURL, "https://")
+	secureCookies := strings.HasPrefix(siteURL, "https://") || os.Getenv("VERCEL") != ""
 	if raw := strings.TrimSpace(os.Getenv("SECURE_COOKIES")); raw != "" {
 		secureCookies = strings.EqualFold(raw, "true") || raw == "1"
 	}
@@ -104,6 +104,34 @@ func firstNonEmpty(values ...string) string {
 		}
 	}
 	return ""
+}
+
+func normalizeOrigin(raw string) string {
+	trimmed := strings.TrimRight(strings.TrimSpace(raw), "/")
+	if trimmed == "" {
+		return ""
+	}
+	if strings.HasPrefix(trimmed, "http://") || strings.HasPrefix(trimmed, "https://") {
+		return trimmed
+	}
+	return "https://" + trimmed
+}
+
+func parseOrigins(csv string, extras ...string) []string {
+	var origins []string
+	appendUnique := func(value string) {
+		trimmed := strings.TrimRight(strings.TrimSpace(value), "/")
+		if trimmed != "" && !slices.Contains(origins, trimmed) {
+			origins = append(origins, trimmed)
+		}
+	}
+	for _, entry := range strings.Split(csv, ",") {
+		appendUnique(entry)
+	}
+	for _, extra := range extras {
+		appendUnique(extra)
+	}
+	return origins
 }
 
 func loadDotEnv(candidates ...string) {

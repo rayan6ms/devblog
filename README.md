@@ -41,6 +41,15 @@ bun run check        # Run ohmygo gate (audit, fmt, vet, lint, race tests, vuln)
 bun run publish:post -- --dry-run drafts/<slug>
 ```
 
+## Vercel Deployment (Vercel Services)
+
+Root [`vercel.json`](./vercel.json) configures both services in a single Vercel project:
+
+- **`web`** (`apps/web`): TanStack Start + Nitro targeting Vercel's `bun1.x` runtime
+- **`api`** (`apps/api`): Native Go service (`cmd/api/main.go`) receiving `/api/*`, `/feed.xml`, `/sitemap.xml`, and `/healthz`
+
+If upgrading an existing Vercel project previously set to the Next.js preset, set **Settings → Build & Development Settings → Framework Preset** to **Other** (and clear any custom Build/Install/Output overrides) so Vercel uses `vercel.json` Services. Existing `DATABASE_URL` / `POSTGRES_URL`, `AUTH_*`, `BLOB_READ_WRITE_TOKEN`, and `SITE_URL` env vars work as-is.
+
 ## Container Deployment
 
 ```bash

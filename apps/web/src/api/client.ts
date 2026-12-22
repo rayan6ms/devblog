@@ -3,11 +3,18 @@ import { client } from "@/api/generated/client.gen";
 const DEFAULT_SERVER_API_URL = "http://localhost:8080";
 
 export function getServerApiBaseUrl() {
-	return (
-		process.env.API_INTERNAL_URL ||
-		process.env.VITE_API_URL ||
-		DEFAULT_SERVER_API_URL
-	).replace(/\/$/, "");
+	if (process.env.API_INTERNAL_URL) {
+		return process.env.API_INTERNAL_URL.replace(/\/$/, "");
+	}
+	if (process.env.VITE_API_URL) {
+		return process.env.VITE_API_URL.replace(/\/$/, "");
+	}
+	if (process.env.VERCEL_URL) {
+		const raw = process.env.VERCEL_URL.trim();
+		const withScheme = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
+		return withScheme.replace(/\/$/, "");
+	}
+	return DEFAULT_SERVER_API_URL;
 }
 
 export function configureBrowserApiClient() {
@@ -29,19 +36,23 @@ export { client };
 
 export async function apiFetchJson<T>(
 	path: string,
-	init?: RequestInit & { cookieHeader?: string },
+	init?: RequestInit & { cookieHeader?: string; baseUrl?: string },
 ): Promise<{ ok: boolean; status: number; data: T | null; error?: string }> {
-	const base = typeof window === "undefined" ? getServerApiBaseUrl() : "";
-	const headers = new Headers(init?.headers);
-	if (init?.cookieHeader) {
-		headers.set("cookie", init.cookieHeader);
+	const { cookieHeader, baseUrl, headers: initHeaders, ...fetchInit } = init ?? {};
+	const base =
+		typeof window === "undefined"
+			? (baseUrl ?? getServerApiBaseUrl()).replace(/\/$/, "")
+			: "";
+	const headers = new Headers(initHeaders);
+	if (cookieHeader) {
+		headers.set("cookie", cookieHeader);
 	}
-	if (init?.body && !(init.body instanceof FormData) && !headers.has("content-type")) {
+	if (fetchInit.body && !(fetchInit.body instanceof FormData) && !headers.has("content-type")) {
 		headers.set("content-type", "application/json");
 	}
 
 	const response = await fetch(`${base}${path}`, {
-		...init,
+		...fetchInit,
 		headers,
 		credentials: typeof window === "undefined" ? undefined : "include",
 	});
