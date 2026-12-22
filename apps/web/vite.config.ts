@@ -1,0 +1,45 @@
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import tailwindcss from "@tailwindcss/vite";
+import { tanstackStart } from "@tanstack/react-start/plugin/vite";
+import viteReact from "@vitejs/plugin-react";
+import { nitro } from "nitro/vite";
+import { defineConfig } from "vite";
+
+const rootDir = path.dirname(fileURLToPath(import.meta.url));
+const apiTarget = process.env.API_INTERNAL_URL || process.env.VITE_API_URL || "http://localhost:8080";
+
+export default defineConfig({
+	resolve: {
+		alias: {
+			"@": path.resolve(rootDir, "src"),
+		},
+	},
+	server: {
+		port: 3000,
+		proxy: {
+			"/api": {
+				target: apiTarget,
+				changeOrigin: true,
+			},
+			"/feed.xml": {
+				target: apiTarget,
+				changeOrigin: true,
+			},
+			"/sitemap.xml": {
+				target: apiTarget,
+				changeOrigin: true,
+			},
+		},
+	},
+	plugins: [
+		tailwindcss(),
+		tanstackStart({
+			srcDirectory: "src",
+		}),
+		nitro({
+			preset: "bun",
+		}),
+		viteReact(),
+	],
+});

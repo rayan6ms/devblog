@@ -1,0 +1,179 @@
+import { createServerFn } from "@tanstack/react-start";
+import { getCookie, getRequestHeader } from "@tanstack/react-start/server";
+import type {
+	AdminManagedUser,
+	HomeCatalogsResponse,
+	PostCatalogResponse,
+	PostEditBundle,
+	PostListItem,
+	PostPageBundle,
+	PostTagCatalogResponse,
+	ProfileUser,
+} from "@/api/generated/types.gen";
+import { apiFetchJson } from "@/api/client";
+import type { AuthSessionState } from "@/lib/auth-client";
+import {
+	DEFAULT_LOCALE,
+	LOCALE_COOKIE,
+	type Locale,
+	resolveLocale,
+} from "@/lib/i18n-shared";
+import type { IPost } from "@/lib/posts-client";
+
+function getForwardCookieHeader() {
+	return getRequestHeader("cookie") || undefined;
+}
+
+function asPosts(items: Array<PostListItem> | null | undefined): IPost[] {
+	return (items ?? []).map((item) => ({
+		...item,
+		tags: item.tags ?? [],
+	}));
+}
+
+export const resolveRequestLocaleServerFn = createServerFn({ method: "GET" })
+	.validator((input: { lang?: string } | undefined) => input ?? {})
+	.handler(async ({ data }): Promise<Locale> => {
+		const fromQuery = resolveLocale(data.lang);
+		if (fromQuery) {
+			return fromQuery;
+		}
+		const fromCookie = resolveLocale(getCookie(LOCALE_COOKIE));
+		if (fromCookie) {
+			return fromCookie;
+		}
+		return DEFAULT_LOCALE;
+	});
+
+export const getSessionServerFn = createServerFn({ method: "GET" }).handler(
+	async (): Promise<AuthSessionState> => {
+		const res = await apiFetchJson<AuthSessionState>("/api/auth/session", {
+			cookieHeader: getForwardCookieHeader(),
+		});
+		if (!res.ok || !res.data) {
+			return { authenticated: false, user: null, providers: [] };
+		}
+		return {
+			authenticated: Boolean(res.data.authenticated),
+			user: res.data.user ?? null,
+			providers: res.data.providers ?? [],
+		};
+	},
+);
+
+export const getHomeCatalogsServerFn = createServerFn({ method: "GET" })
+	.validator((input: { lang: Locale }) => input)
+	.handler(async ({ data }) => {
+		const res = await apiFetchJson<HomeCatalogsResponse>(
+			`/api/post/home?lang=${encodeURIComponent(data.lang)}`,
+			{ cookieHeader: getForwardCookieHeader() },
+		);
+		return {
+			popular: asPosts(res.data?.popular),
+			recent: asPosts(res.data?.recent),
+			recommended: asPosts(res.data?.recommended),
+			trending: asPosts(res.data?.trending),
+		};
+	});
+
+export const getPostCatalogServerFn = createServerFn({ method: "GET" })
+	.validator(
+		(input: {
+			lang: Locale;
+			sort?: string;
+			q?: string;
+			tags?: string[];
+			page?: number;
+			limit?: number;
+		}) => input,
+	)
+	.handler(async ({ data }) => {
+		const params = new URLSearchParams();
+		params.set("lang", data.lang);
+		if (data.sort) params.set("sort", data.sort);
+		if (data.q) params.set("q", data.q);
+		if (data.tags?.length) params.set("tags", data.tags.join(","));
+		if (data.page) params.set("page", String(data.page));
+		if (data.limit) params.set("limit", String(data.limit));
+
+		const res = await apiFetchJson<PostCatalogResponse>(
+			`/api/post?${params.toString()}`,
+			{ cookieHeader: getForwardCookieHeader() },
+		);
+		return {
+			posts: asPosts(res.data?.posts),
+			total: res.data?.total ?? 0,
+		};
+	});
+
+export const getTagCatalogServerFn = createServerFn({ method: "GET" })
+	.validator((input: { lang: Locale }) => input)
+	.handler(async ({ data }) => {
+		const res = await apiFetchJson<PostTagCatalogResponse>(
+			`/api/post/tags?lang=${encodeURIComponent(data.lang)}`,
+			{ cookieHeader: getForwardCookieHeader() },
+		);
+		return {
+			mainTags: res.data?.mainTags ?? [],
+			otherTags: res.data?.otherTags ?? [],
+		};
+	});
+
+export const getPostMainTagsServerFn = createServerFn({ method: "GET" }).handler(
+	async (): Promise<string[]> => {
+		const res = await apiFetchJson<{ mainTags: string[] | null }>(
+			"/api/post/main-tags",
+			{
+				cookieHeader: getForwardCookieHeader(),
+			},
+		);
+		return res.ok && res.data?.mainTags ? res.data.mainTags : [];
+	},
+);
+
+export const getPostBundleServerFn = createServerFn({ method: "GET" })
+	.validator((input: { slug: string; lang: Locale }) => input)
+	.handler(async ({ data }): Promise<PostPageBundle | null> => {
+		const res = await apiFetchJson<PostPageBundle>(
+			`/api/post/${encodeURIComponent(data.slug)}/bundle?lang=${encodeURIComponent(data.lang)}`,
+			{ cookieHeader: getForwardCookieHeader() },
+		);
+		return res.ok ? res.data : null;
+	});
+
+export const getPostEditBundleServerFn = createServerFn({ method: "GET" })
+	.validator((input: { slug: string }) => input)
+	.handler(
+		async ({
+			data,
+		}): Promise<{ status: number; bundle: PostEditBundle | null }> => {
+			const res = await apiFetchJson<PostEditBundle>(
+				`/api/post/${encodeURIComponent(data.slug)}/edit-bundle`,
+				{ cookieHeader: getForwardCookieHeader() },
+			);
+			return { status: res.status, bundle: res.ok ? res.data : null };
+		},
+	);
+
+export const getUserProfileServerFn = createServerFn({ method: "GET" })
+	.validator((input: { slug: string }) => input)
+	.handler(async ({ data }): Promise<ProfileUser | null> => {
+		const res = await apiFetchJson<ProfileUser>(
+			`/api/user/${encodeURIComponent(data.slug)}`,
+			{ cookieHeader: getForwardCookieHeader() },
+		);
+		return res.ok ? res.data : null;
+	});
+
+export const getAdminUsersServerFn = createServerFn({ method: "GET" }).handler(
+	async (): Promise<{ status: number; users: AdminManagedUser[] }> => {
+		const res = await apiFetchJson<{ users: AdminManagedUser[] | null }>(
+			"/api/admin/users",
+			{ cookieHeader: getForwardCookieHeader() },
+		);
+		return {
+			status: res.status,
+			users: res.ok && res.data?.users ? res.data.users : [],
+		};
+	},
+);

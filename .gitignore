@@ -36,6 +36,10 @@ package-lock.json
 next-env.d.ts
 
 /app/generated/prisma
+apps/web/.output/
+apps/web/node_modules/
+apps/web/dist/
+apps/api/bin/
 docs/
 .gitignore
 

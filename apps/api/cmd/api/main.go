@@ -1,0 +1,156 @@
+// Command api runs the DevBlog Go backend server, OpenAPI exporter, or post publisher CLI.
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"github.com/rayan6ms/devblog/apps/api/internal/api"
+	"github.com/rayan6ms/devblog/apps/api/internal/auth"
+	"github.com/rayan6ms/devblog/apps/api/internal/config"
+	"github.com/rayan6ms/devblog/apps/api/internal/publish"
+	"github.com/rayan6ms/devblog/apps/api/internal/storage"
+	"github.com/rayan6ms/devblog/apps/api/internal/store"
+)
+
+func main() {
+	if err := run(os.Args[1:]); err != nil {
+		fmt.Fprintf(os.Stderr, "error: %v\n", err)
+		os.Exit(1)
+	}
+}
+
+func run(args []string) error {
+	cmd := "serve"
+	var rest []string
+	if len(args) > 0 && args[0][0] != '-' {
+		cmd = args[0]
+		rest = args[1:]
+	} else {
+		rest = args
+	}
+
+	switch cmd {
+	case "serve":
+		return runServe()
+	case "openapi":
+		return runOpenAPI()
+	case "publish":
+		return runPublish(rest)
+	default:
+		return fmt.Errorf("unknown subcommand %q (expected serve, openapi, or publish)", cmd)
+	}
+}
+
+func runOpenAPI() error {
+	cfg := config.Load()
+	srv := api.NewServer(cfg, nil, auth.NewManager(cfg), nil, slog.Default())
+	spec, err := srv.OpenAPIJSON()
+	if err != nil {
+		return fmt.Errorf("generate openapi spec: %w", err)
+	}
+	_, err = os.Stdout.Write(append(spec, '\n'))
+	return err
+}
+
+func runPublish(args []string) error {
+	fs := flag.NewFlagSet("publish", flag.ContinueOnError)
+	dryRun := fs.Bool("dry-run", false, "Validate bundle without uploading or writing to Postgres")
+	reupload := fs.Bool("reupload", false, "Ignore .uploaded.json cache and upload images fresh")
+	statusOverride := fs.String("status", "", "Override post status (draft|pending_review|published)")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if fs.NArg() < 1 {
+		return errors.New("usage: api publish [--dry-run] [--reupload] [--status ...] <bundle-dir>")
+	}
+
+	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer cancel()
+
+	cfg := config.Load()
+	if cfg.DatabaseURL == "" {
+		return errors.New("DATABASE_URL is required")
+	}
+	db, err := store.New(ctx, cfg.DatabaseURL, cfg.OwnerEmail)
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+
+	media, err := storage.New(ctx, cfg)
+	if err != nil {
+		return err
+	}
+
+	return publish.Run(ctx, cfg, db, media, publish.Options{
+		BundleDir:      fs.Arg(0),
+		DryRun:         *dryRun,
+		Reupload:       *reupload,
+		StatusOverride: *statusOverride,
+		Out:            os.Stdout,
+	})
+}
+
+func runServe() error {
+	logger := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelInfo}))
+	cfg := config.Load()
+
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+
+	var db *store.Store
+	if cfg.DatabaseURL != "" {
+		var err error
+		db, err = store.New(ctx, cfg.DatabaseURL, cfg.OwnerEmail)
+		if err != nil {
+			return fmt.Errorf("connect database: %w", err)
+		}
+		defer db.Close()
+		logger.Info("connected to PostgreSQL")
+	} else {
+		logger.Warn("DATABASE_URL not set; starting API in degraded mode")
+	}
+
+	media, err := storage.New(ctx, cfg)
+	if err != nil {
+		return fmt.Errorf("init storage: %w", err)
+	}
+
+	srv := api.NewServer(cfg, db, auth.NewManager(cfg), media, logger)
+	httpSrv := &http.Server{
+		Addr:              ":" + cfg.Port,
+		Handler:           srv.Handler(),
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       30 * time.Second,
+		WriteTimeout:      30 * time.Second,
+		IdleTimeout:       120 * time.Second,
+	}
+
+	errCh := make(chan error, 1)
+	go func() {
+		logger.Info("devblog Go API listening", "addr", httpSrv.Addr, "siteURL", cfg.SiteURL)
+		if serveErr := httpSrv.ListenAndServe(); serveErr != nil && !errors.Is(serveErr, http.ErrServerClosed) {
+			errCh <- serveErr
+		}
+		close(errCh)
+	}()
+
+	select {
+	case <-ctx.Done():
+		logger.Info("shutting down gracefully")
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		return httpSrv.Shutdown(shutdownCtx)
+	case serveErr := <-errCh:
+		return serveErr
+	}
+}

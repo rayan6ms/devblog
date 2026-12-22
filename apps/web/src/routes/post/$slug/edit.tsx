@@ -1,0 +1,137 @@
+import { createFileRoute, notFound } from "@tanstack/react-router";
+import Footer from "@/components/Footer";
+import { getMessages } from "@/lib/i18n";
+import { DEFAULT_LOCALE, type Locale, resolveLocale } from "@/lib/i18n-shared";
+import { buildPageHead } from "@/lib/seo";
+import { getPostEditBundleServerFn } from "@/lib/server-api";
+import Form from "@/new_post/Form";
+import PostTranslationForm from "@/post/[slug]/PostTranslationForm";
+
+export const Route = createFileRoute("/post/$slug/edit")({
+	loader: async ({ context, params }) => {
+		const locale = context.locale ?? DEFAULT_LOCALE;
+		const res = await getPostEditBundleServerFn({
+			data: { slug: params.slug },
+		});
+		if (res.status === 404) {
+			throw notFound();
+		}
+		return {
+			locale,
+			slug: params.slug,
+			denied: res.status === 401 || res.status === 403 || !res.bundle,
+			bundle: res.bundle,
+		};
+	},
+	head: ({ loaderData, params }) => {
+		const locale = loaderData?.locale ?? DEFAULT_LOCALE;
+		const messages = getMessages(locale);
+		return buildPageHead({
+			title: messages.newPost.editPageTitle,
+			description: messages.newPost.editPageDescription,
+			path: `/post/${params.slug}/edit`,
+			locale,
+			index: false,
+		});
+	},
+	component: EditPostPage,
+});
+
+function EditPostPage() {
+	const { locale, slug, denied, bundle } = Route.useLoaderData();
+	const messages = getMessages(locale);
+
+	if (denied || !bundle) {
+		return (
+			<>
+				<main className="min-h-screen bg-darkBg px-4 pb-12 pt-6 text-gray sm:px-6 lg:px-8">
+					<div className="mx-auto flex w-full max-w-[960px] flex-col gap-8">
+						<section className="rounded-[30px] border border-zinc-700/50 bg-lessDarkBg/90 px-6 py-8 shadow-xl shadow-zinc-950/20 sm:px-8">
+							<p className="text-xs uppercase tracking-[0.24em] text-zinc-500">
+								{messages.newPost.editPageEyebrow}
+							</p>
+							<h1 className="mt-3 text-4xl font-somerton text-wheat sm:text-5xl">
+								{messages.newPost.editAccessDeniedTitle}
+							</h1>
+							<p className="mt-4 max-w-2xl text-sm leading-7 text-zinc-400 sm:text-base">
+								{messages.newPost.editAccessDeniedDescription}
+							</p>
+						</section>
+					</div>
+				</main>
+				<Footer />
+			</>
+		);
+	}
+
+	const { post, translations, mainTags } = bundle;
+	const originalLocale = resolveLocale(post.locale) || DEFAULT_LOCALE;
+	const mappedTranslations = (translations ?? []).flatMap((tr) => {
+		const trLocale = resolveLocale(tr.locale);
+		if (!trLocale) return [];
+		return [
+			{
+				locale: trLocale as Locale,
+				title: tr.title,
+				content: tr.content,
+				description: tr.description || "",
+				thumbnailAlt: tr.thumbnailAlt || "",
+				updatedAt: tr.updatedAt,
+			},
+		];
+	});
+
+	return (
+		<>
+			<main className="min-h-screen overflow-x-clip bg-darkBg px-4 pb-12 pt-6 text-gray sm:px-6 lg:px-8">
+				<div className="mx-auto flex w-full max-w-[1440px] flex-col gap-8">
+					<section className="rounded-[30px] border border-zinc-700/50 bg-lessDarkBg/90 px-6 py-8 shadow-xl shadow-zinc-950/20 sm:px-8">
+						<p className="text-xs uppercase tracking-[0.24em] text-zinc-500">
+							{messages.newPost.editPageEyebrow}
+						</p>
+						<h1 className="mt-3 text-4xl font-somerton text-wheat sm:text-5xl">
+							{messages.newPost.editPageTitle}
+						</h1>
+						<p className="mt-4 max-w-2xl text-sm leading-7 text-zinc-400 sm:text-base">
+							{messages.newPost.editPageDescription}
+						</p>
+					</section>
+
+					<section className="rounded-[30px] border border-zinc-700/50 bg-lessDarkBg/90 px-4 py-5 shadow-xl shadow-zinc-950/20 sm:px-6 sm:py-6">
+						<Form
+							mainTagsOptions={mainTags ?? []}
+							mode="edit"
+							existingSlug={slug}
+							initialValues={{
+								locale: originalLocale,
+								title: post.title,
+								slug: post.slug,
+								content: post.content,
+								thumbnail: post.thumbnail || "",
+								thumbnailAlt: post.thumbnailAlt || "",
+								description: post.description || "",
+								tags: post.tags ?? [],
+								mainTag: post.mainTag,
+								status: post.status as "draft" | "pending_review" | "published",
+								authorName: post.author.name || messages.newPost.defaultAuthor,
+							}}
+						/>
+					</section>
+
+					<PostTranslationForm
+						postSlug={slug}
+						originalLocale={originalLocale}
+						originalPost={{
+							title: post.title,
+							content: post.content,
+							description: post.description || "",
+							thumbnailAlt: post.thumbnailAlt || post.title,
+						}}
+						translations={mappedTranslations}
+					/>
+				</div>
+			</main>
+			<Footer />
+		</>
+	);
+}

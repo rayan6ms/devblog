@@ -1,0 +1,21 @@
+# syntax=docker/dockerfile:1
+
+FROM golang:1.27-alpine AS builder
+WORKDIR /src/apps/api
+
+RUN apk add --no-cache ca-certificates tzdata
+
+COPY apps/api/go.mod apps/api/go.sum ./
+RUN go mod download
+
+COPY apps/api/ ./
+RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/devblog-api ./cmd/api
+
+FROM gcr.io/distroless/static-debian12:nonroot
+COPY --from=builder /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/
+COPY --from=builder /out/devblog-api /usr/local/bin/devblog-api
+
+ENV API_PORT=8080
+EXPOSE 8080
+
+ENTRYPOINT ["/usr/local/bin/devblog-api", "serve"]

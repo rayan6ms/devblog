@@ -1,76 +1,50 @@
-# devblog
+# DevBlog (TanStack Start + Bun + Go 1.27)
 
-`devblog` is a personal software development blog built with Next.js. It is a place for tutorials, opinions, rants, suggestions, experiments, and other writing that fits a developer blog, with an extra playground page for small games and interactive side projects.
+Personal software engineering blog, multi-locale publishing platform (7 locales), and interactive browser playground — powered by **TanStack Start v1** running on **Bun** and a **Go 1.27** PostgreSQL API.
 
-This project is intentionally simple. It is a hobby project first, but it also works as a way to show frontend and product-building capability without turning into a heavy CMS.
+## Architecture
 
-## Features
+- **`apps/api/` — Go 1.27 backend**
+  - `chi/v5` + `huma/v2` (OpenAPI 3.1 + strict request/response validation)
+  - `pgx/v5` against PostgreSQL (100% compatible with the existing DevBlog schema and Node `scrypt` password hashes)
+  - Cookie sessions (`devblog_session`, `HttpOnly`, HMAC-SHA256) + GitHub/Google OAuth2
+  - Dual media storage adapter: works out-of-the-box with Vercel Blob (`BLOB_READ_WRITE_TOKEN`) and switches cleanly to S3 / Cloudflare R2 via `S3_*` env vars
+  - `singleflight` TTL read cache with tag invalidation, Goldmark + Chroma RSS 2.0 (`/feed.xml`), multi-locale `/sitemap.xml`, and native `publish` CLI subcommand
+- **`apps/web/` — TanStack Start v1.0 on Bun 1.5 (Nitro `bun` preset + Vite 8)**
+  - **TanStack Start v1.0** + **TanStack Router v1** (SSR, selective `ssr: false` for `/playground`, server functions, file-based routing, typed search params)
+  - **TanStack Query v5** + `@tanstack/react-router-ssr-query` + `@hey-api/openapi-ts` generated SDK from Go OpenAPI 3.1
+  - **TanStack Form v1** (with Zod v4 validation)
+  - **TanStack Table v9** (tree-shakable sortable/filterable admin role table)
+  - **TanStack Hotkeys v1.1** (`Mod+K` search, lightbox image gallery shortcuts)
+  - **TanStack Pacer** (debounced search suggestions & reading-progress autosave)
+  - **TanStack Store** (client UI state) + unified **TanStack Devtools** panel
+  - **React 19.3**, **Tailwind CSS 4.3**, **Satori + Resvg** OG/Twitter image routes, **Phaser 4**, **Three.js / React Three Fiber 9.8**, **Oxc (`oxlint` / `oxfmt`)**
 
-- Personal blog structure with home, recent, trending, tag, search, post, profile, about, and playground pages
-- Responsive, polished UI with custom layouts, card-based sections, and interactive details
-- Topic discovery through recent posts, trending posts, tags, and search
-- Social authentication foundation with NextAuth and Prisma
-- GitHub and Google providers configured in the auth route
-- Role-aware authoring flow for creating posts
-- Playground page with small games, sketches, and interactive experiments
-- Prisma schema for users, posts, comments, bookmarks, feedback, and reading progress
-
-## Stack
-
-- Next.js
-- React
-- Tailwind CSS
-- Prisma
-- NextAuth
-- PostgreSQL
-- Phaser
-- Three.js
-
-## Running Locally
-
-Install dependencies with Bun (Node.js 24+):
+## Quick Start
 
 ```bash
+cp .env.example .env
 bun install
-```
-
-Create an `.env` file with at least:
-
-```bash
-DATABASE_URL=...
-SITE_URL=https://your-production-domain.example
-NEXT_PUBLIC_SITE_URL=https://your-production-domain.example
-BLOB_READ_WRITE_TOKEN=...
-AUTH_URL=https://your-production-domain.example
-NEXTAUTH_URL=https://your-production-domain.example
-OWNER_EMAIL=owner@example.com
-```
-
-`OWNER_EMAIL` is optional. That account is promoted to `owner` when it registers or signs in. The owner can then promote the first admin from the `/admin` page, and admins can manage lower roles from there.
-
-If you want to test social login locally, also configure the provider credentials required by Auth.js for the GitHub and Google providers used in `app/api/auth/[...nextauth]/route.ts`.
-
-Apply database migrations explicitly when deploying:
-
-```bash
-bun run prisma:migrate:deploy
-```
-
-Start the app locally:
-
-```bash
 bun run dev
 ```
 
-Then open `http://localhost:3000`.
+- Web (TanStack Start + Bun): `http://localhost:3000`
+- Go API + OpenAPI docs: `http://localhost:8080/docs`
 
-## Notes
+## Common Commands
 
-- This is not meant to be a complex publishing platform.
-- The project favors a minimal, authored feel over lots of product surface area.
-- The playground exists because I like building small interactive things, not because this is a game-dev portfolio.
+```bash
+bun run dev          # Run Go API + TanStack Start dev server together
+bun run build        # Build Go binary + Nitro Bun SSR production bundle
+bun run codegen:api  # Export OpenAPI 3.1 from Go and regenerate TS SDK + Query hooks
+bun run check        # Run ohmygo gate (audit, fmt, vet, lint, race tests, vuln) + oxlint + tsc
+bun run publish:post -- --dry-run drafts/<slug>
+```
 
-## SEO
+## Container Deployment
 
-SEO metadata, `robots.txt`, and `sitemap.xml` are generated at runtime from `app/layout.tsx`, `app/robots.ts`, and `app/sitemap.ts`.
-Set `SITE_URL` and `NEXT_PUBLIC_SITE_URL` to the live domain so canonical URLs, social metadata, and sitemap entries point at production.
+```bash
+podman compose up --build
+# or
+docker compose up --build
+```

@@ -1,0 +1,26 @@
+# syntax=docker/dockerfile:1
+
+FROM oven/bun:1.5 AS builder
+WORKDIR /app
+
+COPY package.json bun.lock ./
+COPY apps/web/package.json ./apps/web/
+RUN bun install --frozen-lockfile
+
+COPY apps/web/ ./apps/web/
+RUN bun --cwd apps/web run build
+
+FROM oven/bun:1.5-slim
+WORKDIR /app
+
+ENV NODE_ENV=production
+ENV HOST=0.0.0.0
+ENV PORT=3000
+
+COPY --from=builder /app/apps/web/.output ./apps/web/.output
+COPY --from=builder /app/apps/web/public ./apps/web/public
+
+WORKDIR /app/apps/web
+EXPOSE 3000
+
+CMD ["bun", "run", ".output/server/index.mjs"]

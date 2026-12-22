@@ -1,0 +1,767 @@
+package store
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/rayan6ms/devblog/apps/api/internal/auth"
+	"github.com/rayan6ms/devblog/apps/api/internal/cache"
+	"github.com/rayan6ms/devblog/apps/api/internal/domain"
+)
+
+const (
+	postCacheTTL       = 5 * time.Minute
+	trendingWindow     = 30 * 24 * time.Hour
+	cacheTagPosts      = "posts"
+	cacheTagTrending   = "trending-views"
+	cacheTagPostPrefix = "post:"
+	cacheTagCommPrefix = "comments:"
+)
+
+// Store wraps the PostgreSQL pool and read cache.
+type Store struct {
+	pool       *pgxpool.Pool
+	cache      *cache.Store
+	ownerEmail string
+}
+
+// New creates a Store connected to PostgreSQL.
+func New(ctx context.Context, databaseURL, ownerEmail string) (*Store, error) {
+	cfg, err := pgxpool.ParseConfig(databaseURL)
+	if err != nil {
+		return nil, fmt.Errorf("parse database URL: %w", err)
+	}
+	cfg.MaxConns = 12
+	cfg.MinConns = 1
+	cfg.MaxConnLifetime = 30 * time.Minute
+
+	pool, err := pgxpool.NewWithConfig(ctx, cfg)
+	if err != nil {
+		return nil, fmt.Errorf("create pgx pool: %w", err)
+	}
+	if err := pool.Ping(ctx); err != nil {
+		pool.Close()
+		return nil, fmt.Errorf("ping postgres: %w", err)
+	}
+
+	return &Store{
+		pool:       pool,
+		cache:      cache.New(),
+		ownerEmail: ownerEmail,
+	}, nil
+}
+
+// Close releases all database connections.
+func (s *Store) Close() {
+	if s != nil && s.pool != nil {
+		s.pool.Close()
+	}
+}
+
+// Ping verifies database connectivity.
+func (s *Store) Ping(ctx context.Context) error {
+	if s == nil || s.pool == nil {
+		return errors.New("database pool not initialized")
+	}
+	return s.pool.Ping(ctx)
+}
+
+// InvalidatePostCaches invalidates cached post lists, trending counters, and specific slugs.
+func (s *Store) InvalidatePostCaches(slugs ...string) {
+	tags := make([]string, 0, 2+len(slugs))
+	tags = append(tags, cacheTagPosts, cacheTagTrending)
+	for _, slug := range slugs {
+		if trimmed := strings.TrimSpace(slug); trimmed != "" {
+			tags = append(tags, cacheTagPostPrefix+trimmed)
+		}
+	}
+	s.cache.InvalidateTags(tags...)
+}
+
+// InvalidateCommentCaches invalidates cached comments for postID.
+func (s *Store) InvalidateCommentCaches(postID string) {
+	if postID != "" {
+		s.cache.InvalidateTags(cacheTagCommPrefix + postID)
+	}
+}
+
+// FindAuthUserByEmail fetches credentials & session fields by email.
+func (s *Store) FindAuthUserByEmail(ctx context.Context, email string) (*AuthUserRow, error) {
+	const q = `
+		SELECT "id", COALESCE("name", ''), COALESCE("email", ''), COALESCE("passwordHash", ''),
+		       COALESCE("image", ''), COALESCE("profilePic", ''), COALESCE("username", ''),
+		       COALESCE("slug", ''), "role"::text
+		FROM "User"
+		WHERE "email" = $1
+		LIMIT 1`
+
+	var row AuthUserRow
+	var roleStr string
+	err := s.pool.QueryRow(ctx, q, domain.NormalizeEmail(email)).Scan(
+		&row.ID, &row.Name, &row.Email, &row.PasswordHash,
+		&row.Image, &row.ProfilePic, &row.Username, &row.Slug, &roleStr,
+	)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("find user by email: %w", err)
+	}
+	row.Role = domain.ResolveRole(roleStr)
+	return &row, nil
+}
+
+// FindAuthUserByID fetches session fields by user ID.
+func (s *Store) FindAuthUserByID(ctx context.Context, id string) (*AuthUserRow, error) {
+	const q = `
+		SELECT "id", COALESCE("name", ''), COALESCE("email", ''), COALESCE("passwordHash", ''),
+		       COALESCE("image", ''), COALESCE("profilePic", ''), COALESCE("username", ''),
+		       COALESCE("slug", ''), "role"::text
+		FROM "User"
+		WHERE "id" = $1
+		LIMIT 1`
+
+	var row AuthUserRow
+	var roleStr string
+	err := s.pool.QueryRow(ctx, q, id).Scan(
+		&row.ID, &row.Name, &row.Email, &row.PasswordHash,
+		&row.Image, &row.ProfilePic, &row.Username, &row.Slug, &roleStr,
+	)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("find user by id: %w", err)
+	}
+	row.Role = domain.ResolveRole(roleStr)
+	return &row, nil
+}
+
+// RegisterUser creates a new credentials-based user account.
+func (s *Store) RegisterUser(ctx context.Context, name, email, passwordHash string) (*AuthUserRow, error) {
+	normalizedEmail := domain.NormalizeEmail(email)
+	if _, err := s.FindAuthUserByEmail(ctx, normalizedEmail); err == nil {
+		return nil, ErrConflict
+	} else if !errors.Is(err, ErrNotFound) {
+		return nil, err
+	}
+
+	base := strings.TrimSpace(name)
+	if base == "" {
+		base, _, _ = strings.Cut(normalizedEmail, "@")
+	}
+	username, err := s.ensureUniqueUsername(ctx, base, "")
+	if err != nil {
+		return nil, err
+	}
+	slug, err := s.ensureUniqueSlug(ctx, base, "")
+	if err != nil {
+		return nil, err
+	}
+
+	id := domain.NewID()
+	role := domain.ResolveRoleForNewUser(normalizedEmail, s.ownerEmail)
+	now := time.Now().UTC()
+
+	const q = `
+		INSERT INTO "User" ("id", "name", "email", "passwordHash", "username", "slug", "role", "createdAt", "updatedAt")
+		VALUES ($1, $2, $3, $4, $5, $6, $7::"Role", $8, $8)`
+	if _, err := s.pool.Exec(ctx, q, id, strings.TrimSpace(name), normalizedEmail, passwordHash, username, slug, string(role), now); err != nil {
+		return nil, fmt.Errorf("insert user: %w", err)
+	}
+
+	return &AuthUserRow{
+		ID:       id,
+		Name:     strings.TrimSpace(name),
+		Email:    normalizedEmail,
+		Username: username,
+		Slug:     slug,
+		Role:     role,
+	}, nil
+}
+
+// UpsertOAuthUser links or creates a User + Account record for an OAuth login.
+func (s *Store) UpsertOAuthUser(ctx context.Context, profile *auth.OAuthProfile) (*AuthUserRow, error) {
+	var userID string
+	err := s.pool.QueryRow(
+		ctx,
+		`SELECT "userId" FROM "Account" WHERE "provider" = $1 AND "providerAccountId" = $2 LIMIT 1`,
+		profile.Provider, profile.ProviderAccountID,
+	).Scan(&userID)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return nil, fmt.Errorf("lookup oauth account: %w", err)
+	}
+
+	if userID == "" && profile.Email != "" {
+		existing, lookupErr := s.FindAuthUserByEmail(ctx, profile.Email)
+		if lookupErr == nil {
+			userID = existing.ID
+		} else if !errors.Is(lookupErr, ErrNotFound) {
+			return nil, lookupErr
+		}
+	}
+
+	now := time.Now().UTC()
+	currentRole := domain.RoleMember
+	var existingUsername, existingSlug string
+	if userID != "" {
+		existing, lookupErr := s.FindAuthUserByID(ctx, userID)
+		if lookupErr != nil {
+			return nil, lookupErr
+		}
+		currentRole = existing.Role
+		existingUsername = existing.Username
+		existingSlug = existing.Slug
+	} else {
+		userID = domain.NewID()
+	}
+
+	base := strings.TrimSpace(profile.Name)
+	if base == "" && profile.Email != "" {
+		base, _, _ = strings.Cut(profile.Email, "@")
+	}
+	if base == "" {
+		base = "user"
+	}
+
+	username := existingUsername
+	if username == "" {
+		username, err = s.ensureUniqueUsername(ctx, base, userID)
+		if err != nil {
+			return nil, err
+		}
+	}
+	slug := existingSlug
+	if slug == "" {
+		slug, err = s.ensureUniqueSlug(ctx, base, userID)
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	resolvedRole := domain.ResolveRoleForAuthenticatedUser(currentRole, profile.Email, s.ownerEmail)
+
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("begin oauth upsert tx: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }() //nolint:errcheck // rollback after commit is a no-op
+
+	const upsertUserSQL = `
+		INSERT INTO "User" ("id", "name", "email", "image", "username", "slug", "role", "createdAt", "updatedAt")
+		VALUES ($1, NULLIF($2, ''), NULLIF($3, ''), NULLIF($4, ''), $5, $6, $7::"Role", $8, $8)
+		ON CONFLICT ("id") DO UPDATE SET
+			"name" = COALESCE(NULLIF($2, ''), "User"."name"),
+			"email" = COALESCE(NULLIF($3, ''), "User"."email"),
+			"image" = COALESCE(NULLIF($4, ''), "User"."image"),
+			"username" = COALESCE("User"."username", $5),
+			"slug" = COALESCE("User"."slug", $6),
+			"role" = $7::"Role",
+			"updatedAt" = $8`
+	if _, err := tx.Exec(ctx, upsertUserSQL, userID, profile.Name, profile.Email, profile.Image, username, slug, string(resolvedRole), now); err != nil {
+		return nil, fmt.Errorf("upsert oauth user: %w", err)
+	}
+
+	const upsertAccountSQL = `
+		INSERT INTO "Account" ("id", "userId", "type", "provider", "providerAccountId", "access_token", "refresh_token", "expires_at", "token_type", "scope")
+		VALUES ($1, $2, 'oauth', $3, $4, NULLIF($5, ''), NULLIF($6, ''), $7, NULLIF($8, ''), NULLIF($9, ''))
+		ON CONFLICT ("provider", "providerAccountId") DO UPDATE SET
+			"access_token" = COALESCE(NULLIF($5, ''), "Account"."access_token"),
+			"refresh_token" = COALESCE(NULLIF($6, ''), "Account"."refresh_token"),
+			"expires_at" = COALESCE($7, "Account"."expires_at"),
+			"token_type" = COALESCE(NULLIF($8, ''), "Account"."token_type")`
+	if _, err := tx.Exec(ctx, upsertAccountSQL, domain.NewID(), userID, profile.Provider, profile.ProviderAccountID, profile.AccessToken, profile.RefreshToken, profile.ExpiresAt, profile.TokenType, profile.Scope); err != nil {
+		return nil, fmt.Errorf("upsert oauth account: %w", err)
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return nil, fmt.Errorf("commit oauth upsert tx: %w", err)
+	}
+
+	return s.FindAuthUserByID(ctx, userID)
+}
+
+// BuildSessionUser creates a SessionUser snapshot from an AuthUserRow.
+func BuildSessionUser(row *AuthUserRow) auth.SessionUser {
+	slug := row.Slug
+	if slug == "" {
+		slug = row.ID
+	}
+	name := row.Name
+	if name == "" {
+		name = row.Username
+	}
+	return auth.SessionUser{
+		ID:       row.ID,
+		Name:     name,
+		Email:    row.Email,
+		Slug:     slug,
+		Role:     row.Role,
+		Picture:  domain.ResolveProfilePicture(row.Name, row.Email, row.Username, row.Image, row.ProfilePic),
+		SyncedAt: time.Now().Unix(),
+	}
+}
+
+// FindUserProfile loads a full user profile by ID, slug, or username.
+func (s *Store) FindUserProfile(ctx context.Context, profileKey, viewerID string) (*ProfileUser, error) {
+	const q = `
+		SELECT "id", COALESCE("name", ''), "email", COALESCE("username", ''), COALESCE("slug", ''),
+		       "image", "profilePic", COALESCE("bio", ''), "role"::text, "socialLinks", "passwordHash"
+		FROM "User"
+		WHERE "id" = $1 OR "slug" = $1 OR "username" = $1
+		LIMIT 1`
+
+	var (
+		id, name, username, slug, bio, roleStr string
+		email, image, profilePic, passwordHash *string
+		socialRaw                              []byte
+	)
+	err := s.pool.QueryRow(ctx, q, profileKey).Scan(
+		&id, &name, &email, &username, &slug,
+		&image, &profilePic, &bio, &roleStr, &socialRaw, &passwordHash,
+	)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("find user profile: %w", err)
+	}
+
+	isCurrentUser := viewerID != "" && viewerID == id
+	role := domain.ResolveRole(roleStr)
+	imageStr := deref(image)
+	profilePicStr := deref(profilePic)
+	emailStr := deref(email)
+
+	stats, err := s.getUserProfileStats(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	bookmarks, err := s.getUserBookmarkedPosts(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	viewedPosts, err := s.getUserViewedPosts(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	comments, err := s.getUserRecentComments(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+
+	var draftPosts []ProfilePost
+	var accounts []ConnectedAccount
+	if isCurrentUser {
+		draftPosts, err = s.getUserDraftPosts(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		accounts, err = s.getUserAccounts(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+	} else {
+		draftPosts = []ProfilePost{}
+		accounts = []ConnectedAccount{}
+	}
+
+	displayName := strings.TrimSpace(name)
+	if displayName == "" {
+		displayName = username
+	}
+	if displayName == "" {
+		displayName = "User"
+	}
+	resolvedUsername := username
+	if resolvedUsername == "" {
+		resolvedUsername = slug
+	}
+	if resolvedUsername == "" {
+		resolvedUsername = "user"
+	}
+	resolvedSlug := slug
+	if resolvedSlug == "" {
+		resolvedSlug = id
+	}
+
+	var emailOut *string
+	if isCurrentUser {
+		emailOut = email
+	}
+
+	return &ProfileUser{
+		ID:                      id,
+		Name:                    displayName,
+		Email:                   emailOut,
+		Username:                resolvedUsername,
+		Slug:                    resolvedSlug,
+		Role:                    role,
+		Description:             strings.TrimSpace(bio),
+		ProfilePicture:          domain.ResolveProfilePicture(name, emailStr, username, imageStr, profilePicStr),
+		ProviderPicture:         image,
+		GeneratedProfilePicture: domain.BuildLetterAvatar(firstNonEmptyString(name, emailStr, username, "User")),
+		AvatarMode:              domain.ResolveAvatarMode(imageStr, profilePicStr),
+		HasPassword:             isCurrentUser && passwordHash != nil && *passwordHash != "",
+		SocialLinks:             domain.ParseSocialLinks(socialRaw),
+		ConnectedAccounts:       accounts,
+		Stats:                   stats,
+		Bookmarks:               bookmarks,
+		ViewedPosts:             viewedPosts,
+		DraftPosts:              draftPosts,
+		Comments:                comments,
+		IsCurrentUser:           isCurrentUser,
+	}, nil
+}
+
+// UpdateProfileInput captures editable profile fields for PATCH /api/user.
+type UpdateProfileInput struct {
+	Name            string
+	Handle          string
+	Description     string
+	AvatarMode      string
+	ProfilePicture  string
+	SocialLinks     domain.SocialLinks
+	NewPasswordHash *string
+}
+
+// UpdateUserProfile updates the authenticated user's profile and invalidates caches.
+func (s *Store) UpdateUserProfile(ctx context.Context, userID string, in UpdateProfileInput) (*ProfileUser, error) {
+	normalizedHandle := domain.NormalizeHandle(in.Handle)
+	var conflictID string
+	err := s.pool.QueryRow(
+		ctx,
+		`SELECT "id" FROM "User" WHERE "id" <> $1 AND ("slug" = $2 OR "username" = $2) LIMIT 1`,
+		userID, normalizedHandle,
+	).Scan(&conflictID)
+	if err == nil {
+		return nil, ErrConflict
+	}
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return nil, fmt.Errorf("check handle conflict: %w", err)
+	}
+
+	var picVal *string
+	switch in.AvatarMode {
+	case "provider":
+		picVal = nil
+	case "generated":
+		gen := domain.BuildLetterAvatar(in.Name)
+		picVal = &gen
+	default:
+		if strings.TrimSpace(in.ProfilePicture) != "" {
+			v := strings.TrimSpace(in.ProfilePicture)
+			picVal = &v
+		}
+	}
+
+	socialJSON, err := json.Marshal(in.SocialLinks)
+	if err != nil {
+		return nil, fmt.Errorf("marshal social links: %w", err)
+	}
+
+	now := time.Now().UTC()
+	if in.NewPasswordHash != nil {
+		const q = `
+			UPDATE "User"
+			SET "name" = $2, "username" = $3, "slug" = $3, "bio" = $4, "profilePic" = $5,
+			    "socialLinks" = $6::jsonb, "passwordHash" = $7, "updatedAt" = $8
+			WHERE "id" = $1`
+		if _, err := s.pool.Exec(ctx, q, userID, in.Name, normalizedHandle, in.Description, picVal, socialJSON, *in.NewPasswordHash, now); err != nil {
+			return nil, fmt.Errorf("update profile with password: %w", err)
+		}
+	} else {
+		const q = `
+			UPDATE "User"
+			SET "name" = $2, "username" = $3, "slug" = $3, "bio" = $4, "profilePic" = $5,
+			    "socialLinks" = $6::jsonb, "updatedAt" = $7
+			WHERE "id" = $1`
+		if _, err := s.pool.Exec(ctx, q, userID, in.Name, normalizedHandle, in.Description, picVal, socialJSON, now); err != nil {
+			return nil, fmt.Errorf("update profile: %w", err)
+		}
+	}
+
+	s.InvalidatePostCaches()
+	return s.FindUserProfile(ctx, userID, userID)
+}
+
+// ListAdminManagedUsers returns all users for the admin role management table.
+func (s *Store) ListAdminManagedUsers(ctx context.Context) ([]AdminManagedUser, error) {
+	const q = `
+		SELECT "id", "name", "email", "username", "slug", "role"::text, "createdAt"
+		FROM "User"
+		ORDER BY "createdAt" DESC`
+
+	rows, err := s.pool.Query(ctx, q)
+	if err != nil {
+		return nil, fmt.Errorf("list admin users: %w", err)
+	}
+	defer rows.Close()
+
+	users := make([]AdminManagedUser, 0)
+	for rows.Next() {
+		var (
+			id, roleStr              string
+			name, email, uname, slug *string
+			createdAt                time.Time
+		)
+		if err := rows.Scan(&id, &name, &email, &uname, &slug, &roleStr, &createdAt); err != nil {
+			return nil, fmt.Errorf("scan admin user: %w", err)
+		}
+		users = append(users, AdminManagedUser{
+			ID:           id,
+			Name:         firstNonEmptyString(deref(name), deref(uname), deref(slug), "User"),
+			Email:        email,
+			Username:     uname,
+			Slug:         slug,
+			Role:         domain.ResolveRole(roleStr),
+			CreatedAt:    createdAt.UTC().Format(time.RFC3339),
+			IsOwnerEmail: domain.IsOwnerEmail(deref(email), s.ownerEmail),
+		})
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate admin users: %w", err)
+	}
+	return users, nil
+}
+
+// UpdateUserRole updates a user's role and returns the updated AdminManagedUser row.
+func (s *Store) UpdateUserRole(ctx context.Context, targetID string, nextRole domain.Role) (*AdminManagedUser, error) {
+	const q = `
+		UPDATE "User"
+		SET "role" = $2::"Role", "updatedAt" = $3
+		WHERE "id" = $1
+		RETURNING "id", "name", "email", "username", "slug", "role"::text, "createdAt"`
+
+	var (
+		id, roleStr              string
+		name, email, uname, slug *string
+		createdAt                time.Time
+	)
+	err := s.pool.QueryRow(ctx, q, targetID, string(nextRole), time.Now().UTC()).Scan(
+		&id, &name, &email, &uname, &slug, &roleStr, &createdAt,
+	)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("update user role: %w", err)
+	}
+
+	return &AdminManagedUser{
+		ID:           id,
+		Name:         firstNonEmptyString(deref(name), deref(uname), deref(slug), "User"),
+		Email:        email,
+		Username:     uname,
+		Slug:         slug,
+		Role:         domain.ResolveRole(roleStr),
+		CreatedAt:    createdAt.UTC().Format(time.RFC3339),
+		IsOwnerEmail: domain.IsOwnerEmail(deref(email), s.ownerEmail),
+	}, nil
+}
+
+func (s *Store) getUserProfileStats(ctx context.Context, userID string) (ProfileStats, error) {
+	var stats ProfileStats
+	const q = `
+		SELECT
+			(SELECT COUNT(*) FROM "UserBookmark" WHERE "userId" = $1),
+			(SELECT COUNT(*) FROM "UserView" WHERE "userId" = $1),
+			(SELECT COUNT(*) FROM "Comment" WHERE "authorId" = $1)`
+	if err := s.pool.QueryRow(ctx, q, userID).Scan(&stats.Bookmarks, &stats.Views, &stats.Comments); err != nil {
+		return ProfileStats{}, fmt.Errorf("query profile stats: %w", err)
+	}
+	return stats, nil
+}
+
+func (s *Store) getUserBookmarkedPosts(ctx context.Context, userID string) ([]ProfilePost, error) {
+	const q = `
+		SELECT p."id", p."title", p."slug", p."mainTag", p."tags", p."description"
+		FROM "UserBookmark" b
+		JOIN "Post" p ON p."id" = b."postId"
+		WHERE b."userId" = $1 AND p."status" = 'published'
+		ORDER BY b."createdAt" DESC
+		LIMIT 12`
+	return s.scanProfilePosts(ctx, q, userID)
+}
+
+func (s *Store) getUserViewedPosts(ctx context.Context, userID string) ([]ProfilePost, error) {
+	const q = `
+		SELECT p."id", p."title", p."slug", p."mainTag", p."tags", p."description"
+		FROM "UserView" v
+		JOIN "Post" p ON p."id" = v."postId"
+		WHERE v."userId" = $1 AND p."status" = 'published'
+		ORDER BY v."createdAt" DESC
+		LIMIT 12`
+	return s.scanProfilePosts(ctx, q, userID)
+}
+
+func (s *Store) getUserDraftPosts(ctx context.Context, userID string) ([]ProfilePost, error) {
+	const q = `
+		SELECT "id", "title", "slug", "mainTag", "tags", "description"
+		FROM "Post"
+		WHERE "authorId" = $1 AND "status" = 'draft'
+		ORDER BY "updatedAt" DESC, "createdAt" DESC
+		LIMIT 12`
+	return s.scanProfilePosts(ctx, q, userID)
+}
+
+func (s *Store) scanProfilePosts(ctx context.Context, query, userID string) ([]ProfilePost, error) {
+	rows, err := s.pool.Query(ctx, query, userID)
+	if err != nil {
+		return nil, fmt.Errorf("query profile posts: %w", err)
+	}
+	defer rows.Close()
+
+	posts := make([]ProfilePost, 0)
+	for rows.Next() {
+		var p ProfilePost
+		if err := rows.Scan(&p.ID, &p.Title, &p.Slug, &p.MainTag, &p.Tags, &p.Description); err != nil {
+			return nil, fmt.Errorf("scan profile post: %w", err)
+		}
+		if p.Tags == nil {
+			p.Tags = []string{}
+		}
+		posts = append(posts, p)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate profile posts: %w", err)
+	}
+	return posts, nil
+}
+
+func (s *Store) getUserRecentComments(ctx context.Context, userID string) ([]ProfileComment, error) {
+	const q = `
+		SELECT c."id", c."text", p."title", p."slug", c."postedAt", c."updatedAt"
+		FROM "Comment" c
+		JOIN "Post" p ON p."id" = c."postId"
+		WHERE c."authorId" = $1 AND p."status" = 'published'
+		ORDER BY c."postedAt" DESC
+		LIMIT 12`
+
+	rows, err := s.pool.Query(ctx, q, userID)
+	if err != nil {
+		return nil, fmt.Errorf("query profile comments: %w", err)
+	}
+	defer rows.Close()
+
+	out := make([]ProfileComment, 0)
+	for rows.Next() {
+		var (
+			id, text, title, slug string
+			postedAt, updatedAt   time.Time
+		)
+		if err := rows.Scan(&id, &text, &title, &slug, &postedAt, &updatedAt); err != nil {
+			return nil, fmt.Errorf("scan profile comment: %w", err)
+		}
+		edited := !updatedAt.Equal(postedAt)
+		var editedAt *string
+		if edited {
+			iso := updatedAt.UTC().Format(time.RFC3339)
+			editedAt = &iso
+		}
+		out = append(out, ProfileComment{
+			ID:        id,
+			Content:   text,
+			PostTitle: title,
+			PostSlug:  slug,
+			PostedAt:  postedAt.UTC().Format(time.RFC3339),
+			Edited:    edited,
+			EditedAt:  editedAt,
+		})
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate profile comments: %w", err)
+	}
+	return out, nil
+}
+
+func (s *Store) getUserAccounts(ctx context.Context, userID string) ([]ConnectedAccount, error) {
+	const q = `SELECT DISTINCT "provider", "type" FROM "Account" WHERE "userId" = $1 ORDER BY "provider" ASC`
+	rows, err := s.pool.Query(ctx, q, userID)
+	if err != nil {
+		return nil, fmt.Errorf("query user accounts: %w", err)
+	}
+	defer rows.Close()
+
+	accounts := make([]ConnectedAccount, 0)
+	for rows.Next() {
+		var acc ConnectedAccount
+		if err := rows.Scan(&acc.Provider, &acc.Type); err != nil {
+			return nil, fmt.Errorf("scan account: %w", err)
+		}
+		accounts = append(accounts, acc)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate user accounts: %w", err)
+	}
+	return accounts, nil
+}
+
+func (s *Store) ensureUniqueSlug(ctx context.Context, base, excludeUserID string) (string, error) {
+	raw := domain.Slugify(base)
+	if raw == "" {
+		raw = "user"
+	}
+	candidate := raw
+	for idx := 1; ; idx++ {
+		var exists bool
+		err := s.pool.QueryRow(
+			ctx,
+			`SELECT EXISTS(SELECT 1 FROM "User" WHERE "slug" = $1 AND ($2 = '' OR "id" <> $2))`,
+			candidate, excludeUserID,
+		).Scan(&exists)
+		if err != nil {
+			return "", fmt.Errorf("check unique user slug: %w", err)
+		}
+		if !exists {
+			return candidate, nil
+		}
+		candidate = fmt.Sprintf("%s-%d", raw, idx)
+	}
+}
+
+func (s *Store) ensureUniqueUsername(ctx context.Context, base, excludeUserID string) (string, error) {
+	raw := strings.ReplaceAll(domain.Slugify(base), "-", "")
+	if raw == "" {
+		raw = "user"
+	}
+	candidate := raw
+	for idx := 1; ; idx++ {
+		var exists bool
+		err := s.pool.QueryRow(
+			ctx,
+			`SELECT EXISTS(SELECT 1 FROM "User" WHERE "username" = $1 AND ($2 = '' OR "id" <> $2))`,
+			candidate, excludeUserID,
+		).Scan(&exists)
+		if err != nil {
+			return "", fmt.Errorf("check unique username: %w", err)
+		}
+		if !exists {
+			return candidate, nil
+		}
+		candidate = fmt.Sprintf("%s%d", raw, idx)
+	}
+}
+
+func deref(ptr *string) string {
+	if ptr == nil {
+		return ""
+	}
+	return *ptr
+}
+
+func firstNonEmptyString(values ...string) string {
+	for _, value := range values {
+		if trimmed := strings.TrimSpace(value); trimmed != "" {
+			return trimmed
+		}
+	}
+	return ""
+}

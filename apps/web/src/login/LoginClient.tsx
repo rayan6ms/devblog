@@ -1,0 +1,261 @@
+import { useForm } from "@tanstack/react-form";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import {
+	FaArrowRight,
+	FaEye,
+	FaEyeSlash,
+	FaGithub,
+	FaGoogle,
+	FaSpinner,
+} from "react-icons/fa6";
+import { apiFetchJson } from "@/api/client";
+import { useI18n } from "@/components/LocaleProvider";
+import { useLocaleNavigation } from "@/hooks/useLocaleNavigation";
+import { useClientAuth } from "@/lib/auth-client";
+import { createLoginSchema } from "@/lib/validation/auth";
+import SocialAuthButton from "./SocialAuthButton";
+
+const PhaserBackground = lazy(() => import("@/components/PhaserBackground"));
+
+const SOCIAL_AUTH_OPTIONS = [
+	{
+		provider: "google",
+		icon: FaGoogle,
+		bgColor: "bg-slate-700",
+		hoverBgColor: "hover:bg-slate-800/60 border border-gray-600/60",
+	},
+	{
+		provider: "github",
+		icon: FaGithub,
+		bgColor: "bg-gray-800",
+		hoverBgColor: "hover:bg-gray-900 border border-gray-700",
+	},
+] as const;
+
+function firstErrorMessage(errors: unknown[]): string | null {
+	for (const err of errors) {
+		if (typeof err === "string" && err) return err;
+		if (err && typeof err === "object" && "message" in err) {
+			const msg = (err as { message?: unknown }).message;
+			if (typeof msg === "string" && msg) return msg;
+		}
+	}
+	return null;
+}
+
+export default function LoginForm() {
+	const { messages } = useI18n();
+	const [mounted, setMounted] = useState(false);
+	const [showPassword, setShowPassword] = useState(false);
+	const [submissionError, setSubmissionError] = useState("");
+	const { push, replace } = useLocaleNavigation();
+	const { isAuthed, providers, refreshAuth } = useClientAuth();
+
+	const loginSchema = useMemo(
+		() => createLoginSchema(messages.authValidation),
+		[messages.authValidation],
+	);
+
+	useEffect(() => {
+		setMounted(true);
+	}, []);
+
+	useEffect(() => {
+		if (isAuthed) {
+			replace("/profile/me");
+		}
+	}, [isAuthed, replace]);
+
+	const enabledSocialProviders = useMemo(
+		() =>
+			SOCIAL_AUTH_OPTIONS.filter((option) =>
+				providers.includes(option.provider),
+			),
+		[providers],
+	);
+
+	const form = useForm({
+		defaultValues: {
+			email: "",
+			password: "",
+		},
+		validators: {
+			onSubmit: loginSchema,
+		},
+		onSubmit: async ({ value }) => {
+			setSubmissionError("");
+			const result = await apiFetchJson("/api/auth/login", {
+				method: "POST",
+				body: JSON.stringify({
+					email: value.email,
+					password: value.password,
+				}),
+			});
+			if (!result.ok) {
+				setSubmissionError(
+					result.status === 401
+						? messages.login.invalidCredentials
+						: result.error || messages.login.unableToLogin,
+				);
+				return;
+			}
+			await refreshAuth();
+			push("/profile/me");
+		},
+	});
+
+	return (
+		<div className="relative min-h-screen overflow-hidden bg-darkBg text-gray">
+			<div className="absolute inset-0">
+				{mounted ? (
+					<Suspense fallback={null}>
+						<PhaserBackground />
+					</Suspense>
+				) : null}
+			</div>
+			<div className="absolute inset-0 bg-[linear-gradient(180deg,rgba(20,23,26,0.22),rgba(20,23,26,0.58))]" />
+			<div className="relative z-10 flex min-h-screen items-center justify-center px-4 py-10">
+				<form
+					onSubmit={(event) => {
+						event.preventDefault();
+						event.stopPropagation();
+						void form.handleSubmit();
+					}}
+					className="w-full max-w-[420px] rounded-[28px] border border-zinc-200/15 bg-darkBg/58 p-6 shadow-2xl shadow-zinc-950/30 backdrop-blur-md sm:p-7"
+					noValidate
+				>
+					<div className="mb-6 text-center">
+						<h1 className="text-3xl font-somerton uppercase text-wheat">
+							{messages.login.title}
+						</h1>
+					</div>
+
+					<div className="space-y-4">
+						<form.Field name="email">
+							{(field) => {
+								const errorMessage = firstErrorMessage(field.state.meta.errors);
+								return (
+									<div>
+										<label
+											htmlFor="email"
+											className="mb-2 block text-sm text-zinc-300"
+										>
+											{messages.login.email}
+										</label>
+										<input
+											type="email"
+											id="email"
+											name={field.name}
+											value={field.state.value}
+											onBlur={field.handleBlur}
+											onChange={(e) => field.handleChange(e.target.value)}
+											className="w-full rounded-xl border border-zinc-500/45 bg-darkBg/75 px-4 py-3 text-zinc-200 outline-none transition-colors focus:border-purpleContrast"
+											aria-invalid={errorMessage ? "true" : "false"}
+										/>
+										{errorMessage ? (
+											<p className="mt-2 text-sm text-red-400">
+												{errorMessage}
+											</p>
+										) : null}
+									</div>
+								);
+							}}
+						</form.Field>
+
+						<form.Field name="password">
+							{(field) => {
+								const errorMessage = firstErrorMessage(field.state.meta.errors);
+								return (
+									<div>
+										<label
+											htmlFor="password"
+											className="mb-2 block text-sm text-zinc-300"
+										>
+											{messages.login.password}
+										</label>
+										<div className="relative flex items-center rounded-xl border border-zinc-500/45 bg-darkBg/75">
+											<input
+												type={showPassword ? "text" : "password"}
+												id="password"
+												name={field.name}
+												value={field.state.value}
+												onBlur={field.handleBlur}
+												onChange={(e) => field.handleChange(e.target.value)}
+												className="w-full bg-transparent px-4 py-3 pr-12 text-zinc-200 outline-none"
+												aria-invalid={errorMessage ? "true" : "false"}
+											/>
+											<button
+												type="button"
+												onClick={() => setShowPassword((value) => !value)}
+												className="absolute right-3 text-zinc-400 transition-colors hover:text-zinc-200"
+												aria-label={
+													showPassword
+														? messages.login.hidePassword
+														: messages.login.showPassword
+												}
+											>
+												{showPassword ? <FaEye /> : <FaEyeSlash />}
+											</button>
+										</div>
+										{errorMessage ? (
+											<p className="mt-2 text-sm text-red-400">
+												{errorMessage}
+											</p>
+										) : null}
+									</div>
+								);
+							}}
+						</form.Field>
+					</div>
+
+					{submissionError ? (
+						<p className="mt-3 text-sm text-red-400">{submissionError}</p>
+					) : null}
+
+					{enabledSocialProviders.length > 0 ? (
+						<div className="mt-6 grid grid-cols-2 gap-3">
+							{enabledSocialProviders.map((option) => (
+								<SocialAuthButton
+									key={option.provider}
+									provider={option.provider}
+									icon={option.icon}
+									bgColor={option.bgColor}
+									hoverBgColor={option.hoverBgColor}
+								/>
+							))}
+						</div>
+					) : null}
+
+					<div className="mt-8 flex flex-col gap-4">
+						<form.Subscribe selector={(state) => state.isSubmitting}>
+							{(isSubmitting) => (
+								<button
+									type="submit"
+									className="flex w-full items-center justify-center gap-3 rounded-2xl border border-zinc-600/70 bg-purpleContrast px-4 py-3 text-sm font-semibold text-white transition-all hover:bg-purpleContrast/85 disabled:cursor-not-allowed disabled:bg-zinc-700/70 disabled:text-zinc-400"
+									disabled={isSubmitting}
+								>
+									{isSubmitting ? (
+										<FaSpinner className="animate-spin text-lg" />
+									) : (
+										<FaArrowRight className="text-lg" />
+									)}
+									{messages.login.continue}
+								</button>
+							)}
+						</form.Subscribe>
+						<p className="text-center text-sm text-zinc-300">
+							{messages.login.noAccount}
+							<button
+								type="button"
+								className="ml-1 underline underline-offset-4 transition-colors hover:text-wheat"
+								onClick={() => push("/register")}
+							>
+								{messages.login.register}
+							</button>
+						</p>
+					</div>
+				</form>
+			</div>
+		</div>
+	);
+}

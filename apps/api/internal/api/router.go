@@ -1,0 +1,159 @@
+// Package api wires the Chi HTTP router, Huma v2 OpenAPI endpoints, auth middleware, and feeds.
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"net/http"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/danielgtaylor/huma/v2"
+	"github.com/danielgtaylor/huma/v2/adapters/humachi"
+	"github.com/go-chi/chi/v5"
+	"github.com/go-chi/chi/v5/middleware"
+
+	"github.com/rayan6ms/devblog/apps/api/internal/auth"
+	"github.com/rayan6ms/devblog/apps/api/internal/config"
+	"github.com/rayan6ms/devblog/apps/api/internal/storage"
+	"github.com/rayan6ms/devblog/apps/api/internal/store"
+)
+
+// Server bundles all dependencies required by the DevBlog HTTP API.
+type Server struct {
+	cfg     config.Config
+	store   *store.Store
+	auth    *auth.Manager
+	storage storage.Store
+	logger  *slog.Logger
+	router  chi.Router
+	humaAPI huma.API
+}
+
+// NewServer initializes the Chi router, middleware, and Huma v2 OpenAPI routes.
+func NewServer(cfg config.Config, dbStore *store.Store, authMgr *auth.Manager, media storage.Store, logger *slog.Logger) *Server {
+	if logger == nil {
+		logger = slog.Default()
+	}
+	r := chi.NewRouter()
+	r.Use(middleware.RequestID)
+	r.Use(middleware.Recoverer)
+	r.Use(middleware.Timeout(30 * time.Second))
+	r.Use(corsMiddleware(cfg.CORSAllowedOrigins))
+
+	s := &Server{
+		cfg:     cfg,
+		store:   dbStore,
+		auth:    authMgr,
+		storage: media,
+		logger:  logger,
+		router:  r,
+	}
+
+	r.Use(s.sessionMiddleware)
+
+	humaCfg := huma.DefaultConfig("DevBlog API", "2.0.0")
+	humaCfg.Info.Description = "Go 1.27 + Huma v2 backend powering the TanStack Start DevBlog application."
+	humaCfg.Servers = []*huma.Server{
+		{URL: cfg.PublicAPIURL},
+	}
+	s.humaAPI = humachi.New(r, humaCfg)
+
+	s.registerHealthRoutes()
+	s.registerAuthRoutes()
+	s.registerPostRoutes()
+	s.registerSocialRoutes()
+	s.registerFeedRoutes()
+
+	return s
+}
+
+// Handler returns the root http.Handler.
+func (s *Server) Handler() http.Handler {
+	return s.router
+}
+
+// OpenAPIJSON serializes the generated OpenAPI 3.1 specification as indented JSON.
+func (s *Server) OpenAPIJSON() ([]byte, error) {
+	return json.MarshalIndent(s.humaAPI.OpenAPI(), "", "  ")
+}
+
+func (s *Server) registerHealthRoutes() {
+	type HealthOutput struct {
+		Body struct {
+			Status string `json:"status"`
+			DB     string `json:"db"`
+		}
+	}
+
+	huma.Register(s.humaAPI, huma.Operation{
+		OperationID: "getHealth",
+		Method:      http.MethodGet,
+		Path:        "/healthz",
+		Summary:     "Health check",
+		Tags:        []string{"System"},
+	}, func(ctx context.Context, _ *struct{}) (*HealthOutput, error) {
+		out := &HealthOutput{}
+		out.Body.Status = "ok"
+		out.Body.DB = "unconfigured"
+		if s.store != nil {
+			if err := s.store.Ping(ctx); err != nil {
+				return nil, huma.Error503ServiceUnavailable("database unavailable", err)
+			}
+			out.Body.DB = "ok"
+		}
+		return out, nil
+	})
+}
+
+func (s *Server) sessionMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		user := s.auth.ReadSession(r)
+		if user != nil && s.store != nil && time.Now().Unix()-user.SyncedAt > int64(auth.RefreshInterval.Seconds()) {
+			refreshed, err := s.store.FindAuthUserByID(r.Context(), user.ID)
+			if err == nil {
+				nextUser := store.BuildSessionUser(refreshed)
+				user = &nextUser
+				if cookieErr := s.auth.SetSessionCookie(w, nextUser); cookieErr != nil {
+					s.logger.Warn("failed to refresh session cookie", "error", cookieErr)
+				}
+			} else if errors.Is(err, store.ErrNotFound) {
+				user = nil
+				s.auth.ClearSessionCookie(w)
+			}
+		}
+		ctx := auth.WithUser(r.Context(), user)
+		next.ServeHTTP(w, r.WithContext(ctx))
+	})
+}
+
+func corsMiddleware(allowedOrigins []string) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			origin := strings.TrimRight(r.Header.Get("Origin"), "/")
+			if origin != "" && slices.Contains(allowedOrigins, origin) {
+				w.Header().Set("Access-Control-Allow-Origin", origin)
+				w.Header().Set("Access-Control-Allow-Credentials", "true")
+				w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Devblog-Locale")
+				w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PATCH, PUT, DELETE, OPTIONS")
+				w.Header().Set("Vary", "Origin")
+			}
+			if r.Method == http.MethodOptions {
+				w.WriteHeader(http.StatusNoContent)
+				return
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
+}
+
+func requireUser(ctx context.Context) (*auth.SessionUser, error) {
+	user := auth.UserFromContext(ctx)
+	if user == nil || user.ID == "" {
+		return nil, huma.Error401Unauthorized("Unauthorized")
+	}
+	return user, nil
+}
