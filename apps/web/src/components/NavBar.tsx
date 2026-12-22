@@ -13,15 +13,16 @@ import {
 import { getAdminCopy } from "@/admin/copy";
 import { useLocaleNavigation } from "@/hooks/useLocaleNavigation";
 import { canManageUsers } from "@/lib/admin";
+import { useClientAuth } from "@/lib/auth-client";
 import { normalizeAppPathname } from "@/lib/i18n-shared";
+import { setMobileMenuOpen, uiStore } from "@/lib/ui-store";
 import HamburgerMenu from "./HamburgerMenu";
+import LanguageSwitcher from "./LanguageSwitcher";
 import { useI18n } from "./LocaleProvider";
 import LocalizedLink from "./LocalizedLink";
 import MobileNavDrawer, { SITE_NAV_DRAWER_ID } from "./MobileNavDrawer";
 import SearchBar from "./SearchBar";
 import SuggestModal from "./SuggestModal";
-import { useClientAuth } from "@/lib/auth-client";
-import { setMobileMenuOpen, uiStore } from "@/lib/ui-store";
 
 const NAV_LINKS = [
 	{ href: "/", key: "home" },
@@ -32,48 +33,36 @@ const NAV_LINKS = [
 	{ href: "/playground", key: "playground", iconOnly: true },
 ];
 
-function LinkPill({
+function NavLinkItem({
 	active,
 	href,
 	label,
-	onClick,
-	compact = false,
 	iconOnly = false,
 }: {
 	active: boolean;
 	href: string;
 	label: string;
-	onClick?: () => void;
-	compact?: boolean;
 	iconOnly?: boolean;
 }) {
 	return (
 		<LocalizedLink
 			href={href}
-			onClick={onClick}
 			aria-label={label}
 			title={label}
-			className={`border font-semibold uppercase transition-colors ${
-				iconOnly ? "inline-flex items-center justify-center leading-none" : ""
-			} ${
-				compact
-					? iconOnly
-						? "h-9 w-9 rounded-2xl text-xs"
-						: "rounded-2xl px-3 py-2 text-xs tracking-[0.15em]"
-					: iconOnly
-						? "h-10 w-10 rounded-full text-sm"
-						: "rounded-full px-4 py-2 text-sm tracking-[0.18em]"
+			aria-current={active ? "page" : undefined}
+			className={`inline-flex items-center justify-center rounded-xl text-[13px] font-medium transition-colors ${
+				iconOnly ? "h-9 w-9" : "px-3 py-1.5 tracking-[0.04em]"
 			} ${
 				active
-					? "border-purpleContrast/50 bg-purpleContrast/15 text-wheat"
-					: "border-zinc-700/60 bg-greyBg/55 text-zinc-300 hover:border-zinc-500/70 hover:text-wheat"
+					? "bg-purpleContrast/16 text-wheat ring-1 ring-inset ring-purpleContrast/40"
+					: "text-zinc-400 hover:bg-greyBg/80 hover:text-wheat"
 			}`}
 		>
 			{iconOnly ? (
-				<span className="flex h-full w-full items-center justify-center">
-					<FaGamepad aria-hidden="true" className="text-xl" />
+				<>
+					<FaGamepad aria-hidden="true" className="h-4 w-4" />
 					<span className="sr-only">{label}</span>
-				</span>
+				</>
 			) : (
 				label
 			)}
@@ -93,65 +82,43 @@ export default function NavBar() {
 	const { push } = useLocaleNavigation();
 	const isMenuOpen = useStore(uiStore, (state) => state.mobileMenuOpen);
 	const setIsMenuOpen = (next: boolean | ((prev: boolean) => boolean)) => {
-		const resolved = typeof next === "function" ? next(uiStore.state.mobileMenuOpen) : next;
+		const resolved =
+			typeof next === "function" ? next(uiStore.state.mobileMenuOpen) : next;
 		setMobileMenuOpen(resolved);
 	};
-	const [isScrolled, setIsScrolled] = useState(false);
 	const [progress, setProgress] = useState(0);
 	const [isSuggestOpen, setIsSuggestOpen] = useState(false);
-	const [hasModalOpen, setHasModalOpen] = useState(false);
 	const canManageRoles = canManageUsers(role);
 	const adminCopy = getAdminCopy(locale);
 
 	useEffect(() => {
-		const handleScroll = () => {
-			setIsScrolled(window.scrollY > 320);
+		if (!inPost) {
+			setProgress(0);
+			return;
+		}
 
-			const navOffset = 236;
-			const scrollTop = Math.max(window.scrollY - navOffset, 0);
-			const scrollHeight = document.documentElement.scrollHeight - navOffset;
+		const handleScroll = () => {
+			const scrollTop = Math.max(window.scrollY, 0);
+			const scrollHeight = document.documentElement.scrollHeight;
 			const clientHeight = document.documentElement.clientHeight;
 			const nextProgress =
 				scrollHeight > clientHeight
 					? (scrollTop / (scrollHeight - clientHeight)) * 100
 					: 0;
-
 			setProgress(Math.max(0, Math.min(nextProgress, 100)));
 		};
 
 		handleScroll();
 		window.addEventListener("scroll", handleScroll, { passive: true });
-
 		return () => window.removeEventListener("scroll", handleScroll);
-	}, [pathname]);
+	}, [inPost, pathname]);
 
 	useEffect(() => {
 		document.body.classList.toggle("overflow-hidden", isMenuOpen);
-
 		return () => {
 			document.body.classList.remove("overflow-hidden");
 		};
 	}, [isMenuOpen]);
-
-	useEffect(() => {
-		const syncModalState = () => {
-			setHasModalOpen(
-				Boolean(document.querySelector('[role="dialog"][aria-modal="true"]')),
-			);
-		};
-
-		syncModalState();
-
-		const observer = new MutationObserver(syncModalState);
-		observer.observe(document.body, {
-			attributes: true,
-			attributeFilter: ["class"],
-			childList: true,
-			subtree: true,
-		});
-
-		return () => observer.disconnect();
-	}, []);
 
 	if (hideNav) return null;
 
@@ -159,60 +126,148 @@ export default function NavBar() {
 		...item,
 		label: messages.common[item.key as keyof typeof messages.common] as string,
 	}));
-	const scrolledNavLinks = navLinks.filter((item) => item.href !== "/");
+
+	const accountButtonClass =
+		"hidden md:inline-flex h-9 items-center gap-1.5 rounded-xl border border-zinc-800 bg-greyBg/70 px-3 text-xs font-semibold text-zinc-200 transition-colors hover:border-zinc-600 hover:bg-greyBg hover:text-wheat";
 
 	return (
 		<>
-			<div
+			<header
 				data-site-chrome="nav"
-				className="bg-darkBg px-4 pb-4 sm:px-6 lg:px-8"
+				className="sticky top-0 z-50 border-b border-zinc-800/80 bg-darkBg/92 backdrop-blur-xl"
 			>
-				<div className="mx-auto max-w-[1440px] rounded-b-[30px] border border-t-0 border-zinc-700/50 bg-greyBg/75 shadow-xl shadow-zinc-950/10">
-					<div className="px-4 py-4 sm:px-6">
-						<div className="flex flex-wrap items-center justify-between gap-3 lg:justify-start">
-							<div className="shrink-0 lg:hidden">
-								<HamburgerMenu
-									isMenuOpen={isMenuOpen}
-									setIsMenuOpen={setIsMenuOpen}
-									hideAt="lg"
-									controlsId={SITE_NAV_DRAWER_ID}
-								/>
-							</div>
+				<div className="mx-auto flex h-16 max-w-[1440px] items-center gap-3 px-4 sm:px-6 lg:px-8">
+					<div className="shrink-0 lg:hidden">
+						<HamburgerMenu
+							isMenuOpen={isMenuOpen}
+							setIsMenuOpen={setIsMenuOpen}
+							hideAt="lg"
+							controlsId={SITE_NAV_DRAWER_ID}
+						/>
+					</div>
 
-							<ul className="hidden flex-1 flex-wrap items-center gap-2 lg:flex">
-								{navLinks.map((item) => (
-									<li
-										key={`main-${item.href}`}
-										className={
-											item.href === "/playground"
-												? "max-[1160px]:hidden"
-												: undefined
-										}
-									>
-										<LinkPill
-											active={pathname === item.href}
-											href={item.href}
-											label={item.label}
-											iconOnly={item.iconOnly}
-										/>
-									</li>
-								))}
-							</ul>
+					<LocalizedLink
+						href="/"
+						aria-label={messages.header.homeAria}
+						className="shrink-0 text-3xl leading-none font-somerton text-wheat transition-colors hover:text-zinc-100"
+					>
+						devblog
+					</LocalizedLink>
 
-							<div className="min-w-0 flex-1 max-[340px]:hidden sm:w-[340px] sm:flex-none lg:ml-auto">
-								<SearchBar
-									reserveSpace
-									widthClass="max-w-none sm:max-w-[340px]"
-								/>
-							</div>
+					<nav
+						aria-label={messages.nav.navigation}
+						className="ml-4 hidden items-center gap-1 lg:flex"
+					>
+						{navLinks.map((item) => (
+							<NavLinkItem
+								key={item.href}
+								active={pathname === item.href}
+								href={item.href}
+								label={item.label}
+								iconOnly={item.iconOnly}
+							/>
+						))}
+					</nav>
 
-							<div className="hidden w-full max-[340px]:block">
-								<SearchBar forceExpanded reserveSpace widthClass="max-w-none" />
-							</div>
+					<div className="ml-auto flex min-w-0 items-center gap-2">
+						<div className="min-w-0 sm:w-[220px] lg:w-[240px]">
+							<SearchBar
+								reserveSpace
+								widthClass="max-w-[200px] sm:max-w-[220px] lg:max-w-[240px]"
+							/>
 						</div>
+
+						{isAuthed && activeUser ? (
+							<LocalizedLink
+								href={`/profile/${activeUser}`}
+								className={accountButtonClass}
+								aria-label={messages.common.profile}
+							>
+								<FaUser className="h-3 w-3 text-zinc-400" aria-hidden="true" />
+								<span className="hidden xl:inline">{messages.common.profile}</span>
+							</LocalizedLink>
+						) : null}
+
+						{isAuthed && canManageRoles ? (
+							<LocalizedLink
+								href="/admin"
+								className={accountButtonClass}
+								aria-label={adminCopy.navLabel}
+							>
+								<FaShieldHalved
+									className="h-3 w-3 text-purpleContrast"
+									aria-hidden="true"
+								/>
+								<span className="hidden xl:inline">{adminCopy.navLabel}</span>
+							</LocalizedLink>
+						) : null}
+
+						{isAuthed ? (
+							canWrite ? (
+								<LocalizedLink
+									href="/new_post"
+									className="hidden md:inline-flex h-9 items-center gap-1.5 rounded-xl border border-purpleContrast/45 bg-purpleContrast/15 px-3 text-xs font-semibold text-wheat transition-colors hover:bg-purpleContrast/25"
+									aria-label={messages.common.create}
+								>
+									<FaPlus className="h-3 w-3" aria-hidden="true" />
+									<span>{messages.common.create}</span>
+								</LocalizedLink>
+							) : (
+								<button
+									type="button"
+									onClick={() => setIsSuggestOpen(true)}
+									className={accountButtonClass}
+									aria-label={messages.common.suggest}
+									title={messages.header.suggestTitle}
+								>
+									<FaLightbulb
+										className="h-3 w-3 text-zinc-400"
+										aria-hidden="true"
+									/>
+									<span>{messages.common.suggest}</span>
+								</button>
+							)
+						) : (
+							<LocalizedLink
+								href="/login"
+								className={accountButtonClass}
+								aria-label={messages.common.login}
+							>
+								<FaRightToBracket
+									className="h-3 w-3 text-zinc-400"
+									aria-hidden="true"
+								/>
+								<span>{messages.common.login}</span>
+							</LocalizedLink>
+						)}
+
+						{isAuthed ? (
+							<button
+								type="button"
+								onClick={() => {
+									void logout().then(() => push("/"));
+								}}
+								className="hidden md:inline-flex h-9 w-9 items-center justify-center rounded-xl border border-zinc-800 bg-greyBg/70 text-zinc-300 transition-colors hover:border-zinc-600 hover:bg-greyBg hover:text-wheat"
+								aria-label={messages.common.logout}
+								title={messages.common.logout}
+							>
+								<FaArrowRightFromBracket className="h-3.5 w-3.5" aria-hidden="true" />
+							</button>
+						) : null}
+
+						<LanguageSwitcher className="shrink-0" />
 					</div>
 				</div>
-			</div>
+
+				{inPost && progress > 0 ? (
+					<div className="pointer-events-none absolute inset-x-0 bottom-0 h-[2px] bg-zinc-800/70">
+						<div
+							style={{ width: `${progress}%` }}
+							className="h-full bg-purpleContrast transition-[width] duration-150"
+						/>
+					</div>
+				) : null}
+			</header>
 
 			<MobileNavDrawer
 				isOpen={isMenuOpen}
@@ -228,142 +283,6 @@ export default function NavBar() {
 				}}
 				onOpenSuggest={() => setIsSuggestOpen(true)}
 			/>
-
-			<div
-				data-site-chrome="nav-fixed"
-				className={`fixed inset-x-0 top-4 z-[60] transition-all duration-300 ${
-					isScrolled && !hasModalOpen && !isMenuOpen
-						? "translate-y-0 opacity-100"
-						: "pointer-events-none -translate-y-6 opacity-0"
-				}`}
-			>
-				<div className="mx-auto max-w-[1440px] px-4">
-					<div className="relative overflow-hidden rounded-[22px] border border-zinc-700/50 bg-lessDarkBg/92 shadow-xl shadow-zinc-950/20 backdrop-blur-xl">
-						<nav className="px-3 py-3 sm:px-4">
-							<div className="flex items-center gap-3">
-								<div className="xl:hidden">
-									<HamburgerMenu
-										isMenuOpen={isMenuOpen}
-										setIsMenuOpen={setIsMenuOpen}
-										hideAt="xl"
-										controlsId={SITE_NAV_DRAWER_ID}
-									/>
-								</div>
-
-								<LocalizedLink
-									href="/"
-									className="hidden text-3xl font-somerton text-wheat xl:block"
-								>
-									devblog
-								</LocalizedLink>
-
-								<ul className="hidden flex-1 flex-wrap items-center gap-2 xl:flex">
-									{scrolledNavLinks.map((item) => (
-										<li key={`fixed-${item.href}`}>
-											<LinkPill
-												active={pathname === item.href}
-												href={item.href}
-												label={item.label}
-												compact
-												iconOnly={item.iconOnly}
-											/>
-										</li>
-									))}
-								</ul>
-
-								<div className="ml-auto flex min-w-0 items-center gap-2 xl:gap-3">
-									<div className="hidden min-[340px]:w-[220px] min-[340px]:block sm:hidden">
-										<SearchBar
-											forceExpanded
-											reserveSpace
-											widthClass="max-w-[220px]"
-											tabIndex={isScrolled ? 0 : -1}
-										/>
-									</div>
-									<div className="hidden sm:block sm:w-[240px] lg:w-[260px] xl:w-[280px]">
-										<SearchBar
-											reserveSpace
-											widthClass="max-w-[280px] xl:max-w-[300px]"
-											tabIndex={isScrolled ? 0 : -1}
-										/>
-									</div>
-
-									{isAuthed && activeUser ? (
-										<LocalizedLink
-											href={`/profile/${activeUser}`}
-											className="hidden items-center gap-2 rounded-full border border-zinc-700/60 bg-greyBg/75 px-4 py-2 text-sm font-semibold text-zinc-100 transition-colors hover:border-zinc-500/70 hover:text-wheat md:inline-flex"
-										>
-											<FaUser className="text-xs" />
-											{messages.common.profile}
-										</LocalizedLink>
-									) : null}
-
-									{isAuthed && canManageRoles ? (
-										<LocalizedLink
-											href="/admin"
-											className="hidden items-center gap-2 rounded-full border border-zinc-700/60 bg-greyBg/75 px-4 py-2 text-sm font-semibold text-zinc-100 transition-colors hover:border-purpleContrast/60 hover:text-wheat md:inline-flex"
-										>
-											<FaShieldHalved className="text-xs" />
-											{adminCopy.navLabel}
-										</LocalizedLink>
-									) : null}
-
-									{isAuthed ? (
-										canWrite ? (
-											<LocalizedLink
-												href="/new_post"
-												className="hidden items-center gap-2 rounded-full border border-zinc-700/60 bg-greyBg/75 px-4 py-2 text-sm font-semibold text-zinc-100 transition-colors hover:border-purpleContrast/60 hover:text-wheat md:inline-flex"
-											>
-												<FaPlus className="text-xs" />
-												{messages.common.create}
-											</LocalizedLink>
-										) : (
-											<button
-												type="button"
-												onClick={() => setIsSuggestOpen(true)}
-												className="hidden items-center gap-2 rounded-full border border-zinc-700/60 bg-greyBg/75 px-4 py-2 text-sm font-semibold text-zinc-100 transition-colors hover:border-zinc-500/70 hover:text-wheat md:inline-flex"
-											>
-												<FaLightbulb className="text-xs" />
-												{messages.common.suggest}
-											</button>
-										)
-									) : (
-										<LocalizedLink
-											href="/login"
-											className="hidden items-center gap-2 rounded-full border border-zinc-700/60 bg-greyBg/75 px-4 py-2 text-sm font-semibold text-zinc-100 transition-colors hover:border-zinc-500/70 hover:text-wheat md:inline-flex"
-										>
-											<FaRightToBracket className="text-xs" />
-											{messages.common.login}
-										</LocalizedLink>
-									)}
-
-									{isAuthed ? (
-										<button
-											type="button"
-											onClick={() => {
-												void logout().then(() => push("/"));
-											}}
-											className="hidden items-center gap-2 rounded-full border border-zinc-700/60 bg-greyBg/75 px-4 py-2 text-sm font-semibold text-zinc-100 transition-colors hover:border-zinc-500/70 hover:text-wheat md:inline-flex"
-										>
-											<FaArrowRightFromBracket className="text-xs" />
-											{messages.common.logout}
-										</button>
-									) : null}
-								</div>
-							</div>
-						</nav>
-
-						{isScrolled && inPost ? (
-							<div className="pointer-events-none absolute inset-x-0 bottom-0 h-[3px] bg-darkBg/70">
-								<div
-									style={{ width: `${progress}%` }}
-									className="h-full bg-purpleContrast transition-[width] duration-150"
-								/>
-							</div>
-						) : null}
-					</div>
-				</div>
-			</div>
 
 			<SuggestModal
 				isOpen={isSuggestOpen}

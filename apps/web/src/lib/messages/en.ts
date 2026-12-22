@@ -273,7 +273,7 @@ export const enMessages = {
 		description:
 			"This page shows the posts getting the most views right now.",
 		trackedPosts: "Tracked posts",
-		topPost: "Post líder",
+		topPost: "Top post",
 		totalViews: "Total views",
 		noTrending:
 			"No trending posts yet. This section will update once published posts start getting views.",

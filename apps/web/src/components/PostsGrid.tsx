@@ -1,8 +1,8 @@
 "use client";
 
-import Image from "@/components/AppImage";
 import React from "react";
 import slugify from "slugify";
+import Image from "@/components/AppImage";
 import { useI18n } from "@/components/LocaleProvider";
 import LocalizedLink from "@/components/LocalizedLink";
 import { useLocaleNavigation } from "@/hooks/useLocaleNavigation";
@@ -11,7 +11,7 @@ import { getAuthorHref, getPostHref, type IPost } from "@/lib/posts-client";
 
 type Props = {
 	posts: IPost[];
-	heading: string;
+	heading?: string;
 	highlightTerm?: string;
 };
 
@@ -23,7 +23,6 @@ function highlight(text: string, term?: string) {
 	const q = term?.trim();
 	if (!q) return text;
 
-	// split by words, e.g., "jo ann" -> /(?:jo|ann)/i
 	const tokens = q.split(/\s+/).filter(Boolean).map(escapeRegExp);
 	if (tokens.length === 0) return text;
 	const re = new RegExp(`(${tokens.join("|")})`, "ig");
@@ -38,7 +37,7 @@ function highlight(text: string, term?: string) {
 		return re.test(part) ? (
 			<mark
 				key={key}
-				className="bg-purple-600/40 text-inherit rounded-sm px-0.5"
+				className="rounded-sm bg-purpleContrast/35 px-0.5 text-inherit"
 			>
 				{part}
 			</mark>
@@ -83,61 +82,62 @@ export default function PostsGrid({ posts, heading, highlightTerm }: Props) {
 
 	return (
 		<>
-			<h2 className="ml-2 my-1.5 col-start-1 row-start-1 text-2xl font-somerton uppercase text-wheat">
-				{heading}
-			</h2>
+			{heading ? (
+				<h1 className="mb-5 border-b border-zinc-800/80 pb-4 text-3xl font-somerton uppercase text-wheat sm:text-4xl">
+					{heading}
+				</h1>
+			) : null}
 
-			<div className="col-start-1 row-start-2 w-full grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-5 mb-1">
+			<div className="grid w-full grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
 				{posts.map((post) => (
 					<LocalizedLink
 						key={post.id}
-						className="bg-greyBg border border-t-0 border-zinc-700/30 rounded-lg overflow-hidden shadow-lg group"
+						className="group flex flex-col overflow-hidden rounded-2xl border border-zinc-800/90 bg-lessDarkBg/90 transition-colors hover:border-zinc-600/80"
 						href={getPostHref(post)}
 					>
-						<div className="w-full h-[200px] relative overflow-hidden rounded-t-lg">
+						<div className="relative aspect-[16/10] w-full overflow-hidden bg-darkBg">
 							<Image
 								src={post.image}
 								alt={post.imageAlt}
 								fill
-								className="object-cover group-hover:scale-110 transition-transform duration-500 rounded-t-lg"
+								className="object-cover transition-transform duration-500 group-hover:scale-105"
 								sizes="(max-width: 1024px) 100vw, 25vw"
 							/>
 						</div>
 
-						<div className="flex flex-col p-4 h-52">
-							<h3 className="text-wheat text-xl font-somerton line-clamp-2 uppercase">
-								{highlight(post.title, highlightTerm)}
-							</h3>
-
-							<p className="text-zinc-400 text-sm font-europa mt-2 line-clamp-3">
-								{highlight(post.description, highlightTerm)}
-							</p>
-
-							<div className="my-2 flex items-center">
+						<div className="flex flex-1 flex-col p-4">
+							<div className="flex items-center justify-between gap-2 text-xs text-zinc-500">
 								<button
 									type="button"
 									onClick={(e) => pushTo("tag", post.mainTag, e)}
-									className="hover:text-purpleContrast transition-colors uppercase font-bold text-sm text-zinc-300"
+									className="font-semibold uppercase tracking-[0.14em] text-zinc-400 transition-colors hover:text-wheat"
 								>
 									{highlight(post.mainTag, highlightTerm)}
 								</button>
-							</div>
-
-							<div className="flex items-center justify-between text-zinc-400 text-sm">
-								<button
-									type="button"
-									onClick={(e) => pushTo("author", post.author, e, post)}
-									className="hover:text-purpleContrast transition-colors"
-								>
-									{highlight(post.author, highlightTerm)}
-								</button>
 								<time
-									className="capitalize"
 									title={fullFormattedDate(post.date)}
 									dateTime={post.date}
 								>
 									{formattedDate(post.date)}
 								</time>
+							</div>
+
+							<h2 className="mt-2 line-clamp-2 text-base font-semibold leading-snug text-wheat transition-colors group-hover:text-zinc-100">
+								{highlight(post.title, highlightTerm)}
+							</h2>
+
+							<p className="mt-2 line-clamp-2 text-sm leading-relaxed text-zinc-400">
+								{highlight(post.description, highlightTerm)}
+							</p>
+
+							<div className="mt-auto pt-3 text-xs text-zinc-500">
+								<button
+									type="button"
+									onClick={(e) => pushTo("author", post.author, e, post)}
+									className="transition-colors hover:text-wheat"
+								>
+									{highlight(post.author, highlightTerm)}
+								</button>
 							</div>
 						</div>
 					</LocalizedLink>

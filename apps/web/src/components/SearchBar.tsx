@@ -265,15 +265,15 @@ export default function SearchBar({
 		<form
 			ref={containerRef}
 			onSubmit={handleSearch}
-			className={`relative ml-auto h-[50px] ${
+			className={`relative ml-auto h-9 ${
 				reserveSpace
-					? `w-full min-w-[50px] ${widthClass || "max-w-[340px]"}`
+					? `w-full min-w-[36px] ${widthClass || "max-w-[260px]"}`
 					: "w-full"
 			}`}
 		>
 			<div
-				className={`absolute right-0 top-0 flex h-[50px] overflow-hidden rounded-[18px] border border-zinc-700/60 bg-darkBg/72 shadow-lg shadow-zinc-950/15 transition-[width,border-color] duration-300 focus-within:border-purpleContrast/50 hover:border-zinc-500/70 ${
-					searchExpanded ? "w-full" : "w-[50px]"
+				className={`absolute right-0 top-0 flex h-9 overflow-hidden rounded-xl border border-zinc-800 bg-greyBg/70 transition-[width,border-color,background-color] duration-250 focus-within:border-purpleContrast/55 focus-within:bg-lessDarkBg hover:border-zinc-600 ${
+					searchExpanded ? "w-full" : "w-9"
 				}`}
 			>
 				<div className="flex min-w-0 flex-1 items-center overflow-hidden">
@@ -289,27 +289,27 @@ export default function SearchBar({
 						}}
 						onKeyDown={handleKeyDown}
 						placeholder={messages.searchBar.placeholder}
-						className={`h-full w-full bg-transparent text-sm text-zinc-100 outline-none transition-[opacity,padding,width] duration-300 placeholder:text-zinc-500 ${
+						className={`h-full w-full bg-transparent text-sm text-zinc-100 outline-none transition-[opacity,padding,width] duration-200 placeholder:text-zinc-500 ${
 							searchExpanded
-								? "pl-4 pr-3 opacity-100"
+								? "pl-3 pr-2 opacity-100"
 								: "pointer-events-none w-0 px-0 opacity-0"
 						}`}
 						aria-label={messages.searchBar.ariaLabel}
 					/>
 				</div>
-				<div className="flex h-full w-[48px] shrink-0 items-center justify-center">
+				<div className="flex h-full w-9 shrink-0 items-center justify-center">
 					<button
 						type="button"
 						onClick={handleButtonClick}
 						tabIndex={tabIndex}
-						className="flex h-[38px] w-[38px] items-center justify-center rounded-[14px] border border-purpleContrast/30 bg-purpleContrast/15 text-zinc-100 transition-colors hover:bg-purpleContrast/25"
+						className="flex h-7 w-7 items-center justify-center rounded-lg text-zinc-300 transition-colors hover:text-wheat"
 						aria-label={
 							searchExpanded
 								? messages.common.search
 								: messages.searchBar.openSearch
 						}
 					>
-						<FaMagnifyingGlass className="text-sm" />
+						<FaMagnifyingGlass className="h-3.5 w-3.5" />
 					</button>
 				</div>
 			</div>

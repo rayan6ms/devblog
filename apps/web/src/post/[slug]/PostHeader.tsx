@@ -31,144 +31,139 @@ export default function PostHeader({
 	editAction?: ReactNode;
 }) {
 	const { messages } = useI18n();
+	const dateFormat: Intl.DateTimeFormatOptions = {
+		day: "2-digit",
+		month: "short",
+		year: "numeric",
+	};
 	const formattedDate = new Date(post.postedAt).toLocaleDateString(
 		getIntlLocale(locale),
-		{
-			day: "2-digit",
-			month: "short",
-			year: "numeric",
-		},
+		dateFormat,
 	);
+	const formattedEditedDate =
+		post.edited && post.lastEditedAt
+			? new Date(post.lastEditedAt).toLocaleDateString(
+					getIntlLocale(locale),
+					dateFormat,
+				)
+			: null;
+	const showEditedDate =
+		Boolean(formattedEditedDate) && formattedEditedDate !== formattedDate;
 	const statusLabel =
-		post.status === "published"
-			? messages.post.statusPublished
-			: post.status === "pending_review"
-				? messages.post.statusPendingReview
-				: messages.post.statusDraft;
+		post.status === "pending_review"
+			? messages.post.statusPendingReview
+			: post.status === "draft"
+				? messages.post.statusDraft
+				: null;
 	const readTime = getReadingTimeMinutes(post.content);
-	const dateLabel =
-		post.status === "published"
-			? messages.common.published
-			: messages.common.lastSaved;
 
 	return (
-		<section className="min-w-0 overflow-hidden rounded-[28px] border border-zinc-700/50 bg-greyBg/80 shadow-lg shadow-zinc-950/10">
-			<div className="grid grid-cols-1 gap-6 border-b border-zinc-700/50 p-5 sm:p-8 lg:grid-cols-[minmax(0,1fr)_260px] lg:items-start">
-				<div className="min-w-0">
-					<div className="flex flex-wrap items-start justify-between gap-3">
-						<div className="flex flex-wrap gap-2">
+		<section className="min-w-0 overflow-hidden rounded-2xl border border-zinc-800/90 bg-lessDarkBg/90">
+			<div className="border-b border-zinc-800/80 p-5 sm:p-7">
+				<div className="flex flex-wrap items-center justify-between gap-3">
+					<div className="flex flex-wrap items-center gap-1.5">
+						<LocalizedLink
+							href={`/tag?selected=${slugifyPostValue(post.mainTag)}`}
+							className="rounded-lg border border-purpleContrast/40 bg-purpleContrast/15 px-2.5 py-1 text-xs font-semibold uppercase tracking-[0.14em] text-wheat transition-colors hover:bg-purpleContrast/25"
+						>
+							{post.mainTag}
+						</LocalizedLink>
+						{post.tags.map((tag) => (
 							<LocalizedLink
-								href={`/tag?selected=${slugifyPostValue(post.mainTag)}`}
-								className="rounded-full border border-purpleContrast/40 bg-purpleContrast/15 px-3 py-1.5 text-xs font-semibold uppercase tracking-[0.18em] text-wheat transition-colors hover:bg-purpleContrast/25"
+								key={tag}
+								href={`/tag?selected=${slugifyPostValue(tag)}`}
+								className="rounded-lg border border-zinc-800 bg-darkBg/65 px-2.5 py-1 text-xs font-medium text-zinc-400 transition-colors hover:border-zinc-600 hover:text-wheat"
 							>
-								{post.mainTag}
+								{tag}
 							</LocalizedLink>
-							{post.tags.map((tag) => (
-								<LocalizedLink
-									key={tag}
-									href={`/tag?selected=${slugifyPostValue(tag)}`}
-									className="rounded-full border border-zinc-700/60 bg-darkBg/65 px-3 py-1.5 text-xs font-medium uppercase tracking-[0.12em] text-zinc-300 transition-colors hover:border-zinc-500/70 hover:text-wheat"
-								>
-									{tag}
-								</LocalizedLink>
-							))}
-							<span className="rounded-full border border-zinc-700/60 bg-darkBg/65 px-3 py-1.5 text-xs font-medium uppercase tracking-[0.12em] text-zinc-400">
+						))}
+						{statusLabel ? (
+							<span className="rounded-lg border border-amber-400/35 bg-amber-400/10 px-2.5 py-1 text-xs font-medium uppercase tracking-[0.12em] text-amber-200">
 								{statusLabel}
 							</span>
-							{post.isTranslated ? (
-								<span
-									className="rounded-full border border-emerald-400/30 bg-emerald-400/10 px-3 py-1.5 text-xs font-medium uppercase tracking-[0.12em] text-emerald-200"
-									title={messages.post.translationFromLanguage(
-										getLocaleLabel(post.originalLocale),
-									)}
-								>
-									{messages.post.translatedToCurrentLanguage}
-								</span>
-							) : null}
-						</div>
-
-						{editAction ? <div className="shrink-0">{editAction}</div> : null}
-					</div>
-
-					<h1 className="mt-5 break-words text-3xl font-somerton uppercase leading-tight text-wheat sm:text-5xl">
-						{post.title}
-					</h1>
-					<p className="mt-4 max-w-3xl break-words text-base leading-8 text-zinc-300">
-						{post.description}
-					</p>
-
-					<div className="mt-6 flex flex-wrap gap-3">
-						<LocalizedLink
-							href={`/profile/${post.author.slug}`}
-							className="inline-flex max-w-full items-center gap-3 rounded-full border border-zinc-700/60 bg-darkBg/55 px-3 py-2 text-sm text-zinc-200 transition-colors hover:border-zinc-500/70 hover:text-wheat"
-						>
-							{post.author.profilePicture ? (
-								<img
-									src={post.author.profilePicture}
-									alt={post.author.name}
-									loading="lazy"
-									decoding="async"
-									className="h-9 w-9 rounded-full border border-zinc-600/60 object-cover"
-								/>
-							) : (
-								<div className="flex h-9 w-9 items-center justify-center rounded-full border border-zinc-600/60 bg-greyBg/80 text-xs font-semibold text-wheat">
-									{getInitials(post.author.name)}
-								</div>
-							)}
-							<span className="min-w-0">
-								<span className="block text-[10px] uppercase tracking-[0.18em] text-zinc-500">
-									{messages.post.writtenBy}
-								</span>
-								<span className="block truncate font-semibold text-zinc-100">
-									{post.author.name}
-								</span>
+						) : null}
+						{post.isTranslated ? (
+							<span
+								className="rounded-lg border border-emerald-400/30 bg-emerald-400/10 px-2.5 py-1 text-xs font-medium text-emerald-200"
+								title={messages.post.translationFromLanguage(
+									getLocaleLabel(post.originalLocale),
+								)}
+							>
+								{messages.post.translatedToCurrentLanguage}
 							</span>
-						</LocalizedLink>
-
-						<div className="inline-flex flex-wrap items-center gap-3 rounded-full border border-zinc-700/60 bg-darkBg/55 px-4 py-2 text-sm text-zinc-300">
-							<span className="inline-flex items-center gap-2">
-								<FaClock />
-								{readTime} {messages.common.minutesShort}
-							</span>
-							<span className="inline-flex items-center gap-2">
-								<FaEye />
-								{formatViews(post.views)}
-							</span>
-							<span className="inline-flex items-center gap-2">
-								<FaBookmark />
-								{formatViews(post.bookmarks)}
-							</span>
-						</div>
-					</div>
-				</div>
-
-				<div className="min-w-0 rounded-[24px] border border-zinc-700/50 bg-darkBg/50 p-4">
-					<div className="grid grid-cols-1 gap-3 text-sm text-zinc-400 sm:grid-cols-2 lg:grid-cols-1">
-						<div className="flex items-center justify-between">
-							<span>{dateLabel}</span>
-							<time dateTime={post.postedAt}>{formattedDate}</time>
-						</div>
-						{post.edited && post.lastEditedAt ? (
-							<div className="flex items-center justify-between">
-								<span>{messages.common.edited}</span>
-								<time dateTime={post.lastEditedAt}>
-									{new Date(post.lastEditedAt).toLocaleDateString(
-										getIntlLocale(locale),
-										{
-											day: "2-digit",
-											month: "short",
-											year: "numeric",
-										},
-									)}
-								</time>
-							</div>
 						) : null}
 					</div>
+
+					{editAction ? <div className="shrink-0">{editAction}</div> : null}
+				</div>
+
+				<h1 className="mt-4 max-w-4xl break-words text-3xl font-somerton uppercase leading-tight text-wheat sm:text-5xl">
+					{post.title}
+				</h1>
+				<p className="mt-3 max-w-3xl break-words text-base leading-7 text-zinc-300">
+					{post.description}
+				</p>
+
+				<div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-zinc-400">
+					<LocalizedLink
+						href={`/profile/${post.author.slug}`}
+						className="inline-flex items-center gap-2.5 text-zinc-200 transition-colors hover:text-wheat"
+					>
+						{post.author.profilePicture ? (
+							<img
+								src={post.author.profilePicture}
+								alt={post.author.name}
+								loading="lazy"
+								decoding="async"
+								className="h-7 w-7 rounded-full border border-zinc-700 object-cover"
+							/>
+						) : (
+							<span className="flex h-7 w-7 items-center justify-center rounded-full border border-zinc-700 bg-greyBg text-[11px] font-semibold text-wheat">
+								{getInitials(post.author.name)}
+							</span>
+						)}
+						<span className="font-semibold">{post.author.name}</span>
+					</LocalizedLink>
+
+					<span className="h-1 w-1 rounded-full bg-zinc-700" aria-hidden="true" />
+					<time dateTime={post.postedAt}>{formattedDate}</time>
+
+					{showEditedDate && post.lastEditedAt ? (
+						<>
+							<span
+								className="h-1 w-1 rounded-full bg-zinc-700"
+								aria-hidden="true"
+							/>
+							<span>
+								{messages.common.edited}{" "}
+								<time dateTime={post.lastEditedAt}>{formattedEditedDate}</time>
+							</span>
+						</>
+					) : null}
+
+					<span className="h-1 w-1 rounded-full bg-zinc-700" aria-hidden="true" />
+					<span className="inline-flex items-center gap-1.5">
+						<FaClock className="h-3.5 w-3.5 text-zinc-500" aria-hidden="true" />
+						{readTime} {messages.common.minutesShort}
+					</span>
+
+					<span className="inline-flex items-center gap-1.5">
+						<FaEye className="h-3.5 w-3.5 text-zinc-500" aria-hidden="true" />
+						{formatViews(post.views)}
+					</span>
+
+					<span className="inline-flex items-center gap-1.5">
+						<FaBookmark
+							className="h-3 w-3 text-zinc-500"
+							aria-hidden="true"
+						/>
+						{formatViews(post.bookmarks)}
+					</span>
 				</div>
 			</div>
 
-			<div className="relative h-56 overflow-hidden bg-darkBg sm:h-72 lg:h-[20rem]">
-				{post.thumbnail ? (
+			{post.thumbnail ? (
+				<div className="relative h-56 overflow-hidden bg-darkBg sm:h-72 lg:h-[22rem]">
 					<img
 						src={post.thumbnail}
 						alt={post.thumbnailAlt}
@@ -176,9 +171,9 @@ export default function PostHeader({
 						decoding="async"
 						className="h-full w-full object-cover"
 					/>
-				) : null}
-				<div className="pointer-events-none absolute inset-0 bg-[linear-gradient(180deg,rgba(20,23,26,0.08),rgba(20,23,26,0.52)_72%,rgba(20,23,26,0.72))]" />
-			</div>
+					<div className="pointer-events-none absolute inset-0 bg-[linear-gradient(180deg,rgba(20,23,26,0.04),rgba(20,23,26,0.45)_80%,rgba(20,23,26,0.68))]" />
+				</div>
+			) : null}
 		</section>
 	);
 }

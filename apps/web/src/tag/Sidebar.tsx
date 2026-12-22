@@ -21,31 +21,21 @@ interface SidebarProps {
 
 interface TagGroupProps {
 	title: string;
-	description: string;
 	tags: TagOption[];
 	selectedTags: string[];
 	onSelectTag: (tag: string) => void;
 }
 
-function TagGroup({
-	title,
-	description,
-	tags,
-	selectedTags,
-	onSelectTag,
-}: TagGroupProps) {
+function TagGroup({ title, tags, selectedTags, onSelectTag }: TagGroupProps) {
 	const { messages } = useI18n();
 
 	return (
 		<section>
-			<div className="mb-3">
-				<h3 className="text-sm font-semibold uppercase tracking-[0.18em] text-zinc-300">
-					{title}
-				</h3>
-				<p className="mt-1 text-sm text-zinc-500">{description}</p>
-			</div>
+			<h3 className="mb-2 text-xs font-semibold uppercase tracking-[0.16em] text-zinc-500">
+				{title}
+			</h3>
 			{tags.length > 0 ? (
-				<div className="max-h-64 space-y-2 overflow-y-auto pr-1">
+				<div className="max-h-56 space-y-1 overflow-y-auto pr-1">
 					{tags.map((tag) => {
 						const isSelected = selectedTags.includes(tag.slug);
 
@@ -53,15 +43,15 @@ function TagGroup({
 							<button
 								key={tag.slug}
 								type="button"
-								className={`capitalize flex w-full items-center justify-between rounded-xl border px-3 py-3 text-left transition-colors ${
+								className={`capitalize flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-sm transition-colors ${
 									isSelected
-										? "border-purpleContrast/50 bg-purpleContrast/15 text-wheat"
-										: "border-zinc-700/50 bg-greyBg/80 text-zinc-300 hover:border-zinc-500/80 hover:text-wheat"
+										? "bg-purpleContrast/16 font-medium text-wheat ring-1 ring-inset ring-purpleContrast/40"
+										: "text-zinc-300 hover:bg-greyBg/85 hover:text-wheat"
 								}`}
 								onClick={() => onSelectTag(tag.name)}
 							>
-								<span className="truncate text-sm font-medium">{tag.name}</span>
-								<span className="ml-3 rounded-full bg-darkBg px-2 py-1 text-xs text-zinc-500">
+								<span className="truncate">{tag.name}</span>
+								<span className="ml-2 text-xs tabular-nums text-zinc-500">
 									{tag.count}
 								</span>
 							</button>
@@ -69,7 +59,7 @@ function TagGroup({
 					})}
 				</div>
 			) : (
-				<p className="rounded-xl border border-dashed border-zinc-700/60 bg-greyBg/60 px-3 py-4 text-sm text-zinc-500">
+				<p className="rounded-xl border border-dashed border-zinc-800 px-3 py-3 text-xs text-zinc-500">
 					{messages.tag.noTagsMatch}
 				</p>
 			)}
@@ -91,61 +81,44 @@ export default function Sidebar({
 	const { messages } = useI18n();
 
 	return (
-		<aside className="self-start rounded-[26px] border border-zinc-700/50 bg-lessDarkBg/90 shadow-xl shadow-zinc-950/20 xl:sticky xl:top-24">
-			<div className="border-b border-zinc-700/50 p-5">
-				<h2 className="text-3xl font-somerton uppercase text-wheat">
+		<aside className="self-start rounded-2xl border border-zinc-800/90 bg-lessDarkBg/90 p-4 xl:sticky xl:top-20">
+			<div className="flex items-center justify-between gap-2">
+				<h2 className="text-lg font-somerton uppercase text-wheat">
 					{messages.tag.findTopic}
 				</h2>
-				<p className="mt-2 text-sm leading-6 text-zinc-400">
-					{messages.tag.filterDescription(maxSelectedTags)}
-				</p>
-				<label className="mt-4 flex items-center gap-3 rounded-2xl border border-zinc-700/60 bg-greyBg/75 px-4 py-3 text-zinc-400 focus-within:border-zinc-500 focus-within:text-zinc-300">
-					<FaMagnifyingGlass className="shrink-0 text-sm" />
-					<input
-						type="text"
-						value={tagQuery}
-						onChange={(event) => onTagQueryChange(event.target.value)}
-						placeholder={messages.tag.searchTags}
-						className="w-full bg-transparent text-sm text-zinc-200 placeholder:text-zinc-500 focus:outline-none"
-					/>
-				</label>
+				<span className="text-xs tabular-nums text-zinc-500">
+					{selectedTags.length}/{maxSelectedTags}
+				</span>
 			</div>
 
-			<div className="space-y-6 p-5">
-				<div className="rounded-2xl border border-zinc-700/50 bg-greyBg/75 p-4">
-					<div className="flex items-center justify-between text-sm text-zinc-400">
-						<span>{messages.tag.selectedTags}</span>
-						<span>
-							{selectedTags.length}/{maxSelectedTags}
-						</span>
-					</div>
-					<p className="mt-2 text-sm text-zinc-500">
-						{selectedTags.length > 0
-							? messages.tag.selectedTagsHint
-							: messages.tag.selectedTagsEmpty}
-					</p>
-					{selectedTags.length > 0 && (
-						<button
-							type="button"
-							className="mt-4 inline-flex items-center rounded-full border border-zinc-600 px-3 py-1.5 text-xs font-semibold uppercase tracking-[0.16em] text-zinc-300 transition-colors hover:border-zinc-400 hover:text-wheat"
-							onClick={onReset}
-						>
-							{messages.tag.clearFilters}
-						</button>
-					)}
-				</div>
+			<label className="mt-3 flex h-10 items-center gap-2.5 rounded-xl border border-zinc-800 bg-darkBg/80 px-3 text-zinc-500 focus-within:border-purpleContrast/55 focus-within:text-zinc-300">
+				<FaMagnifyingGlass className="h-3.5 w-3.5 shrink-0" />
+				<input
+					type="text"
+					value={tagQuery}
+					onChange={(event) => onTagQueryChange(event.target.value)}
+					placeholder={messages.tag.searchTags}
+					className="w-full bg-transparent text-sm text-zinc-100 placeholder:text-zinc-500 focus:outline-none"
+				/>
+			</label>
 
-				{featuredTags.length > 0 && (
+			{selectedTags.length > 0 ? (
+				<button
+					type="button"
+					className="mt-2.5 w-full rounded-xl border border-zinc-800 bg-greyBg/60 py-1.5 text-xs font-semibold text-zinc-300 transition-colors hover:border-zinc-600 hover:text-wheat"
+					onClick={onReset}
+				>
+					{messages.tag.clearFilters}
+				</button>
+			) : null}
+
+			<div className="mt-4 space-y-5">
+				{featuredTags.length > 0 && !tagQuery ? (
 					<section>
-						<div className="mb-3">
-							<h3 className="text-sm font-semibold uppercase tracking-[0.18em] text-zinc-300">
-								{messages.tag.quickPicks}
-							</h3>
-							<p className="mt-1 text-sm text-zinc-500">
-								{messages.tag.quickPicksDescription}
-							</p>
-						</div>
-						<div className="flex flex-wrap gap-2">
+						<h3 className="mb-2 text-xs font-semibold uppercase tracking-[0.16em] text-zinc-500">
+							{messages.tag.quickPicks}
+						</h3>
+						<div className="flex flex-wrap gap-1.5">
 							{featuredTags.map((tag) => {
 								const isSelected = selectedTags.includes(tag.slug);
 
@@ -153,10 +126,10 @@ export default function Sidebar({
 									<button
 										key={tag.slug}
 										type="button"
-										className={`capitalize rounded-full border px-3 py-2 text-sm transition-colors ${
+										className={`capitalize rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors ${
 											isSelected
-												? "border-purpleContrast/50 bg-purpleContrast/15 text-wheat"
-												: "border-zinc-700/60 bg-greyBg text-zinc-300 hover:border-zinc-500 hover:text-wheat"
+												? "border-purpleContrast/50 bg-purpleContrast/16 text-wheat"
+												: "border-zinc-800 bg-darkBg/70 text-zinc-300 hover:border-zinc-600 hover:text-wheat"
 										}`}
 										onClick={() => onSelectTag(tag.name)}
 									>
@@ -166,11 +139,10 @@ export default function Sidebar({
 							})}
 						</div>
 					</section>
-				)}
+				) : null}
 
 				<TagGroup
 					title={messages.tag.mainTopics}
-					description={messages.tag.tagGroupMainDescription}
 					tags={mainTags}
 					selectedTags={selectedTags}
 					onSelectTag={onSelectTag}
@@ -178,7 +150,6 @@ export default function Sidebar({
 
 				<TagGroup
 					title={messages.tag.supportingTags}
-					description={messages.tag.tagGroupOtherDescription}
 					tags={otherTags}
 					selectedTags={selectedTags}
 					onSelectTag={onSelectTag}

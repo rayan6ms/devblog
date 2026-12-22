@@ -1,8 +1,9 @@
 "use client";
 
-import Image from "@/components/AppImage";
 import { useCallback, useDeferredValue, useEffect, useMemo, useState } from "react";
+import { FaXmark } from "react-icons/fa6";
 import slugify from "slugify";
+import Image from "@/components/AppImage";
 import Footer from "@/components/Footer";
 import { useI18n } from "@/components/LocaleProvider";
 import LocalizedLink from "@/components/LocalizedLink";
@@ -14,8 +15,6 @@ import {
 	type IPost,
 	type TagCatalog,
 } from "@/lib/posts-client";
-import InfiniteScroller from "./InfiniteScroller";
-import SelectedTags from "./SelectedTags";
 import Sidebar, { type TagOption } from "./Sidebar";
 
 const MAX_SELECTED_TAGS = 5;
@@ -79,70 +78,69 @@ function TagPostCard({
 	);
 
 	return (
-		<article className="group flex h-full flex-col overflow-hidden rounded-[26px] border border-zinc-700/50 bg-greyBg/90 shadow-lg shadow-zinc-950/20 transition-colors hover:border-zinc-500/70">
+		<article className="group flex h-full flex-col overflow-hidden rounded-2xl border border-zinc-800/90 bg-lessDarkBg/90 transition-colors hover:border-zinc-600/80">
 			<LocalizedLink
 				href={postHref}
-				className="relative block aspect-[16/10] overflow-hidden"
+				className="relative block aspect-[16/10] overflow-hidden bg-darkBg"
 			>
 				<Image
 					fill
 					src={post.image}
 					alt={post.imageAlt}
 					quality={90}
-					className="object-cover transition-transform duration-700 group-hover:scale-105"
+					className="object-cover transition-transform duration-500 group-hover:scale-105"
 					sizes="(max-width: 768px) 100vw, (max-width: 1280px) 50vw, 33vw"
 				/>
 			</LocalizedLink>
 
-			<div className="flex flex-1 flex-col p-5">
-				<div className="flex items-start">
+			<div className="flex flex-1 flex-col p-4 sm:p-5">
+				<div className="flex items-center justify-between gap-2 text-xs text-zinc-500">
 					<button
 						type="button"
-						className="rounded-full border border-zinc-700/60 bg-darkBg px-3 py-1.5 text-xs font-semibold uppercase tracking-[0.16em] text-zinc-300 transition-colors hover:border-zinc-500 hover:text-wheat"
+						className="font-semibold uppercase tracking-[0.14em] text-zinc-400 transition-colors hover:text-wheat"
 						onClick={() => onSelectTag(post.mainTag)}
 					>
 						{post.mainTag}
 					</button>
+					<time dateTime={post.date}>
+						{dateFormatter.format(new Date(post.date))}
+					</time>
 				</div>
 
-				<LocalizedLink href={postHref} className="mt-4 block">
-					<h3 className="text-xl font-semibold leading-8 text-wheat transition-colors group-hover:text-zinc-100">
+				<LocalizedLink href={postHref} className="mt-2.5 block">
+					<h2 className="text-lg font-semibold leading-snug text-wheat transition-colors group-hover:text-zinc-100">
 						{post.title}
-					</h3>
+					</h2>
 				</LocalizedLink>
 
-				<p className="mt-3 line-clamp-3 text-sm leading-6 text-zinc-400">
+				<p className="mt-2 line-clamp-2 text-sm leading-relaxed text-zinc-400">
 					{post.description}
 				</p>
 
-				<div className="mt-4 flex flex-wrap items-center gap-2 text-sm text-zinc-500">
+				<div className="mt-auto flex flex-wrap items-center justify-between gap-2 pt-4 text-xs text-zinc-500">
 					<LocalizedLink
 						href={getAuthorHref(post)}
 						className="transition-colors hover:text-wheat"
 					>
 						{post.author}
 					</LocalizedLink>
-					<span className="h-1 w-1 rounded-full bg-zinc-700" />
-					<time dateTime={post.date}>
-						{dateFormatter.format(new Date(post.date))}
-					</time>
-				</div>
 
-				<div className="mt-5 flex flex-wrap gap-2">
-					{Array.from(
-						new Set(post.tags.map((tag) => tag.trim()).filter(Boolean)),
-					)
-						.slice(0, 4)
-						.map((tag) => (
-							<button
-								key={tag}
-								type="button"
-								className="capitalize rounded-full border border-zinc-700/60 bg-darkBg px-3 py-1.5 text-xs font-medium text-zinc-400 transition-colors hover:border-zinc-500 hover:text-wheat"
-								onClick={() => onSelectTag(tag)}
-							>
-								{tag}
-							</button>
-						))}
+					<div className="flex flex-wrap gap-1.5">
+						{Array.from(
+							new Set(post.tags.map((tag) => tag.trim()).filter(Boolean)),
+						)
+							.slice(0, 3)
+							.map((tag) => (
+								<button
+									key={tag}
+									type="button"
+									className="capitalize rounded-lg border border-zinc-800 bg-darkBg/80 px-2 py-0.5 text-[11px] text-zinc-400 transition-colors hover:border-zinc-600 hover:text-wheat"
+									onClick={() => onSelectTag(tag)}
+								>
+									{tag}
+								</button>
+							))}
+					</div>
 				</div>
 			</div>
 		</article>
@@ -177,8 +175,7 @@ export default function TagsPageClient({
 
 	const parseSelectedFromSearch = useCallback(
 		(search: string) => {
-			const selectedParam =
-				new URLSearchParams(search).get("selected") || "";
+			const selectedParam = new URLSearchParams(search).get("selected") || "";
 			const uniqueTags = new Set<string>();
 			return selectedParam
 				.split(",")
@@ -232,12 +229,16 @@ export default function TagsPageClient({
 	const handleSelectTag = (tag: string) => {
 		const nextTag = normalizeTagValue(tag);
 
-		if (!isValidTag(nextTag, allTags) || selectedTags.includes(nextTag)) {
+		if (!isValidTag(nextTag, allTags)) {
+			return;
+		}
+
+		if (selectedTags.includes(nextTag)) {
+			updateSelectedTags(selectedTags.filter((item) => item !== nextTag));
 			return;
 		}
 
 		const nextSelectedTags = [...selectedTags, nextTag];
-
 		if (nextSelectedTags.length > MAX_SELECTED_TAGS) {
 			nextSelectedTags.shift();
 		}
@@ -278,84 +279,54 @@ export default function TagsPageClient({
 			})),
 		[selectedTags, tagLabelMap],
 	);
-	const marqueeMainTags =
-		mainTags.length > 0
-			? mainTags.slice(0, 10).map((tag) => tag.name)
-			: mainTags.map((tag) => tag.name);
-	const marqueeOtherTags =
-		otherTags.length > 0
-			? otherTags.slice(0, 14).map((tag) => tag.name)
-			: otherTags.map((tag) => tag.name);
 	const hasCatalogData = mainTags.length > 0 || otherTags.length > 0;
+	const summaryLabel =
+		selectedTags.length > 0
+			? messages.tag.resultsSummary(posts.length, selectedTags.length)
+			: messages.tag.showingAll(posts.length);
 
 	return (
 		<>
-			<div className="min-h-screen bg-darkBg text-gray">
-				<section className="mx-auto w-full max-w-[1440px] px-4 pb-4 pt-8 sm:px-6 lg:px-8">
-					<div className="rounded-[30px] border border-zinc-700/50 bg-lessDarkBg/90 shadow-xl shadow-zinc-950/20">
-						<div className="border-b border-zinc-700/50 px-6 py-8 sm:px-8">
-							<div className="flex flex-col gap-8 lg:flex-row lg:items-end lg:justify-between">
-								<div className="max-w-3xl">
-									<h1 className="text-4xl font-somerton uppercase text-wheat sm:text-5xl">
-										{messages.tag.title}
-									</h1>
-									<p className="mt-4 max-w-2xl text-sm leading-7 text-zinc-400 sm:text-base">
-										{messages.tag.description}
-									</p>
-								</div>
+			<main className="min-h-screen bg-darkBg text-gray">
+				<div className="mx-auto w-full max-w-[1440px] px-4 pb-12 pt-6 sm:px-6 lg:px-8">
+					<div className="flex flex-col gap-3 border-b border-zinc-800/80 pb-5 sm:flex-row sm:items-end sm:justify-between">
+						<div>
+							<h1 className="text-3xl font-somerton uppercase text-wheat sm:text-4xl">
+								{messages.tag.title}
+							</h1>
+							<p className="mt-1.5 text-sm text-zinc-400">{summaryLabel}</p>
+						</div>
 
-								<div className="grid gap-3 sm:grid-cols-3">
-									<div className="rounded-2xl border border-zinc-700/50 bg-greyBg/75 px-4 py-4">
-										<p className="text-xs uppercase tracking-[0.2em] text-zinc-500">
-											{messages.tag.totalTags}
-										</p>
-										<p className="mt-2 text-3xl font-semibold text-wheat">
-											{allTags.length}
-										</p>
-									</div>
-									<div className="rounded-2xl border border-zinc-700/50 bg-greyBg/75 px-4 py-4">
-										<p className="text-xs uppercase tracking-[0.2em] text-zinc-500">
-											{messages.tag.selected}
-										</p>
-										<p className="mt-2 text-3xl font-semibold text-wheat">
-											{selectedTags.length}
-										</p>
-									</div>
-									<div className="rounded-2xl border border-zinc-700/50 bg-greyBg/75 px-4 py-4">
-										<p className="text-xs uppercase tracking-[0.2em] text-zinc-500">
-											{messages.tag.visiblePosts}
-										</p>
-										<p className="mt-2 text-3xl font-semibold text-wheat">
-											{posts.length}
-										</p>
-									</div>
-								</div>
+						{selectedTagDetails.length > 0 ? (
+							<div className="flex flex-wrap items-center gap-2">
+								{selectedTagDetails.map((tag) => (
+									<span
+										key={tag.slug}
+										className="capitalize inline-flex items-center gap-1.5 rounded-xl border border-purpleContrast/45 bg-purpleContrast/15 px-3 py-1 text-xs font-medium text-wheat"
+									>
+										<span>{tag.label}</span>
+										<button
+											type="button"
+											onClick={() => handleRemoveTag(tag.slug)}
+											aria-label={messages.tag.removeTag(tag.label)}
+											className="text-zinc-300 transition-colors hover:text-white"
+										>
+											<FaXmark className="h-3 w-3" aria-hidden="true" />
+										</button>
+									</span>
+								))}
+								<button
+									type="button"
+									onClick={() => updateSelectedTags([])}
+									className="rounded-xl border border-zinc-800 bg-greyBg/70 px-3 py-1 text-xs font-semibold text-zinc-300 transition-colors hover:border-zinc-600 hover:text-wheat"
+								>
+									{messages.tag.clearFilters}
+								</button>
 							</div>
-						</div>
-
-						<div className="space-y-4 px-4 py-5 sm:px-6">
-							<InfiniteScroller
-								tags={marqueeMainTags}
-								direction="left"
-								label={messages.tag.mainTopics}
-								description={messages.tag.mainTopicsDescription}
-								selectedTags={selectedTags}
-								onSelectTag={handleSelectTag}
-							/>
-							<InfiniteScroller
-								tags={marqueeOtherTags}
-								direction="right"
-								label={messages.tag.supportingTags}
-								description={messages.tag.supportingTagsDescription}
-								selectedTags={selectedTags}
-								onSelectTag={handleSelectTag}
-							/>
-						</div>
+						) : null}
 					</div>
-				</section>
 
-				<section className="mx-auto w-full max-w-[1440px] px-4 pb-10 sm:px-6 lg:px-8">
-					<div className="grid grid-cols-1 gap-6 xl:grid-cols-[340px_minmax(0,1fr)]">
+					<div className="mt-6 grid grid-cols-1 gap-6 xl:grid-cols-[280px_minmax(0,1fr)]">
 						<Sidebar
 							tagQuery={tagQuery}
 							selectedTags={selectedTags}
@@ -368,25 +339,18 @@ export default function TagsPageClient({
 							onTagQueryChange={setTagQuery}
 						/>
 
-						<div className="min-w-0 space-y-6">
-							<SelectedTags
-								tags={selectedTagDetails}
-								resultsCount={posts.length}
-								onRemoveTag={handleRemoveTag}
-								onReset={() => updateSelectedTags([])}
-							/>
-
+						<div className="min-w-0">
 							{!hasCatalogData ? (
-								<div className="rounded-[26px] border border-dashed border-zinc-700/60 bg-lessDarkBg/80 px-6 py-10 text-center shadow-lg shadow-zinc-950/10">
-									<h2 className="text-3xl font-somerton uppercase text-wheat">
+								<div className="rounded-2xl border border-dashed border-zinc-800 bg-lessDarkBg/60 px-6 py-12 text-center">
+									<h2 className="text-2xl font-somerton uppercase text-wheat">
 										{messages.tag.unlockAfterFirstPost}
 									</h2>
-									<p className="mx-auto mt-3 max-w-xl text-sm leading-7 text-zinc-400">
+									<p className="mx-auto mt-2 max-w-xl text-sm text-zinc-400">
 										{messages.tag.tagBrowsingDescription}
 									</p>
 								</div>
 							) : posts.length > 0 ? (
-								<div className="grid gap-4 md:grid-cols-2 xxl:grid-cols-3">
+								<div className="grid gap-5 md:grid-cols-2 xxl:grid-cols-3">
 									{posts.map((post) => (
 										<TagPostCard
 											key={post.id}
@@ -396,19 +360,19 @@ export default function TagsPageClient({
 									))}
 								</div>
 							) : (
-								<div className="rounded-[26px] border border-dashed border-zinc-700/60 bg-lessDarkBg/80 px-6 py-10 text-center shadow-lg shadow-zinc-950/10">
-									<h2 className="text-3xl font-somerton uppercase text-wheat">
+								<div className="rounded-2xl border border-dashed border-zinc-800 bg-lessDarkBg/60 px-6 py-12 text-center">
+									<h2 className="text-2xl font-somerton uppercase text-wheat">
 										{messages.tag.noPostsFit}
 									</h2>
-									<p className="mx-auto mt-3 max-w-xl text-sm leading-7 text-zinc-400">
+									<p className="mx-auto mt-2 max-w-xl text-sm text-zinc-400">
 										{messages.tag.noPostsFitDescription}
 									</p>
 								</div>
 							)}
 						</div>
 					</div>
-				</section>
-			</div>
+				</div>
+			</main>
 			<Footer />
 		</>
 	);

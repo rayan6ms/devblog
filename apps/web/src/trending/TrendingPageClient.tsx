@@ -26,28 +26,6 @@ function normalizeTag(tag: string) {
 	return slugify(tag, { lower: true, strict: true });
 }
 
-function formatTagLabel(tag: string) {
-	if (!tag) {
-		return tag;
-	}
-
-	return `${tag.charAt(0).toUpperCase()}${tag.slice(1)}`;
-}
-
-function TopicPill({ label, count }: { label: string; count: number }) {
-	return (
-		<LocalizedLink
-			href={`/tag?selected=${normalizeTag(label)}`}
-			className="flex items-center justify-between rounded-2xl border border-zinc-700/50 bg-greyBg/80 px-4 py-3 text-sm font-semibold text-zinc-300 transition-colors hover:border-zinc-500 hover:text-wheat"
-		>
-			<span>{formatTagLabel(label)}</span>
-			<span className="inline-flex h-7 min-w-7 items-center justify-center rounded-full bg-darkBg/70 px-2.5 text-xs text-zinc-400">
-				{count}
-			</span>
-		</LocalizedLink>
-	);
-}
-
 function RankedPostRow({ post, index }: { post: IPost; index: number }) {
 	const { locale } = useI18n();
 	const postHref = getPostHref(post);
@@ -62,130 +40,52 @@ function RankedPostRow({ post, index }: { post: IPost; index: number }) {
 	);
 
 	return (
-		<article className="grid gap-4 rounded-[24px] border border-zinc-700/50 bg-greyBg/85 p-4 shadow-lg shadow-zinc-950/10 sm:grid-cols-[auto_112px_1fr] sm:items-center">
-			<div className="flex items-center gap-3">
-				<span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[14px] border border-purpleContrast/30 bg-purpleContrast/15 px-2 text-sm font-semibold text-zinc-100 shadow-lg shadow-zinc-950/20">
+		<article className="group grid gap-3.5 rounded-2xl border border-zinc-800/90 bg-lessDarkBg/90 p-3.5 transition-colors hover:border-zinc-600/80 sm:grid-cols-[auto_112px_1fr] sm:items-center">
+			<div className="flex items-center justify-between gap-3 sm:block">
+				<span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-purpleContrast/35 bg-purpleContrast/15 text-xs font-semibold tabular-nums text-wheat">
 					{index + 1}
 				</span>
-				<div className="sm:hidden">
-					<LocalizedLink
-						href={`/tag?selected=${normalizeTag(post.mainTag)}`}
-						className="text-xs uppercase tracking-[0.16em] text-zinc-500 transition-colors hover:text-wheat"
-					>
-						{post.mainTag}
-					</LocalizedLink>
-				</div>
+				<span className="flex items-center gap-1 text-xs text-zinc-400 sm:hidden">
+					<FaEye className="h-3 w-3" />
+					{formatViews(post.views)}
+				</span>
 			</div>
 
 			<LocalizedLink
 				href={postHref}
-				className="relative block aspect-[7/5] overflow-hidden rounded-2xl"
+				className="relative block aspect-[16/10] overflow-hidden rounded-xl bg-darkBg sm:aspect-[7/5]"
 			>
 				<Image
 					fill
 					src={post.image}
 					alt={post.imageAlt}
 					quality={90}
-					className="object-cover transition-transform duration-700 hover:scale-105"
-					sizes="(max-width: 640px) 100vw, 240px"
+					className="object-cover transition-transform duration-500 group-hover:scale-105"
+					sizes="(max-width: 640px) 100vw, 160px"
 				/>
 			</LocalizedLink>
 
 			<div className="min-w-0">
-				<div className="hidden sm:flex sm:items-center sm:justify-between sm:gap-3">
+				<div className="flex items-center justify-between gap-2 text-xs text-zinc-500">
 					<LocalizedLink
 						href={`/tag?selected=${normalizeTag(post.mainTag)}`}
-						className="text-xs uppercase tracking-[0.16em] text-zinc-500 transition-colors hover:text-wheat"
+						className="font-semibold uppercase tracking-[0.14em] text-zinc-400 transition-colors hover:text-wheat"
 					>
 						{post.mainTag}
 					</LocalizedLink>
-					<span className="flex items-center gap-1 text-sm text-zinc-400">
-						<FaEye />
+					<span className="hidden items-center gap-1 text-zinc-400 sm:inline-flex">
+						<FaEye className="h-3 w-3" />
 						{formatViews(post.views)}
 					</span>
 				</div>
 
-				<LocalizedLink href={postHref} className="mt-2 block">
-					<h3 className="line-clamp-2 text-lg font-semibold text-wheat transition-colors hover:text-zinc-100">
+				<LocalizedLink href={postHref} className="mt-1.5 block">
+					<h3 className="line-clamp-2 text-base font-semibold leading-snug text-wheat transition-colors group-hover:text-zinc-100">
 						{post.title}
 					</h3>
 				</LocalizedLink>
 
-				<p className="mt-2 line-clamp-2 text-sm leading-6 text-zinc-400">
-					{post.description}
-				</p>
-
-				<div className="mt-3 flex flex-wrap items-center gap-2 text-sm text-zinc-500">
-					<LocalizedLink
-						href={getAuthorHref(post)}
-						className="transition-colors hover:text-wheat"
-					>
-						{post.author}
-					</LocalizedLink>
-					<span className="h-1 w-1 rounded-full bg-zinc-700" />
-					<time dateTime={post.date}>
-						{dateFormatter.format(new Date(post.date))}
-					</time>
-					<span className="flex items-center gap-1 sm:hidden">
-						<FaEye />
-						{formatViews(post.views)}
-					</span>
-				</div>
-			</div>
-		</article>
-	);
-}
-
-function SpotlightPostCard({ post }: { post: IPost }) {
-	const { locale } = useI18n();
-	const postHref = getPostHref(post);
-	const dateFormatter = useMemo(
-		() =>
-			new Intl.DateTimeFormat(getIntlLocale(locale), {
-				month: "short",
-				day: "numeric",
-				year: "numeric",
-			}),
-		[locale],
-	);
-
-	return (
-		<article className="overflow-hidden rounded-[26px] border border-zinc-700/50 bg-greyBg/90 shadow-lg shadow-zinc-950/20">
-			<LocalizedLink
-				href={postHref}
-				className="relative block aspect-[16/10] overflow-hidden"
-			>
-				<Image
-					fill
-					src={post.image}
-					alt={post.imageAlt}
-					quality={90}
-					className="object-cover transition-transform duration-700 hover:scale-105"
-					sizes="(max-width: 1024px) 100vw, 50vw"
-				/>
-			</LocalizedLink>
-			<div className="p-5">
-				<div className="flex items-center justify-between gap-3">
-					<LocalizedLink
-						href={`/tag?selected=${normalizeTag(post.mainTag)}`}
-						className="text-xs uppercase tracking-[0.16em] text-zinc-500 transition-colors hover:text-wheat"
-					>
-						{post.mainTag}
-					</LocalizedLink>
-					<span className="flex items-center gap-1 text-sm text-zinc-400">
-						<FaEye />
-						{formatViews(post.views)}
-					</span>
-				</div>
-				<LocalizedLink href={postHref} className="mt-3 block">
-					<h3 className="line-clamp-2 text-xl font-semibold text-wheat transition-colors hover:text-zinc-100">
-						{post.title}
-					</h3>
-				</LocalizedLink>
-				<p className="mt-3 line-clamp-3 text-sm leading-6 text-zinc-400">
-					{post.description}
-				</p>
-				<div className="mt-4 flex flex-wrap items-center gap-2 text-sm text-zinc-500">
+				<div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-zinc-500">
 					<LocalizedLink
 						href={getAuthorHref(post)}
 						className="transition-colors hover:text-wheat"
@@ -205,12 +105,6 @@ function SpotlightPostCard({ post }: { post: IPost }) {
 export default function TrendingPageClient({ posts }: { posts: IPost[] }) {
 	const { messages } = useI18n();
 	const accordionPosts = useMemo(() => posts.slice(0, 8), [posts]);
-	const rankedPosts = useMemo(() => posts.slice(0, 12), [posts]);
-	const spotlightPosts = useMemo(() => posts.slice(12, 18), [posts]);
-	const totalViews = useMemo(
-		() => posts.reduce((sum, post) => sum + post.views, 0),
-		[posts],
-	);
 	const topTopics = useMemo(() => {
 		const counts = new Map<string, number>();
 
@@ -223,171 +117,62 @@ export default function TrendingPageClient({ posts }: { posts: IPost[] }) {
 			.sort((a, b) => b.count - a.count || a.label.localeCompare(b.label))
 			.slice(0, 8);
 	}, [posts]);
-	const leadingPost = posts[0];
 
 	return (
 		<>
-			<div className="min-h-screen bg-darkBg text-gray">
-				<section className="mx-auto w-full max-w-[1440px] px-4 pb-4 pt-8 sm:px-6 lg:px-8">
-					<div className="rounded-[30px] border border-zinc-700/50 bg-lessDarkBg/90 shadow-xl shadow-zinc-950/20">
-						<div className="border-b border-zinc-700/50 px-6 py-8 sm:px-8">
-							<div className="flex flex-col gap-8 lg:flex-row lg:items-end lg:justify-between">
-								<div className="max-w-3xl">
-									<h1 className="text-4xl font-somerton uppercase text-wheat sm:text-5xl">
-										{messages.trending.title}
-									</h1>
-									<p className="mt-4 max-w-2xl text-sm leading-7 text-zinc-400 sm:text-base">
-										{messages.trending.description}
-									</p>
-								</div>
-
-								<div className="grid gap-3 sm:grid-cols-3">
-									<div className="rounded-2xl border border-zinc-700/50 bg-greyBg/75 px-4 py-4">
-										<p className="text-xs uppercase tracking-[0.2em] text-zinc-500">
-											{messages.trending.trackedPosts}
-										</p>
-										<p className="mt-2 text-3xl font-semibold text-wheat">
-											{posts.length}
-										</p>
-									</div>
-									<div className="rounded-2xl border border-zinc-700/50 bg-greyBg/75 px-4 py-4">
-										<p className="text-xs uppercase tracking-[0.2em] text-zinc-500">
-											{messages.trending.topPost}
-										</p>
-										<p className="mt-2 text-3xl font-semibold text-wheat">
-											{leadingPost ? formatViews(leadingPost.views) : "0"}
-										</p>
-									</div>
-									<div className="rounded-2xl border border-zinc-700/50 bg-greyBg/75 px-4 py-4">
-										<p className="text-xs uppercase tracking-[0.2em] text-zinc-500">
-											{messages.trending.totalViews}
-										</p>
-										<p className="mt-2 text-3xl font-semibold text-wheat">
-											{formatViews(totalViews)}
-										</p>
-									</div>
-								</div>
-							</div>
-						</div>
-
-						<div className="px-4 py-5 sm:px-6">
-							{accordionPosts.length > 0 ? (
-								<Accordion posts={accordionPosts} />
-							) : (
-								<div className="rounded-[26px] border border-dashed border-zinc-700/60 bg-greyBg/60 px-6 py-10 text-center text-sm leading-7 text-zinc-400">
-									{messages.trending.noTrending}
-								</div>
-							)}
-						</div>
-					</div>
-				</section>
-
-				<section className="mx-auto w-full max-w-[1440px] px-4 pb-10 sm:px-6 lg:px-8">
-					<div className="grid grid-cols-1 gap-6 xl:grid-cols-[340px_minmax(0,1fr)]">
-						<aside className="min-w-0 self-start rounded-[26px] border border-zinc-700/50 bg-lessDarkBg/90 p-5 shadow-xl shadow-zinc-950/20 xl:sticky xl:top-24">
-							<h2 className="text-3xl font-somerton uppercase text-wheat">
-								{messages.trending.topicRadar}
-							</h2>
-							<p className="mt-2 text-sm leading-6 text-zinc-400">
-								{messages.trending.topicRadarDescription}
+			<main className="min-h-screen bg-darkBg text-gray">
+				<div className="mx-auto w-full max-w-[1440px] px-4 pb-12 pt-6 sm:px-6 lg:px-8">
+					<div className="flex flex-col gap-3 border-b border-zinc-800/80 pb-5 sm:flex-row sm:items-end sm:justify-between">
+						<div>
+							<h1 className="text-3xl font-somerton uppercase text-wheat sm:text-4xl">
+								{messages.trending.title}
+							</h1>
+							<p className="mt-1.5 text-sm text-zinc-400">
+								{messages.trending.description}
 							</p>
-
-							{topTopics.length > 0 ? (
-								<div className="mt-6 space-y-3">
-									{topTopics.map((topic) => (
-										<TopicPill
-											key={topic.label}
-											label={topic.label}
-											count={topic.count}
-										/>
-									))}
-								</div>
-							) : (
-								<p className="mt-6 text-sm text-zinc-500">
-									{messages.trending.topicSignalsLater}
-								</p>
-							)}
-
-							{leadingPost ? (
-								<div className="mt-6 rounded-2xl border border-zinc-700/50 bg-greyBg/75 p-4">
-									<p className="text-xs uppercase tracking-[0.2em] text-zinc-500">
-										{messages.trending.leadingPost}
-									</p>
-									<LocalizedLink
-										href={getPostHref(leadingPost)}
-										className="mt-3 block text-lg font-semibold text-wheat transition-colors hover:text-zinc-100"
-									>
-										{leadingPost.title}
-									</LocalizedLink>
-									<div className="mt-3 flex items-center gap-2 text-sm text-zinc-500">
-										<span>{leadingPost.author}</span>
-										<span className="h-1 w-1 rounded-full bg-zinc-700" />
-										<span>
-											{messages.trending.viewsSuffix(
-												formatViews(leadingPost.views),
-											)}
-										</span>
-									</div>
-								</div>
-							) : (
-								<div className="mt-6 rounded-2xl border border-dashed border-zinc-700/60 bg-greyBg/55 p-4 text-sm leading-7 text-zinc-400">
-									{messages.trending.leadingPostEmpty}
-								</div>
-							)}
-						</aside>
-
-						<div className="min-w-0 space-y-6">
-							<section className="rounded-[26px] border border-zinc-700/50 bg-lessDarkBg/90 p-5 shadow-xl shadow-zinc-950/20">
-								<div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-									<div>
-										<h2 className="text-3xl font-somerton uppercase text-wheat">
-											{messages.trending.topMomentum}
-										</h2>
-										<p className="mt-2 text-sm leading-6 text-zinc-400">
-											{messages.trending.topMomentumDescription}
-										</p>
-									</div>
-								</div>
-
-								{rankedPosts.length > 0 ? (
-									<div className="mt-6 grid gap-4">
-										{rankedPosts.map((post, index) => (
-											<RankedPostRow key={post.id} post={post} index={index} />
-										))}
-									</div>
-								) : (
-									<div className="mt-6 rounded-[24px] border border-dashed border-zinc-700/60 bg-greyBg/55 px-6 py-10 text-center text-sm leading-7 text-zinc-400">
-										{messages.trending.noTrending}
-									</div>
-								)}
-							</section>
-
-							<section className="rounded-[26px] border border-zinc-700/50 bg-lessDarkBg/90 p-5 shadow-xl shadow-zinc-950/20">
-								<div>
-									<h2 className="text-3xl font-somerton uppercase text-wheat">
-										{messages.trending.risingPosts}
-									</h2>
-									<p className="mt-2 text-sm leading-6 text-zinc-400">
-										{messages.trending.risingPostsDescription}
-									</p>
-								</div>
-
-								{spotlightPosts.length > 0 ? (
-									<div className="mt-6 grid gap-4 lg:grid-cols-2">
-										{spotlightPosts.map((post) => (
-											<SpotlightPostCard key={post.id} post={post} />
-										))}
-									</div>
-								) : (
-									<div className="mt-6 rounded-[24px] border border-dashed border-zinc-700/60 bg-greyBg/55 px-6 py-10 text-center text-sm leading-7 text-zinc-400">
-										{messages.trending.notEnoughPosts}
-									</div>
-								)}
-							</section>
 						</div>
+
+						{topTopics.length > 0 ? (
+							<div className="flex flex-wrap gap-1.5">
+								{topTopics.slice(0, 5).map((topic) => (
+									<LocalizedLink
+										key={topic.label}
+										href={`/tag?selected=${normalizeTag(topic.label)}`}
+										className="capitalize inline-flex items-center gap-1.5 rounded-xl border border-zinc-800 bg-lessDarkBg/90 px-2.5 py-1 text-xs font-medium text-zinc-300 transition-colors hover:border-zinc-600 hover:text-wheat"
+									>
+										<span>{topic.label}</span>
+										<span className="text-zinc-500">{topic.count}</span>
+									</LocalizedLink>
+								))}
+							</div>
+						) : null}
 					</div>
-				</section>
-			</div>
+
+					{accordionPosts.length > 0 ? (
+						<div className="mt-6">
+							<Accordion posts={accordionPosts} />
+						</div>
+					) : null}
+
+					<section className="mt-8">
+						<h2 className="mb-4 text-2xl font-somerton uppercase text-wheat">
+							{messages.trending.topMomentum}
+						</h2>
+
+						{posts.length > 0 ? (
+							<div className="grid gap-4 lg:grid-cols-2">
+								{posts.map((post, index) => (
+									<RankedPostRow key={post.id} post={post} index={index} />
+								))}
+							</div>
+						) : (
+							<div className="rounded-2xl border border-dashed border-zinc-800 bg-lessDarkBg/60 px-6 py-12 text-center text-sm text-zinc-400">
+								{messages.trending.noTrending}
+							</div>
+						)}
+					</section>
+				</div>
+			</main>
 			<Footer />
 		</>
 	);

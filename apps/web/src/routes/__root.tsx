@@ -8,7 +8,6 @@ import {
 	Scripts,
 } from "@tanstack/react-router";
 import { lazy, Suspense, useEffect, useState } from "react";
-import Header from "@/components/Header";
 import LocaleProvider from "@/components/LocaleProvider";
 import NavBar from "@/components/NavBar";
 import NotFoundView from "@/components/NotFoundView";
@@ -125,7 +124,6 @@ function RootDocument() {
 			<body className="font-sans">
 				<LocaleProvider locale={locale} messages={messages}>
 					<HotkeysProvider>
-						<Header />
 						<NavBar />
 						<Outlet />
 					</HotkeysProvider>

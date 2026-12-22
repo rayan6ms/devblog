@@ -105,14 +105,14 @@ export default function LanguageSwitcher({
 			<button
 				type="button"
 				onClick={() => setIsOpen((current) => !current)}
-				className={`group flex rounded-2xl border border-zinc-700/60 bg-greyBg/75 p-3 antialiased transition-colors hover:border-zinc-500/70 hover:bg-greyBg ${isOpen ? "border-zinc-500/80 bg-greyBg" : ""}`}
+				className={`group flex h-9 w-9 items-center justify-center rounded-xl border border-zinc-800 bg-greyBg/70 antialiased transition-colors hover:border-zinc-600 hover:bg-greyBg ${isOpen ? "border-zinc-500/80 bg-greyBg" : ""}`}
 				aria-label={messages.language.ariaLabel}
 				title={`${messages.language.menuTitle}${activeLocale ? `: ${activeLocale.label}` : ""}`}
 				aria-expanded={isOpen}
 				aria-haspopup="menu"
 				aria-controls={menuId}
 			>
-				<FaGlobe className="text-lg text-wheat transition-colors ease-in-out group-hover:text-purpleContrast" />
+				<FaGlobe className="h-4 w-4 text-wheat transition-colors ease-in-out group-hover:text-purpleContrast" />
 			</button>
 
 			{isOpen ? (

@@ -1,113 +1,103 @@
-import { useLocation } from "@tanstack/react-router";
 import type { IconType } from "react-icons";
 import {
+	FaGithub,
 	FaLinkedin,
-	FaSquareGithub,
-	FaSquareTwitter,
-	FaSquareYoutube,
+	FaPaperPlane,
+	FaRss,
+	FaTwitter,
+	FaYoutube,
 } from "react-icons/fa6";
-import { normalizeAppPathname } from "@/lib/i18n-shared";
 import { useI18n } from "./LocaleProvider";
 import LocalizedLink from "./LocalizedLink";
 
-const coreLinks = [
+const navLinks = [
 	{ href: "/", key: "home" },
 	{ href: "/recent", key: "recent" },
 	{ href: "/trending", key: "trending" },
 	{ href: "/tag", key: "tags" },
 	{ href: "/about", key: "about" },
+	{ href: "/playground", key: "playground" },
 ];
 
 const socialLinks: { href: string; icon: IconType; label: string }[] = [
-	{
-		href: "https://github.com/rayan6ms",
-		icon: FaSquareGithub,
-		label: "GitHub",
-	},
-	{
-		href: "https://twitter.com/rayan6ms",
-		icon: FaSquareTwitter,
-		label: "Twitter",
-	},
+	{ href: "https://github.com/rayan6ms", icon: FaGithub, label: "GitHub" },
+	{ href: "https://twitter.com/rayan6ms", icon: FaTwitter, label: "Twitter" },
 	{
 		href: "https://linkedin.com/in/rayan6ms",
 		icon: FaLinkedin,
 		label: "LinkedIn",
 	},
+	{ href: "https://youtube.com/@migole", icon: FaYoutube, label: "YouTube" },
 	{
-		href: "https://youtube.com/@migole",
-		icon: FaSquareYoutube,
-		label: "YouTube",
+		href: "https://t.me/+d-L4_z7gQjg5ZWQx",
+		icon: FaPaperPlane,
+		label: "Telegram",
 	},
 ];
 
 export default function Footer() {
-	const pathname = normalizeAppPathname(useLocation().pathname);
 	const { messages } = useI18n();
-	const localizedLinks = coreLinks.map((item) => ({
-		...item,
-		label: messages.common[item.key as keyof typeof messages.common] as string,
-	}));
-	const filteredLinks = localizedLinks.filter((item) => item.href !== pathname);
-	const visibleLinks =
-		filteredLinks.length === 4 ? filteredLinks : localizedLinks.slice(0, 4);
 
 	return (
-		<footer className="bg-darkBg px-4 pb-10 pt-6 sm:px-6 lg:px-8">
-			<div className="mx-auto max-w-[1440px] rounded-[30px] border border-zinc-700/50 bg-lessDarkBg/90 shadow-xl shadow-zinc-950/20">
-				<div className="border-b border-zinc-700/50 px-6 py-8 sm:px-8">
-					<div className="grid gap-8 lg:grid-cols-[minmax(0,1.2fr)_minmax(260px,0.8fr)] lg:items-start">
-						<div>
-							<h2 className="text-4xl font-somerton text-wheat sm:text-5xl">
-								{messages.footer.title}
-							</h2>
-							<p className="mt-4 max-w-xl text-sm leading-7 text-zinc-400 sm:text-base">
-								{messages.footer.description}
-							</p>
-						</div>
+		<footer className="border-t border-zinc-800/80 bg-lessDarkBg/65">
+			<div className="mx-auto max-w-[1440px] px-4 py-8 sm:px-6 lg:px-8">
+				<div className="flex flex-col gap-6 md:flex-row md:items-center md:justify-between">
+					<div className="flex flex-col gap-1.5">
+						<LocalizedLink
+							href="/"
+							className="w-fit text-2xl leading-none font-somerton text-wheat transition-colors hover:text-zinc-100"
+						>
+							devblog
+						</LocalizedLink>
+						<p className="max-w-md text-sm text-zinc-500">
+							{messages.header.description}
+						</p>
+					</div>
 
-						<div className="grid gap-6 sm:grid-cols-2">
-							<div>
-								<p className="text-xs uppercase tracking-[0.2em] text-zinc-500">
-									{messages.footer.navigate}
-								</p>
-								<div className="mt-4 grid gap-2">
-									{visibleLinks.map((item) => (
-										<LocalizedLink
-											key={item.href}
-											href={item.href}
-											className="rounded-2xl border border-zinc-700/60 bg-greyBg/70 px-4 py-3 text-sm font-semibold text-zinc-200 transition-colors hover:border-zinc-500/70 hover:text-wheat"
-										>
-											{item.label}
-										</LocalizedLink>
-									))}
-								</div>
-							</div>
+					<nav
+						aria-label={messages.footer.navigate}
+						className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-zinc-400"
+					>
+						{navLinks.map((item) => (
+							<LocalizedLink
+								key={item.href}
+								href={item.href}
+								className="transition-colors hover:text-wheat"
+							>
+								{
+									messages.common[
+										item.key as keyof typeof messages.common
+									] as string
+								}
+							</LocalizedLink>
+						))}
+						<a
+							href="/feed.xml"
+							className="inline-flex items-center gap-1.5 transition-colors hover:text-wheat"
+						>
+							<FaRss className="h-3 w-3" aria-hidden="true" />
+							<span>RSS</span>
+						</a>
+					</nav>
 
-							<div>
-								<p className="text-xs uppercase tracking-[0.2em] text-zinc-500">
-									{messages.footer.socials}
-								</p>
-								<div className="mt-4 grid gap-2">
-									{socialLinks.map(({ href, icon: Icon, label }) => (
-										<a
-											key={href}
-											href={href}
-											target="_blank"
-											rel="noopener noreferrer"
-											className="inline-flex items-center gap-3 rounded-2xl border border-zinc-700/60 bg-greyBg/70 px-4 py-3 text-sm font-semibold text-zinc-200 transition-colors hover:border-zinc-500/70 hover:text-wheat"
-										>
-											<Icon className="text-lg" />
-											{label}
-										</a>
-									))}
-								</div>
-							</div>
-						</div>
+					<div className="flex items-center gap-1.5">
+						{socialLinks.map(({ href, icon: Icon, label }) => (
+							<a
+								key={href}
+								href={href}
+								target="_blank"
+								rel="noopener noreferrer"
+								aria-label={label}
+								title={label}
+								className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-zinc-800 bg-greyBg/60 text-zinc-300 transition-colors hover:border-zinc-600 hover:bg-greyBg hover:text-wheat"
+							>
+								<Icon className="h-4 w-4" aria-hidden="true" />
+							</a>
+						))}
 					</div>
 				</div>
 
-				<div className="flex flex-col gap-3 px-6 py-4 text-sm text-zinc-500 sm:flex-row sm:items-center sm:justify-between sm:px-8">
+				<div className="mt-6 flex flex-col gap-2 border-t border-zinc-800/70 pt-4 text-xs text-zinc-500 sm:flex-row sm:items-center sm:justify-between">
 					<p>&copy; {new Date().getFullYear()} devblog.</p>
 					<p>{messages.footer.closing}</p>
 				</div>
