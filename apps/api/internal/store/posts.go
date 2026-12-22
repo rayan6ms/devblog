@@ -1386,12 +1386,10 @@ func scoreRecommendedPost(post *PostListItem, sig *recommendationSignals) float6
 func sortRecentPosts(posts []PostListItem) []PostListItem {
 	out := slices.Clone(posts)
 	sort.SliceStable(out, func(i, j int) bool {
-		aAct := firstNonEmptyString(out[i].UpdatedAt, out[i].Date)
-		bAct := firstNonEmptyString(out[j].UpdatedAt, out[j].Date)
-		if aAct != bAct {
-			return aAct > bAct
+		if out[i].Date != out[j].Date {
+			return out[i].Date > out[j].Date
 		}
-		return out[i].Date > out[j].Date
+		return out[i].UpdatedAt > out[j].UpdatedAt
 	})
 	return out
 }
