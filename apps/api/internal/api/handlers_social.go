@@ -391,14 +391,15 @@ func (s *Server) registerSocialRoutes() {
 	// GET /api/admin/users
 	type AdminUsersListOutput struct {
 		Body struct {
-			Users []store.AdminManagedUser `json:"users"`
+			Users              []store.AdminManagedUser `json:"users"`
+			PendingReviewPosts []store.AdminPendingPost `json:"pendingReviewPosts"`
 		}
 	}
 	huma.Register(s.humaAPI, huma.Operation{
 		OperationID: "listAdminUsers",
 		Method:      http.MethodGet,
 		Path:        "/api/admin/users",
-		Summary:     "List all users for role administration",
+		Summary:     "List all users and pending-review posts for administration",
 		Tags:        []string{"Admin"},
 	}, func(ctx context.Context, _ *struct{}) (*AdminUsersListOutput, error) {
 		if s.store == nil {
@@ -415,8 +416,13 @@ func (s *Server) registerSocialRoutes() {
 		if err != nil {
 			return nil, huma.Error500InternalServerError("Unable to load users.", err)
 		}
+		pendingPosts, err := s.store.ListPendingReviewPosts(ctx)
+		if err != nil {
+			return nil, huma.Error500InternalServerError("Unable to load pending review posts.", err)
+		}
 		out := &AdminUsersListOutput{}
 		out.Body.Users = users
+		out.Body.PendingReviewPosts = pendingPosts
 		return out, nil
 	})
 

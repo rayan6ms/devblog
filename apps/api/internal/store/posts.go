@@ -399,6 +399,48 @@ func (s *Store) GetPostTagCatalog(ctx context.Context, locale string) (*PostTagC
 	}, nil
 }
 
+// ListPendingReviewPosts returns up to 12 posts waiting for admin/owner review.
+func (s *Store) ListPendingReviewPosts(ctx context.Context) ([]AdminPendingPost, error) {
+	const q = `
+		SELECT p."id", p."title", p."slug", p."mainTag", p."description", p."updatedAt",
+		       COALESCE(u."name", ''), COALESCE(u."username", ''), COALESCE(u."slug", ''), u."id"
+		FROM "Post" p
+		JOIN "User" u ON u."id" = p."authorId"
+		WHERE p."status" = 'pending_review'
+		ORDER BY p."updatedAt" DESC, p."createdAt" DESC
+		LIMIT 12`
+
+	rows, err := s.pool.Query(ctx, q)
+	if err != nil {
+		return nil, fmt.Errorf("query pending review posts: %w", err)
+	}
+	defer rows.Close()
+
+	out := make([]AdminPendingPost, 0)
+	for rows.Next() {
+		var (
+			id, title, slug, mainTag     string
+			description                  *string
+			updatedAt                    time.Time
+			aName, aUsername, aSlug, aID string
+		)
+		if scanErr := rows.Scan(&id, &title, &slug, &mainTag, &description, &updatedAt, &aName, &aUsername, &aSlug, &aID); scanErr != nil {
+			return nil, fmt.Errorf("scan pending review post: %w", scanErr)
+		}
+		out = append(out, AdminPendingPost{
+			ID:          id,
+			Title:       title,
+			Slug:        slug,
+			MainTag:     mainTag,
+			Description: description,
+			UpdatedAt:   updatedAt.UTC().Format(time.RFC3339),
+			AuthorName:  firstNonEmptyString(aName, aUsername, aSlug, aID),
+			AuthorSlug:  firstNonEmptyString(aSlug, aID),
+		})
+	}
+	return out, rows.Err()
+}
+
 // GetPostEditorMainTags returns sorted distinct main tags across all posts.
 func (s *Store) GetPostEditorMainTags(ctx context.Context) ([]string, error) {
 	rows, err := s.pool.Query(ctx, `SELECT DISTINCT "mainTag" FROM "Post" WHERE TRIM("mainTag") <> '' ORDER BY "mainTag" ASC`)

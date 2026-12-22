@@ -20,6 +20,7 @@
 		"check:api": "ohmygo gate --json --cwd apps/api",
 		"check:web": "bun --cwd apps/web run check",
 		"check": "bun run check:api && bun run check:web",
+		"db:migrate": "cd apps/api && go run ./cmd/api migrate",
 		"publish:post": "cd apps/api && go run ./cmd/api publish"
 	}
 }

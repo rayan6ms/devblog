@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { getMessages } from "@/lib/i18n";
+import { getLoadedMessages } from "@/lib/i18n-loader";
 import { DEFAULT_LOCALE } from "@/lib/i18n-shared";
-import { buildPageHead } from "@/lib/seo";
+import { buildPageHead, SITE_DESCRIPTION } from "@/lib/seo";
 import { getPostCatalogServerFn } from "@/lib/server-api";
 import RecentPageClient from "@/recent/RecentPageClient";
 
@@ -28,10 +28,10 @@ export const Route = createFileRoute("/recent")({
 	},
 	head: ({ loaderData }) => {
 		const locale = loaderData?.locale ?? DEFAULT_LOCALE;
-		const messages = getMessages(locale);
+		const messages = getLoadedMessages(locale);
 		return buildPageHead({
-			title: messages.common.recent,
-			description: messages.recent.description,
+			title: messages?.common.recent ?? "Recent",
+			description: messages?.recent.description ?? SITE_DESCRIPTION,
 			path: "/recent",
 			locale,
 		});

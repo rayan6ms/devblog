@@ -1,8 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
 import AboutView from "@/about/AboutView";
-import { getMessages } from "@/lib/i18n";
+import { getLoadedMessages } from "@/lib/i18n-loader";
 import { DEFAULT_LOCALE } from "@/lib/i18n-shared";
-import { buildPageHead } from "@/lib/seo";
+import { buildPageHead, SITE_DESCRIPTION } from "@/lib/seo";
 
 export const Route = createFileRoute("/about")({
 	loader: ({ context }) => ({
@@ -10,10 +10,10 @@ export const Route = createFileRoute("/about")({
 	}),
 	head: ({ loaderData }) => {
 		const locale = loaderData?.locale ?? DEFAULT_LOCALE;
-		const messages = getMessages(locale);
+		const messages = getLoadedMessages(locale);
 		return buildPageHead({
-			title: messages.common.about,
-			description: messages.about.description,
+			title: messages?.common.about ?? "About",
+			description: messages?.about.description ?? SITE_DESCRIPTION,
 			path: "/about",
 			locale,
 		});

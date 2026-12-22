@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/rayan6ms/devblog/apps/api/internal/api"
@@ -16,8 +17,10 @@ func TestOpenAPIAndHealthAndSession(t *testing.T) {
 	cfg := config.Config{
 		Port:               "8080",
 		SiteURL:            "http://localhost:3000",
-		PublicAPIURL:       "http://localhost:8080",
+		PublicAPIURL:       "http://localhost:3000",
 		AuthSecret:         "test-secret-key-for-unit-tests-only",
+		GoogleClientID:     "test-google-id",
+		GoogleClientSecret: "test-google-secret",
 		CORSAllowedOrigins: []string{"http://localhost:3000"},
 	}
 	authMgr := auth.NewManager(cfg)
@@ -67,5 +70,17 @@ func TestOpenAPIAndHealthAndSession(t *testing.T) {
 	}
 	if !sessionBody.Authenticated || sessionBody.User == nil || sessionBody.User.Role != domain.RoleOwner {
 		t.Fatalf("unexpected session response: %+v", sessionBody)
+	}
+
+	// 4. Google OAuth start uses NextAuth-compatible /api/auth/callback/google redirect_uri
+	oauthReq := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/auth/oauth/google?callbackUrl=/profile/me", http.NoBody)
+	oauthRec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(oauthRec, oauthReq)
+	if oauthRec.Code != http.StatusFound {
+		t.Fatalf("GET /api/auth/oauth/google = %d, want 302", oauthRec.Code)
+	}
+	loc := oauthRec.Header().Get("Location")
+	if !strings.Contains(loc, "redirect_uri=http%3A%2F%2Flocalhost%3A3000%2Fapi%2Fauth%2Fcallback%2Fgoogle") {
+		t.Fatalf("unexpected OAuth redirect location: %s", loc)
 	}
 }

@@ -226,6 +226,18 @@ type AdminManagedUser struct {
 	IsOwnerEmail bool        `json:"isOwnerEmail"`
 }
 
+// AdminPendingPost represents a post waiting for editorial review on /admin.
+type AdminPendingPost struct {
+	ID          string  `json:"id"`
+	Title       string  `json:"title"`
+	Slug        string  `json:"slug"`
+	MainTag     string  `json:"mainTag"`
+	Description *string `json:"description"`
+	UpdatedAt   string  `json:"updatedAt"`
+	AuthorName  string  `json:"authorName"`
+	AuthorSlug  string  `json:"authorSlug"`
+}
+
 // AuthUserRow is the internal user record used for authentication and session refresh.
 type AuthUserRow struct {
 	ID           string

@@ -1,6 +1,7 @@
 import { createFileRoute, notFound } from "@tanstack/react-router";
 import Footer from "@/components/Footer";
-import { getMessages } from "@/lib/i18n";
+import { useI18n } from "@/components/LocaleProvider";
+import { getLoadedMessages } from "@/lib/i18n-loader";
 import { DEFAULT_LOCALE, type Locale, resolveLocale } from "@/lib/i18n-shared";
 import { buildPageHead } from "@/lib/seo";
 import { getPostEditBundleServerFn } from "@/lib/server-api";
@@ -25,10 +26,10 @@ export const Route = createFileRoute("/post/$slug/edit")({
 	},
 	head: ({ loaderData, params }) => {
 		const locale = loaderData?.locale ?? DEFAULT_LOCALE;
-		const messages = getMessages(locale);
+		const messages = getLoadedMessages(locale);
 		return buildPageHead({
-			title: messages.newPost.editPageTitle,
-			description: messages.newPost.editPageDescription,
+			title: messages?.newPost.editPageTitle ?? "Edit post",
+			description: messages?.newPost.editPageDescription ?? "Edit post",
 			path: `/post/${params.slug}/edit`,
 			locale,
 			index: false,
@@ -38,8 +39,8 @@ export const Route = createFileRoute("/post/$slug/edit")({
 });
 
 function EditPostPage() {
-	const { locale, slug, denied, bundle } = Route.useLoaderData();
-	const messages = getMessages(locale);
+	const { slug, denied, bundle } = Route.useLoaderData();
+	const { messages } = useI18n();
 
 	if (denied || !bundle) {
 		return (

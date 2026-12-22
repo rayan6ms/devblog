@@ -1,9 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
 import Footer from "@/components/Footer";
+import { useI18n } from "@/components/LocaleProvider";
 import PostsGrid from "@/components/PostsGrid";
-import { getMessages } from "@/lib/i18n";
+import { getLoadedMessages } from "@/lib/i18n-loader";
 import { DEFAULT_LOCALE } from "@/lib/i18n-shared";
-import { buildPageHead } from "@/lib/seo";
+import { buildPageHead, SITE_DESCRIPTION } from "@/lib/seo";
 import { getPostCatalogServerFn } from "@/lib/server-api";
 
 export const Route = createFileRoute("/popular")({
@@ -16,10 +17,10 @@ export const Route = createFileRoute("/popular")({
 	},
 	head: ({ loaderData }) => {
 		const locale = loaderData?.locale ?? DEFAULT_LOCALE;
-		const messages = getMessages(locale);
+		const messages = getLoadedMessages(locale);
 		return buildPageHead({
-			title: messages.home.browseByTag,
-			description: messages.home.exploreDescription,
+			title: messages?.home.browseByTag ?? "Popular",
+			description: messages?.home.exploreDescription ?? SITE_DESCRIPTION,
 			path: "/popular",
 			locale,
 		});
@@ -28,8 +29,8 @@ export const Route = createFileRoute("/popular")({
 });
 
 function PopularPage() {
-	const { locale, posts } = Route.useLoaderData();
-	const messages = getMessages(locale);
+	const { posts } = Route.useLoaderData();
+	const { messages } = useI18n();
 
 	return (
 		<>

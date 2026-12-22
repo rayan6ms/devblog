@@ -220,8 +220,10 @@ func (s *Server) registerAuthRoutes() {
 		return out, nil
 	})
 
-	// Browser OAuth redirect endpoints (Chi native handlers)
+	// Browser OAuth redirect endpoints (supports both NextAuth-compatible /api/auth/callback/{provider}
+	// so existing Google/GitHub OAuth dashboard settings require zero changes, and /api/auth/oauth/{provider}/callback).
 	s.router.Get("/api/auth/oauth/{provider}", s.handleOAuthStart)
+	s.router.Get("/api/auth/callback/{provider}", s.handleOAuthCallback)
 	s.router.Get("/api/auth/oauth/{provider}/callback", s.handleOAuthCallback)
 }
 

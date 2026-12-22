@@ -1,6 +1,7 @@
 import type { CSSProperties } from "react";
 import Footer from "@/components/Footer";
-import { getMessages, type Locale } from "@/lib/i18n";
+import { useI18n } from "@/components/LocaleProvider";
+import type { Locale } from "@/lib/i18n-shared";
 
 type Tone = {
 	hue: number;
@@ -193,8 +194,8 @@ const staticRand = createSeededRandom(4242);
 const staticCardStyles = buildCardStyles(defaultPalette, 3, staticRand);
 const staticDecorations = buildDecorations(defaultPalette, staticRand);
 
-export default function AboutView({ locale }: { locale: Locale }) {
-	const messages = getMessages(locale);
+export default function AboutView({ locale: _locale }: { locale?: Locale }) {
+	const { messages } = useI18n();
 	const storyCards = messages.about.storyCards;
 
 	return (

@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { getMessages } from "@/lib/i18n";
+import { getLoadedMessages } from "@/lib/i18n-loader";
 import { DEFAULT_LOCALE } from "@/lib/i18n-shared";
-import { buildPageHead } from "@/lib/seo";
+import { buildPageHead, SITE_DESCRIPTION } from "@/lib/seo";
 import { getPostCatalogServerFn } from "@/lib/server-api";
 import TrendingPageClient from "@/trending/TrendingPageClient";
 
@@ -15,10 +15,10 @@ export const Route = createFileRoute("/trending")({
 	},
 	head: ({ loaderData }) => {
 		const locale = loaderData?.locale ?? DEFAULT_LOCALE;
-		const messages = getMessages(locale);
+		const messages = getLoadedMessages(locale);
 		return buildPageHead({
-			title: messages.common.trending,
-			description: messages.trending.description,
+			title: messages?.common.trending ?? "Trending",
+			description: messages?.trending.description ?? SITE_DESCRIPTION,
 			path: "/trending",
 			locale,
 		});

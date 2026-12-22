@@ -1,6 +1,5 @@
 import { createFileRoute, notFound } from "@tanstack/react-router";
 import Footer from "@/components/Footer";
-import { getMessages } from "@/lib/i18n";
 import { DEFAULT_LOCALE, type Locale } from "@/lib/i18n-shared";
 import type { PostPageData } from "@/lib/post-shared";
 import { buildPageHead } from "@/lib/seo";
@@ -19,15 +18,14 @@ export const Route = createFileRoute("/post/$slug/preview")({
 		if (!bundle) {
 			throw notFound();
 		}
-		return { locale, slug: params.slug, post: bundle.post };
+		return { locale, slug: params.slug, bundle };
 	},
 	head: ({ loaderData, params }) => {
 		const locale = loaderData?.locale ?? DEFAULT_LOCALE;
+		const post = loaderData?.bundle.post;
 		return buildPageHead({
-			title: loaderData?.post
-				? `Preview: ${loaderData.post.title}`
-				: "Post preview",
-			description: loaderData?.post?.description || "Draft preview",
+			title: post ? `Preview: ${post.title}` : "Post preview",
+			description: post?.description || "Draft preview",
 			path: `/post/${params.slug}/preview`,
 			locale,
 			index: false,
@@ -37,9 +35,8 @@ export const Route = createFileRoute("/post/$slug/preview")({
 });
 
 function PostPreviewPage() {
-	const { locale, slug, post: rawPost } = Route.useLoaderData();
-	const messages = getMessages(locale);
-	const post = rawPost as unknown as PostPageData;
+	const { locale, slug, bundle } = Route.useLoaderData();
+	const post = bundle.post as unknown as PostPageData;
 
 	return (
 		<>
@@ -55,10 +52,7 @@ function PostPreviewPage() {
 						/>
 						<div className="grid min-w-0 grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
 							<div className="min-w-0 w-full max-w-full rounded-[30px] border border-zinc-700/50 bg-lessDarkBg/90 px-4 py-6 shadow-xl shadow-zinc-950/20 sm:px-7 sm:py-7">
-								<PostBody
-									markdown={post.content}
-									openImageLabel={messages.post.galleryOpenImage}
-								/>
+								<PostBody html={bundle.renderedHtml} />
 							</div>
 							<aside className="grid min-w-0 grid-cols-1 gap-6 xl:sticky xl:top-28 xl:self-start">
 								<PostFooter post={post} locale={locale as Locale} />

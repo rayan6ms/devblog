@@ -28,6 +28,8 @@ import { Route as TrendingRouteImport } from './routes/trending'
 import { Route as TwitterImageRouteImport } from './routes/twitter-image'
 import { Route as ApiSplatRouteImport } from './routes/api/$'
 import { Route as ProfileIdRouteImport } from './routes/profile/$id'
+import { Route as LLocaleIndexRouteImport } from './routes/l/$locale/index'
+import { Route as LLocaleSplatRouteImport } from './routes/l/$locale/$'
 import { Route as PostSlugIndexRouteImport } from './routes/post/$slug/index'
 import { Route as PostSlugEditRouteImport } from './routes/post/$slug/edit'
 import { Route as PostSlugPreviewRouteImport } from './routes/post/$slug/preview'
@@ -127,6 +129,16 @@ const ProfileIdRoute = ProfileIdRouteImport.update({
   path: '/profile/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
+const LLocaleIndexRoute = LLocaleIndexRouteImport.update({
+  id: '/l/$locale/',
+  path: '/l/$locale/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LLocaleSplatRoute = LLocaleSplatRouteImport.update({
+  id: '/l/$locale/$',
+  path: '/l/$locale/$',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const PostSlugIndexRoute = PostSlugIndexRouteImport.update({
   id: '/post/$slug/',
   path: '/post/$slug/',
@@ -163,8 +175,10 @@ export interface FileRoutesByFullPath {
   '/twitter-image': typeof TwitterImageRoute
   '/api/$': typeof ApiSplatRoute
   '/profile/$id': typeof ProfileIdRoute
+  '/l/$locale/$': typeof LLocaleSplatRoute
   '/post/$slug/edit': typeof PostSlugEditRoute
   '/post/$slug/preview': typeof PostSlugPreviewRoute
+  '/l/$locale/': typeof LLocaleIndexRoute
   '/post/$slug/': typeof PostSlugIndexRoute
 }
 export interface FileRoutesByTo {
@@ -187,8 +201,10 @@ export interface FileRoutesByTo {
   '/twitter-image': typeof TwitterImageRoute
   '/api/$': typeof ApiSplatRoute
   '/profile/$id': typeof ProfileIdRoute
+  '/l/$locale/$': typeof LLocaleSplatRoute
   '/post/$slug/edit': typeof PostSlugEditRoute
   '/post/$slug/preview': typeof PostSlugPreviewRoute
+  '/l/$locale': typeof LLocaleIndexRoute
   '/post/$slug': typeof PostSlugIndexRoute
 }
 export interface FileRoutesById {
@@ -212,8 +228,10 @@ export interface FileRoutesById {
   '/twitter-image': typeof TwitterImageRoute
   '/api/$': typeof ApiSplatRoute
   '/profile/$id': typeof ProfileIdRoute
+  '/l/$locale/$': typeof LLocaleSplatRoute
   '/post/$slug/edit': typeof PostSlugEditRoute
   '/post/$slug/preview': typeof PostSlugPreviewRoute
+  '/l/$locale/': typeof LLocaleIndexRoute
   '/post/$slug/': typeof PostSlugIndexRoute
 }
 export interface FileRouteTypes {
@@ -238,8 +256,10 @@ export interface FileRouteTypes {
     | '/twitter-image'
     | '/api/$'
     | '/profile/$id'
+    | '/l/$locale/$'
     | '/post/$slug/edit'
     | '/post/$slug/preview'
+    | '/l/$locale/'
     | '/post/$slug/'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -262,8 +282,10 @@ export interface FileRouteTypes {
     | '/twitter-image'
     | '/api/$'
     | '/profile/$id'
+    | '/l/$locale/$'
     | '/post/$slug/edit'
     | '/post/$slug/preview'
+    | '/l/$locale'
     | '/post/$slug'
   id:
     | '__root__'
@@ -286,8 +308,10 @@ export interface FileRouteTypes {
     | '/twitter-image'
     | '/api/$'
     | '/profile/$id'
+    | '/l/$locale/$'
     | '/post/$slug/edit'
     | '/post/$slug/preview'
+    | '/l/$locale/'
     | '/post/$slug/'
   fileRoutesById: FileRoutesById
 }
@@ -311,8 +335,10 @@ export interface RootRouteChildren {
   TwitterImageRoute: typeof TwitterImageRoute
   ApiSplatRoute: typeof ApiSplatRoute
   ProfileIdRoute: typeof ProfileIdRoute
+  LLocaleSplatRoute: typeof LLocaleSplatRoute
   PostSlugEditRoute: typeof PostSlugEditRoute
   PostSlugPreviewRoute: typeof PostSlugPreviewRoute
+  LLocaleIndexRoute: typeof LLocaleIndexRoute
   PostSlugIndexRoute: typeof PostSlugIndexRoute
 }
 
@@ -451,6 +477,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ProfileIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/l/$locale/': {
+      id: '/l/$locale/'
+      path: '/l/$locale'
+      fullPath: '/l/$locale/'
+      preLoaderRoute: typeof LLocaleIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/l/$locale/$': {
+      id: '/l/$locale/$'
+      path: '/l/$locale/$'
+      fullPath: '/l/$locale/$'
+      preLoaderRoute: typeof LLocaleSplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/post/$slug/': {
       id: '/post/$slug/'
       path: '/post/$slug'
@@ -495,8 +535,10 @@ const rootRouteChildren: RootRouteChildren = {
   TwitterImageRoute: TwitterImageRoute,
   ApiSplatRoute: ApiSplatRoute,
   ProfileIdRoute: ProfileIdRoute,
+  LLocaleSplatRoute: LLocaleSplatRoute,
   PostSlugEditRoute: PostSlugEditRoute,
   PostSlugPreviewRoute: PostSlugPreviewRoute,
+  LLocaleIndexRoute: LLocaleIndexRoute,
   PostSlugIndexRoute: PostSlugIndexRoute,
 }
 export const routeTree = rootRouteImport

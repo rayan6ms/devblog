@@ -1,7 +1,8 @@
 import type { IconType } from "react-icons";
 import { FaGithub, FaLinkedin, FaTwitter, FaYoutube } from "react-icons/fa6";
+import { useI18n } from "@/components/LocaleProvider";
 import LocalizedLink from "@/components/LocalizedLink";
-import { getMessages, type Locale } from "@/lib/i18n";
+import type { Locale } from "@/lib/i18n-shared";
 import { type PostPageData, slugifyPostValue } from "@/lib/post-shared";
 
 const SOCIAL_ICON_MAP: Record<string, IconType> = {
@@ -21,12 +22,11 @@ function getInitials(name: string) {
 
 export default function PostFooter({
 	post,
-	locale,
 }: {
 	post: PostPageData;
-	locale: Locale;
+	locale?: Locale;
 }) {
-	const messages = getMessages(locale);
+	const { messages } = useI18n();
 	const relatedTopics = post.tags.slice(0, 2);
 	const authorDescription = messages.post.authorDescription(
 		post.author.name,

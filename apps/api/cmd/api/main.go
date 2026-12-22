@@ -16,6 +16,7 @@ import (
 	"github.com/rayan6ms/devblog/apps/api/internal/api"
 	"github.com/rayan6ms/devblog/apps/api/internal/auth"
 	"github.com/rayan6ms/devblog/apps/api/internal/config"
+	"github.com/rayan6ms/devblog/apps/api/internal/migrate"
 	"github.com/rayan6ms/devblog/apps/api/internal/publish"
 	"github.com/rayan6ms/devblog/apps/api/internal/storage"
 	"github.com/rayan6ms/devblog/apps/api/internal/store"
@@ -43,11 +44,24 @@ func run(args []string) error {
 		return runServe()
 	case "openapi":
 		return runOpenAPI()
+	case "migrate":
+		return runMigrate()
 	case "publish":
 		return runPublish(rest)
 	default:
-		return fmt.Errorf("unknown subcommand %q (expected serve, openapi, or publish)", cmd)
+		return fmt.Errorf("unknown subcommand %q (expected serve, migrate, openapi, or publish)", cmd)
 	}
+}
+
+func runMigrate() error {
+	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer cancel()
+
+	cfg := config.Load()
+	if cfg.DatabaseURL == "" {
+		return errors.New("DATABASE_URL is required")
+	}
+	return migrate.Run(ctx, cfg.DatabaseURL, os.Stdout)
 }
 
 func runOpenAPI() error {

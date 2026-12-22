@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { getCookie, getRequestHeader } from "@tanstack/react-start/server";
 import type {
 	AdminManagedUser,
+	AdminPendingPost,
 	HomeCatalogsResponse,
 	PostCatalogResponse,
 	PostEditBundle,
@@ -12,6 +13,7 @@ import type {
 } from "@/api/generated/types.gen";
 import { apiFetchJson } from "@/api/client";
 import type { AuthSessionState } from "@/lib/auth-client";
+import { loadMessages } from "@/lib/i18n-loader";
 import {
 	DEFAULT_LOCALE,
 	LOCALE_COOKIE,
@@ -19,6 +21,7 @@ import {
 	resolveLocale,
 } from "@/lib/i18n-shared";
 import type { IPost } from "@/lib/posts-client";
+import { renderArticleMarkdownHtml } from "@/lib/render-markdown.server";
 
 function getForwardCookieHeader() {
 	return getRequestHeader("cookie") || undefined;
@@ -131,14 +134,31 @@ export const getPostMainTagsServerFn = createServerFn({ method: "GET" }).handler
 	},
 );
 
+export type RenderedPostPageBundle = PostPageBundle & {
+	renderedHtml: string;
+};
+
 export const getPostBundleServerFn = createServerFn({ method: "GET" })
 	.validator((input: { slug: string; lang: Locale }) => input)
-	.handler(async ({ data }): Promise<PostPageBundle | null> => {
-		const res = await apiFetchJson<PostPageBundle>(
-			`/api/post/${encodeURIComponent(data.slug)}/bundle?lang=${encodeURIComponent(data.lang)}`,
-			{ cookieHeader: getForwardCookieHeader() },
+	.handler(async ({ data }): Promise<RenderedPostPageBundle | null> => {
+		const [res, messages] = await Promise.all([
+			apiFetchJson<PostPageBundle>(
+				`/api/post/${encodeURIComponent(data.slug)}/bundle?lang=${encodeURIComponent(data.lang)}`,
+				{ cookieHeader: getForwardCookieHeader() },
+			),
+			loadMessages(data.lang),
+		]);
+		if (!res.ok || !res.data) {
+			return null;
+		}
+		const renderedHtml = await renderArticleMarkdownHtml(
+			res.data.post.content,
+			messages.post.galleryOpenImage,
 		);
-		return res.ok ? res.data : null;
+		return {
+			...res.data,
+			renderedHtml,
+		};
 	});
 
 export const getPostEditBundleServerFn = createServerFn({ method: "GET" })
@@ -166,14 +186,22 @@ export const getUserProfileServerFn = createServerFn({ method: "GET" })
 	});
 
 export const getAdminUsersServerFn = createServerFn({ method: "GET" }).handler(
-	async (): Promise<{ status: number; users: AdminManagedUser[] }> => {
-		const res = await apiFetchJson<{ users: AdminManagedUser[] | null }>(
-			"/api/admin/users",
-			{ cookieHeader: getForwardCookieHeader() },
-		);
+	async (): Promise<{
+		status: number;
+		users: AdminManagedUser[];
+		pendingReviewPosts: AdminPendingPost[];
+	}> => {
+		const res = await apiFetchJson<{
+			users: AdminManagedUser[] | null;
+			pendingReviewPosts: AdminPendingPost[] | null;
+		}>("/api/admin/users", { cookieHeader: getForwardCookieHeader() });
 		return {
 			status: res.status,
 			users: res.ok && res.data?.users ? res.data.users : [],
+			pendingReviewPosts:
+				res.ok && res.data?.pendingReviewPosts
+					? res.data.pendingReviewPosts
+					: [],
 		};
 	},
 );

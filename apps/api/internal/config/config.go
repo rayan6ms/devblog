@@ -46,8 +46,9 @@ func Load() Config {
 	port := firstNonEmpty(os.Getenv("API_PORT"), os.Getenv("PORT"), "8080")
 	publicAPIURL := strings.TrimRight(firstNonEmpty(
 		os.Getenv("PUBLIC_API_URL"),
-		os.Getenv("API_URL"),
-		"http://localhost:"+port,
+		os.Getenv("AUTH_URL"),
+		os.Getenv("NEXTAUTH_URL"),
+		siteURL,
 	), "/")
 
 	dbURL := firstNonEmpty(

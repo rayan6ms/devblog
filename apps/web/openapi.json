@@ -50,17 +50,69 @@
         ],
         "type": "object"
       },
+      "AdminPendingPost": {
+        "additionalProperties": false,
+        "properties": {
+          "authorName": {
+            "type": "string"
+          },
+          "authorSlug": {
+            "type": "string"
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "mainTag": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "slug",
+          "mainTag",
+          "description",
+          "updatedAt",
+          "authorName",
+          "authorSlug"
+        ],
+        "type": "object"
+      },
       "AdminUsersListOutputBody": {
         "additionalProperties": false,
         "properties": {
           "$schema": {
             "description": "A URL to the JSON Schema for this object.",
             "examples": [
-              "http://localhost:8080/schemas/AdminUsersListOutputBody.json"
+              "https://devblog-omega-six.vercel.app/schemas/AdminUsersListOutputBody.json"
             ],
             "format": "uri",
             "readOnly": true,
             "type": "string"
+          },
+          "pendingReviewPosts": {
+            "items": {
+              "$ref": "#/components/schemas/AdminPendingPost"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
           },
           "users": {
             "items": {
@@ -73,7 +125,8 @@
           }
         },
         "required": [
-          "users"
+          "users",
+          "pendingReviewPosts"
         ],
         "type": "object"
       },
@@ -83,7 +136,7 @@
           "$schema": {
             "description": "A URL to the JSON Schema for this object.",
             "examples": [
-              "http://localhost:8080/schemas/BookmarkOutputBody.json"
+              "https://devblog-omega-six.vercel.app/schemas/BookmarkOutputBody.json"
             ],
             "format": "uri",
             "readOnly": true,
@@ -125,7 +178,7 @@
           "$schema": {
             "description": "A URL to the JSON Schema for this object.",
             "examples": [
-              "http://localhost:8080/schemas/CreateCommentPayload.json"
+              "https://devblog-omega-six.vercel.app/schemas/CreateCommentPayload.json"
             ],
             "format": "uri",
             "readOnly": true,
@@ -153,7 +206,7 @@
           "$schema": {
             "description": "A URL to the JSON Schema for this object.",
             "examples": [
-              "http://localhost:8080/schemas/CreateFeedbackPayload.json"
+              "https://devblog-omega-six.vercel.app/schemas/CreateFeedbackPayload.json"
             ],
             "format": "uri",
             "readOnly": true,
@@ -183,7 +236,7 @@
           "$schema": {
             "description": "A URL to the JSON Schema for this object.",
             "examples": [
-              "http://localhost:8080/schemas/DeleteUploadOutputBody.json"
+              "https://devblog-omega-six.vercel.app/schemas/DeleteUploadOutputBody.json"
             ],
             "format": "uri",
             "readOnly": true,
@@ -205,7 +258,7 @@
           "$schema": {
             "description": "A URL to the JSON Schema for this object.",
             "examples": [
-              "http://localhost:8080/schemas/DeleteUploadPayload.json"
+              "https://devblog-omega-six.vercel.app/schemas/DeleteUploadPayload.json"
             ],
             "format": "uri",
             "readOnly": true,
@@ -249,7 +302,7 @@
           "$schema": {
             "description": "A URL to the JSON Schema for this object.",
             "examples": [
-              "http://localhost:8080/schemas/ErrorModel.json"
+              "https://devblog-omega-six.vercel.app/schemas/ErrorModel.json"
             ],
             "format": "uri",
             "readOnly": true,
@@ -313,7 +366,7 @@
           "$schema": {
             "description": "A URL to the JSON Schema for this object.",
             "examples": [
-              "http://localhost:8080/schemas/FeedbackOutputBody.json"
+              "https://devblog-omega-six.vercel.app/schemas/FeedbackOutputBody.json"
             ],
             "format": "uri",
             "readOnly": true,
@@ -343,7 +396,7 @@
           "$schema": {
             "description": "A URL to the JSON Schema for this object.",
             "examples": [
-              "http://localhost:8080/schemas/GetProgressOutputBody.json"
+              "https://devblog-omega-six.vercel.app/schemas/GetProgressOutputBody.json"
             ],
             "format": "uri",
             "readOnly": true,
@@ -373,7 +426,7 @@
           "$schema": {
             "description": "A URL to the JSON Schema for this object.",
             "examples": [
-              "http://localhost:8080/schemas/HealthOutputBody.json"
+              "https://devblog-omega-six.vercel.app/schemas/HealthOutputBody.json"
             ],
             "format": "uri",
             "readOnly": true,
@@ -398,7 +451,7 @@
           "$schema": {
             "description": "A URL to the JSON Schema for this object.",
             "examples": [
-              "http://localhost:8080/schemas/HomeCatalogsResponse.json"
+              "https://devblog-omega-six.vercel.app/schemas/HomeCatalogsResponse.json"
             ],
             "format": "uri",
             "readOnly": true,
@@ -455,7 +508,7 @@
           "$schema": {
             "description": "A URL to the JSON Schema for this object.",
             "examples": [
-              "http://localhost:8080/schemas/LoginRequest.json"
+              "https://devblog-omega-six.vercel.app/schemas/LoginRequest.json"
             ],
             "format": "uri",
             "readOnly": true,
@@ -484,7 +537,7 @@
           "$schema": {
             "description": "A URL to the JSON Schema for this object.",
             "examples": [
-              "http://localhost:8080/schemas/LogoutOutputBody.json"
+              "https://devblog-omega-six.vercel.app/schemas/LogoutOutputBody.json"
             ],
             "format": "uri",
             "readOnly": true,
@@ -505,7 +558,7 @@
           "$schema": {
             "description": "A URL to the JSON Schema for this object.",
             "examples": [
-              "http://localhost:8080/schemas/MainTagsOutputBody.json"
+              "https://devblog-omega-six.vercel.app/schemas/MainTagsOutputBody.json"
             ],
             "format": "uri",
             "readOnly": true,
@@ -532,7 +585,7 @@
           "$schema": {
             "description": "A URL to the JSON Schema for this object.",
             "examples": [
-              "http://localhost:8080/schemas/PostCatalogResponse.json"
+              "https://devblog-omega-six.vercel.app/schemas/PostCatalogResponse.json"
             ],
             "format": "uri",
             "readOnly": true,
@@ -564,7 +617,7 @@
           "$schema": {
             "description": "A URL to the JSON Schema for this object.",
             "examples": [
-              "http://localhost:8080/schemas/PostComment.json"
+              "https://devblog-omega-six.vercel.app/schemas/PostComment.json"
             ],
             "format": "uri",
             "readOnly": true,
@@ -634,7 +687,7 @@
           "$schema": {
             "description": "A URL to the JSON Schema for this object.",
             "examples": [
-              "http://localhost:8080/schemas/PostEditBundle.json"
+              "https://devblog-omega-six.vercel.app/schemas/PostEditBundle.json"
             ],
             "format": "uri",
             "readOnly": true,
@@ -772,7 +825,7 @@
           "$schema": {
             "description": "A URL to the JSON Schema for this object.",
             "examples": [
-              "http://localhost:8080/schemas/PostMutationResponse.json"
+              "https://devblog-omega-six.vercel.app/schemas/PostMutationResponse.json"
             ],
             "format": "uri",
             "readOnly": true,
@@ -829,7 +882,7 @@
           "$schema": {
             "description": "A URL to the JSON Schema for this object.",
             "examples": [
-              "http://localhost:8080/schemas/PostPageBundle.json"
+              "https://devblog-omega-six.vercel.app/schemas/PostPageBundle.json"
             ],
             "format": "uri",
             "readOnly": true,
@@ -870,7 +923,7 @@
           "$schema": {
             "description": "A URL to the JSON Schema for this object.",
             "examples": [
-              "http://localhost:8080/schemas/PostPageData.json"
+              "https://devblog-omega-six.vercel.app/schemas/PostPageData.json"
             ],
             "format": "uri",
             "readOnly": true,
@@ -985,7 +1038,7 @@
           "$schema": {
             "description": "A URL to the JSON Schema for this object.",
             "examples": [
-              "http://localhost:8080/schemas/PostPayload.json"
+              "https://devblog-omega-six.vercel.app/schemas/PostPayload.json"
             ],
             "format": "uri",
             "readOnly": true,
@@ -1040,7 +1093,7 @@
           "$schema": {
             "description": "A URL to the JSON Schema for this object.",
             "examples": [
-              "http://localhost:8080/schemas/PostTagCatalogResponse.json"
+              "https://devblog-omega-six.vercel.app/schemas/PostTagCatalogResponse.json"
             ],
             "format": "uri",
             "readOnly": true,
@@ -1239,7 +1292,7 @@
           "$schema": {
             "description": "A URL to the JSON Schema for this object.",
             "examples": [
-              "http://localhost:8080/schemas/ProfileUser.json"
+              "https://devblog-omega-six.vercel.app/schemas/ProfileUser.json"
             ],
             "format": "uri",
             "readOnly": true,
@@ -1372,7 +1425,7 @@
           "$schema": {
             "description": "A URL to the JSON Schema for this object.",
             "examples": [
-              "http://localhost:8080/schemas/RegisterRequest.json"
+              "https://devblog-omega-six.vercel.app/schemas/RegisterRequest.json"
             ],
             "format": "uri",
             "readOnly": true,
@@ -1407,7 +1460,7 @@
           "$schema": {
             "description": "A URL to the JSON Schema for this object.",
             "examples": [
-              "http://localhost:8080/schemas/RegisteredUserResponse.json"
+              "https://devblog-omega-six.vercel.app/schemas/RegisteredUserResponse.json"
             ],
             "format": "uri",
             "readOnly": true,
@@ -1483,7 +1536,7 @@
           "$schema": {
             "description": "A URL to the JSON Schema for this object.",
             "examples": [
-              "http://localhost:8080/schemas/SaveProgressOutputBody.json"
+              "https://devblog-omega-six.vercel.app/schemas/SaveProgressOutputBody.json"
             ],
             "format": "uri",
             "readOnly": true,
@@ -1518,7 +1571,7 @@
           "$schema": {
             "description": "A URL to the JSON Schema for this object.",
             "examples": [
-              "http://localhost:8080/schemas/SaveProgressPayload.json"
+              "https://devblog-omega-six.vercel.app/schemas/SaveProgressPayload.json"
             ],
             "format": "uri",
             "readOnly": true,
@@ -1545,7 +1598,7 @@
           "$schema": {
             "description": "A URL to the JSON Schema for this object.",
             "examples": [
-              "http://localhost:8080/schemas/SessionResponse.json"
+              "https://devblog-omega-six.vercel.app/schemas/SessionResponse.json"
             ],
             "format": "uri",
             "readOnly": true,
@@ -1621,7 +1674,7 @@
           "$schema": {
             "description": "A URL to the JSON Schema for this object.",
             "examples": [
-              "http://localhost:8080/schemas/SlugsOutputBody.json"
+              "https://devblog-omega-six.vercel.app/schemas/SlugsOutputBody.json"
             ],
             "format": "uri",
             "readOnly": true,
@@ -1672,7 +1725,7 @@
           "$schema": {
             "description": "A URL to the JSON Schema for this object.",
             "examples": [
-              "http://localhost:8080/schemas/TranslationPayload.json"
+              "https://devblog-omega-six.vercel.app/schemas/TranslationPayload.json"
             ],
             "format": "uri",
             "readOnly": true,
@@ -1707,7 +1760,7 @@
           "$schema": {
             "description": "A URL to the JSON Schema for this object.",
             "examples": [
-              "http://localhost:8080/schemas/TranslationsListOutputBody.json"
+              "https://devblog-omega-six.vercel.app/schemas/TranslationsListOutputBody.json"
             ],
             "format": "uri",
             "readOnly": true,
@@ -1734,7 +1787,7 @@
           "$schema": {
             "description": "A URL to the JSON Schema for this object.",
             "examples": [
-              "http://localhost:8080/schemas/UpdateProfilePayload.json"
+              "https://devblog-omega-six.vercel.app/schemas/UpdateProfilePayload.json"
             ],
             "format": "uri",
             "readOnly": true,
@@ -1801,7 +1854,7 @@
           "$schema": {
             "description": "A URL to the JSON Schema for this object.",
             "examples": [
-              "http://localhost:8080/schemas/UpdateRoleOutputBody.json"
+              "https://devblog-omega-six.vercel.app/schemas/UpdateRoleOutputBody.json"
             ],
             "format": "uri",
             "readOnly": true,
@@ -1822,7 +1875,7 @@
           "$schema": {
             "description": "A URL to the JSON Schema for this object.",
             "examples": [
-              "http://localhost:8080/schemas/UpdateUserRolePayload.json"
+              "https://devblog-omega-six.vercel.app/schemas/UpdateUserRolePayload.json"
             ],
             "format": "uri",
             "readOnly": true,
@@ -1851,7 +1904,7 @@
           "$schema": {
             "description": "A URL to the JSON Schema for this object.",
             "examples": [
-              "http://localhost:8080/schemas/UpsertTranslationOutputBody.json"
+              "https://devblog-omega-six.vercel.app/schemas/UpsertTranslationOutputBody.json"
             ],
             "format": "uri",
             "readOnly": true,
@@ -1876,7 +1929,7 @@
           "$schema": {
             "description": "A URL to the JSON Schema for this object.",
             "examples": [
-              "http://localhost:8080/schemas/ViewOutputBody.json"
+              "https://devblog-omega-six.vercel.app/schemas/ViewOutputBody.json"
             ],
             "format": "uri",
             "readOnly": true,
@@ -1929,7 +1982,7 @@
             "description": "Error"
           }
         },
-        "summary": "List all users for role administration",
+        "summary": "List all users and pending-review posts for administration",
         "tags": [
           "Admin"
         ]
@@ -3203,7 +3256,7 @@
   },
   "servers": [
     {
-      "url": "http://localhost:8080"
+      "url": "https://devblog-omega-six.vercel.app"
     }
   ]
 }

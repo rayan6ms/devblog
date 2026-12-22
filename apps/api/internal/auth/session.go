@@ -100,7 +100,7 @@ func NewManager(cfg config.Config) *Manager {
 			ClientID:     cfg.GitHubClientID,
 			ClientSecret: cfg.GitHubClientSecret,
 			Endpoint:     github.Endpoint,
-			RedirectURL:  cfg.PublicAPIURL + "/api/auth/oauth/github/callback",
+			RedirectURL:  cfg.PublicAPIURL + "/api/auth/callback/github",
 			Scopes:       []string{"read:user", "user:email"},
 		}
 	}
@@ -110,7 +110,7 @@ func NewManager(cfg config.Config) *Manager {
 			ClientID:     cfg.GoogleClientID,
 			ClientSecret: cfg.GoogleClientSecret,
 			Endpoint:     google.Endpoint,
-			RedirectURL:  cfg.PublicAPIURL + "/api/auth/oauth/google/callback",
+			RedirectURL:  cfg.PublicAPIURL + "/api/auth/callback/google",
 			Scopes:       []string{"openid", "email", "profile"},
 		}
 	}

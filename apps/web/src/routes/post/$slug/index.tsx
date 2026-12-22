@@ -1,7 +1,7 @@
 import { createFileRoute, notFound } from "@tanstack/react-router";
 import Footer from "@/components/Footer";
+import { useI18n } from "@/components/LocaleProvider";
 import LocalizedLink from "@/components/LocalizedLink";
-import { getMessages } from "@/lib/i18n";
 import { DEFAULT_LOCALE, type Locale } from "@/lib/i18n-shared";
 import { type PostPageData, slugifyPostValue } from "@/lib/post-shared";
 import {
@@ -57,7 +57,7 @@ export const Route = createFileRoute("/post/$slug/")({
 
 function PostPage() {
 	const { locale, slug, bundle } = Route.useLoaderData();
-	const messages = getMessages(locale);
+	const { messages } = useI18n();
 	const post = bundle.post as unknown as PostPageData;
 	const relatedPosts = bundle.relatedPosts ?? [];
 	const comments = bundle.comments ?? [];
@@ -109,10 +109,7 @@ function PostPage() {
 						<div className="grid min-w-0 grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
 							<div className="min-w-0 w-full max-w-full rounded-[30px] border border-zinc-700/50 bg-lessDarkBg/90 px-4 py-6 shadow-xl shadow-zinc-950/20 sm:px-7 sm:py-7">
 								<ReadingProgressTracker postId={post.id} postSlug={post.slug} />
-								<PostBody
-									markdown={post.content}
-									openImageLabel={messages.post.galleryOpenImage}
-								/>
+								<PostBody html={bundle.renderedHtml} />
 								<CommentSection postId={post.id} initialComments={comments} />
 							</div>
 

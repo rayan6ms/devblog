@@ -13,7 +13,7 @@ import LocaleProvider from "@/components/LocaleProvider";
 import NavBar from "@/components/NavBar";
 import NotFoundView from "@/components/NotFoundView";
 import { AUTH_SESSION_QUERY_KEY } from "@/lib/auth-client";
-import { getMessages } from "@/lib/i18n";
+import { getLoadedMessages, loadMessages } from "@/lib/i18n-loader";
 import { DEFAULT_LOCALE, type Locale, resolveLocale } from "@/lib/i18n-shared";
 import {
 	getSiteUrl,
@@ -42,13 +42,15 @@ export const Route = createRootRouteWithContext<RootRouterContext>()({
 	beforeLoad: async ({ context, search }) => {
 		const langParam =
 			typeof search?.lang === "string" ? search.lang : undefined;
-		const [locale, session] = await Promise.all([
+		const [resolvedLocale, session] = await Promise.all([
 			resolveRequestLocaleServerFn({ data: { lang: langParam } }),
 			getSessionServerFn(),
 		]);
+		const locale = resolveLocale(resolvedLocale) || DEFAULT_LOCALE;
+		await loadMessages(locale);
 		context.queryClient.setQueryData(AUTH_SESSION_QUERY_KEY, session);
 		return {
-			locale: resolveLocale(locale) || DEFAULT_LOCALE,
+			locale,
 		};
 	},
 	head: () => {
@@ -89,7 +91,7 @@ export const Route = createRootRouteWithContext<RootRouterContext>()({
 function RootDocument() {
 	const { locale: resolvedLocale } = Route.useRouteContext();
 	const locale = resolvedLocale ?? DEFAULT_LOCALE;
-	const messages = getMessages(locale);
+	const messages = getLoadedMessages(locale);
 	const [mounted, setMounted] = useState(false);
 
 	useEffect(() => {
@@ -121,13 +123,17 @@ function RootDocument() {
 				/>
 			</head>
 			<body className="font-sans">
-				<LocaleProvider locale={locale} messages={messages}>
-					<HotkeysProvider>
-						<Header />
-						<NavBar />
-						<Outlet />
-					</HotkeysProvider>
-				</LocaleProvider>
+				{messages ? (
+					<LocaleProvider locale={locale} messages={messages}>
+						<HotkeysProvider>
+							<Header />
+							<NavBar />
+							<Outlet />
+						</HotkeysProvider>
+					</LocaleProvider>
+				) : (
+					<Outlet />
+				)}
 				{import.meta.env.DEV && mounted ? (
 					<Suspense fallback={null}>
 						<Devtools />

@@ -1,8 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
 import HomePageClient from "@/HomePageClient";
-import { getMessages } from "@/lib/i18n";
+import { getLoadedMessages } from "@/lib/i18n-loader";
 import { DEFAULT_LOCALE } from "@/lib/i18n-shared";
-import { buildPageHead } from "@/lib/seo";
+import { buildPageHead, SITE_DESCRIPTION, SITE_NAME } from "@/lib/seo";
 import { getHomeCatalogsServerFn } from "@/lib/server-api";
 
 export const Route = createFileRoute("/")({
@@ -13,10 +13,10 @@ export const Route = createFileRoute("/")({
 	},
 	head: ({ loaderData }) => {
 		const locale = loaderData?.locale ?? DEFAULT_LOCALE;
-		const messages = getMessages(locale);
+		const messages = getLoadedMessages(locale);
 		return buildPageHead({
-			title: messages.home.title,
-			description: messages.home.description,
+			title: messages?.home.title ?? SITE_NAME,
+			description: messages?.home.description ?? SITE_DESCRIPTION,
 			path: "/",
 			locale,
 		});

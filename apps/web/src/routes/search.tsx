@@ -1,7 +1,7 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
-import { getMessages } from "@/lib/i18n";
+import { getLoadedMessages } from "@/lib/i18n-loader";
 import { DEFAULT_LOCALE } from "@/lib/i18n-shared";
-import { buildPageHead } from "@/lib/seo";
+import { buildPageHead, SITE_DESCRIPTION } from "@/lib/seo";
 import { getPostCatalogServerFn } from "@/lib/server-api";
 import SearchPageClient from "@/search/SearchPageClient";
 
@@ -51,12 +51,13 @@ export const Route = createFileRoute("/search")({
 	},
 	head: ({ loaderData }) => {
 		const locale = loaderData?.locale ?? DEFAULT_LOCALE;
-		const messages = getMessages(locale);
+		const messages = getLoadedMessages(locale);
 		return buildPageHead({
-			title: loaderData?.q
-				? messages.search.resultsFor(loaderData.q)
-				: messages.common.search,
-			description: messages.search.description,
+			title:
+				loaderData?.q && messages
+					? messages.search.resultsFor(loaderData.q)
+					: (messages?.common.search ?? "Search"),
+			description: messages?.search.description ?? SITE_DESCRIPTION,
 			path: "/search",
 			locale,
 			index: false,

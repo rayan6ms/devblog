@@ -1,12 +1,8 @@
 import type { ReactNode } from "react";
 import { FaBookmark, FaClock, FaEye } from "react-icons/fa6";
+import { useI18n } from "@/components/LocaleProvider";
 import LocalizedLink from "@/components/LocalizedLink";
-import {
-	getIntlLocale,
-	getLocaleLabel,
-	getMessages,
-	type Locale,
-} from "@/lib/i18n";
+import { getIntlLocale, getLocaleLabel, type Locale } from "@/lib/i18n-shared";
 import {
 	getReadingTimeMinutes,
 	type PostPageData,
@@ -34,7 +30,7 @@ export default function PostHeader({
 	locale: Locale;
 	editAction?: ReactNode;
 }) {
-	const messages = getMessages(locale);
+	const { messages } = useI18n();
 	const formattedDate = new Date(post.postedAt).toLocaleDateString(
 		getIntlLocale(locale),
 		{
