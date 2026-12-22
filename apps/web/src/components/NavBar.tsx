@@ -15,10 +15,9 @@ import { useLocaleNavigation } from "@/hooks/useLocaleNavigation";
 import { canManageUsers } from "@/lib/admin";
 import { normalizeAppPathname } from "@/lib/i18n-shared";
 import HamburgerMenu from "./HamburgerMenu";
-import Icons from "./Icons";
-import LanguageSwitcher from "./LanguageSwitcher";
 import { useI18n } from "./LocaleProvider";
 import LocalizedLink from "./LocalizedLink";
+import MobileNavDrawer, { SITE_NAV_DRAWER_ID } from "./MobileNavDrawer";
 import SearchBar from "./SearchBar";
 import SuggestModal from "./SuggestModal";
 import { useClientAuth } from "@/lib/auth-client";
@@ -176,6 +175,7 @@ export default function NavBar() {
 									isMenuOpen={isMenuOpen}
 									setIsMenuOpen={setIsMenuOpen}
 									hideAt="lg"
+									controlsId={SITE_NAV_DRAWER_ID}
 								/>
 							</div>
 
@@ -214,140 +214,25 @@ export default function NavBar() {
 				</div>
 			</div>
 
-			{isMenuOpen ? (
-				<div
-					data-site-chrome="nav-menu"
-					className="fixed inset-0 z-[70] overflow-y-auto bg-black/60 px-4 py-4 backdrop-blur-sm sm:px-6"
-				>
-					<div className="mx-auto max-w-[1440px] rounded-[30px] border border-zinc-700/50 bg-lessDarkBg/95 shadow-[0_24px_80px_rgba(0,0,0,0.45)]">
-						<div className="border-b border-zinc-700/50 px-6 py-5 sm:px-8">
-							<div className="flex items-center justify-between gap-4">
-								<div>
-									<p className="text-xs uppercase tracking-[0.22em] text-zinc-500">
-										{messages.nav.navigation}
-									</p>
-									<h2 className="mt-2 text-4xl font-somerton text-wheat">
-										devblog
-									</h2>
-								</div>
-								<HamburgerMenu
-									isMenuOpen={isMenuOpen}
-									setIsMenuOpen={setIsMenuOpen}
-									hideAt={isScrolled ? "xl" : "lg"}
-								/>
-							</div>
-						</div>
-
-						<div className="grid gap-6 px-6 py-6 sm:px-8 lg:grid-cols-[minmax(0,1fr)_300px]">
-							<div>
-								<div className="grid gap-3 sm:grid-cols-2">
-									{navLinks.map((item) => (
-										<LocalizedLink
-											key={item.href}
-											href={item.href}
-											onClick={() => setIsMenuOpen(false)}
-											className={`rounded-[24px] border px-5 py-4 text-lg font-semibold uppercase tracking-[0.16em] transition-colors ${
-												pathname === item.href
-													? "border-purpleContrast/50 bg-purpleContrast/15 text-wheat"
-													: "border-zinc-700/60 bg-greyBg/75 text-zinc-300 hover:border-zinc-500/70 hover:text-wheat"
-											}`}
-										>
-											{item.label}
-										</LocalizedLink>
-									))}
-								</div>
-
-								<div className="mt-6">
-									<SearchBar forceExpanded />
-								</div>
-							</div>
-
-							<div className="grid gap-3">
-								<div className="min-[340px]:hidden">
-									<LanguageSwitcher />
-								</div>
-
-								{isAuthed && activeUser ? (
-									<LocalizedLink
-										href={`/profile/${activeUser}`}
-										onClick={() => setIsMenuOpen(false)}
-										className="inline-flex items-center justify-center gap-2 rounded-full border border-zinc-700/60 bg-greyBg/75 px-4 py-3 text-sm font-semibold text-zinc-100 transition-colors hover:border-zinc-500/70 hover:text-wheat"
-									>
-										<FaUser className="text-xs" />
-										{messages.common.profile}
-									</LocalizedLink>
-								) : null}
-
-								{isAuthed && canManageRoles ? (
-									<LocalizedLink
-										href="/admin"
-										onClick={() => setIsMenuOpen(false)}
-										className="inline-flex items-center justify-center gap-2 rounded-full border border-zinc-700/60 bg-greyBg/75 px-4 py-3 text-sm font-semibold text-zinc-100 transition-colors hover:border-purpleContrast/60 hover:text-wheat"
-									>
-										<FaShieldHalved className="text-xs" />
-										{adminCopy.navLabel}
-									</LocalizedLink>
-								) : null}
-
-								{isAuthed ? (
-									canWrite ? (
-										<LocalizedLink
-											href="/new_post"
-											onClick={() => setIsMenuOpen(false)}
-											className="inline-flex items-center justify-center gap-2 rounded-full border border-zinc-700/60 bg-greyBg/75 px-4 py-3 text-sm font-semibold text-zinc-100 transition-colors hover:border-purpleContrast/60 hover:text-wheat"
-										>
-											<FaPlus className="text-xs" />
-											{messages.common.create}
-										</LocalizedLink>
-									) : (
-										<button
-											type="button"
-											onClick={() => {
-												setIsMenuOpen(false);
-												setIsSuggestOpen(true);
-											}}
-											className="inline-flex items-center justify-center gap-2 rounded-full border border-zinc-700/60 bg-greyBg/75 px-4 py-3 text-sm font-semibold text-zinc-100 transition-colors hover:border-zinc-500/70 hover:text-wheat"
-										>
-											<FaLightbulb className="text-xs" />
-											{messages.common.suggest}
-										</button>
-									)
-								) : (
-									<LocalizedLink
-										href="/login"
-										onClick={() => setIsMenuOpen(false)}
-										className="inline-flex items-center justify-center gap-2 rounded-full border border-zinc-700/60 bg-greyBg/75 px-4 py-3 text-sm font-semibold text-zinc-100 transition-colors hover:border-zinc-500/70 hover:text-wheat"
-									>
-										<FaRightToBracket className="text-xs" />
-										{messages.common.login}
-									</LocalizedLink>
-								)}
-
-								{isAuthed ? (
-									<button
-										type="button"
-										onClick={() => {
-											setIsMenuOpen(false);
-											void logout().then(() => push("/"));
-										}}
-										className="inline-flex items-center justify-center gap-2 rounded-full border border-zinc-700/60 bg-greyBg/75 px-4 py-3 text-sm font-semibold text-zinc-100 transition-colors hover:border-zinc-500/70 hover:text-wheat"
-									>
-										<FaArrowRightFromBracket className="text-xs" />
-										{messages.common.logout}
-									</button>
-								) : null}
-
-								<Icons className="justify-center" />
-							</div>
-						</div>
-					</div>
-				</div>
-			) : null}
+			<MobileNavDrawer
+				isOpen={isMenuOpen}
+				onOpenChange={setIsMenuOpen}
+				pathname={pathname}
+				navLinks={navLinks}
+				isAuthed={isAuthed}
+				activeUser={activeUser}
+				canWrite={canWrite}
+				canManageRoles={canManageRoles}
+				onLogout={() => {
+					void logout().then(() => push("/"));
+				}}
+				onOpenSuggest={() => setIsSuggestOpen(true)}
+			/>
 
 			<div
 				data-site-chrome="nav-fixed"
 				className={`fixed inset-x-0 top-4 z-[60] transition-all duration-300 ${
-					isScrolled && !hasModalOpen
+					isScrolled && !hasModalOpen && !isMenuOpen
 						? "translate-y-0 opacity-100"
 						: "pointer-events-none -translate-y-6 opacity-0"
 				}`}
@@ -361,6 +246,7 @@ export default function NavBar() {
 										isMenuOpen={isMenuOpen}
 										setIsMenuOpen={setIsMenuOpen}
 										hideAt="xl"
+										controlsId={SITE_NAV_DRAWER_ID}
 									/>
 								</div>
 

@@ -13,11 +13,17 @@ export default function SearchBar({
 	tabIndex,
 	reserveSpace = false,
 	forceExpanded = false,
+	autoFocus,
+	variant = "default",
+	onNavigate,
 	widthClass,
 }: {
 	tabIndex?: number;
 	reserveSpace?: boolean;
 	forceExpanded?: boolean;
+	autoFocus?: boolean;
+	variant?: "default" | "drawer";
+	onNavigate?: () => void;
 	widthClass?: string;
 }) {
 	const [isSearchOpen, setIsSearchOpen] = useState(false);
@@ -60,9 +66,10 @@ export default function SearchBar({
 			if (!queryString) return;
 			clearSuggestions();
 			setIsSearchOpen(false);
+			onNavigate?.();
 			push(`/search?q=${queryString}&page=1`);
 		},
-		[clearSuggestions, push],
+		[clearSuggestions, onNavigate, push],
 	);
 
 	const closeSearch = useCallback(() => {
@@ -84,11 +91,14 @@ export default function SearchBar({
 		{ enabled: !forceExpanded && tabIndex !== -1 },
 	);
 
+	// Never steal focus when rendered permanently expanded (e.g. inside mobile drawer)
+	const shouldAutoFocusOnExpand = autoFocus ?? !forceExpanded;
+
 	useEffect(() => {
-		if (searchExpanded) {
+		if (isSearchOpen && shouldAutoFocusOnExpand) {
 			requestAnimationFrame(() => searchInput.current?.focus());
 		}
-	}, [searchExpanded]);
+	}, [isSearchOpen, shouldAutoFocusOnExpand]);
 
 	useEffect(() => {
 		const handleMouseDown = (event: MouseEvent) => {
@@ -113,9 +123,18 @@ export default function SearchBar({
 
 	const handleKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
 		if (event.key === "Escape") {
-			if (trimmedQuery) {
+			if (visibleSuggestions.length > 0) {
+				event.preventDefault();
+				event.stopPropagation();
 				clearSuggestions();
-			} else {
+				return;
+			}
+			if (trimmedQuery) {
+				event.preventDefault();
+				event.stopPropagation();
+				setQuery("");
+				clearSuggestions();
+			} else if (!forceExpanded) {
 				closeSearch();
 			}
 			return;
@@ -163,6 +182,84 @@ export default function SearchBar({
 
 		closeSearch();
 	};
+
+	if (variant === "drawer") {
+		return (
+			<form ref={containerRef} onSubmit={handleSearch} className="relative w-full">
+				<div className="flex h-11 w-full items-center gap-2.5 rounded-xl border border-zinc-800 bg-darkBg/80 px-3 transition-colors focus-within:border-purpleContrast/60 hover:border-zinc-700">
+					<FaMagnifyingGlass
+						aria-hidden="true"
+						className="h-3.5 w-3.5 shrink-0 text-zinc-500"
+					/>
+					<input
+						ref={searchInput}
+						tabIndex={tabIndex}
+						type="search"
+						value={query}
+						onChange={(event) => {
+							setQuery(event.target.value);
+							setActiveIndex(-1);
+							setDismissedSuggestions(false);
+						}}
+						onKeyDown={handleKeyDown}
+						placeholder={messages.searchBar.placeholder}
+						className="h-full min-w-0 flex-1 bg-transparent text-sm text-zinc-100 outline-none placeholder:text-zinc-500"
+						aria-label={messages.searchBar.ariaLabel}
+					/>
+					{trimmedQuery ? (
+						<button
+							type="submit"
+							className="rounded-lg bg-purpleContrast/20 px-2.5 py-1 text-xs font-semibold text-wheat transition-colors hover:bg-purpleContrast/30"
+						>
+							{messages.common.search}
+						</button>
+					) : null}
+				</div>
+
+				{visibleSuggestions.length > 0 ? (
+					<ul
+						className="absolute inset-x-0 top-[calc(100%+0.5rem)] z-20 overflow-hidden rounded-2xl border border-zinc-700/70 bg-lessDarkBg shadow-2xl shadow-black/50"
+						aria-label={messages.searchBar.searchSuggestions}
+					>
+						{visibleSuggestions.map((suggestion, index) => {
+							const isActive = index === activeIndex;
+
+							return (
+								<li key={suggestion.id}>
+									<button
+										type="button"
+										onMouseDown={(event) => {
+											event.preventDefault();
+											setQuery(suggestion.title);
+											goToResults(suggestion.title);
+										}}
+										className={`w-full px-3.5 py-2.5 text-left text-sm leading-snug text-zinc-200 transition-colors ${
+											isActive ? "bg-purpleContrast/18" : "hover:bg-greyBg/85"
+										}`}
+									>
+										{suggestion.title}
+									</button>
+								</li>
+							);
+						})}
+
+						<li className="border-t border-zinc-800 px-3.5 py-2.5 text-right">
+							<button
+								type="button"
+								onMouseDown={(event) => {
+									event.preventDefault();
+									goToResults(query);
+								}}
+								className="text-xs font-medium uppercase tracking-[0.14em] text-zinc-400 transition-colors hover:text-wheat"
+							>
+								{messages.searchBar.viewAllResults}
+							</button>
+						</li>
+					</ul>
+				) : null}
+			</form>
+		);
+	}
 
 	return (
 		<form

@@ -359,6 +359,93 @@ dialog::backdrop {
 	backdrop-filter: blur(6px);
 }
 
+/* Native swipeable navigation drawer (<dialog> + CSS scroll-snap + scroll-driven backdrop) */
+.site-nav-drawer {
+	--drawer-width: min(21.5rem, 84dvw, calc(100dvw - 3rem));
+	--drawer-backdrop: 0;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	max-width: none;
+	max-height: none;
+	margin: 0;
+	padding: 0;
+	background: transparent;
+	border: 0;
+	overflow: visible;
+}
+
+.site-nav-drawer::backdrop {
+	background: rgba(8, 10, 14, 0.62);
+	opacity: var(--drawer-backdrop);
+	backdrop-filter: blur(4px);
+}
+
+.site-nav-drawer__scroller {
+	position: relative;
+	display: grid;
+	grid-template-columns: var(--drawer-width) 100%;
+	width: 100%;
+	height: 100%;
+	overflow-x: scroll;
+	overflow-y: hidden;
+	overscroll-behavior: none;
+	scrollbar-width: none;
+	scroll-snap-type: x mandatory;
+}
+
+.site-nav-drawer__scroller::-webkit-scrollbar {
+	display: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	.site-nav-drawer__scroller {
+		scroll-behavior: smooth;
+	}
+}
+
+.site-nav-drawer__scroller::after {
+	content: "";
+	scroll-snap-align: end;
+	scroll-initial-target: nearest;
+}
+
+.site-nav-drawer__sheet {
+	display: flex;
+	flex-direction: column;
+	width: var(--drawer-width);
+	height: 100svh;
+	scroll-snap-align: start;
+	overflow: hidden;
+}
+
+@supports (animation-timeline: scroll()) {
+	@property --drawer-backdrop {
+		syntax: "<number>";
+		inherits: true;
+		initial-value: 0;
+	}
+
+	.site-nav-drawer {
+		timeline-scope: --site-drawer-fade;
+		animation: site-drawer-fade-backdrop linear both;
+		animation-timeline: --site-drawer-fade;
+	}
+
+	.site-nav-drawer__scroller {
+		scroll-timeline: --site-drawer-fade x;
+	}
+
+	@keyframes site-drawer-fade-backdrop {
+		0% {
+			--drawer-backdrop: 1;
+		}
+		100% {
+			--drawer-backdrop: 0;
+		}
+	}
+}
+
 @media (prefers-reduced-motion: reduce) {
 	html {
 		scroll-behavior: auto;
