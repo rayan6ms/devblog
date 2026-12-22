@@ -40,9 +40,9 @@ function RankedPostRow({ post, index }: { post: IPost; index: number }) {
 	);
 
 	return (
-		<article className="group grid gap-3.5 rounded-2xl border border-zinc-800/90 bg-lessDarkBg/90 p-3.5 transition-colors hover:border-zinc-600/80 sm:grid-cols-[auto_112px_1fr] sm:items-center">
+		<article className="group grid gap-4 rounded-2xl border border-zinc-800/90 bg-lessDarkBg/90 p-4 transition-colors hover:border-zinc-600/80 sm:grid-cols-[auto_124px_1fr] sm:items-center">
 			<div className="flex items-center justify-between gap-3 sm:block">
-				<span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-purpleContrast/35 bg-purpleContrast/15 text-xs font-semibold tabular-nums text-wheat">
+				<span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-purpleContrast/35 bg-purpleContrast/15 text-sm font-semibold tabular-nums text-wheat">
 					{index + 1}
 				</span>
 				<span className="flex items-center gap-1 text-xs text-zinc-400 sm:hidden">
@@ -61,7 +61,7 @@ function RankedPostRow({ post, index }: { post: IPost; index: number }) {
 					alt={post.imageAlt}
 					quality={90}
 					className="object-cover transition-transform duration-500 group-hover:scale-105"
-					sizes="(max-width: 640px) 100vw, 160px"
+					sizes="(max-width: 640px) 100vw, 180px"
 				/>
 			</LocalizedLink>
 
@@ -85,7 +85,11 @@ function RankedPostRow({ post, index }: { post: IPost; index: number }) {
 					</h3>
 				</LocalizedLink>
 
-				<div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-zinc-500">
+				<p className="mt-1.5 line-clamp-2 text-sm leading-6 text-zinc-400">
+					{post.description}
+				</p>
+
+				<div className="mt-2.5 flex flex-wrap items-center gap-2 text-xs text-zinc-500">
 					<LocalizedLink
 						href={getAuthorHref(post)}
 						className="transition-colors hover:text-wheat"
@@ -115,7 +119,7 @@ export default function TrendingPageClient({ posts }: { posts: IPost[] }) {
 		return [...counts.entries()]
 			.map(([label, count]) => ({ count, label }))
 			.sort((a, b) => b.count - a.count || a.label.localeCompare(b.label))
-			.slice(0, 8);
+			.slice(0, 6);
 	}, [posts]);
 
 	return (
@@ -123,18 +127,18 @@ export default function TrendingPageClient({ posts }: { posts: IPost[] }) {
 			<main className="min-h-screen bg-darkBg text-gray">
 				<div className="mx-auto w-full max-w-[1440px] px-4 pb-12 pt-6 sm:px-6 lg:px-8">
 					<div className="flex flex-col gap-3 border-b border-zinc-800/80 pb-5 sm:flex-row sm:items-end sm:justify-between">
-						<div>
+						<div className="max-w-2xl">
 							<h1 className="text-3xl font-somerton uppercase text-wheat sm:text-4xl">
 								{messages.trending.title}
 							</h1>
-							<p className="mt-1.5 text-sm text-zinc-400">
+							<p className="mt-1.5 text-sm leading-6 text-zinc-400">
 								{messages.trending.description}
 							</p>
 						</div>
 
 						{topTopics.length > 0 ? (
-							<div className="flex flex-wrap gap-1.5">
-								{topTopics.slice(0, 5).map((topic) => (
+							<div className="flex flex-wrap items-center gap-1.5">
+								{topTopics.map((topic) => (
 									<LocalizedLink
 										key={topic.label}
 										href={`/tag?selected=${normalizeTag(topic.label)}`}
@@ -155,9 +159,14 @@ export default function TrendingPageClient({ posts }: { posts: IPost[] }) {
 					) : null}
 
 					<section className="mt-8">
-						<h2 className="mb-4 text-2xl font-somerton uppercase text-wheat">
-							{messages.trending.topMomentum}
-						</h2>
+						<div className="mb-4 max-w-2xl">
+							<h2 className="text-2xl font-somerton uppercase text-wheat">
+								{messages.trending.topMomentum}
+							</h2>
+							<p className="mt-1 text-sm leading-6 text-zinc-400">
+								{messages.trending.topMomentumDescription}
+							</p>
+						</div>
 
 						{posts.length > 0 ? (
 							<div className="grid gap-4 lg:grid-cols-2">

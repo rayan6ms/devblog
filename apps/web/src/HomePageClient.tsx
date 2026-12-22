@@ -57,49 +57,62 @@ export default function HomePageClient({
 	return (
 		<>
 			<div className="min-h-screen bg-darkBg text-gray">
-				<section className="mx-auto w-full max-w-[1440px] px-4 pb-8 pt-6 sm:px-6 lg:px-8">
-					<h1 className="sr-only">{messages.home.title}</h1>
+				<section className="mx-auto w-full max-w-[1440px] px-4 pb-6 pt-5 sm:px-6 lg:px-8">
+					<div className="mb-5 flex flex-col gap-1.5 border-b border-zinc-800/80 pb-4 lg:flex-row lg:items-baseline lg:justify-between lg:gap-8">
+						<h1 className="shrink-0 text-3xl font-somerton uppercase text-wheat sm:text-4xl">
+							{messages.home.title}
+						</h1>
+						<p className="max-w-2xl text-sm leading-relaxed text-zinc-400">
+							{messages.home.description}
+						</p>
+					</div>
+
 					<Main
 						posts={{ recent: recentPosts, recommended: recommendedPosts }}
 					/>
 				</section>
 
-				<section className="mx-auto w-full max-w-[1440px] border-t border-zinc-800/80 px-4 py-8 sm:px-6 lg:px-8">
-					<div className="mb-5 flex items-baseline justify-between gap-4">
-						<h2 className="text-2xl font-somerton uppercase text-wheat sm:text-3xl">
-							{messages.home.trendingTitle}
-						</h2>
-						<LocalizedLink
-							href="/trending"
-							className="inline-flex shrink-0 items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.14em] text-zinc-400 transition-colors hover:text-wheat"
-						>
-							<span>{messages.common.trending}</span>
-							<FaArrowRight className="h-3 w-3" aria-hidden="true" />
-						</LocalizedLink>
+				<section className="mx-auto w-full max-w-[1440px] px-4 pb-6 sm:px-6 lg:px-8">
+					<div className="rounded-[26px] border border-zinc-800/85 bg-lessDarkBg/85 px-5 py-6 sm:px-7 sm:py-7">
+						<div className="mb-5 flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+							<div className="max-w-2xl">
+								<h2 className="text-2xl font-somerton uppercase text-wheat sm:text-3xl">
+									{messages.home.trendingTitle}
+								</h2>
+								<p className="mt-1.5 text-sm leading-6 text-zinc-400">
+									{messages.home.trendingDescription}
+								</p>
+							</div>
+							<LocalizedLink
+								href="/trending"
+								className="inline-flex shrink-0 items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.14em] text-zinc-400 transition-colors hover:text-wheat"
+							>
+								<span>{messages.common.trending}</span>
+								<FaArrowRight className="h-3 w-3" aria-hidden="true" />
+							</LocalizedLink>
+						</div>
+						<FirstSection posts={trendingPosts} />
 					</div>
-					<FirstSection posts={trendingPosts} />
 				</section>
 
-				<section className="mx-auto w-full max-w-[1440px] border-t border-zinc-800/80 px-4 pb-12 pt-8 sm:px-6 lg:px-8">
-					<div className="mb-5 flex items-baseline justify-between gap-4">
-						<h2 className="text-2xl font-somerton uppercase text-wheat sm:text-3xl">
-							{messages.home.exploreTitle}
-						</h2>
-						<LocalizedLink
-							href="/recent"
-							className="inline-flex shrink-0 items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.14em] text-zinc-400 transition-colors hover:text-wheat"
-						>
-							<span>{messages.common.recent}</span>
-							<FaArrowRight className="h-3 w-3" aria-hidden="true" />
-						</LocalizedLink>
+				<section className="mx-auto w-full max-w-[1440px] px-4 pb-10 sm:px-6 lg:px-8">
+					<div className="rounded-[26px] border border-zinc-800/85 bg-lessDarkBg/85 px-5 py-6 sm:px-7 sm:py-7">
+						<div className="mb-5 max-w-2xl">
+							<h2 className="text-2xl font-somerton uppercase text-wheat sm:text-3xl">
+								{messages.home.exploreTitle}
+							</h2>
+							<p className="mt-1.5 text-sm leading-6 text-zinc-400">
+								{messages.home.exploreDescription}
+							</p>
+						</div>
+						<SecondSection
+							posts={{
+								popular: popularPosts,
+								recent: recentPosts,
+								trending: trendingPosts,
+							}}
+						/>
 					</div>
-					<SecondSection
-						posts={{
-							popular: popularPosts,
-							recent: recentPosts,
-							trending: trendingPosts,
-						}}
-					/>
 				</section>
 			</div>
 			<Footer />

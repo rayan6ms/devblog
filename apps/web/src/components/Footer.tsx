@@ -47,10 +47,10 @@ export default function Footer() {
 							href="/"
 							className="w-fit text-2xl leading-none font-somerton text-wheat transition-colors hover:text-zinc-100"
 						>
-							devblog
+							{messages.footer.title}
 						</LocalizedLink>
-						<p className="max-w-md text-sm text-zinc-500">
-							{messages.header.description}
+						<p className="max-w-md text-sm leading-6 text-zinc-400">
+							{messages.footer.description}
 						</p>
 					</div>
 

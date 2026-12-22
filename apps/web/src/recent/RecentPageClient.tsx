@@ -93,7 +93,7 @@ function PaginationControls({
 }
 
 function RecentPostCard({ post }: { post: IPost }) {
-	const { locale } = useI18n();
+	const { locale, messages } = useI18n();
 	const postHref = getPostHref(post);
 	const dateFormatter = useMemo(
 		() =>
@@ -135,35 +135,39 @@ function RecentPostCard({ post }: { post: IPost }) {
 				</div>
 
 				<LocalizedLink href={postHref} className="mt-2.5 block">
-					<h2 className="text-lg font-semibold leading-snug text-wheat transition-colors group-hover:text-zinc-100">
+					<h3 className="text-lg font-semibold leading-snug text-wheat transition-colors group-hover:text-zinc-100">
 						{post.title}
-					</h2>
+					</h3>
 				</LocalizedLink>
 
-				<p className="mt-2 line-clamp-2 text-sm leading-relaxed text-zinc-400">
+				<p className="mt-2 line-clamp-3 text-sm leading-relaxed text-zinc-400">
 					{post.description}
 				</p>
 
-				<div className="mt-auto flex flex-wrap items-center justify-between gap-2 pt-4 text-xs text-zinc-500">
+				<div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-zinc-500">
 					<LocalizedLink
 						href={getAuthorHref(post)}
 						className="transition-colors hover:text-wheat"
 					>
 						{post.author}
 					</LocalizedLink>
+					<span className="h-1 w-1 rounded-full bg-zinc-700" />
+					<span>{messages.recent.relatedTags(post.tags.length)}</span>
+				</div>
 
-					<div className="flex flex-wrap gap-1.5">
-						{post.tags.slice(0, 3).map((tag) => (
+				{post.tags.length > 0 ? (
+					<div className="mt-auto flex flex-wrap gap-1.5 pt-4">
+						{post.tags.slice(0, 4).map((tag) => (
 							<LocalizedLink
 								key={tag}
 								href={`/tag?selected=${normalizeValue(tag)}`}
-								className="capitalize rounded-lg border border-zinc-800 bg-darkBg/80 px-2 py-0.5 text-[11px] text-zinc-400 transition-colors hover:border-zinc-600 hover:text-wheat"
+								className="capitalize rounded-lg border border-zinc-800 bg-darkBg/80 px-2.5 py-0.5 text-[11px] text-zinc-400 transition-colors hover:border-zinc-600 hover:text-wheat"
 							>
 								{tag}
 							</LocalizedLink>
 						))}
 					</div>
-				</div>
+				) : null}
 			</div>
 		</article>
 	);
@@ -177,7 +181,7 @@ export default function RecentPageClient({
 	recentTopics: Array<{ count: number; label: string }>;
 	totalViews: number;
 }) {
-	const { messages } = useI18n();
+	const { locale, messages } = useI18n();
 	const { localizeHref } = useLocaleNavigation();
 	const totalPosts = allPosts.length;
 	const totalPages = Math.max(1, Math.ceil(totalPosts / ITEMS_PER_PAGE));
@@ -198,12 +202,24 @@ export default function RecentPageClient({
 
 	const safeCurrentPage = Math.min(currentPage, totalPages);
 	const startIndex = (safeCurrentPage - 1) * ITEMS_PER_PAGE;
-	const posts = useMemo(
+	const pagePosts = useMemo(
 		() => allPosts.slice(startIndex, startIndex + ITEMS_PER_PAGE),
 		[allPosts, startIndex],
 	);
+	const spotlightPost = safeCurrentPage === 1 ? (pagePosts[0] ?? null) : null;
+	const gridPosts = spotlightPost ? pagePosts.slice(1) : pagePosts;
 	const pageStart = totalPosts > 0 ? startIndex + 1 : 0;
-	const pageEnd = startIndex + posts.length;
+	const pageEnd = startIndex + pagePosts.length;
+
+	const dateFormatter = useMemo(
+		() =>
+			new Intl.DateTimeFormat(getIntlLocale(locale), {
+				month: "short",
+				day: "numeric",
+				year: "numeric",
+			}),
+		[locale],
+	);
 
 	const handlePageChange = (page: number) => {
 		if (page < 1 || page > totalPages || page === safeCurrentPage) {
@@ -223,14 +239,18 @@ export default function RecentPageClient({
 			<main className="min-h-screen bg-darkBg text-gray">
 				<div className="mx-auto w-full max-w-[1440px] px-4 pb-12 pt-6 sm:px-6 lg:px-8">
 					<div className="flex flex-col gap-4 border-b border-zinc-800/80 pb-5 sm:flex-row sm:items-end sm:justify-between">
-						<div>
+						<div className="max-w-2xl">
 							<h1 className="text-3xl font-somerton uppercase text-wheat sm:text-4xl">
 								{messages.recent.title}
 							</h1>
-							<p className="mt-1.5 text-sm text-zinc-400">
-								{totalPosts > 0
-									? messages.recent.visibleRange(pageStart, pageEnd, totalPosts)
-									: messages.recent.noPublishedShort}
+							<p className="mt-1.5 text-sm leading-6 text-zinc-400">
+								{messages.recent.description}{" "}
+								<span className="text-zinc-500">
+									·{" "}
+									{totalPosts > 0
+										? messages.recent.visibleRange(pageStart, pageEnd, totalPosts)
+										: messages.recent.noPublishedShort}
+								</span>
 							</p>
 						</div>
 
@@ -243,6 +263,9 @@ export default function RecentPageClient({
 
 					{recentTopics.length > 0 ? (
 						<div className="mt-4 flex flex-wrap items-center gap-2">
+							<span className="mr-1 text-xs font-semibold uppercase tracking-[0.16em] text-zinc-500">
+								{messages.recent.freshTopics}
+							</span>
 							{recentTopics.map((topic) => (
 								<LocalizedLink
 									key={topic.label}
@@ -256,17 +279,75 @@ export default function RecentPageClient({
 						</div>
 					) : null}
 
-					{posts.length > 0 ? (
+					{spotlightPost ? (
+						<article className="group mt-6 grid grid-cols-1 overflow-hidden rounded-[26px] border border-zinc-800/90 bg-lessDarkBg/90 transition-colors hover:border-zinc-600/80 lg:grid-cols-[minmax(0,1.25fr)_minmax(320px,0.75fr)]">
+							<LocalizedLink
+								href={getPostHref(spotlightPost)}
+								className="relative block aspect-[16/10] overflow-hidden bg-darkBg lg:aspect-auto lg:min-h-[320px]"
+							>
+								<Image
+									fill
+									src={spotlightPost.image}
+									alt={spotlightPost.imageAlt}
+									quality={90}
+									className="object-cover transition-transform duration-700 group-hover:scale-105"
+									sizes="(max-width: 1024px) 100vw, 60vw"
+								/>
+							</LocalizedLink>
+
+							<div className="flex flex-col justify-center p-5 sm:p-7">
+								<div className="flex items-center gap-3 text-xs text-zinc-500">
+									<LocalizedLink
+										href={`/tag?selected=${normalizeValue(spotlightPost.mainTag)}`}
+										className="rounded-lg border border-purpleContrast/40 bg-purpleContrast/15 px-2.5 py-1 font-semibold uppercase tracking-[0.14em] text-wheat transition-colors hover:bg-purpleContrast/25"
+									>
+										{spotlightPost.mainTag}
+									</LocalizedLink>
+									<time dateTime={spotlightPost.date}>
+										{dateFormatter.format(new Date(spotlightPost.date))}
+									</time>
+								</div>
+
+								<LocalizedLink
+									href={getPostHref(spotlightPost)}
+									className="mt-4 block"
+								>
+									<h2 className="text-2xl font-semibold leading-snug text-wheat transition-colors group-hover:text-zinc-100 sm:text-3xl">
+										{spotlightPost.title}
+									</h2>
+								</LocalizedLink>
+
+								<p className="mt-3 line-clamp-4 text-sm leading-7 text-zinc-400 sm:text-base">
+									{spotlightPost.description}
+								</p>
+
+								<div className="mt-5 flex flex-wrap items-center gap-2 text-sm text-zinc-500">
+									<LocalizedLink
+										href={getAuthorHref(spotlightPost)}
+										className="font-medium text-zinc-300 transition-colors hover:text-wheat"
+									>
+										{spotlightPost.author}
+									</LocalizedLink>
+									<span className="h-1 w-1 rounded-full bg-zinc-700" />
+									<span>
+										{messages.recent.relatedTags(spotlightPost.tags.length)}
+									</span>
+								</div>
+							</div>
+						</article>
+					) : null}
+
+					{gridPosts.length > 0 ? (
 						<div className="mt-6 grid gap-5 md:grid-cols-2 xl:grid-cols-3">
-							{posts.map((post) => (
+							{gridPosts.map((post) => (
 								<RecentPostCard key={post.id} post={post} />
 							))}
 						</div>
-					) : (
+					) : !spotlightPost ? (
 						<div className="mt-6 rounded-2xl border border-dashed border-zinc-800 bg-lessDarkBg/60 px-6 py-12 text-center text-sm text-zinc-400">
 							{messages.recent.noPosts}
 						</div>
-					)}
+					) : null}
 
 					{totalPages > 1 ? (
 						<div className="mt-8 flex justify-center">

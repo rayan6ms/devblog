@@ -33,16 +33,19 @@ export default function SecondSection({ posts }: SecondSectionProps) {
 			posts: posts.trending,
 			title: messages.home.trendingPosts,
 			path: "/trending",
+			description: messages.home.trendingPostsDescription,
 		},
 		{
 			posts: posts.recent,
 			title: messages.home.recentPosts,
 			path: "/recent",
+			description: messages.home.recentPostsDescription,
 		},
 		{
 			posts: posts.popular,
 			title: messages.home.browseByTag,
 			path: "/popular",
+			description: messages.home.browseByTagDescription,
 		},
 	];
 
@@ -67,26 +70,21 @@ export default function SecondSection({ posts }: SecondSectionProps) {
 				return (
 					<div
 						key={section.title}
-						className="flex h-full w-full flex-col items-stretch gap-4 rounded-2xl border border-zinc-800/90 bg-lessDarkBg/85 p-5"
+						className="flex h-full w-full flex-col items-stretch gap-4 rounded-2xl border border-zinc-700/50 bg-greyBg/65 p-5"
 					>
-						<div className="flex items-center justify-between gap-2">
+						<div>
 							<h3 className="text-xl font-somerton uppercase text-wheat">
 								{section.title}
 							</h3>
-							<button
-								type="button"
-								onClick={(e) => handleRouteButtonClick(e, section.path)}
-								className="group inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.14em] text-zinc-400 transition-colors hover:text-wheat"
-							>
-								<span>{messages.home.viewSection}</span>
-								<FaArrowRight className="h-3 w-3 transition-transform group-hover:translate-x-0.5" />
-							</button>
+							<p className="mt-1.5 text-sm leading-6 text-zinc-400">
+								{section.description}
+							</p>
 						</div>
 
 						{featuredPost ? (
 							<RecentItem post={featuredPost} fluid compact cardRadius="sm" />
 						) : (
-							<div className="rounded-xl border border-dashed border-zinc-800 bg-darkBg/35 px-4 py-6 text-sm leading-7 text-zinc-400">
+							<div className="rounded-xl border border-dashed border-zinc-700/60 bg-darkBg/35 px-4 py-6 text-sm leading-7 text-zinc-400">
 								{messages.home.noSectionPost}
 							</div>
 						)}
@@ -105,6 +103,15 @@ export default function SecondSection({ posts }: SecondSectionProps) {
 									))}
 							</div>
 						) : null}
+
+						<button
+							type="button"
+							onClick={(e) => handleRouteButtonClick(e, section.path)}
+							className="group mt-auto flex w-full items-center justify-between gap-2 rounded-xl border border-zinc-700/60 bg-lessDarkBg px-4 py-2.5 text-sm font-semibold text-zinc-300 transition-colors hover:border-zinc-500 hover:text-wheat"
+						>
+							<span>{messages.home.viewSection}</span>
+							<FaArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-1" />
+						</button>
 					</div>
 				);
 			})}

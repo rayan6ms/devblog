@@ -15,6 +15,7 @@ import {
 	type IPost,
 	type TagCatalog,
 } from "@/lib/posts-client";
+import InfiniteScroller from "./InfiniteScroller";
 import Sidebar, { type TagOption } from "./Sidebar";
 
 const MAX_SELECTED_TAGS = 5;
@@ -113,7 +114,7 @@ function TagPostCard({
 					</h2>
 				</LocalizedLink>
 
-				<p className="mt-2 line-clamp-2 text-sm leading-relaxed text-zinc-400">
+				<p className="mt-2 line-clamp-3 text-sm leading-relaxed text-zinc-400">
 					{post.description}
 				</p>
 
@@ -279,6 +280,7 @@ export default function TagsPageClient({
 			})),
 		[selectedTags, tagLabelMap],
 	);
+	const marqueeMainTags = mainTags.slice(0, 14).map((tag) => tag.name);
 	const hasCatalogData = mainTags.length > 0 || otherTags.length > 0;
 	const summaryLabel =
 		selectedTags.length > 0
@@ -290,11 +292,14 @@ export default function TagsPageClient({
 			<main className="min-h-screen bg-darkBg text-gray">
 				<div className="mx-auto w-full max-w-[1440px] px-4 pb-12 pt-6 sm:px-6 lg:px-8">
 					<div className="flex flex-col gap-3 border-b border-zinc-800/80 pb-5 sm:flex-row sm:items-end sm:justify-between">
-						<div>
+						<div className="max-w-2xl">
 							<h1 className="text-3xl font-somerton uppercase text-wheat sm:text-4xl">
 								{messages.tag.title}
 							</h1>
-							<p className="mt-1.5 text-sm text-zinc-400">{summaryLabel}</p>
+							<p className="mt-1.5 text-sm leading-6 text-zinc-400">
+								{messages.tag.description}{" "}
+								<span className="text-zinc-500">· {summaryLabel}</span>
+							</p>
 						</div>
 
 						{selectedTagDetails.length > 0 ? (
@@ -326,7 +331,19 @@ export default function TagsPageClient({
 						) : null}
 					</div>
 
-					<div className="mt-6 grid grid-cols-1 gap-6 xl:grid-cols-[280px_minmax(0,1fr)]">
+					{marqueeMainTags.length > 0 ? (
+						<div className="mt-4">
+							<InfiniteScroller
+								tags={marqueeMainTags}
+								direction="left"
+								label={messages.tag.mainTopics}
+								selectedTags={selectedTags}
+								onSelectTag={handleSelectTag}
+							/>
+						</div>
+					) : null}
+
+					<div className="mt-5 grid grid-cols-1 gap-6 xl:grid-cols-[290px_minmax(0,1fr)]">
 						<Sidebar
 							tagQuery={tagQuery}
 							selectedTags={selectedTags}

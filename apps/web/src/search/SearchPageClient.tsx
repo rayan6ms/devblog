@@ -54,15 +54,18 @@ export default function SearchPageClient({
 			<main className="min-h-screen bg-darkBg text-gray">
 				<div className="mx-auto w-full max-w-[1440px] px-4 pb-12 pt-6 sm:px-6 lg:px-8">
 					<div className="flex flex-col gap-2 border-b border-zinc-800/80 pb-5 sm:flex-row sm:items-end sm:justify-between">
-						<div>
+						<div className="max-w-2xl">
 							<h1 className="text-3xl font-somerton uppercase text-wheat sm:text-4xl">
 								{heading}
 							</h1>
-							<p className="mt-1.5 text-sm text-zinc-400">
-								{totalResults} {messages.search.matches.toLowerCase()}
-								{totalPages > 1
-									? ` · ${messages.common.page} ${currentPage}/${totalPages}`
-									: ""}
+							<p className="mt-1.5 text-sm leading-6 text-zinc-400">
+								{messages.search.description}{" "}
+								<span className="text-zinc-500">
+									· {totalResults} {messages.search.matches.toLowerCase()}
+									{totalPages > 1
+										? ` · ${messages.common.page} ${currentPage}/${totalPages}`
+										: ""}
+								</span>
 							</p>
 						</div>
 					</div>
