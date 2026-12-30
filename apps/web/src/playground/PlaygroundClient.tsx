@@ -114,6 +114,7 @@ const games: Game[] = [
 		id: "survivalShooter",
 		img: "playground/survival-shooter.png",
 		mode: "play",
+		mobileSupport: "playable",
 		importer: () => import("./survival-shooter/SurvivalShooter"),
 	},
 	{

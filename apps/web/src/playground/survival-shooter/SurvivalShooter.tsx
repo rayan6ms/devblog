@@ -1,3637 +1,264 @@
-import { useEffect, useRef, useState } from "react";
+import {
+	useCallback,
+	useEffect,
+	useLayoutEffect,
+	useRef,
+	useState,
+} from "react";
+import {
+	FaBolt,
+	FaCrown,
+	FaFireFlameCurved,
+	FaFlask,
+	FaHeart,
+	FaMagnet,
+	FaPause,
+	FaPlay,
+	FaRotateRight,
+	FaShoePrints,
+	FaSkull,
+	FaSnowflake,
+	FaSun,
+	FaVolumeHigh,
+	FaVolumeXmark,
+	FaWandMagicSparkles,
+	FaBullseye,
+} from "react-icons/fa6";
+import {
+	playBoltSound,
+	playBossHornSound,
+	playChestSound,
+	playGemSound,
+	playHurtSound,
+	playLevelUpSound,
+	playLightningSound,
+	playNovaSound,
+} from "./audio";
+import {
+	type BladePos,
+	type TouchStickVisual,
+	renderSurvivalWorld,
+} from "./renderer";
+import {
+	SKILL_DEFS,
+	WEAPON_IDS,
+	buildDraftChoices,
+	xpRequiredForLevel,
+} from "./skills";
+import {
+	BEST_SCORE_KEY,
+	type DraftChoice,
+	type EnemyKind,
+	type EnemyState,
+	type FloatingText,
+	type GamePhase,
+	type GroundPool,
+	type HudSnapshot,
+	type LightningBolt,
+	type NovaWave,
+	type Particle,
+	type PlayerState,
+	type Projectile,
+	type SkillId,
+	TAU,
+	type Vec2,
+	type WorldPickup,
+	type XpGem,
+	clamp,
+} from "./types";
 
-type PhaserModule = typeof import("phaser");
-type PhaserGame = import("phaser").Game;
-type PhaserScene = import("phaser").Scene;
-type PhaserGraphics = import("phaser").GameObjects.Graphics;
-type PhaserText = import("phaser").GameObjects.Text;
-type CursorKeys = import("phaser").Types.Input.Keyboard.CursorKeys;
-type PhaserKey = import("phaser").Input.Keyboard.Key;
+const MAX_DT = 0.05;
+const SPATIAL_CELL = 64;
+const MAX_ENEMIES = 115;
+const MAX_PARTICLES = 220;
+const MAX_TEXTS = 60;
+const MAX_GEMS = 150;
+const BOSS_INTERVALS = [60, 135, 220, 300] as const;
 
-const STAT_LABELS = {
-	attackSpeed: "Attack Speed",
-	critChance: "Crit Chance",
-	critDamage: "Crit Damage",
-	dodge: "Dodge",
-	growth: "Growth",
-	force: "Force",
-	reach: "Reach",
-	magnet: "Magnet",
-} as const;
-
-const PERK_LABELS = {
-	pierce: "Pierce",
-	multiShot: "Multi Shot",
-	quickShot: "Quick Shot",
-	ricochet: "Ricochet",
-	poisonTrail: "Poison Trail",
-	holyWater: "Holy Water",
-	orbitals: "Orbitals",
-	aura: "Shock Aura",
-	shrapnel: "Bomb Shot",
-	novaBurst: "Nova Burst",
-	chainLightning: "Chain Lightning",
-	spiralShots: "Spiral Shots",
-	bubbleShield: "Bubble Shield",
-	thorns: "Thorns",
-} as const;
-
-type StatKey = keyof typeof STAT_LABELS;
-type PerkKey = keyof typeof PERK_LABELS;
-type AbilityKey = StatKey | PerkKey;
-type XpShape =
-	| "triangle"
-	| "square"
-	| "roundedTriangle"
-	| "pentagon"
-	| "hexagon"
-	| "quatrefoil"
-	| "star4"
-	| "star5"
-	| "hexagram"
-	| "star6"
-	| "octagram"
-	| "octagon"
-	| "decagon";
-type EnemyShape = "circle" | XpShape;
-type EnemyKind = "normal" | "swift" | "tank" | "rare" | "boss";
-type XpRewardTier = "normal" | "rare" | "boss";
-
-type Player = {
-	x: number;
-	y: number;
-	radius: number;
-	speed: number;
-	lives: number;
-	maxLives: number;
-	damage: number;
-	shotTimer: number;
-	invulnerabilityTimer: number;
-};
-
-type Enemy = {
-	id: number;
-	x: number;
-	y: number;
-	radius: number;
-	speed: number;
-	hp: number;
-	maxHp: number;
-	color: number;
-	elite: boolean;
-	flashTimer: number;
-	auraTickTimer: number;
-	trailTickTimer: number;
-	waterTickTimer: number;
-	orbitalHitTimer: number;
-	damage: number;
-	shape: EnemyShape;
-	kind: EnemyKind;
-};
-
-type Bullet = {
-	x: number;
-	y: number;
-	vx: number;
-	vy: number;
-	radius: number;
-	damage: number;
-	life: number;
-	extraHitsRemaining: number;
-	ricochetsRemaining: number;
-	hitEnemyIds: number[];
-	stuckEnemyId: number | null;
-	stuckTimer: number;
-	stuckOffsetX: number;
-	stuckOffsetY: number;
-};
-
-type Explosion = {
-	x: number;
-	y: number;
-	maxRadius: number;
-	ttl: number;
-	maxTtl: number;
-	color: number;
-};
-
-type XpOrb = {
-	x: number;
-	y: number;
-	radius: number;
-	value: number;
-	color: number;
-	shape: XpShape;
-	spin: number;
-	tier: XpRewardTier;
-	grantsPerk: boolean;
-};
-
-type SceneryBlob = {
-	x: number;
-	y: number;
-	radius: number;
-	color: number;
-	alpha: number;
-};
-
-type TrailCloud = {
-	x: number;
-	y: number;
-	radius: number;
-	ttl: number;
-	maxTtl: number;
-	damage: number;
-	spin: number;
-};
-
-type WaterPool = {
-	x: number;
-	y: number;
-	radius: number;
-	ttl: number;
-	maxTtl: number;
-	damage: number;
-	spin: number;
-};
-
-type Particle = {
-	x: number;
-	y: number;
-	vx: number;
-	vy: number;
-	radius: number;
-	ttl: number;
-	maxTtl: number;
-	color: number;
-	alpha: number;
-	shrink: boolean;
-};
-
-type DamageText = {
-	label: PhaserText;
-	x: number;
-	y: number;
-	ttl: number;
-	maxTtl: number;
-	velocityY: number;
-};
-
-type PendingBurst = {
-	delay: number;
-};
-
-type ArenaLayout = {
-	fieldX: number;
-	fieldY: number;
-	fieldWidth: number;
-	fieldHeight: number;
-};
-
-type GameState = {
-	player: Player;
-	enemies: Enemy[];
-	bullets: Bullet[];
-	xpOrbs: XpOrb[];
-	trailClouds: TrailCloud[];
-	waterPools: WaterPool[];
+type SimState = {
+	phase: GamePhase;
+	elapsed: number;
+	clock: number;
+	endless: boolean;
+	victoryTriggered: boolean;
+	player: PlayerState;
+	skills: Partial<Record<SkillId, number>>;
+	draftChoices: DraftChoice[];
+	pendingLevelUps: number;
+	enemies: EnemyState[];
+	projectiles: Projectile[];
+	pools: GroundPool[];
+	lightnings: LightningBolt[];
+	novas: NovaWave[];
+	gems: XpGem[];
+	pickups: WorldPickup[];
 	particles: Particle[];
-	explosions: Explosion[];
-	damageTexts: DamageText[];
-	abilities: Record<AbilityKey, number>;
-	level: number;
-	xp: number;
-	nextLevelXp: number;
-	kills: number;
-	totalDamage: number;
-	timeSurvived: number;
-	spawnTimer: number;
-	trailSpawnTimer: number;
+	texts: FloatingText[];
+	// Weapon timers
+	boltTimer: number;
+	stormTimer: number;
 	novaTimer: number;
-	spiralTimer: number;
-	waterTimer: number;
-	shieldTimer: number;
-	shieldCooldownTimer: number;
-	nextBossSpawnTime: number;
-	phase: "start" | "playing" | "paused" | "gameOver";
-	overdriveUntil: number;
-	overdriveCooldownUntil: number;
-	nextOverdriveKillMilestone: number;
-	screenFlash: number;
-	bannerText: string;
+	flaskTimer: number;
+	daggerTimer: number;
+	bladeAngle: number;
+	// Wave director
+	spawnAcc: number;
+	ringTimer: number;
+	nextBossIdx: number;
+	nextEndlessBossAt: number;
+	// Camera & screen shake
+	camX: number;
+	camY: number;
+	shakeTime: number;
+	shakeMag: number;
+	// IDs & banner
+	nextId: number;
+	bestScore: number;
+	banner: string | null;
 	bannerTimer: number;
-	pendingBursts: PendingBurst[];
-	worldWidth: number;
-	worldHeight: number;
-	cameraX: number;
-	lastHorizontalDirection: -1 | 1;
-	scenery: SceneryBlob[];
 };
 
-type KeyMap = {
-	W: PhaserKey;
-	A: PhaserKey;
-	S: PhaserKey;
-	D: PhaserKey;
-	R: PhaserKey;
-	SPACE: PhaserKey;
-	ENTER: PhaserKey;
-	P: PhaserKey;
-};
-
-const TAU = Math.PI * 2;
-const WORLD_WIDTH_MULTIPLIER = 12;
-const ENEMY_GRID_CELL_SIZE = 72;
-const XP_GRID_CELL_SIZE = 120;
-const MAX_PARTICLES = 320;
-const MAX_DAMAGE_TEXTS = 80;
-const XP_MERGE_THRESHOLD = 220;
-const BOMB_FUSE_SECONDS = 3;
-
-const REGULAR_XP_SHAPE_SIDES: Partial<Record<XpShape, number>> = {
-	triangle: 3,
-	square: 4,
-	pentagon: 5,
-	hexagon: 6,
-	octagon: 8,
-	decagon: 10,
-};
-
-const XP_SHAPE_COLORS: Record<XpShape, number> = {
-	triangle: 0xfb7185,
-	square: 0xfde68a,
-	roundedTriangle: 0xfb7185,
-	pentagon: 0x7dd3a7,
-	hexagon: 0xc084fc,
-	quatrefoil: 0xa3e635,
-	star4: 0x2dd4bf,
-	star5: 0x67e8f9,
-	hexagram: 0x60a5fa,
-	star6: 0x818cf8,
-	octagram: 0xe879f9,
-	octagon: 0x67e8f9,
-	decagon: 0x93c5fd,
-};
-
-const XP_SHAPE_ORDER: XpShape[] = [
-	"triangle",
-	"square",
-	"roundedTriangle",
-	"pentagon",
-	"hexagon",
-	"quatrefoil",
-	"star4",
-	"star5",
-	"hexagram",
-	"star6",
-	"octagram",
-	"octagon",
-	"decagon",
-];
-
-const SWIFT_ENEMY_SHAPES: XpShape[] = [
-	"triangle",
-	"roundedTriangle",
-];
-
-const TANK_ENEMY_SHAPES: XpShape[] = [
-	"square",
-	"pentagon",
-	"hexagon",
-	"quatrefoil",
-	"hexagram",
-	"octagon",
-	"decagon",
-];
-
-const RARE_ENEMY_SHAPES: XpShape[] = [
-	"roundedTriangle",
-	"quatrefoil",
-	"star5",
-	"hexagram",
-	"star6",
-	"octagram",
-	"decagon",
-];
-
-const BOSS_ENEMY_SHAPES: XpShape[] = [
-	"square",
-	"pentagon",
-	"hexagon",
-	"quatrefoil",
-	"hexagram",
-	"star6",
-	"octagram",
-	"octagon",
-	"decagon",
-];
-
-const SMALL_FACE_SHAPES = new Set<XpShape>([
-	"triangle",
-	"roundedTriangle",
-	"star4",
-	"star5",
-	"hexagram",
-	"star6",
-	"octagram",
-]);
-
-const STAT_KEYS = Object.keys(STAT_LABELS) as StatKey[];
-const PERK_UNLOCK_LEVELS: Record<PerkKey, number> = {
-	pierce: 1,
-	multiShot: 1,
-	quickShot: 1,
-	ricochet: 1,
-	poisonTrail: 4,
-	holyWater: 4,
-	orbitals: 4,
-	aura: 4,
-	shrapnel: 4,
-	novaBurst: 4,
-	chainLightning: 4,
-	spiralShots: 4,
-	bubbleShield: 9,
-	thorns: 9,
-};
-
-// None of the current perks are mechanically exclusive. Keep the compatibility
-// filter in place so new perks can declare conflicts without getting lost in the pool.
-const PERK_INCOMPATIBILITIES: Partial<Record<PerkKey, PerkKey[]>> = {};
-
-const STARTING_PERK_ABILITIES: PerkKey[] = [
-	"pierce",
-	"multiShot",
-	"quickShot",
-	"ricochet",
-	"poisonTrail",
-	"holyWater",
-	"orbitals",
-	"aura",
-	"shrapnel",
-	"novaBurst",
-	"chainLightning",
-	"spiralShots",
-];
-
-const ENEMY_NORMAL_COLORS = [0xfb7185, 0xf97316, 0xef4444, 0xdc2626];
-const ENEMY_ELITE_COLORS = [0xff8f66, 0xff6b6b, 0xfb7185, 0xf43f5e];
-const ENEMY_RARE_COLORS = [0x0f766e, 0x1d4ed8, 0x7c3aed, 0xbe185d];
-const ENEMY_BOSS_COLORS = [0xf97316, 0xec4899, 0x8b5cf6, 0x0ea5e9];
-
-function clamp(value: number, min: number, max: number) {
-	if (max < min) return min;
-	return Math.min(max, Math.max(min, value));
-}
-
-function formatCompact(value: number) {
-	if (value < 1_000) return `${value}`;
-	if (value < 1_000_000) return `${(value / 1_000).toFixed(value < 10_000 ? 1 : 0)}k`;
-	return `${(value / 1_000_000).toFixed(1)}m`;
-}
-
-function formatTime(totalSeconds: number) {
-	const minutes = Math.floor(totalSeconds / 60);
-	const seconds = Math.floor(totalSeconds % 60);
-	return `${minutes}:${seconds.toString().padStart(2, "0")}`;
-}
-
-function formatPercent(value: number) {
-	return `${Math.round(value * 100)}%`;
-}
-
-function blendColors(colorA: number, colorB: number, amount: number) {
-	const t = clamp(amount, 0, 1);
-	const aRed = (colorA >> 16) & 0xff;
-	const aGreen = (colorA >> 8) & 0xff;
-	const aBlue = colorA & 0xff;
-	const bRed = (colorB >> 16) & 0xff;
-	const bGreen = (colorB >> 8) & 0xff;
-	const bBlue = colorB & 0xff;
-	return (
-		(Math.round(aRed + (bRed - aRed) * t) << 16) |
-		(Math.round(aGreen + (bGreen - aGreen) * t) << 8) |
-		Math.round(aBlue + (bBlue - aBlue) * t)
-	);
-}
-
-function resolveHostSize(host: HTMLDivElement) {
-	const rect = host.getBoundingClientRect();
-	return {
-		width: Math.max(1, Math.floor(host.clientWidth || rect.width || 1)),
-		height: Math.max(1, Math.floor(host.clientHeight || rect.height || 1)),
-	};
-}
-
-function circleHit(
-	ax: number,
-	ay: number,
-	ar: number,
-	bx: number,
-	by: number,
-	br: number,
-) {
-	const dx = ax - bx;
-	const dy = ay - by;
-	const sum = ar + br;
-	return dx * dx + dy * dy <= sum * sum;
-}
-
-function getArenaLayout(width: number, height: number): ArenaLayout {
-	return {
-		fieldX: 0,
-		fieldY: 0,
-		fieldWidth: Math.max(1, width),
-		fieldHeight: Math.max(1, height),
-	};
-}
-
-function getXpShape(level: number): XpShape {
-	if (level < 3) return "triangle";
-	if (level < 5) return "square";
-	if (level < 7) return "roundedTriangle";
-	if (level < 9) return "pentagon";
-	if (level < 11) return "hexagon";
-	if (level < 13) return "quatrefoil";
-	if (level < 15) return "star4";
-	if (level < 17) return "star5";
-	if (level < 19) return "hexagram";
-	if (level < 21) return "star6";
-	if (level < 23) return "octagram";
-	if (level < 26) return "octagon";
-	return "decagon";
-}
-
-function getXpValue(level: number, elite: boolean) {
-	const shape = getXpShape(level);
-	const base =
-		shape === "triangle"
-			? 7
-			: shape === "square"
-				? 9
-				: shape === "roundedTriangle"
-					? 11
-					: shape === "pentagon"
-					? 14
-					: shape === "hexagon"
-						? 17
-						: shape === "quatrefoil"
-							? 18
-							: shape === "star4"
-								? 20
-								: shape === "star5"
-									? 22
-									: shape === "hexagram"
-										? 24
-										: shape === "star6"
-											? 26
-											: shape === "octagram"
-												? 29
-						: shape === "octagon"
-							? 31
-							: 35;
-	return elite ? Math.round(base * 1.8) : base;
-}
-
-function getAbilityLevelTotal(state: GameState) {
-	return (Object.values(state.abilities) as number[]).reduce((sum, value) => sum + value, 0);
-}
-
-function getStatLevelTotal(state: GameState) {
-	return STAT_KEYS.reduce((sum, key) => sum + state.abilities[key], 0);
-}
-
-function getPerkLevelTotal(state: GameState) {
-	return getAbilityLevelTotal(state) - getStatLevelTotal(state);
-}
-
-function getUnlockedEnemyShapes(state: GameState) {
-	const shapeCount = clamp(
-		4 + Math.floor(state.level / 2) + Math.floor(state.timeSurvived / 70),
-		4,
-		XP_SHAPE_ORDER.length,
-	);
-	return XP_SHAPE_ORDER.slice(0, shapeCount);
-}
-
-function getEnemyPressure(state: GameState) {
-	return (
-		0.32 +
-		state.level * 0.4 +
-		state.timeSurvived / 78 +
-		getStatLevelTotal(state) * 0.16 +
-		getPerkLevelTotal(state) * 0.28 +
-		(state.player.damage - 1) * 0.42
-	);
-}
-
-function getPlayerPowerScore(state: GameState) {
-	return (
-		1 +
-		state.level * 0.7 +
-		(state.player.damage - 1) * 1.25 +
-		getStatLevelTotal(state) * 0.46 +
-		getPerkLevelTotal(state) * 0.72 +
-		state.timeSurvived / 82
-	);
-}
-
-function getXpGainMultiplier(state: GameState) {
-	return 1 + state.abilities.growth * 0.08;
-}
-
-function getShotCooldownSeconds(state: GameState) {
-	const cooldown = 0.86 - state.abilities.attackSpeed * 0.055;
-	return clamp(cooldown, 0.22, 0.86);
-}
-
-function getBurstCount(state: GameState) {
-	return clamp(1 + state.abilities.quickShot, 1, 6);
-}
-
-function getBurstSpacingSeconds(state: GameState) {
-	return clamp(0.12 - state.abilities.attackSpeed * 0.004, 0.06, 0.12);
-}
-
-function getAttackSpeedMultiplier(state: GameState) {
-	return 0.86 / getShotCooldownSeconds(state);
-}
-
-function getProjectileCount(state: GameState) {
-	const level = state.abilities.multiShot;
-	if (level <= 0) return 1;
-	if (level === 1) return 3;
-	if (level === 2) return 5;
-	return 7;
-}
-
-function getCritChance(state: GameState) {
-	return clamp(0.05 + state.abilities.critChance * 0.055, 0.05, 0.45);
-}
-
-function getCritDamageMultiplier(state: GameState) {
-	return 1.6 + state.abilities.critDamage * 0.45;
-}
-
-function getDodgeChance(state: GameState) {
-	return clamp(state.abilities.dodge * 0.045, 0, 0.3);
-}
-
-function getForceMultiplier(state: GameState) {
-	return 1 + state.abilities.force * 0.13;
-}
-
-function getReachMultiplier(state: GameState) {
-	return 1 + state.abilities.reach * 0.12;
-}
-
-function getRicochetCount(state: GameState) {
-	return clamp(state.abilities.ricochet, 0, 5);
-}
-
-function getMagnetRadius(state: GameState) {
-	return Math.round((150 + state.abilities.magnet * 36) * (1 + state.abilities.reach * 0.06));
-}
-
-function getPoisonTrailStats(state: GameState) {
-	const level = state.abilities.poisonTrail;
-	if (level <= 0) return null;
-	const forceMultiplier = getForceMultiplier(state);
-	const reachMultiplier = getReachMultiplier(state);
-	return {
-		radius: (18 + level * 6) * reachMultiplier,
-		damage: (1 + level) * forceMultiplier,
-		duration: 1.5 + level * 0.35,
-		spawnInterval: clamp(0.28 - level * 0.025, 0.12, 0.28),
-	};
-}
-
-function getHolyWaterStats(state: GameState) {
-	const level = state.abilities.holyWater;
-	if (level <= 0) return null;
-	const forceMultiplier = getForceMultiplier(state);
-	const reachMultiplier = getReachMultiplier(state);
-	return {
-		pools: clamp(1 + Math.floor((level - 1) / 2), 1, 3),
-		radius: (24 + level * 6) * reachMultiplier,
-		damage: (1.4 + level * 1.15) * forceMultiplier,
-		duration: 3 + level * 0.4,
-		cooldown: clamp(7.2 - level * 0.5, 3.4, 7.2),
-		scatter: (54 + level * 14) * reachMultiplier,
-		tickInterval: 0.32,
-	};
-}
-
-function getAuraStats(state: GameState) {
-	const level = state.abilities.aura;
-	if (level <= 0) return null;
-	const forceMultiplier = getForceMultiplier(state);
-	const reachMultiplier = getReachMultiplier(state);
-	return {
-		radius: (48 + level * 14) * reachMultiplier,
-		damage: (1 + level * 1.25) * forceMultiplier,
-		tickInterval: clamp(0.55 - level * 0.04, 0.22, 0.55),
-	};
-}
-
-function getOrbitalStats(state: GameState) {
-	const level = state.abilities.orbitals;
-	if (level <= 0) return null;
-	const forceMultiplier = getForceMultiplier(state);
-	const reachMultiplier = getReachMultiplier(state);
-	return {
-		diamonds: clamp(level, 1, 5),
-		radius: (44 + level * 8) * reachMultiplier,
-		damage: (2 + level * 1.5) * forceMultiplier,
-		rotationSpeed: 1.6 + level * 0.35,
-		hitCooldown: clamp(0.28 - level * 0.02, 0.12, 0.28),
-	};
-}
-
-function getBombShotStats(state: GameState) {
-	const level = state.abilities.shrapnel;
-	if (level <= 0) return null;
-	const forceMultiplier = getForceMultiplier(state);
-	const reachMultiplier = getReachMultiplier(state);
-	return {
-		radius: (42 + level * 18) * reachMultiplier,
-		damage: (2 + level * 1.65) * forceMultiplier,
-		fuse: BOMB_FUSE_SECONDS,
-	};
-}
-
-function getNovaBurstStats(state: GameState) {
-	const level = state.abilities.novaBurst;
-	if (level <= 0) return null;
-	return {
-		projectiles: 5 + level * 2,
-		damage: Math.max(
-			1,
-			Math.round(state.player.damage * getForceMultiplier(state) * (0.5 + level * 0.18)),
-		),
-		cooldown: clamp(4.6 - level * 0.38, 1.8, 4.6),
-		life: 0.8 + level * 0.06,
-	};
-}
-
-function getChainLightningStats(state: GameState) {
-	const level = state.abilities.chainLightning;
-	if (level <= 0) return null;
-	return {
-		chains: clamp(1 + Math.floor(level / 2), 1, 4),
-		range: (120 + level * 24) * getReachMultiplier(state),
-		damageMultiplier: 0.45 + level * 0.1,
-	};
-}
-
-function getSpiralShotsStats(state: GameState) {
-	const level = state.abilities.spiralShots;
-	if (level <= 0) return null;
-	return {
-		pairs: clamp(1 + Math.floor(level / 2), 1, 3),
-		damage: Math.max(
-			1,
-			Math.round(state.player.damage * getForceMultiplier(state) * (0.68 + level * 0.18)),
-		),
-		cooldown: clamp(2.9 - level * 0.24, 1.15, 2.9),
-		life: 1.05 + level * 0.08,
-		speed: 360 + level * 26,
-	};
-}
-
-function getBubbleShieldStats(state: GameState) {
-	const level = state.abilities.bubbleShield;
-	if (level <= 0) return null;
-	return {
-		duration: 1.35 + level * 0.18,
-		cooldown: clamp(11 - level * 1.1, 5.6, 11),
-	};
-}
-
-function getThornsStats(state: GameState) {
-	const level = state.abilities.thorns;
-	if (level <= 0) return null;
-	const forceMultiplier = getForceMultiplier(state);
-	const reachMultiplier = getReachMultiplier(state);
-	return {
-		radius: (54 + level * 12) * reachMultiplier,
-		damage: (2 + level * 1.4) * forceMultiplier,
-	};
-}
-
-function getNextOverdriveKillRequirement(state: GameState) {
-	return Math.round(140 + state.level * 6 + state.timeSurvived * 0.95 + state.kills * 0.18);
-}
-
-function getOverdriveCooldownDuration(state: GameState) {
-	return clamp(15 + state.timeSurvived * 0.03, 15, 26);
-}
-
-function getEnemyPolygonShape(shape: EnemyShape): XpShape | null {
-	if (shape === "circle") return null;
-	return shape;
-}
-
-function getXpBarMetrics(layout: ArenaLayout) {
-	const maxWidth = Math.max(120, layout.fieldWidth - 360);
-	const width = Math.min(maxWidth, clamp(layout.fieldWidth * 0.26, 180, maxWidth));
-	return {
-		x: layout.fieldX + (layout.fieldWidth - width) / 2,
-		y: layout.fieldY + 30,
-		width,
-		height: 20,
-	};
-}
-
-function lightenColor(PhaserLib: PhaserModule, color: number, amount: number) {
-	const base = PhaserLib.Display.Color.IntegerToColor(color);
-	return PhaserLib.Display.Color.GetColor(
-		Math.round(base.red + (255 - base.red) * amount),
-		Math.round(base.green + (255 - base.green) * amount),
-		Math.round(base.blue + (255 - base.blue) * amount),
-	);
-}
-
-function dimColor(PhaserLib: PhaserModule, color: number, amount: number) {
-	const base = PhaserLib.Display.Color.IntegerToColor(color);
-	const factor = clamp(1 - amount, 0, 1);
-	return PhaserLib.Display.Color.GetColor(
-		Math.round(base.red * factor),
-		Math.round(base.green * factor),
-		Math.round(base.blue * factor),
-	);
-}
-
-function mountSurvivalShooter(
-	host: HTMLDivElement,
-	PhaserLib: PhaserModule,
-	onReady: () => void,
-) {
-	let game: PhaserGame | null = null;
-	let graphics: PhaserGraphics | null = null;
-	let statsText: PhaserText | null = null;
-	let abilityText: PhaserText | null = null;
-	let pauseButtonText: PhaserText | null = null;
-	let xpTitleText: PhaserText | null = null;
-	let xpMetaText: PhaserText | null = null;
-	let bannerText: PhaserText | null = null;
-	let centerText: PhaserText | null = null;
-	let observer: ResizeObserver | null = null;
-	let resizeRafOne = 0;
-	let resizeRafTwo = 0;
-	let sceneRef: PhaserScene | null = null;
-	let cursors: CursorKeys | null = null;
-	let keys: KeyMap | null = null;
-	let nextEnemyId = 1;
-	let restartRequested = false;
-
-	const createState = (sceneWidth: number, sceneHeight: number): GameState => {
-		const layout = getArenaLayout(sceneWidth, sceneHeight);
-		const worldHeight = layout.fieldHeight;
-		const worldWidth = Math.round(layout.fieldWidth * WORLD_WIDTH_MULTIPLIER);
-		const playerX = worldWidth / 2;
-		const playerY = worldHeight / 2;
-		const sceneryCount = Math.max(10, Math.round(worldWidth / Math.max(layout.fieldWidth, 1)) * 2);
-		const scenery = Array.from({ length: sceneryCount }, (_, index) => {
-			const hue = (0.56 + (index % 5) * 0.07) % 1;
-			return {
-				x: (worldWidth / sceneryCount) * index + Math.random() * layout.fieldWidth * 0.7,
-				y: layout.fieldHeight * (0.16 + Math.random() * 0.68),
-				radius: layout.fieldHeight * (0.18 + Math.random() * 0.24),
-				color: PhaserLib.Display.Color.HSLToColor(hue, 0.42, 0.18 + Math.random() * 0.08).color,
-				alpha: 0.16 + Math.random() * 0.08,
-			};
-		});
-
-		return {
-			player: {
-				x: playerX,
-				y: playerY,
-				radius: 16,
-				speed: 230,
-				lives: 3,
-				maxLives: 3,
-				damage: 1,
-				shotTimer: 0.15,
-				invulnerabilityTimer: 0,
-			},
-			enemies: [],
-			bullets: [],
-			xpOrbs: [],
-			trailClouds: [],
-			waterPools: [],
-			particles: [],
-			explosions: [],
-			damageTexts: [],
-				abilities: {
-				attackSpeed: 0,
-				pierce: 0,
-				multiShot: 0,
-				quickShot: 0,
-				critChance: 0,
-				critDamage: 0,
-				dodge: 0,
-				growth: 0,
-				force: 0,
-				reach: 0,
-				ricochet: 0,
-				poisonTrail: 0,
-				holyWater: 0,
-				orbitals: 0,
-				aura: 0,
-				magnet: 0,
-				shrapnel: 0,
-				novaBurst: 0,
-				chainLightning: 0,
-				spiralShots: 0,
-				bubbleShield: 0,
-				thorns: 0,
-			},
-			level: 1,
-			xp: 0,
-			nextLevelXp: 78,
-			kills: 0,
-			totalDamage: 0,
-			timeSurvived: 0,
-			spawnTimer: 1.05,
-			trailSpawnTimer: 0,
-			novaTimer: 2.2,
-			spiralTimer: 1.8,
-			waterTimer: 2.4,
-			shieldTimer: 0,
-			shieldCooldownTimer: 2,
-			nextBossSpawnTime: 52,
-			phase: "start",
-			overdriveUntil: 0,
-			overdriveCooldownUntil: 0,
-			nextOverdriveKillMilestone: 140,
-			screenFlash: 0,
-			bannerText: "Survive the swarm",
-			bannerTimer: 2.8,
-			pendingBursts: [],
-			worldWidth,
-			worldHeight,
-			cameraX: clamp(
-				playerX - layout.fieldWidth / 2,
-				0,
-				Math.max(0, worldWidth - layout.fieldWidth),
-			),
-			lastHorizontalDirection: 1,
-			scenery,
-		};
-	};
-
-	let state = createState(1, 1);
-	let xpOrbIndicesForRender: number[] = [];
-	let xpOrbIndicesForUpdate: number[] = [];
-	let cullingFrameId = 0;
-	let xpOrbCullingFrame = -1;
-
-	const createTextStyle = (size: number, align: "left" | "right" | "center") => ({
-		fontFamily: '"IBM Plex Mono", "Fira Code", ui-monospace, monospace',
-		fontSize: `${size}px`,
-		color: "#e2e8f0",
-		align,
-		lineSpacing: 4,
-	});
-
-	const getLayout = (scene: PhaserScene) => getArenaLayout(scene.scale.width, scene.scale.height);
-
-	const worldToScreenX = (worldX: number, layout: ArenaLayout) =>
-		layout.fieldX + (worldX - state.cameraX);
-
-	const worldToScreenY = (worldY: number, layout: ArenaLayout) => layout.fieldY + worldY;
-
-	const getActiveEnemyIndices = (scene: PhaserScene) => {
-		const layout = getLayout(scene);
-		const minX = state.cameraX - Math.max(220, layout.fieldWidth * 0.4);
-		const maxX = state.cameraX + layout.fieldWidth + Math.max(220, layout.fieldWidth * 0.4);
-		const activeIndices: number[] = [];
-		for (let index = 0; index < state.enemies.length; index += 1) {
-			const enemy = state.enemies[index];
-			if (
-				enemy.x >= minX &&
-				enemy.x <= maxX &&
-				enemy.y >= -120 &&
-				enemy.y <= state.worldHeight + 120
-			) {
-				activeIndices.push(index);
-			}
-		}
-		return activeIndices;
-	};
-
-	const buildEnemyGrid = (enemyIndices: number[]) => {
-		const grid = new Map<string, number[]>();
-		for (const index of enemyIndices) {
-			const enemy = state.enemies[index];
-			const cellX = Math.floor(enemy.x / ENEMY_GRID_CELL_SIZE);
-			const cellY = Math.floor(enemy.y / ENEMY_GRID_CELL_SIZE);
-			const key = `${cellX}:${cellY}`;
-			const bucket = grid.get(key);
-			if (bucket) bucket.push(index);
-			else grid.set(key, [index]);
-		}
-		return grid;
-	};
-
-	const collectNearbyEnemyIndices = (
-		grid: Map<string, number[]>,
-		x: number,
-		y: number,
-		buffer: number[],
-	) => {
-		buffer.length = 0;
-		const baseX = Math.floor(x / ENEMY_GRID_CELL_SIZE);
-		const baseY = Math.floor(y / ENEMY_GRID_CELL_SIZE);
-		for (let offsetY = -1; offsetY <= 1; offsetY += 1) {
-			for (let offsetX = -1; offsetX <= 1; offsetX += 1) {
-				const bucket = grid.get(`${baseX + offsetX}:${baseY + offsetY}`);
-				if (!bucket) continue;
-				for (const enemyIndex of bucket) {
-					buffer.push(enemyIndex);
-				}
-			}
-		}
-	};
-
-	const buildXpOrbGrid = () => {
-		const grid = new Map<string, number[]>();
-		for (let index = 0; index < state.xpOrbs.length; index += 1) {
-			const orb = state.xpOrbs[index];
-			const cellX = Math.floor(orb.x / XP_GRID_CELL_SIZE);
-			const cellY = Math.floor(orb.y / XP_GRID_CELL_SIZE);
-			const key = `${cellX}:${cellY}`;
-			const bucket = grid.get(key);
-			if (bucket) bucket.push(index);
-			else grid.set(key, [index]);
-		}
-		return grid;
-	};
-
-	const collectXpOrbIndicesInRect = (
-		grid: Map<string, number[]>,
-		minX: number,
-		maxX: number,
-		minY: number,
-		maxY: number,
-		buffer: Set<number>,
-	) => {
-		const startCellX = Math.floor(minX / XP_GRID_CELL_SIZE);
-		const endCellX = Math.floor(maxX / XP_GRID_CELL_SIZE);
-		const startCellY = Math.floor(minY / XP_GRID_CELL_SIZE);
-		const endCellY = Math.floor(maxY / XP_GRID_CELL_SIZE);
-		for (let cellY = startCellY; cellY <= endCellY; cellY += 1) {
-			for (let cellX = startCellX; cellX <= endCellX; cellX += 1) {
-				const bucket = grid.get(`${cellX}:${cellY}`);
-				if (!bucket) continue;
-				for (const orbIndex of bucket) {
-					buffer.add(orbIndex);
-				}
-			}
-		}
-	};
-
-	const rebuildXpOrbCulling = (scene: PhaserScene) => {
-		const layout = getLayout(scene);
-		const magnetRadius = getMagnetRadius(state);
-		const grid = buildXpOrbGrid();
-		const renderSet = new Set<number>();
-		const updateSet = new Set<number>();
-		collectXpOrbIndicesInRect(
-			grid,
-			state.cameraX - 60,
-			state.cameraX + layout.fieldWidth + 60,
-			-60,
-			state.worldHeight + 60,
-			renderSet,
-		);
-		collectXpOrbIndicesInRect(
-			grid,
-			state.cameraX - layout.fieldWidth * 0.4,
-			state.cameraX + layout.fieldWidth * 1.4,
-			-80,
-			state.worldHeight + 80,
-			updateSet,
-		);
-		collectXpOrbIndicesInRect(
-			grid,
-			state.player.x - magnetRadius - 40,
-			state.player.x + magnetRadius + 40,
-			state.player.y - magnetRadius - 40,
-			state.player.y + magnetRadius + 40,
-			updateSet,
-		);
-		xpOrbIndicesForRender = Array.from(renderSet).sort((a, b) => a - b);
-		xpOrbIndicesForUpdate = Array.from(updateSet).sort((a, b) => a - b);
-		xpOrbCullingFrame = cullingFrameId;
-	};
-
-	const condenseXpOrbs = () => {
-		if (state.xpOrbs.length < XP_MERGE_THRESHOLD) return;
-		const buckets = new Map<string, XpOrb>();
-		for (const orb of state.xpOrbs) {
-			const cellX = Math.floor(orb.x / XP_GRID_CELL_SIZE);
-			const cellY = Math.floor(orb.y / XP_GRID_CELL_SIZE);
-			const key = `${cellX}:${cellY}:${orb.shape}:${orb.tier}:${orb.grantsPerk ? 1 : 0}`;
-			const existing = buckets.get(key);
-			if (!existing) {
-				buckets.set(key, { ...orb });
-				continue;
-			}
-			if (existing.grantsPerk || orb.grantsPerk) {
-				buckets.set(key, orb.grantsPerk ? { ...orb } : existing);
-				continue;
-			}
-			const combinedValue = existing.value + orb.value;
-			existing.x = (existing.x * existing.value + orb.x * orb.value) / combinedValue;
-			existing.y = (existing.y * existing.value + orb.y * orb.value) / combinedValue;
-			existing.value = combinedValue;
-			existing.radius = Math.min(14, Math.max(existing.radius, orb.radius) + 0.18);
-		}
-		state.xpOrbs = Array.from(buckets.values());
-	};
-
-	const pushBanner = (message: string, duration = 2.4) => {
-		state.bannerText = message;
-		state.bannerTimer = duration;
-	};
-
-	const getPauseButtonBounds = () => pauseButtonText?.getBounds() ?? null;
-
-	const findClosestEnemy = (enemyIndices?: number[]) => {
-		const indices =
-			enemyIndices && enemyIndices.length > 0
-				? enemyIndices
-				: Array.from({ length: state.enemies.length }, (_, index) => index);
-		let closestEnemy: Enemy | null = null;
-		let closestDistance = Number.POSITIVE_INFINITY;
-		for (const enemyIndex of indices) {
-			const enemy = state.enemies[enemyIndex];
-			if (!enemy) continue;
-			const distance =
-				(enemy.x - state.player.x) ** 2 + (enemy.y - state.player.y) ** 2;
-			if (distance < closestDistance) {
-				closestDistance = distance;
-				closestEnemy = enemy;
-			}
-		}
-		return closestEnemy;
-	};
-
-	const isPerkCompatible = (perk: PerkKey) => {
-		const blockedBy = PERK_INCOMPATIBILITIES[perk] ?? [];
-		return blockedBy.every((otherPerk) => state.abilities[otherPerk] <= 0);
-	};
-
-	const getPerkPool = (): PerkKey[] =>
-		(Object.keys(PERK_LABELS) as PerkKey[]).filter((perk) => {
-			if (PERK_UNLOCK_LEVELS[perk] > state.level) return false;
-			return state.abilities[perk] > 0 || isPerkCompatible(perk);
-		});
-
-	const chooseStatToUpgrade = () => {
-		const lowestLevel = Math.min(...STAT_KEYS.map((key) => state.abilities[key]));
-		const choices = STAT_KEYS.filter((key) => state.abilities[key] === lowestLevel);
-		return PhaserLib.Utils.Array.GetRandom(choices) ?? STAT_KEYS[0];
-	};
-
-	const choosePerkToUpgrade = () => {
-		const pool = getPerkPool();
-		const choices =
-			pool.length > 0
-				? pool
-				: STARTING_PERK_ABILITIES.filter((perk) => state.abilities[perk] > 0 || isPerkCompatible(perk));
-		const existingChoices = choices.filter((key) => state.abilities[key] > 0);
-		if (existingChoices.length > 0 && Math.random() < 0.45) {
-			return PhaserLib.Utils.Array.GetRandom(existingChoices) ?? existingChoices[0];
-		}
-		return PhaserLib.Utils.Array.GetRandom(choices) ?? choices[0];
-	};
-
-	const upgradeStat = () => {
-		const stat = chooseStatToUpgrade();
-		state.abilities[stat] += 1;
-		return `${STAT_LABELS[stat]} Lv.${state.abilities[stat]}`;
-	};
-
-	const upgradePerk = () => {
-		const perk = choosePerkToUpgrade();
-		state.abilities[perk] += 1;
-		const label = `${PERK_LABELS[perk]} Lv.${state.abilities[perk]}`;
-		return label;
-	};
-
-	const grantStartingPerk = () => {
-		const compatibleStartingPerks = STARTING_PERK_ABILITIES.filter(
-			(perk) => state.abilities[perk] > 0 || isPerkCompatible(perk),
-		);
-		const perk =
-			PhaserLib.Utils.Array.GetRandom(compatibleStartingPerks) ??
-			compatibleStartingPerks[0] ??
-			STARTING_PERK_ABILITIES[0];
-		state.abilities[perk] += 1;
-		pushBanner(`${PERK_LABELS[perk]} Lv.${state.abilities[perk]}`, 2.8);
-	};
-
-	const clearDamageTexts = () => {
-		for (const item of state.damageTexts) {
-			item.label.destroy();
-		}
-		state.damageTexts = [];
-	};
-
-	const beginRun = (scene: PhaserScene) => {
-		state.phase = "playing";
-		state.bannerText = "Survive the swarm";
-		state.bannerTimer = 1.8;
-		state.player.shotTimer = 0.15;
-		restartRequested = false;
-		syncCamera(scene);
-		updateHud(scene);
-	};
-
-	const togglePause = (scene: PhaserScene) => {
-		state.phase = state.phase === "paused" ? "playing" : "paused";
-		restartRequested = false;
-		updateHud(scene);
-	};
-
-	const syncCamera = (scene: PhaserScene) => {
-		const layout = getLayout(scene);
-		const deadzone = layout.fieldWidth * 0.18;
-		const playerScreenX = state.player.x - state.cameraX;
-		if (playerScreenX < deadzone) {
-			state.cameraX = state.player.x - deadzone;
-		} else if (playerScreenX > layout.fieldWidth - deadzone) {
-			state.cameraX = state.player.x - (layout.fieldWidth - deadzone);
-		}
-		state.cameraX = clamp(
-			state.cameraX,
-			0,
-			Math.max(0, state.worldWidth - layout.fieldWidth),
-		);
-	};
-
-	const resizeWorldState = (scene: PhaserScene) => {
-		const layout = getLayout(scene);
-		const previousHeight = Math.max(state.worldHeight, 1);
-		const ratio = layout.fieldHeight / previousHeight;
-
-		state.worldHeight = layout.fieldHeight;
-		state.player.y = clamp(state.player.y * ratio, state.player.radius, state.worldHeight - state.player.radius);
-
-		for (const enemy of state.enemies) {
-			enemy.y = clamp(enemy.y * ratio, -80, state.worldHeight + 80);
-		}
-
-		for (const orb of state.xpOrbs) {
-			orb.y = clamp(orb.y * ratio, -80, state.worldHeight + 80);
-		}
-
-		for (const cloud of state.trailClouds) {
-			cloud.y = clamp(cloud.y * ratio, -80, state.worldHeight + 80);
-			cloud.radius *= ratio;
-		}
-
-		for (const pool of state.waterPools) {
-			pool.y = clamp(pool.y * ratio, -80, state.worldHeight + 80);
-			pool.radius *= ratio;
-		}
-
-		for (const particle of state.particles) {
-			particle.y = clamp(particle.y * ratio, -120, state.worldHeight + 120);
-		}
-
-		for (const explosion of state.explosions) {
-			explosion.y = clamp(explosion.y * ratio, -120, state.worldHeight + 120);
-		}
-
-		for (const bullet of state.bullets) {
-			bullet.y = clamp(bullet.y * ratio, -120, state.worldHeight + 120);
-		}
-
-		for (const damageText of state.damageTexts) {
-			damageText.y *= ratio;
-		}
-
-		state.worldWidth = Math.max(state.worldWidth, layout.fieldWidth * WORLD_WIDTH_MULTIPLIER);
-		for (const blob of state.scenery) {
-			blob.y = clamp(blob.y * ratio, 0, state.worldHeight);
-			blob.radius *= ratio;
-		}
-		cullingFrameId += 1;
-		xpOrbCullingFrame = -1;
-		syncCamera(scene);
-	};
-
-	const resetGame = (scene: PhaserScene) => {
-		clearDamageTexts();
-		nextEnemyId = 1;
-		state = createState(scene.scale.width, scene.scale.height);
-		xpOrbIndicesForRender = [];
-		xpOrbIndicesForUpdate = [];
-		xpOrbCullingFrame = -1;
-		cullingFrameId = 0;
-		grantStartingPerk();
-		state.player.shotTimer = 0.15;
-		restartRequested = false;
-		syncCamera(scene);
-		updateHud(scene);
-	};
-
-	const resizeGame = () => {
-		if (!game) return;
-		const nextSize = resolveHostSize(host);
-		game.scale.resize(nextSize.width, nextSize.height);
-	};
-
-	const updateHudLayout = (scene: PhaserScene) => {
-		const layout = getLayout(scene);
-		const bar = getXpBarMetrics(layout);
-		const headerY = layout.fieldY + 12;
-		const xpY = layout.fieldY + 8;
-
-		statsText?.setPosition(layout.fieldX + 18, headerY).setOrigin(0, 0);
-		abilityText?.setPosition(layout.fieldX + layout.fieldWidth - 18, headerY).setOrigin(1, 0);
-		pauseButtonText?.setPosition(layout.fieldX + layout.fieldWidth - 192, headerY + 2).setOrigin(0.5, 0);
-		xpTitleText?.setPosition(layout.fieldX + layout.fieldWidth / 2, xpY).setOrigin(0.5, 0);
-		xpMetaText?.setPosition(bar.x + bar.width, xpY).setOrigin(1, 0);
-		bannerText
-			?.setPosition(layout.fieldX + layout.fieldWidth / 2, bar.y + bar.height + 18)
-			.setOrigin(0.5, 0);
-		centerText
-			?.setPosition(layout.fieldX + layout.fieldWidth / 2, layout.fieldY + layout.fieldHeight / 2)
-			.setOrigin(0.5);
-	};
-
-	const addCombatText = (
-		scene: PhaserScene,
-		x: number,
-		y: number,
-		text: string,
-		tint = 0xfef08a,
-		size = 15,
-		ttl = 0.45,
-		velocityY = 34,
-	) => {
-		const label = scene.add.text(0, 0, text, createTextStyle(size, "center"));
-		label.setOrigin(0.5);
-		label.setDepth(10);
-		label.setColor(`#${tint.toString(16).padStart(6, "0")}`);
-		state.damageTexts.push({
-			label,
-			x,
-			y,
-			ttl,
-			maxTtl: ttl,
-			velocityY,
-		});
-		if (state.damageTexts.length > MAX_DAMAGE_TEXTS) {
-			const removed = state.damageTexts.shift();
-			removed?.label.destroy();
-		}
-	};
-
-	const emitParticles = (
-		x: number,
-		y: number,
-		color: number,
-		count: number,
-		options?: {
-			speedMin?: number;
-			speedMax?: number;
-			radiusMin?: number;
-			radiusMax?: number;
-			ttlMin?: number;
-			ttlMax?: number;
-			alpha?: number;
-			spread?: number;
-			shrink?: boolean;
-		},
-	) => {
-		const {
-			speedMin = 28,
-			speedMax = 92,
-			radiusMin = 1.6,
-			radiusMax = 3.8,
-			ttlMin = 0.14,
-			ttlMax = 0.34,
-			alpha = 0.9,
-			spread = TAU,
-			shrink = true,
-		} = options ?? {};
-		for (let index = 0; index < count; index += 1) {
-			const angle = PhaserLib.Math.FloatBetween(-spread / 2, spread / 2);
-			const speed = PhaserLib.Math.FloatBetween(speedMin, speedMax);
-			const ttl = PhaserLib.Math.FloatBetween(ttlMin, ttlMax);
-			state.particles.push({
-				x,
-				y,
-				vx: Math.cos(angle) * speed,
-				vy: Math.sin(angle) * speed,
-				radius: PhaserLib.Math.FloatBetween(radiusMin, radiusMax),
-				ttl,
-				maxTtl: ttl,
-				color,
-				alpha,
-				shrink,
-			});
-		}
-		if (state.particles.length > MAX_PARTICLES) {
-			state.particles.splice(0, state.particles.length - MAX_PARTICLES);
-		}
-	};
-
-	const triggerOverdrive = () => {
-		state.overdriveUntil = state.timeSurvived + 6.5;
-		state.overdriveCooldownUntil =
-			state.overdriveUntil + getOverdriveCooldownDuration(state);
-		state.nextOverdriveKillMilestone =
-			state.kills + getNextOverdriveKillRequirement(state);
-		for (const enemy of state.enemies) {
-			enemy.hp = Math.min(enemy.hp, 1);
-		}
-		pushBanner("Overdrive engaged", 2.8);
-	};
-
-	const levelUpIfNeeded = () => {
-		while (state.xp >= state.nextLevelXp) {
-			state.xp -= state.nextLevelXp;
-			state.level += 1;
-			state.nextLevelXp =
-				state.level < 5
-					? Math.round(state.nextLevelXp * 1.14 + 10)
-					: state.level < 11
-						? Math.round(state.nextLevelXp * 1.18 + 14)
-						: state.level < 18
-							? Math.round(state.nextLevelXp * 1.22 + 18)
-							: Math.round(state.nextLevelXp * 1.25 + 24);
-			emitParticles(state.player.x, state.player.y, 0x67e8f9, 14, {
-				speedMin: 36,
-				speedMax: 120,
-				radiusMin: 1.8,
-				radiusMax: 4.4,
-				ttlMin: 0.2,
-				ttlMax: 0.48,
-				alpha: 0.95,
-			});
-			emitParticles(state.player.x, state.player.y, 0x22c55e, 10, {
-				speedMin: 24,
-				speedMax: 92,
-				radiusMin: 1.2,
-				radiusMax: 3.2,
-				ttlMin: 0.16,
-				ttlMax: 0.38,
-				alpha: 0.8,
-			});
-
-			const statLabel = upgradeStat();
-			const grantPerk =
-				state.level <= 8 ? state.level % 2 === 0 : state.level % 3 === 0;
-			if (grantPerk) {
-				const perkLabel = upgradePerk();
-				pushBanner(`${statLabel}  |  ${perkLabel}`, 3);
-			} else {
-				pushBanner(statLabel, 2.4);
-			}
-		}
-	};
-
-	const spawnXp = (
-		x: number,
-		y: number,
-		options: {
-			elite?: boolean;
-			tier?: XpRewardTier;
-			grantsPerk?: boolean;
-			forcedShape?: XpShape;
-			valueMultiplier?: number;
-		} = {},
-	) => {
-		const {
-			elite = false,
-			tier = "normal",
-			grantsPerk = false,
-			forcedShape,
-			valueMultiplier = 1,
-		} = options;
-		const shape = forcedShape ?? getXpShape(state.level);
-		const count = grantsPerk ? 1 : tier === "boss" ? 3 : elite ? 2 : 1;
-		const colorBase =
-			tier === "rare" ? blendColors(XP_SHAPE_COLORS[shape], 0x020617, 0.32) : XP_SHAPE_COLORS[shape];
-		for (let index = 0; index < count; index += 1) {
-			const angle = (TAU / Math.max(count, 1)) * index;
-			state.xpOrbs.push({
-				x: x + Math.cos(angle) * (elite ? 10 : 0),
-				y: y + Math.sin(angle) * (elite ? 10 : 0),
-				radius: tier === "boss" ? 9 : elite ? 8 : 6,
-				value: Math.round(getXpValue(state.level, elite && index === 0) * valueMultiplier),
-				color: grantsPerk ? blendColors(colorBase, 0xffffff, 0.16) : colorBase,
-				shape,
-				spin: PhaserLib.Math.FloatBetween(-1.6, 1.6),
-				tier,
-				grantsPerk,
-			});
-		}
-		condenseXpOrbs();
-	};
-
-	const pickEnemyShape = (
-		kind: EnemyKind,
-		elite: boolean,
-	): { shape: EnemyShape; radiusMultiplier: number } => {
-		const unlockedShapes = getUnlockedEnemyShapes(state);
-		let shape: EnemyShape = "circle";
-		if (kind === "boss") {
-			shape =
-				PhaserLib.Utils.Array.GetRandom(
-					BOSS_ENEMY_SHAPES.filter((candidate) => unlockedShapes.includes(candidate)),
-				) ?? "hexagon";
-		} else if (kind === "rare") {
-			shape =
-				PhaserLib.Utils.Array.GetRandom(
-					RARE_ENEMY_SHAPES.filter((candidate) => unlockedShapes.includes(candidate)),
-				) ?? "quatrefoil";
-		} else if (kind === "tank") {
-			shape =
-				PhaserLib.Utils.Array.GetRandom(
-					TANK_ENEMY_SHAPES.filter((candidate) => unlockedShapes.includes(candidate)),
-				) ?? "square";
-		} else if (kind === "swift") {
-			shape =
-				state.level < 6 || Math.random() < 0.82
-					? "circle"
-					: (PhaserLib.Utils.Array.GetRandom(
-							SWIFT_ENEMY_SHAPES.filter((candidate) => unlockedShapes.includes(candidate)),
-						) ?? "circle");
-		} else if (elite && Math.random() < 0.28) {
-			shape =
-				PhaserLib.Utils.Array.GetRandom(
-					(["square", "pentagon", "hexagon"] as XpShape[]).filter((candidate) =>
-						unlockedShapes.includes(candidate),
-					),
-				) ?? "circle";
-		}
-
-		const radiusMultiplier =
-			shape === "circle"
-				? 1
-				: SMALL_FACE_SHAPES.has(shape)
-					? kind === "boss" || kind === "rare"
-						? 1.3
-						: 1.18
-					: kind === "boss"
-						? 1.14
-						: 1.06;
-		return { shape, radiusMultiplier };
-	};
-
-	const createEnemy = (scene: PhaserScene, forcedKind?: EnemyKind) => {
-		const layout = getLayout(scene);
-		const cameraLeft = state.cameraX;
-		const cameraRight = cameraLeft + layout.fieldWidth;
-		const side = PhaserLib.Math.Between(0, 3);
-		const pressure = getEnemyPressure(state);
-		const playerPower = getPlayerPowerScore(state);
-		const swiftUnlocked = state.level >= 4 || state.timeSurvived >= 42;
-		const tankUnlocked = state.level >= 3 || state.timeSurvived >= 28;
-		const rareUnlocked = state.level >= 6 || state.timeSurvived >= 78;
-		const swiftChance = swiftUnlocked
-			? clamp(
-					0.02 +
-						Math.max(0, state.level - 3) * 0.012 +
-						Math.max(0, state.timeSurvived - 35) * 0.0007,
-					0.02,
-					0.14,
-				)
-			: 0;
-		const tankChance = tankUnlocked
-			? clamp(
-					0.04 +
-						Math.max(0, state.level - 2) * 0.01 +
-						Math.max(0, state.timeSurvived - 20) * 0.00055,
-					0.04,
-					0.18,
-				)
-			: 0;
-		const rareChance = rareUnlocked
-			? clamp(
-					0.01 +
-						Math.max(0, state.level - 5) * 0.007 +
-						Math.max(0, state.timeSurvived - 60) * 0.00035,
-					0.01,
-					0.08,
-				)
-			: 0;
-		const roll = Math.random();
-		const kind: EnemyKind =
-			forcedKind ??
-			(roll < rareChance
-				? "rare"
-				: roll < rareChance + swiftChance
-					? "swift"
-					: roll < rareChance + swiftChance + tankChance
-						? "tank"
-						: "normal");
-		const elite =
-			kind !== "boss" &&
-			kind !== "rare" &&
-			state.level >= 5 &&
-			Math.random() < clamp(0.04 + pressure * 0.008, 0.04, 0.22);
-		const { shape, radiusMultiplier } = pickEnemyShape(kind, elite);
-		const baseRadius =
-			kind === "boss"
-				? PhaserLib.Math.Between(30, 40)
-				: kind === "tank"
-					? PhaserLib.Math.Between(17, 21)
-					: kind === "rare"
-						? PhaserLib.Math.Between(15, 19)
-						: elite
-							? PhaserLib.Math.Between(18, 22)
-							: PhaserLib.Math.Between(12, 16);
-		const radius = Math.round(baseRadius * radiusMultiplier);
-		const margin = 54;
-		let x = 0;
-		let y = 0;
-
-		if (side === 0) {
-			x = cameraLeft - margin;
-			y = PhaserLib.Math.Between(radius, state.worldHeight - radius);
-		} else if (side === 1) {
-			x = cameraRight + margin;
-			y = PhaserLib.Math.Between(radius, state.worldHeight - radius);
-		} else if (side === 2) {
-			x = PhaserLib.Math.Between(cameraLeft - margin / 2, cameraRight + margin / 2);
-			y = -margin;
-		} else {
-			x = PhaserLib.Math.Between(cameraLeft - margin / 2, cameraRight + margin / 2);
-			y = state.worldHeight + margin;
-		}
-
-		const sizeWeight = clamp(radius / 15, 0.78, 3.1);
-		const hpScale = 0.92 + playerPower * 0.024;
-		const kindHpMultiplier =
-			kind === "boss"
-				? 7.4
-				: kind === "tank"
-					? 2.2
-					: kind === "rare"
-						? 1.55
-						: kind === "swift"
-							? 0.82
-							: 1;
-		const kindSpeedMultiplier =
-			kind === "boss"
-				? 0.86
-				: kind === "tank"
-					? 0.76
-					: kind === "rare"
-						? 1.12
-						: kind === "swift"
-							? 1.28 + Math.min(0.18, state.timeSurvived / 420 + state.level * 0.015)
-							: 1;
-		const damage =
-			kind === "boss"
-				? 3 + Math.floor(state.level / 14)
-				: kind === "tank"
-					? 2 + Math.floor(state.level / 20)
-					: kind === "rare"
-						? 2
-						: elite
-							? 2
-							: 1 + Math.floor(state.level / 28);
-		const maxHp =
-			state.overdriveUntil > state.timeSurvived
-				? 1
-				: Math.round(
-						((elite ? 1.2 : 0.7) +
-							sizeWeight * (elite ? 2 : 1.4) +
-							pressure * (elite ? 0.42 : 0.2) +
-							PhaserLib.Math.FloatBetween(0.2, elite ? 1.2 : 0.9)) *
-							kindHpMultiplier *
-							hpScale,
-					);
-		const colorTier = Math.min(
-			Math.floor(pressure / 4),
-			(kind === "boss"
-				? ENEMY_BOSS_COLORS
-				: kind === "rare"
-					? ENEMY_RARE_COLORS
-					: elite
-						? ENEMY_ELITE_COLORS
-						: ENEMY_NORMAL_COLORS).length - 1,
-		);
-		const color =
-			(kind === "boss"
-				? ENEMY_BOSS_COLORS
-				: kind === "rare"
-					? ENEMY_RARE_COLORS
-					: elite
-						? ENEMY_ELITE_COLORS
-						: ENEMY_NORMAL_COLORS)[colorTier];
-		state.enemies.push({
-			id: nextEnemyId++,
-			x: clamp(x, -80, state.worldWidth + 80),
-			y,
-			radius,
-			speed:
-				((elite ? 66 : 60) +
-					pressure * (elite ? 1.25 : 0.95) +
-					state.level * 0.55 +
-					state.timeSurvived * 0.04 +
-					state.player.speed * 0.016 +
-					PhaserLib.Math.FloatBetween(-4, 6)) *
-				kindSpeedMultiplier,
-			hp: maxHp,
-			maxHp,
-			color,
-			elite,
-			flashTimer: 0,
-			auraTickTimer: 0,
-			trailTickTimer: 0,
-			waterTickTimer: 0,
-			orbitalHitTimer: 0,
-			damage,
-			shape,
-			kind,
-		});
-	};
-
-	const recycleEnemyIfLagging = (enemy: Enemy, scene: PhaserScene) => {
-		const layout = getLayout(scene);
-		const cameraLeft = state.cameraX;
-		const cameraRight = cameraLeft + layout.fieldWidth;
-		const recycleDistance = layout.fieldWidth * (enemy.kind === "boss" ? 0.4 : 0.72);
-		const leadSideIsRight = state.lastHorizontalDirection >= 0;
-		const relocationBuffer = enemy.kind === "boss" ? PhaserLib.Math.Between(18, 44) : PhaserLib.Math.Between(36, 88);
-		const targetYOffset = enemy.kind === "boss" ? 0.24 : 0.35;
-
-		if (enemy.x < cameraLeft - recycleDistance && leadSideIsRight) {
-			enemy.x = Math.min(state.worldWidth + 48, cameraRight + relocationBuffer);
-			enemy.y = clamp(
-				state.player.y + PhaserLib.Math.Between(-layout.fieldHeight * targetYOffset, layout.fieldHeight * targetYOffset),
-				-enemy.radius * 2,
-				state.worldHeight + enemy.radius * 2,
-			);
-		} else if (enemy.x > cameraRight + recycleDistance && !leadSideIsRight) {
-			enemy.x = Math.max(-48, cameraLeft - relocationBuffer);
-			enemy.y = clamp(
-				state.player.y + PhaserLib.Math.Between(-layout.fieldHeight * targetYOffset, layout.fieldHeight * targetYOffset),
-				-enemy.radius * 2,
-				state.worldHeight + enemy.radius * 2,
-			);
-		} else if (enemy.x < cameraLeft - layout.fieldWidth * 1.45) {
-			enemy.x = Math.min(state.worldWidth + 48, cameraRight + relocationBuffer);
-		} else if (enemy.x > cameraRight + layout.fieldWidth * 1.45) {
-			enemy.x = Math.max(-48, cameraLeft - relocationBuffer);
-		}
-	};
-
-	const findEnemyById = (enemyId: number) =>
-		state.enemies.find((enemy) => enemy.id === enemyId) ?? null;
-
-	const fireBurst = (enemyIndices?: number[]) => {
-		if (state.enemies.length === 0) return;
-
-		const target = findClosestEnemy(enemyIndices);
-
-		if (!target) return;
-
-		const projectileCount = getProjectileCount(state);
-		const baseAngle = Math.atan2(target.y - state.player.y, target.x - state.player.x);
-		const spreadStep = PhaserLib.Math.DegToRad(projectileCount >= 5 ? 8 : 12);
-		const startAngle = baseAngle - (spreadStep * (projectileCount - 1)) / 2;
-
-		for (let index = 0; index < projectileCount; index += 1) {
-			const angle = startAngle + spreadStep * index;
-			const muzzleOffset = state.player.radius + 8;
-			const muzzleX = state.player.x + Math.cos(angle) * muzzleOffset;
-			const muzzleY = state.player.y + Math.sin(angle) * muzzleOffset;
-			state.bullets.push({
-				x: muzzleX,
-				y: muzzleY,
-				vx: Math.cos(angle) * 560,
-				vy: Math.sin(angle) * 560,
-				radius: 4,
-				damage: state.player.damage * getForceMultiplier(state),
-				life: 1.6,
-				extraHitsRemaining: state.abilities.pierce,
-				ricochetsRemaining: getRicochetCount(state),
-				hitEnemyIds: [],
-				stuckEnemyId: null,
-				stuckTimer: 0,
-				stuckOffsetX: 0,
-				stuckOffsetY: 0,
-			});
-			emitParticles(muzzleX, muzzleY, 0x7dd3fc, 2, {
-				speedMin: 10,
-				speedMax: 34,
-				radiusMin: 1,
-				radiusMax: 2.1,
-				ttlMin: 0.08,
-				ttlMax: 0.16,
-				alpha: 0.75,
-			});
-		}
-	};
-
-	const updateDamageLabels = (dt: number, scene: PhaserScene) => {
-		const layout = getLayout(scene);
-		for (let index = state.damageTexts.length - 1; index >= 0; index -= 1) {
-			const entry = state.damageTexts[index];
-			entry.ttl -= dt;
-			entry.y -= entry.velocityY * dt;
-			const alpha = clamp(entry.ttl / Math.max(entry.maxTtl, 0.01), 0, 1);
-			const screenX = worldToScreenX(entry.x, layout);
-			const screenY = worldToScreenY(entry.y, layout);
-			const visible =
-				alpha > 0 &&
-				screenX >= layout.fieldX - 24 &&
-				screenX <= layout.fieldX + layout.fieldWidth + 24 &&
-				screenY >= layout.fieldY - 24 &&
-				screenY <= layout.fieldY + layout.fieldHeight + 24;
-			entry.label.setVisible(visible);
-			if (visible) entry.label.setPosition(screenX, screenY).setAlpha(alpha);
-			if (entry.ttl <= 0) {
-				entry.label.destroy();
-				state.damageTexts.splice(index, 1);
-			}
-		}
-	};
-
-	const updateHud = (scene: PhaserScene) => {
-		const xpRatio = clamp(state.xp / Math.max(state.nextLevelXp, 1), 0, 1);
-		const showHud = state.phase === "playing" || state.phase === "paused";
-		const activePerks = (Object.keys(PERK_LABELS) as PerkKey[])
-			.filter((key) => state.abilities[key] > 0)
-			.map((key) => `${PERK_LABELS[key]} Lv.${state.abilities[key]}`);
-
-		xpTitleText?.setText(`LEVEL ${state.level}   XP ${state.xp}/${state.nextLevelXp}`);
-		xpMetaText?.setText(`${Math.round(xpRatio * 100)}% NEXT`);
-
-		statsText?.setText(
-			[
-				`TIME   ${formatTime(state.timeSurvived)}`,
-				`KILLS  ${formatCompact(state.kills)}`,
-				`DAMAGE ${formatCompact(Math.round(state.totalDamage))}`,
-			].join("\n"),
-		);
-
-		abilityText?.setText(
-			[
-				"STATS",
-				`Damage      ${state.player.damage}`,
-				`Speed       ${Math.round(state.player.speed)}`,
-				`Atk Speed   ${formatPercent(getAttackSpeedMultiplier(state) - 1)}`,
-				`Crit Chance ${formatPercent(getCritChance(state))}`,
-				`Crit Damage x${getCritDamageMultiplier(state).toFixed(1)}`,
-				`Burst       ${getBurstCount(state)}x${getProjectileCount(state)}`,
-				`Dodge       ${formatPercent(getDodgeChance(state))}`,
-				`Growth      ${formatPercent(getXpGainMultiplier(state) - 1)}`,
-				`Force       ${formatPercent(getForceMultiplier(state) - 1)}`,
-				`Reach       ${formatPercent(getReachMultiplier(state) - 1)}`,
-				`Magnet      ${Math.round(getMagnetRadius(state))}`,
-				"",
-				"PERKS",
-				...(activePerks.length > 0 ? activePerks : ["None yet"]),
-			].join("\n"),
-		);
-		pauseButtonText
-			?.setText(state.phase === "paused" ? "|| RESUME" : "|| PAUSE")
-			.setVisible(showHud);
-
-		statsText?.setVisible(showHud);
-		abilityText?.setVisible(showHud);
-		pauseButtonText?.setVisible(showHud);
-		xpTitleText?.setVisible(showHud);
-		xpMetaText?.setVisible(showHud);
-
-		bannerText
-			?.setText(state.bannerText)
-			.setVisible(showHud)
-			.setAlpha(showHud ? clamp(state.bannerTimer / 1.6, 0, 1) : 0);
-		centerText?.setText(
-			state.phase === "start"
-				? [
-						"Survival Shooter",
-						"Move with WASD or arrows",
-						"Auto-fire tracks the nearest enemy",
-						"Press Space or Enter, or click to start",
-					].join("\n")
-				: state.phase === "paused"
-					? [
-							"Paused",
-							`Survived ${formatTime(state.timeSurvived)}   Kills ${formatCompact(state.kills)}`,
-							"Click Resume, press P, or press Space to continue",
-						].join("\n")
-				: state.phase === "gameOver"
-				? [
-						"Run terminated",
-						`Survived ${formatTime(state.timeSurvived)}   Kills ${formatCompact(state.kills)}`,
-						`Damage ${formatCompact(Math.round(state.totalDamage))}`,
-						"Press Space, Enter, R, or click to restart",
-					].join("\n")
-				: state.overdriveUntil > state.timeSurvived
-					? "OVERDRIVE"
-					: "",
-		);
-		centerText?.setAlpha(
-			state.phase === "playing"
-				? state.overdriveUntil > state.timeSurvived
-					? 0.82
-					: 0
-				: 1,
-		);
-		updateHudLayout(scene);
-	};
-
-	const tracePolygonPath = (
-		target: PhaserGraphics,
-		x: number,
-		y: number,
-		radius: number,
-		sides: number,
-		rotation: number,
-	) => {
-		target.beginPath();
-		for (let side = 0; side < sides; side += 1) {
-			const angle = rotation + (TAU * side) / sides;
-			const px = x + Math.cos(angle) * radius;
-			const py = y + Math.sin(angle) * radius;
-			if (side === 0) target.moveTo(px, py);
-			else target.lineTo(px, py);
-		}
-		target.closePath();
-	};
-
-	const tracePointPath = (
-		target: PhaserGraphics,
-		x: number,
-		y: number,
-		points: Array<{ x: number; y: number }>,
-		rotation: number,
-	) => {
-		target.beginPath();
-		points.forEach((point, index) => {
-			const px = x + point.x * Math.cos(rotation) - point.y * Math.sin(rotation);
-			const py = y + point.x * Math.sin(rotation) + point.y * Math.cos(rotation);
-			if (index === 0) target.moveTo(px, py);
-			else target.lineTo(px, py);
-		});
-		target.closePath();
-	};
-
-	const traceStarPath = (
-		target: PhaserGraphics,
-		x: number,
-		y: number,
-		outerRadius: number,
-		innerRadius: number,
-		points: number,
-		rotation: number,
-	) => {
-		target.beginPath();
-		for (let index = 0; index < points * 2; index += 1) {
-			const angle = rotation + (Math.PI * index) / points;
-			const radius = index % 2 === 0 ? outerRadius : innerRadius;
-			const px = x + Math.cos(angle) * radius;
-			const py = y + Math.sin(angle) * radius;
-			if (index === 0) target.moveTo(px, py);
-			else target.lineTo(px, py);
-		}
-		target.closePath();
-	};
-
-	const traceParametricPath = (
-		target: PhaserGraphics,
-		x: number,
-		y: number,
-		radius: number,
-		steps: number,
-		getRadius: (angle: number) => number,
-		rotation: number,
-	) => {
-		target.beginPath();
-		for (let index = 0; index <= steps; index += 1) {
-			const progress = index / steps;
-			const angle = rotation + progress * TAU;
-			const localRadius = radius * getRadius(angle - rotation);
-			const px = x + Math.cos(angle) * localRadius;
-			const py = y + Math.sin(angle) * localRadius;
-			if (index === 0) target.moveTo(px, py);
-			else target.lineTo(px, py);
-		}
-		target.closePath();
-	};
-
-	const drawOutlinedCircle = (
-		target: PhaserGraphics,
-		x: number,
-		y: number,
-		radius: number,
-		color: number,
-		alpha = 1,
-		borderWidth = 2,
-	) => {
-		target.fillStyle(color, alpha);
-		target.fillCircle(x, y, radius);
-		target.lineStyle(borderWidth, dimColor(PhaserLib, color, 0.42), alpha * 0.95);
-		target.strokeCircle(x, y, radius);
-	};
-
-	const drawOutlinedXpShape = (
-		target: PhaserGraphics,
-		x: number,
-		y: number,
-		radius: number,
-		shape: XpShape,
-		rotation: number,
-		color: number,
-		alpha = 1,
-		borderWidth = 2,
-	) => {
-		target.fillStyle(color, alpha);
-		if (shape in REGULAR_XP_SHAPE_SIDES) {
-			const sides = REGULAR_XP_SHAPE_SIDES[shape];
-			if (sides) tracePolygonPath(target, x, y, radius, sides, rotation);
-		} else if (shape === "roundedTriangle") {
-			traceParametricPath(
-				target,
-				x,
-				y,
-				radius,
-				28,
-				(angle) => 0.78 + 0.2 * Math.cos(angle * 3),
-				rotation,
-			);
-		} else if (shape === "quatrefoil") {
-			traceParametricPath(
-				target,
-				x,
-				y,
-				radius,
-				32,
-				(angle) => 0.68 + 0.26 * Math.abs(Math.cos(angle * 2)),
-				rotation,
-			);
-		} else if (shape === "star4") {
-			traceStarPath(target, x, y, radius, radius * 0.42, 4, rotation);
-		} else if (shape === "star5") {
-			traceStarPath(target, x, y, radius, radius * 0.45, 5, rotation);
-		} else if (shape === "hexagram") {
-			traceStarPath(target, x, y, radius, radius * 0.48, 6, rotation);
-		} else if (shape === "star6") {
-			traceStarPath(target, x, y, radius, radius * 0.64, 6, rotation);
-		} else if (shape === "octagram") {
-			traceStarPath(target, x, y, radius, radius * 0.52, 8, rotation);
-		}
-		target.fillPath();
-		target.lineStyle(borderWidth, dimColor(PhaserLib, color, 0.42), alpha * 0.95);
-		if (shape in REGULAR_XP_SHAPE_SIDES) {
-			const sides = REGULAR_XP_SHAPE_SIDES[shape];
-			if (sides) tracePolygonPath(target, x, y, radius, sides, rotation);
-		} else if (shape === "roundedTriangle") {
-			traceParametricPath(
-				target,
-				x,
-				y,
-				radius,
-				28,
-				(angle) => 0.78 + 0.2 * Math.cos(angle * 3),
-				rotation,
-			);
-		} else if (shape === "quatrefoil") {
-			traceParametricPath(
-				target,
-				x,
-				y,
-				radius,
-				32,
-				(angle) => 0.68 + 0.26 * Math.abs(Math.cos(angle * 2)),
-				rotation,
-			);
-		} else if (shape === "star4") {
-			traceStarPath(target, x, y, radius, radius * 0.42, 4, rotation);
-		} else if (shape === "star5") {
-			traceStarPath(target, x, y, radius, radius * 0.45, 5, rotation);
-		} else if (shape === "hexagram") {
-			traceStarPath(target, x, y, radius, radius * 0.48, 6, rotation);
-		} else if (shape === "star6") {
-			traceStarPath(target, x, y, radius, radius * 0.64, 6, rotation);
-		} else if (shape === "octagram") {
-			traceStarPath(target, x, y, radius, radius * 0.52, 8, rotation);
-		}
-		target.strokePath();
-	};
-
-	const drawRhombus = (
-		target: PhaserGraphics,
-		x: number,
-		y: number,
-		widthRadius: number,
-		heightRadius: number,
-		rotation: number,
-		color: number,
-		alpha = 1,
-		borderWidth = 2,
-	) => {
-		const points = [
-			{ x: 0, y: -heightRadius },
-			{ x: widthRadius, y: 0 },
-			{ x: 0, y: heightRadius },
-			{ x: -widthRadius, y: 0 },
-		];
-		target.fillStyle(color, alpha);
-		target.beginPath();
-		points.forEach((point, index) => {
-			const px = x + point.x * Math.cos(rotation) - point.y * Math.sin(rotation);
-			const py = y + point.x * Math.sin(rotation) + point.y * Math.cos(rotation);
-			if (index === 0) target.moveTo(px, py);
-			else target.lineTo(px, py);
-		});
-		target.closePath();
-		target.fillPath();
-		target.lineStyle(borderWidth, dimColor(PhaserLib, color, 0.42), alpha * 0.95);
-		target.beginPath();
-		points.forEach((point, index) => {
-			const px = x + point.x * Math.cos(rotation) - point.y * Math.sin(rotation);
-			const py = y + point.x * Math.sin(rotation) + point.y * Math.cos(rotation);
-			if (index === 0) target.moveTo(px, py);
-			else target.lineTo(px, py);
-		});
-		target.closePath();
-		target.strokePath();
-	};
-
-	const drawMouth = (
-		target: PhaserGraphics,
-		x: number,
-		y: number,
-		width: number,
-		overdriveActive: boolean,
-		curveDirection: "up" | "down" = "up",
-	) => {
-		target.lineStyle(1.4, 0x020617, 0.9);
-		target.beginPath();
-		if (!overdriveActive) {
-			target.moveTo(x - width, y);
-			target.lineTo(x + width, y);
-		} else {
-			const samples = 5;
-			for (let index = 0; index < samples; index += 1) {
-				const t = index / (samples - 1);
-				const px = x - width + width * 2 * t;
-				const curve = Math.sin(t * Math.PI) * 3.5;
-				const py = curveDirection === "down" ? y + curve : y - curve;
-				if (index === 0) target.moveTo(px, py);
-				else target.lineTo(px, py);
-			}
-		}
-		target.strokePath();
-	};
-
-	const getOrbitalDiamonds = () => {
-		const orbitalStats = getOrbitalStats(state);
-		if (!orbitalStats) return [];
-		return Array.from({ length: orbitalStats.diamonds }, (_, index) => {
-			const angle =
-				state.timeSurvived * orbitalStats.rotationSpeed +
-				(TAU * index) / orbitalStats.diamonds;
-			return {
-				x: state.player.x + Math.cos(angle) * orbitalStats.radius,
-				y: state.player.y + Math.sin(angle) * orbitalStats.radius,
-				angle,
-			};
-		});
-	};
-
-	const drawHeart = (
-		target: PhaserGraphics,
-		x: number,
-		y: number,
-		size: number,
-		filled: boolean,
-	) => {
-		const drawHeartShape = (scale: number, color: number, alpha: number) => {
-			target.fillStyle(color, alpha);
-			target.fillCircle(x - size * 0.25 * scale, y - size * 0.18 * scale, size * 0.28 * scale);
-			target.fillCircle(x + size * 0.25 * scale, y - size * 0.18 * scale, size * 0.28 * scale);
-			target.fillTriangle(
-				x - size * 0.56 * scale,
-				y - size * 0.02 * scale,
-				x + size * 0.56 * scale,
-				y - size * 0.02 * scale,
-				x,
-				y + size * 0.84 * scale,
-			);
-		};
-
-		drawHeartShape(1, filled ? 0xfb7185 : 0x334155, 0.92);
-		drawHeartShape(0.78, filled ? 0xf43f5e : 0x0f172a, 0.98);
-	};
-
-	const drawScene = (scene: PhaserScene) => {
-		if (!graphics) return;
-		if (xpOrbCullingFrame !== cullingFrameId) rebuildXpOrbCulling(scene);
-
-		const width = scene.scale.width;
-		const height = scene.scale.height;
-		const layout = getLayout(scene);
-		const overdriveActive = state.overdriveUntil > state.timeSurvived;
-		const pulse = Math.sin(state.timeSurvived * (overdriveActive ? 8 : 1.8)) * 0.5 + 0.5;
-		const auraStats = getAuraStats(state);
-		const auraPulse = 0.96 + Math.sin(state.timeSurvived * 2.6) * 0.05;
-		const orbitalStats = getOrbitalStats(state);
-		const orbitalDiamonds = getOrbitalDiamonds();
-		const showHud = state.phase === "playing" || state.phase === "paused";
-		const visibleEnemyIndices = getActiveEnemyIndices(scene);
-
-		graphics.clear();
-		graphics.fillStyle(0x07111a, 1);
-		graphics.fillRect(0, 0, width, height);
-
-		graphics.fillStyle(0x03101c, 1);
-		graphics.fillRect(layout.fieldX, layout.fieldY, layout.fieldWidth, layout.fieldHeight);
-
-		for (const blob of state.scenery) {
-			const screenX = worldToScreenX(blob.x, layout);
-			const screenY = worldToScreenY(blob.y, layout);
-			if (
-				screenX < layout.fieldX - blob.radius - 40 ||
-				screenX > layout.fieldX + layout.fieldWidth + blob.radius + 40 ||
-				screenY < layout.fieldY - blob.radius - 40 ||
-				screenY > layout.fieldY + layout.fieldHeight + blob.radius + 40
-			) {
-				continue;
-			}
-			graphics.fillStyle(blob.color, blob.alpha);
-			graphics.fillCircle(screenX, screenY, blob.radius);
-		}
-
-		graphics.lineStyle(2, overdriveActive ? 0xfb923c : 0x28506d, 0.42);
-		graphics.strokeRect(layout.fieldX + 1, layout.fieldY + 1, layout.fieldWidth - 2, layout.fieldHeight - 2);
-
-		const gridSize = clamp(Math.round(Math.min(layout.fieldWidth, layout.fieldHeight) / 10), 28, 72);
-		const worldGridStart = Math.floor(state.cameraX / gridSize) * gridSize;
-		graphics.lineStyle(1, overdriveActive ? 0xf97316 : 0x224863, overdriveActive ? 0.18 : 0.22);
-		for (let worldX = worldGridStart; worldX <= state.cameraX + layout.fieldWidth; worldX += gridSize) {
-			const screenX = worldToScreenX(worldX, layout);
-			graphics.beginPath();
-			graphics.moveTo(screenX, layout.fieldY);
-			graphics.lineTo(screenX, layout.fieldY + layout.fieldHeight);
-			graphics.strokePath();
-		}
-		for (let y = 0; y <= state.worldHeight; y += gridSize) {
-			const screenY = worldToScreenY(y, layout);
-			graphics.beginPath();
-			graphics.moveTo(layout.fieldX, screenY);
-			graphics.lineTo(layout.fieldX + layout.fieldWidth, screenY);
-			graphics.strokePath();
-		}
-
-		if (state.screenFlash > 0) {
-			graphics.fillStyle(0xf97316, state.screenFlash * 0.16);
-			graphics.fillRoundedRect(layout.fieldX, layout.fieldY, layout.fieldWidth, layout.fieldHeight, 28);
-		}
-
-		for (const cloud of state.trailClouds) {
-			const screenX = worldToScreenX(cloud.x, layout);
-			const screenY = worldToScreenY(cloud.y, layout);
-			if (
-				screenX < layout.fieldX - cloud.radius - 28 ||
-				screenX > layout.fieldX + layout.fieldWidth + cloud.radius + 28 ||
-				screenY < layout.fieldY - cloud.radius - 28 ||
-				screenY > layout.fieldY + layout.fieldHeight + cloud.radius + 28
-			) {
-				continue;
-			}
-			const alpha = clamp(cloud.ttl / Math.max(cloud.maxTtl, 0.01), 0, 1);
-			graphics.fillStyle(0x64748b, 0.1 * alpha);
-			graphics.fillCircle(screenX, screenY, cloud.radius + 6);
-			graphics.fillStyle(0x94a3b8, 0.18 * alpha);
-			graphics.fillCircle(screenX, screenY, cloud.radius);
-			graphics.lineStyle(1, 0xcbd5e1, 0.16 * alpha);
-			graphics.strokeCircle(screenX, screenY, cloud.radius + pulse * 2);
-		}
-
-		for (const pool of state.waterPools) {
-			const screenX = worldToScreenX(pool.x, layout);
-			const screenY = worldToScreenY(pool.y, layout);
-			if (
-				screenX < layout.fieldX - pool.radius - 32 ||
-				screenX > layout.fieldX + layout.fieldWidth + pool.radius + 32 ||
-				screenY < layout.fieldY - pool.radius - 32 ||
-				screenY > layout.fieldY + layout.fieldHeight + pool.radius + 32
-			) {
-				continue;
-			}
-			const alpha = clamp(pool.ttl / Math.max(pool.maxTtl, 0.01), 0, 1);
-			const wobble = Math.sin(state.timeSurvived * 4.6 + pool.spin) * 0.08 + 0.92;
-			const poolRadius = pool.radius * wobble;
-			graphics.fillStyle(0x67e8f9, 0.12 * alpha);
-			graphics.fillCircle(screenX, screenY, poolRadius + 6);
-			graphics.fillStyle(0x93c5fd, 0.2 * alpha);
-			graphics.fillCircle(screenX, screenY, poolRadius);
-			graphics.lineStyle(1.5, 0xe0f2fe, 0.26 * alpha);
-			graphics.strokeCircle(screenX, screenY, poolRadius + pulse * 3);
-			for (let bubbleIndex = 0; bubbleIndex < 3; bubbleIndex += 1) {
-				const bubbleAngle =
-					state.timeSurvived * (1.6 + bubbleIndex * 0.35) +
-					pool.spin +
-					(TAU * bubbleIndex) / 3;
-				const bubbleRadius = poolRadius * (0.34 + bubbleIndex * 0.14);
-				graphics.fillStyle(0xf8fafc, (0.18 - bubbleIndex * 0.03) * alpha);
-				graphics.fillCircle(
-					screenX + Math.cos(bubbleAngle) * bubbleRadius * 0.55,
-					screenY + Math.sin(bubbleAngle) * bubbleRadius * 0.42,
-					2.2 - bubbleIndex * 0.35,
-				);
-			}
-		}
-
-		for (const particle of state.particles) {
-			const screenX = worldToScreenX(particle.x, layout);
-			const screenY = worldToScreenY(particle.y, layout);
-			if (
-				screenX < layout.fieldX - 20 ||
-				screenX > layout.fieldX + layout.fieldWidth + 20 ||
-				screenY < layout.fieldY - 20 ||
-				screenY > layout.fieldY + layout.fieldHeight + 20
-			) {
-				continue;
-			}
-			const alpha = clamp((particle.ttl / Math.max(particle.maxTtl, 0.01)) * particle.alpha, 0, 1);
-			drawOutlinedCircle(
-				graphics,
-				screenX,
-				screenY,
-				particle.radius,
-				particle.color,
-				alpha,
-				1,
-			);
-		}
-
-		for (const explosion of state.explosions) {
-			const screenX = worldToScreenX(explosion.x, layout);
-			const screenY = worldToScreenY(explosion.y, layout);
-			if (
-				screenX < layout.fieldX - explosion.maxRadius - 24 ||
-				screenX > layout.fieldX + layout.fieldWidth + explosion.maxRadius + 24 ||
-				screenY < layout.fieldY - explosion.maxRadius - 24 ||
-				screenY > layout.fieldY + layout.fieldHeight + explosion.maxRadius + 24
-			) {
-				continue;
-			}
-			const alpha = clamp(explosion.ttl / Math.max(explosion.maxTtl, 0.01), 0, 1);
-			const progress = 1 - alpha;
-			const radius = explosion.maxRadius * (0.35 + progress * 0.65);
-			graphics.fillStyle(explosion.color, 0.14 * alpha);
-			graphics.fillCircle(screenX, screenY, radius);
-			graphics.lineStyle(2, blendColors(explosion.color, 0xffffff, 0.32), 0.44 * alpha);
-			graphics.strokeCircle(screenX, screenY, radius);
-			graphics.lineStyle(1, dimColor(PhaserLib, explosion.color, 0.24), 0.34 * alpha);
-			graphics.strokeCircle(screenX, screenY, radius * 0.72);
-		}
-
-		for (const orbIndex of xpOrbIndicesForRender) {
-			const orb = state.xpOrbs[orbIndex];
-			if (!orb) continue;
-			const screenX = worldToScreenX(orb.x, layout);
-			const screenY = worldToScreenY(orb.y, layout);
-			if (
-				screenX < layout.fieldX - 20 ||
-				screenX > layout.fieldX + layout.fieldWidth + 20 ||
-				screenY < layout.fieldY - 20 ||
-				screenY > layout.fieldY + layout.fieldHeight + 20
-			) {
-				continue;
-			}
-			drawOutlinedXpShape(
-				graphics,
-				screenX,
-				screenY,
-				orb.radius,
-				orb.shape,
-				state.timeSurvived * orb.spin,
-				orb.color,
-				0.95,
-				1.5,
-			);
-			graphics.lineStyle(1, dimColor(PhaserLib, orb.color, 0.6), 0.28);
-			graphics.strokeCircle(screenX, screenY, orb.radius + 3);
-		}
-
-		for (const bullet of state.bullets) {
-			const screenX = worldToScreenX(bullet.x, layout);
-			const screenY = worldToScreenY(bullet.y, layout);
-			if (
-				screenX < layout.fieldX - 12 ||
-				screenX > layout.fieldX + layout.fieldWidth + 12 ||
-				screenY < layout.fieldY - 12 ||
-				screenY > layout.fieldY + layout.fieldHeight + 12
-			) {
-				continue;
-			}
-			const bombPulse =
-				bullet.stuckEnemyId === null ? 1 : 0.96 + Math.sin((BOMB_FUSE_SECONDS - bullet.stuckTimer) * 8) * 0.18;
-			const bulletColor =
-				bullet.stuckEnemyId === null
-					? 0x7dd3fc
-					: blendColors(0xfef08a, 0xf97316, clamp(1 - bullet.stuckTimer / BOMB_FUSE_SECONDS, 0, 1));
-			drawOutlinedCircle(
-				graphics,
-				screenX,
-				screenY,
-				bullet.radius * bombPulse,
-				bulletColor,
-				0.96,
-				1.5,
-			);
-			if (bullet.stuckEnemyId !== null) {
-				graphics.lineStyle(1, dimColor(PhaserLib, bulletColor, 0.28), 0.4);
-				graphics.strokeCircle(screenX, screenY, bullet.radius * bombPulse + 3);
-			}
-		}
-
-		for (const enemyIndex of visibleEnemyIndices) {
-			const enemy = state.enemies[enemyIndex];
-			if (!enemy) continue;
-			const screenX = worldToScreenX(enemy.x, layout);
-			const screenY = worldToScreenY(enemy.y, layout);
-			if (
-				screenX < layout.fieldX - enemy.radius - 16 ||
-				screenX > layout.fieldX + layout.fieldWidth + enemy.radius + 16 ||
-				screenY < layout.fieldY - enemy.radius - 16 ||
-				screenY > layout.fieldY + layout.fieldHeight + enemy.radius + 16
-			) {
-				continue;
-			}
-
-			const enemyColor =
-				enemy.flashTimer > 0 ? lightenColor(PhaserLib, enemy.color, 0.38) : enemy.color;
-			const polygonShape = getEnemyPolygonShape(enemy.shape);
-			if (!polygonShape) {
-				drawOutlinedCircle(
-					graphics,
-					screenX,
-					screenY,
-					enemy.radius,
-					enemyColor,
-					1,
-					2,
-				);
-			} else {
-				drawOutlinedXpShape(
-					graphics,
-					screenX,
-					screenY,
-					enemy.radius,
-					polygonShape,
-					state.timeSurvived * 0.35,
-					enemyColor,
-					1,
-					2,
-				);
-			}
-			graphics.fillStyle(0x020617, 0.92);
-			graphics.fillCircle(screenX - enemy.radius * 0.28, screenY - enemy.radius * 0.16, 1.8);
-			graphics.fillCircle(screenX + enemy.radius * 0.28, screenY - enemy.radius * 0.16, 1.8);
-			drawMouth(
-				graphics,
-				screenX,
-				screenY + enemy.radius * 0.22,
-				enemy.radius * 0.4,
-				overdriveActive,
-			);
-
-			if (enemy.hp < enemy.maxHp) {
-				const ratio = clamp(enemy.hp / enemy.maxHp, 0, 1);
-				const healthWidth = enemy.radius * 2.2;
-				const healthX = screenX - healthWidth / 2;
-				const healthY = screenY - enemy.radius - 10;
-				graphics.fillStyle(0x020617, 0.86);
-				graphics.fillRoundedRect(healthX, healthY, healthWidth, 6, 3);
-				graphics.fillStyle(ratio > 0.45 ? 0x4ade80 : 0xfb7185, 1);
-				graphics.fillRoundedRect(healthX, healthY, healthWidth * ratio, 6, 3);
-			}
-		}
-
-		const aimTarget = findClosestEnemy(visibleEnemyIndices);
-		const aimAngle = aimTarget
-			? Math.atan2(aimTarget.y - state.player.y, aimTarget.x - state.player.x)
-			: -Math.PI / 2;
-		const playerScreenX = worldToScreenX(state.player.x, layout);
-		const playerScreenY = worldToScreenY(state.player.y, layout);
-		const bulletColor = 0x7dd3fc;
-
-		if (auraStats) {
-			const auraColor = 0xfef3a1;
-			const auraRadius = auraStats.radius * auraPulse;
-			graphics.fillStyle(auraColor, 0.08 + pulse * 0.04);
-			graphics.fillCircle(playerScreenX, playerScreenY, auraRadius);
-			graphics.lineStyle(2, dimColor(PhaserLib, auraColor, 0.36), 0.34);
-			graphics.strokeCircle(playerScreenX, playerScreenY, auraRadius);
-			const innerCircles = Math.min(4, Math.max(1, state.abilities.aura));
-			for (let index = 1; index <= innerCircles; index += 1) {
-				const ratio = index / (innerCircles + 1);
-				graphics.lineStyle(1, dimColor(PhaserLib, auraColor, 0.46), 0.18 + ratio * 0.08);
-				graphics.strokeCircle(playerScreenX, playerScreenY, auraRadius * ratio);
-			}
-		}
-
-		if (orbitalStats) {
-			graphics.lineStyle(2, dimColor(PhaserLib, bulletColor, 0.38), 0.34);
-			graphics.strokeCircle(playerScreenX, playerScreenY, orbitalStats.radius);
-			for (const diamond of orbitalDiamonds) {
-				drawRhombus(
-					graphics,
-					worldToScreenX(diamond.x, layout),
-					worldToScreenY(diamond.y, layout),
-					6,
-					9,
-					diamond.angle,
-					bulletColor,
-					0.95,
-					1.5,
-				);
-				graphics.lineStyle(1, dimColor(PhaserLib, bulletColor, 0.52), 0.34);
-				graphics.strokeCircle(
-					worldToScreenX(diamond.x, layout),
-					worldToScreenY(diamond.y, layout),
-					10,
-				);
-			}
-		}
-
-		const gunColor = 0x94a3b8;
-		graphics.lineStyle(9, dimColor(PhaserLib, gunColor, 0.46), 0.98);
-		graphics.beginPath();
-		graphics.moveTo(playerScreenX, playerScreenY);
-		graphics.lineTo(
-			playerScreenX + Math.cos(aimAngle) * 22,
-			playerScreenY + Math.sin(aimAngle) * 22,
-		);
-		graphics.strokePath();
-		graphics.lineStyle(5, gunColor, 1);
-		graphics.beginPath();
-		graphics.moveTo(playerScreenX, playerScreenY);
-		graphics.lineTo(
-			playerScreenX + Math.cos(aimAngle) * 22,
-			playerScreenY + Math.sin(aimAngle) * 22,
-		);
-		graphics.strokePath();
-
-		const playerColor =
-			state.player.invulnerabilityTimer > 0
-				? overdriveActive
-					? 0xfdba74
-					: 0xf8fafc
-				: 0xe2e8f0;
-		drawOutlinedCircle(
-			graphics,
-			playerScreenX,
-			playerScreenY,
-			state.player.radius,
-			playerColor,
-			state.player.invulnerabilityTimer > 0 ? 0.9 : 1,
-			2,
-		);
-		if (state.shieldTimer > 0) {
-			const shieldPulse = 0.96 + Math.sin(state.timeSurvived * 6.5) * 0.05;
-			graphics.fillStyle(0xf8fafc, 0.06);
-			graphics.fillCircle(
-				playerScreenX,
-				playerScreenY,
-				(state.player.radius + 10) * shieldPulse,
-			);
-			graphics.lineStyle(2, 0xf8fafc, 0.45);
-			graphics.strokeCircle(
-				playerScreenX,
-				playerScreenY,
-				(state.player.radius + 10) * shieldPulse,
-			);
-			graphics.lineStyle(1, 0xbfdbfe, 0.36);
-			graphics.strokeCircle(
-				playerScreenX,
-				playerScreenY,
-				(state.player.radius + 14) * shieldPulse,
-			);
-		}
-		graphics.fillStyle(0x020617, 0.9);
-			graphics.fillCircle(playerScreenX - 5, playerScreenY - 4, 2.1);
-			graphics.fillCircle(playerScreenX + 5, playerScreenY - 4, 2.1);
-			drawMouth(graphics, playerScreenX, playerScreenY + 4, 5, overdriveActive, "down");
-
-		if (showHud) {
-			const bar = getXpBarMetrics(layout);
-			const fillWidth = Math.max(0, (bar.width - 6) * clamp(state.xp / state.nextLevelXp, 0, 1));
-			graphics.fillStyle(0x020617, 0.94);
-			graphics.fillRoundedRect(bar.x, bar.y, bar.width, bar.height, 10);
-			graphics.lineStyle(1, 0x475569, 0.88);
-			graphics.strokeRoundedRect(bar.x, bar.y, bar.width, bar.height, 10);
-			graphics.fillStyle(overdriveActive ? 0xf97316 : 0x22c55e, 1);
-			if (fillWidth > 0) {
-				if (fillWidth < 12) {
-					graphics.fillRect(bar.x + 3, bar.y + 3, fillWidth, bar.height - 6);
-				} else {
-					graphics.fillRoundedRect(bar.x + 3, bar.y + 3, fillWidth, bar.height - 6, 6);
-				}
-			}
-
-			for (let index = 0; index < state.player.maxLives; index += 1) {
-				drawHeart(
-					graphics,
-					layout.fieldX + 178 + index * 22,
-					layout.fieldY + 28,
-					16,
-					index < state.player.lives,
-				);
-			}
-		}
-
-		if (state.phase !== "playing" && state.phase !== "paused") {
-			graphics.fillStyle(0x020617, 0.82);
-			graphics.fillRect(layout.fieldX, layout.fieldY, layout.fieldWidth, layout.fieldHeight);
-		}
-
-		if (state.phase === "paused") {
-			graphics.fillStyle(0x020617, 0.62);
-			graphics.fillRect(layout.fieldX, layout.fieldY, layout.fieldWidth, layout.fieldHeight);
-		}
-
-		if (state.phase !== "playing") {
-			graphics.lineStyle(1, 0x3b82f6, 0.18);
-			graphics.lineBetween(
-				layout.fieldX + layout.fieldWidth * 0.18,
-				layout.fieldY + layout.fieldHeight * 0.3,
-				layout.fieldX + layout.fieldWidth * 0.82,
-				layout.fieldY + layout.fieldHeight * 0.3,
-			);
-			graphics.lineBetween(
-				layout.fieldX + layout.fieldWidth * 0.18,
-				layout.fieldY + layout.fieldHeight * 0.7,
-				layout.fieldX + layout.fieldWidth * 0.82,
-				layout.fieldY + layout.fieldHeight * 0.7,
-			);
-		}
-	};
-
-	const updateGame = (scene: PhaserScene, dt: number) => {
-		const frameDt = Math.min(dt, 0.05);
-		cullingFrameId += 1;
-		xpOrbCullingFrame = -1;
-		state.player.invulnerabilityTimer = Math.max(0, state.player.invulnerabilityTimer - frameDt);
-		state.shieldTimer = Math.max(0, state.shieldTimer - frameDt);
-		state.shieldCooldownTimer = Math.max(0, state.shieldCooldownTimer - frameDt);
-		state.screenFlash = Math.max(0, state.screenFlash - frameDt * 1.8);
-		state.bannerTimer = Math.max(0, state.bannerTimer - frameDt);
-
-		const spacePressed = Boolean(
-			keys?.SPACE && PhaserLib.Input.Keyboard.JustDown(keys.SPACE),
-		);
-		const actionPressed = Boolean(
-			spacePressed || (keys?.ENTER && PhaserLib.Input.Keyboard.JustDown(keys.ENTER)),
-		);
-		const restartPressed = Boolean(keys?.R && PhaserLib.Input.Keyboard.JustDown(keys.R));
-		const pausePressed = Boolean(
-			(keys?.P && PhaserLib.Input.Keyboard.JustDown(keys.P)) || spacePressed,
-		);
-
-		updateDamageLabels(frameDt, scene);
-
-		if (state.phase === "start") {
-			if (actionPressed || restartRequested) beginRun(scene);
-			updateHud(scene);
-			drawScene(scene);
-			return;
-		}
-
-		if (state.phase === "gameOver") {
-			if (actionPressed || restartPressed || restartRequested) {
-				resetGame(scene);
-				beginRun(scene);
-			}
-			updateHud(scene);
-			drawScene(scene);
-			return;
-		}
-
-		if (state.phase === "paused") {
-			if (pausePressed || restartRequested) {
-				togglePause(scene);
-			}
-			updateHud(scene);
-			drawScene(scene);
-			return;
-		}
-
-		if (pausePressed) {
-			togglePause(scene);
-			updateHud(scene);
-			drawScene(scene);
-			return;
-		}
-
-		if (restartPressed) {
-			resetGame(scene);
-			beginRun(scene);
-			return;
-		}
-
-		const moveX =
-			(cursors?.left.isDown || keys?.A.isDown ? -1 : 0) +
-			(cursors?.right.isDown || keys?.D.isDown ? 1 : 0);
-		const moveY =
-			(cursors?.up.isDown || keys?.W.isDown ? -1 : 0) +
-			(cursors?.down.isDown || keys?.S.isDown ? 1 : 0);
-		const moveLength = Math.hypot(moveX, moveY) || 1;
-
-		if (moveX > 0) state.lastHorizontalDirection = 1;
-		if (moveX < 0) state.lastHorizontalDirection = -1;
-
-		state.player.x = clamp(
-			state.player.x + (moveX / moveLength) * state.player.speed * frameDt,
-			state.player.radius,
-			state.worldWidth - state.player.radius,
-		);
-		state.player.y = clamp(
-			state.player.y + (moveY / moveLength) * state.player.speed * frameDt,
-			state.player.radius,
-			state.worldHeight - state.player.radius,
-		);
-		syncCamera(scene);
-		state.timeSurvived += frameDt;
-
-		const trailStats = getPoisonTrailStats(state);
-		if (trailStats && (moveX !== 0 || moveY !== 0)) {
-			state.trailSpawnTimer -= frameDt;
-			if (state.trailSpawnTimer <= 0) {
-				state.trailClouds.push({
-					x: state.player.x - (moveX / moveLength) * state.player.radius * 0.9,
-					y: state.player.y - (moveY / moveLength) * state.player.radius * 0.9,
-					radius: trailStats.radius,
-					ttl: trailStats.duration,
-					maxTtl: trailStats.duration,
-					damage: trailStats.damage,
-					spin: PhaserLib.Math.FloatBetween(-1.1, 1.1),
-				});
-				state.trailSpawnTimer = trailStats.spawnInterval;
-			}
-		} else if (!trailStats) {
-			state.trailSpawnTimer = 0;
-		}
-
-		for (let index = state.trailClouds.length - 1; index >= 0; index -= 1) {
-			const cloud = state.trailClouds[index];
-			cloud.ttl -= frameDt;
-			cloud.radius += frameDt * 2;
-			if (cloud.ttl <= 0) {
-				state.trailClouds.splice(index, 1);
-			}
-		}
-
-		for (let index = state.waterPools.length - 1; index >= 0; index -= 1) {
-			const pool = state.waterPools[index];
-			pool.ttl -= frameDt;
-			if (pool.ttl <= 0) {
-				state.waterPools.splice(index, 1);
-			}
-		}
-
-		for (let index = state.particles.length - 1; index >= 0; index -= 1) {
-			const particle = state.particles[index];
-			particle.ttl -= frameDt;
-			particle.x += particle.vx * frameDt;
-			particle.y += particle.vy * frameDt;
-			particle.vx *= 0.96;
-			particle.vy *= 0.96;
-			if (particle.shrink) particle.radius = Math.max(0.3, particle.radius - frameDt * 3.4);
-			if (particle.ttl <= 0) {
-				state.particles.splice(index, 1);
-			}
-		}
-
-		for (let index = state.explosions.length - 1; index >= 0; index -= 1) {
-			const explosion = state.explosions[index];
-			explosion.ttl -= frameDt;
-			if (explosion.ttl <= 0) {
-				state.explosions.splice(index, 1);
-			}
-		}
-
-		if (
-			state.overdriveUntil <= state.timeSurvived &&
-			state.timeSurvived >= state.overdriveCooldownUntil &&
-			state.kills >= state.nextOverdriveKillMilestone
-		) {
-			triggerOverdrive();
-		}
-
-		if (
-			state.timeSurvived >= state.nextBossSpawnTime &&
-			!state.enemies.some((enemy) => enemy.kind === "boss")
-		) {
-			createEnemy(scene, "boss");
-			state.nextBossSpawnTime += 58 + state.level * 1.6 + PhaserLib.Math.Between(14, 28);
-		}
-
-		state.spawnTimer -= frameDt;
-		if (state.spawnTimer <= 0) {
-			const intensity =
-				1 +
-				Math.floor(getEnemyPressure(state) / 9) +
-				Math.floor(state.timeSurvived / 120);
-			const enemiesPerWave = clamp(
-				1 + Math.floor(Math.max(0, intensity - state.enemies.length / 10)),
-				1,
-				4,
-			);
-			for (let index = 0; index < enemiesPerWave; index += 1) {
-				createEnemy(scene);
-			}
-			state.spawnTimer = clamp(
-				1.54 - getEnemyPressure(state) * 0.011 - Math.min(state.timeSurvived, 240) * 0.0009,
-				0.48,
-				1.54,
-			);
-		}
-
-		const activeEnemyIndices = getActiveEnemyIndices(scene);
-		const holyWaterStats = getHolyWaterStats(state);
-		if (holyWaterStats && activeEnemyIndices.length > 0) {
-			state.waterTimer -= frameDt;
-			if (state.waterTimer <= 0) {
-				const target = findClosestEnemy(activeEnemyIndices) ?? findClosestEnemy();
-				if (target) {
-					for (let index = 0; index < holyWaterStats.pools; index += 1) {
-						const angle = PhaserLib.Math.FloatBetween(0, TAU);
-						const distance = PhaserLib.Math.FloatBetween(0, holyWaterStats.scatter);
-						const poolX = clamp(
-							target.x + Math.cos(angle) * distance,
-							24,
-							state.worldWidth - 24,
-						);
-						const poolY = clamp(
-							target.y + Math.sin(angle) * distance * 0.72,
-							24,
-							state.worldHeight - 24,
-						);
-						state.waterPools.push({
-							x: poolX,
-							y: poolY,
-							radius: holyWaterStats.radius,
-							ttl: holyWaterStats.duration,
-							maxTtl: holyWaterStats.duration,
-							damage: holyWaterStats.damage,
-							spin: PhaserLib.Math.FloatBetween(-1.4, 1.4),
-						});
-						emitParticles(poolX, poolY, 0x93c5fd, 5, {
-							speedMin: 16,
-							speedMax: 46,
-							radiusMin: 1,
-							radiusMax: 2.5,
-							ttlMin: 0.1,
-							ttlMax: 0.24,
-							alpha: 0.78,
-						});
-					}
-				}
-				state.waterTimer = holyWaterStats.cooldown;
-			}
-		} else {
-			state.waterTimer = 0;
-		}
-
-		const bubbleShieldStats = getBubbleShieldStats(state);
-		if (bubbleShieldStats) {
-			if (state.shieldTimer <= 0 && state.shieldCooldownTimer <= 0) {
-				state.shieldTimer = bubbleShieldStats.duration;
-				state.shieldCooldownTimer = bubbleShieldStats.cooldown;
-				emitParticles(state.player.x, state.player.y, 0xf8fafc, 10, {
-					speedMin: 16,
-					speedMax: 52,
-					radiusMin: 1,
-					radiusMax: 2.6,
-					ttlMin: 0.12,
-					ttlMax: 0.26,
-					alpha: 0.8,
-				});
-			}
-		} else {
-			state.shieldTimer = 0;
-			state.shieldCooldownTimer = 0;
-		}
-
-		state.player.shotTimer -= frameDt;
-		if (state.player.shotTimer <= 0 && activeEnemyIndices.length > 0) {
-			const burstCount = getBurstCount(state);
-			const burstSpacing = getBurstSpacingSeconds(state);
-			for (let index = 0; index < burstCount; index += 1) {
-				state.pendingBursts.push({ delay: index * burstSpacing });
-			}
-			state.player.shotTimer = getShotCooldownSeconds(state);
-		}
-
-		for (let index = state.pendingBursts.length - 1; index >= 0; index -= 1) {
-			state.pendingBursts[index].delay -= frameDt;
-			if (state.pendingBursts[index].delay <= 0) {
-				fireBurst(activeEnemyIndices);
-				state.pendingBursts.splice(index, 1);
-			}
-		}
-
-		const novaBurstStats = getNovaBurstStats(state);
-		if (novaBurstStats) {
-			state.novaTimer -= frameDt;
-			if (state.novaTimer <= 0) {
-				for (let index = 0; index < novaBurstStats.projectiles; index += 1) {
-					const angle = (TAU * index) / novaBurstStats.projectiles;
-					state.bullets.push({
-						x: state.player.x + Math.cos(angle) * (state.player.radius + 6),
-						y: state.player.y + Math.sin(angle) * (state.player.radius + 6),
-						vx: Math.cos(angle) * 420,
-						vy: Math.sin(angle) * 420,
-						radius: 3.6,
-						damage: novaBurstStats.damage,
-						life: novaBurstStats.life,
-						extraHitsRemaining: 0,
-						ricochetsRemaining: 0,
-						hitEnemyIds: [],
-						stuckEnemyId: null,
-						stuckTimer: 0,
-						stuckOffsetX: 0,
-						stuckOffsetY: 0,
-					});
-				}
-				emitParticles(state.player.x, state.player.y, 0xc084fc, 10, {
-					speedMin: 18,
-					speedMax: 56,
-					radiusMin: 1,
-					radiusMax: 2.8,
-					ttlMin: 0.1,
-					ttlMax: 0.22,
-					alpha: 0.75,
-				});
-				state.novaTimer = novaBurstStats.cooldown;
-			}
-		} else {
-			state.novaTimer = 0;
-		}
-
-		const spiralShotsStats = getSpiralShotsStats(state);
-		if (spiralShotsStats) {
-			state.spiralTimer -= frameDt;
-			if (state.spiralTimer <= 0) {
-				const baseAngle = state.timeSurvived * 2.4;
-				for (let pairIndex = 0; pairIndex < spiralShotsStats.pairs; pairIndex += 1) {
-					const pairOffset = (Math.PI / Math.max(spiralShotsStats.pairs, 1)) * pairIndex;
-					for (const angle of [baseAngle + pairOffset, baseAngle + pairOffset + Math.PI]) {
-						state.bullets.push({
-							x: state.player.x + Math.cos(angle) * (state.player.radius + 8),
-							y: state.player.y + Math.sin(angle) * (state.player.radius + 8),
-							vx: Math.cos(angle) * spiralShotsStats.speed,
-							vy: Math.sin(angle) * spiralShotsStats.speed,
-							radius: 3.4,
-							damage: spiralShotsStats.damage,
-							life: spiralShotsStats.life,
-							extraHitsRemaining: 0,
-							ricochetsRemaining: 0,
-							hitEnemyIds: [],
-							stuckEnemyId: null,
-							stuckTimer: 0,
-							stuckOffsetX: 0,
-							stuckOffsetY: 0,
-						});
-					}
-				}
-				emitParticles(state.player.x, state.player.y, 0x93c5fd, 8, {
-					speedMin: 20,
-					speedMax: 54,
-					radiusMin: 1,
-					radiusMax: 2.4,
-					ttlMin: 0.08,
-					ttlMax: 0.22,
-					alpha: 0.72,
-				});
-				state.spiralTimer = spiralShotsStats.cooldown;
-			}
-		} else {
-			state.spiralTimer = 0;
-		}
-
-		for (let bulletIndex = state.bullets.length - 1; bulletIndex >= 0; bulletIndex -= 1) {
-			const bullet = state.bullets[bulletIndex];
-			if (bullet.stuckEnemyId !== null) {
-				bullet.stuckTimer -= frameDt;
-				continue;
-			}
-
-			bullet.x += bullet.vx * frameDt;
-			bullet.y += bullet.vy * frameDt;
-			bullet.life -= frameDt;
-
-			const removeBullet =
-				bullet.life <= 0 ||
-				bullet.x < -240 ||
-				bullet.x > state.worldWidth + 240 ||
-				bullet.y < -180 ||
-				bullet.y > state.worldHeight + 180;
-
-			if (removeBullet) {
-				emitParticles(bullet.x, bullet.y, 0x7dd3fc, 2, {
-					speedMin: 12,
-					speedMax: 30,
-					radiusMin: 0.8,
-					radiusMax: 1.8,
-					ttlMin: 0.06,
-					ttlMax: 0.14,
-					alpha: 0.45,
-				});
-				state.bullets.splice(bulletIndex, 1);
-			}
-		}
-
-		const layout = getLayout(scene);
-		for (const enemy of state.enemies) {
-			enemy.flashTimer = Math.max(0, enemy.flashTimer - frameDt);
-			enemy.auraTickTimer = Math.max(0, enemy.auraTickTimer - frameDt);
-			enemy.trailTickTimer = Math.max(0, enemy.trailTickTimer - frameDt);
-			enemy.waterTickTimer = Math.max(0, enemy.waterTickTimer - frameDt);
-			enemy.orbitalHitTimer = Math.max(0, enemy.orbitalHitTimer - frameDt);
-			const angle = Math.atan2(state.player.y - enemy.y, state.player.x - enemy.x);
-			const horizontalGap = Math.abs(state.player.x - enemy.x);
-			const catchUpMultiplier =
-				horizontalGap > layout.fieldWidth * 0.55
-					? 1 + clamp((horizontalGap - layout.fieldWidth * 0.55) / layout.fieldWidth, 0, 0.65)
-					: 1;
-			enemy.x += Math.cos(angle) * enemy.speed * catchUpMultiplier * frameDt;
-			enemy.y += Math.sin(angle) * enemy.speed * catchUpMultiplier * frameDt;
-			recycleEnemyIfLagging(enemy, scene);
-		}
-
-		let enemyGrid = buildEnemyGrid(activeEnemyIndices);
-		for (const enemyIndex of activeEnemyIndices) {
-			const enemy = state.enemies[enemyIndex];
-			if (!enemy) continue;
-			const nearbyEnemyIndices: number[] = [];
-			collectNearbyEnemyIndices(enemyGrid, enemy.x, enemy.y, nearbyEnemyIndices);
-			for (const otherIndex of nearbyEnemyIndices) {
-				if (otherIndex <= enemyIndex) continue;
-				const other = state.enemies[otherIndex];
-				if (!other) continue;
-				const dx = other.x - enemy.x;
-				const dy = other.y - enemy.y;
-				const minDistance = enemy.radius + other.radius + 4;
-				const distanceSq = dx * dx + dy * dy;
-				if (distanceSq <= 0.0001 || distanceSq >= minDistance * minDistance) continue;
-				const distance = Math.sqrt(distanceSq);
-				const overlap = minDistance - distance;
-				const nx = dx / distance;
-				const ny = dy / distance;
-				const push = overlap * 0.5;
-				enemy.x -= nx * push;
-				enemy.y -= ny * push;
-				other.x += nx * push;
-				other.y += ny * push;
-			}
-		}
-
-		for (const enemyIndex of activeEnemyIndices) {
-			const enemy = state.enemies[enemyIndex];
-			if (!enemy) continue;
-			enemy.x = clamp(enemy.x, -80, state.worldWidth + 80);
-			enemy.y = clamp(enemy.y, -80, state.worldHeight + 80);
-		}
-
-		for (const bullet of state.bullets) {
-			if (bullet.stuckEnemyId === null) continue;
-			const enemy = findEnemyById(bullet.stuckEnemyId);
-			if (!enemy || enemy.hp <= 0) {
-				bullet.stuckTimer = 0;
-				continue;
-			}
-			bullet.x = enemy.x + bullet.stuckOffsetX;
-			bullet.y = enemy.y + bullet.stuckOffsetY;
-		}
-
-		enemyGrid = buildEnemyGrid(activeEnemyIndices);
-		const defeatedEnemyIds = new Set<number>();
-		const bombShotStats = getBombShotStats(state);
-		const thornsStats = getThornsStats(state);
-		const pruneDefeatedEnemies = () => {
-			if (defeatedEnemyIds.size > 0) {
-				state.enemies = state.enemies.filter((enemy) => !defeatedEnemyIds.has(enemy.id));
-			}
-		};
-		const getDamageTint = (crit: boolean) =>
-			crit ? blendColors(0xf97316, 0xfacc15, 0.34) : 0xe2e8f0;
-		const defeatEnemy = (enemy: Enemy) => {
-			if (defeatedEnemyIds.has(enemy.id)) return;
-			defeatedEnemyIds.add(enemy.id);
-			emitParticles(enemy.x, enemy.y, enemy.color, enemy.elite ? 14 : 10, {
-				speedMin: 28,
-				speedMax: enemy.elite ? 118 : 92,
-				radiusMin: 1.4,
-				radiusMax: enemy.elite ? 4.6 : 3.8,
-				ttlMin: 0.18,
-				ttlMax: enemy.elite ? 0.46 : 0.34,
-				alpha: 0.9,
-			});
-			const rewardShape = getEnemyPolygonShape(enemy.shape) ?? getXpShape(state.level);
-			spawnXp(enemy.x, enemy.y, {
-				elite: enemy.elite,
-				tier: enemy.kind === "boss" ? "boss" : enemy.kind === "rare" ? "rare" : "normal",
-				grantsPerk: enemy.kind === "boss",
-				forcedShape: rewardShape,
-				valueMultiplier:
-					enemy.kind === "boss" ? 3.6 : enemy.kind === "rare" ? 2.2 : enemy.kind === "tank" ? 1.25 : 1,
-			});
-			xpOrbCullingFrame = -1;
-			state.kills += 1;
-		};
-		const applyEnemyDamage = (
-			enemy: Enemy,
-			damageAmount: number,
-			floatingText?: {
-				text?: string;
-				tint?: number;
-				size?: number;
-				ttl?: number;
-				velocityY?: number;
-				particleColor?: number;
-				particleCount?: number;
-			},
-		) => {
-			if (enemy.hp <= 0 || defeatedEnemyIds.has(enemy.id)) return;
-			const roundedDamage = Math.max(1, Math.round(damageAmount));
-			const damageDone = Math.min(enemy.hp, roundedDamage);
-			enemy.hp -= roundedDamage;
-			enemy.flashTimer = 0.08;
-			state.totalDamage += damageDone;
-			if (floatingText?.text && floatingText.tint !== undefined) {
-				addCombatText(
-					scene,
-					enemy.x,
-					enemy.y - enemy.radius * 0.3,
-					floatingText.text,
-					floatingText.tint,
-					floatingText.size,
-					floatingText.ttl,
-					floatingText.velocityY,
-				);
-			}
-			emitParticles(
-				enemy.x,
-				enemy.y,
-				floatingText?.particleColor ?? floatingText?.tint ?? enemy.color,
-				floatingText?.particleCount ?? 3,
-				{
-				speedMin: 14,
-				speedMax: 44,
-				radiusMin: 1,
-				radiusMax: 2.4,
-				ttlMin: 0.08,
-				ttlMax: 0.18,
-				alpha: 0.72,
-				},
-			);
-			if (enemy.hp <= 0) {
-				defeatEnemy(enemy);
-			}
-		};
-		const armBombShot = (bullet: Bullet, enemy: Enemy) => {
-			if (!bombShotStats) return false;
-			const angle = Math.atan2(bullet.vy, bullet.vx);
-			const embedDistance = Math.max(2, enemy.radius * 0.38);
-			bullet.stuckEnemyId = enemy.id;
-			bullet.stuckTimer = bombShotStats.fuse;
-			bullet.stuckOffsetX = Math.cos(angle) * embedDistance;
-			bullet.stuckOffsetY = Math.sin(angle) * embedDistance;
-			bullet.vx = 0;
-			bullet.vy = 0;
-			bullet.x = enemy.x + bullet.stuckOffsetX;
-			bullet.y = enemy.y + bullet.stuckOffsetY;
-			emitParticles(bullet.x, bullet.y, 0xf59e0b, 4, {
-				speedMin: 12,
-				speedMax: 36,
-				radiusMin: 0.8,
-				radiusMax: 2.2,
-				ttlMin: 0.08,
-				ttlMax: 0.2,
-				alpha: 0.72,
-			});
-			return true;
-		};
-		const detonateBombShot = (bullet: Bullet) => {
-			if (!bombShotStats) return;
-			state.explosions.push({
-				x: bullet.x,
-				y: bullet.y,
-				maxRadius: bombShotStats.radius,
-				ttl: 0.24,
-				maxTtl: 0.24,
-				color: 0xf97316,
-			});
-			emitParticles(bullet.x, bullet.y, 0xf97316, 12, {
-				speedMin: 28,
-				speedMax: 96,
-				radiusMin: 1.2,
-				radiusMax: 3.4,
-				ttlMin: 0.12,
-				ttlMax: 0.28,
-				alpha: 0.85,
-			});
-			for (const enemy of state.enemies) {
-				if (enemy.hp <= 0 || defeatedEnemyIds.has(enemy.id)) continue;
-				if (!circleHit(bullet.x, bullet.y, bombShotStats.radius, enemy.x, enemy.y, enemy.radius)) continue;
-				const roundedDamage = Math.max(1, Math.round(bombShotStats.damage));
-				applyEnemyDamage(enemy, bombShotStats.damage, {
-					text: `${roundedDamage}`,
-					tint: 0xf97316,
-					size: 13,
-					ttl: 0.34,
-					velocityY: 28,
-					particleColor: 0xf59e0b,
-					particleCount: 5,
-				});
-			}
-		};
-		const findRicochetTarget = (sourceEnemy: Enemy, hitEnemyIds: number[]) => {
-			let closestEnemy: Enemy | null = null;
-			let closestDistance = 260 * 260;
-			for (const enemy of state.enemies) {
-				if (
-					enemy.id === sourceEnemy.id ||
-					enemy.hp <= 0 ||
-					defeatedEnemyIds.has(enemy.id) ||
-					hitEnemyIds.includes(enemy.id)
-				) {
-					continue;
-				}
-				const dx = enemy.x - sourceEnemy.x;
-				const dy = enemy.y - sourceEnemy.y;
-				const distance = dx * dx + dy * dy;
-				if (distance < closestDistance) {
-					closestDistance = distance;
-					closestEnemy = enemy;
-				}
-			}
-			return closestEnemy;
-		};
-		const chainLightningStats = getChainLightningStats(state);
-		const arcChainLightning = (sourceEnemy: Enemy, baseDamage: number, hitEnemyIds: number[]) => {
-			if (!chainLightningStats) return;
-			const visitedIds = new Set<number>([sourceEnemy.id, ...hitEnemyIds]);
-			const candidates = state.enemies
-				.filter((enemy) => {
-					if (enemy.hp <= 0 || defeatedEnemyIds.has(enemy.id) || visitedIds.has(enemy.id)) {
-						return false;
-					}
-					const dx = enemy.x - sourceEnemy.x;
-					const dy = enemy.y - sourceEnemy.y;
-					return dx * dx + dy * dy <= chainLightningStats.range * chainLightningStats.range;
-				})
-				.sort((left, right) => {
-					const leftDistance = (left.x - sourceEnemy.x) ** 2 + (left.y - sourceEnemy.y) ** 2;
-					const rightDistance = (right.x - sourceEnemy.x) ** 2 + (right.y - sourceEnemy.y) ** 2;
-					return leftDistance - rightDistance;
-				})
-				.slice(0, chainLightningStats.chains);
-			candidates.forEach((enemy, index) => {
-				const damage = Math.max(
-					1,
-					baseDamage * chainLightningStats.damageMultiplier * (1 - index * 0.12),
-				);
-				emitParticles(enemy.x, enemy.y, 0x93c5fd, 4, {
-					speedMin: 18,
-					speedMax: 62,
-					radiusMin: 0.9,
-					radiusMax: 2.2,
-					ttlMin: 0.08,
-					ttlMax: 0.18,
-					alpha: 0.72,
-				});
-				applyEnemyDamage(enemy, damage, {
-					text: `${Math.max(1, Math.round(damage))}`,
-					tint: 0x93c5fd,
-					size: 13,
-					ttl: 0.32,
-					velocityY: 30,
-					particleColor: 0x93c5fd,
-					particleCount: 4,
-				});
-			});
-		};
-		const auraStats = getAuraStats(state);
-		if (auraStats) {
-			for (const enemyIndex of activeEnemyIndices) {
-				const enemy = state.enemies[enemyIndex];
-				if (
-					!enemy ||
-					enemy.auraTickTimer > 0 ||
-					defeatedEnemyIds.has(enemy.id) ||
-					!circleHit(
-						state.player.x,
-						state.player.y,
-						auraStats.radius,
-						enemy.x,
-						enemy.y,
-						enemy.radius,
-					)
-				) {
-					continue;
-				}
-				applyEnemyDamage(enemy, auraStats.damage);
-				enemy.auraTickTimer = auraStats.tickInterval;
-			}
-		}
-		const orbitalStats = getOrbitalStats(state);
-		const orbitalDiamonds = orbitalStats ? getOrbitalDiamonds() : [];
-		if (orbitalStats) {
-			for (const enemyIndex of activeEnemyIndices) {
-				const enemy = state.enemies[enemyIndex];
-				if (!enemy || enemy.orbitalHitTimer > 0 || defeatedEnemyIds.has(enemy.id)) continue;
-				for (const diamond of orbitalDiamonds) {
-					if (!circleHit(diamond.x, diamond.y, 8, enemy.x, enemy.y, enemy.radius)) continue;
-					applyEnemyDamage(enemy, orbitalStats.damage);
-					enemy.orbitalHitTimer = orbitalStats.hitCooldown;
-					break;
-				}
-			}
-		}
-		if (state.trailClouds.length > 0) {
-			for (const enemyIndex of activeEnemyIndices) {
-				const enemy = state.enemies[enemyIndex];
-				if (!enemy || enemy.trailTickTimer > 0 || defeatedEnemyIds.has(enemy.id)) continue;
-				for (const cloud of state.trailClouds) {
-					if (!circleHit(cloud.x, cloud.y, cloud.radius, enemy.x, enemy.y, enemy.radius)) continue;
-					applyEnemyDamage(enemy, cloud.damage);
-					enemy.trailTickTimer = 0.34;
-					break;
-				}
-			}
-		}
-		if (state.waterPools.length > 0 && holyWaterStats) {
-			for (const enemyIndex of activeEnemyIndices) {
-				const enemy = state.enemies[enemyIndex];
-				if (!enemy || enemy.waterTickTimer > 0 || defeatedEnemyIds.has(enemy.id)) continue;
-				for (const pool of state.waterPools) {
-					if (!circleHit(pool.x, pool.y, pool.radius, enemy.x, enemy.y, enemy.radius)) continue;
-					applyEnemyDamage(enemy, pool.damage, {
-						particleColor: 0x93c5fd,
-						particleCount: 4,
-					});
-					enemy.waterTickTimer = holyWaterStats.tickInterval;
-					break;
-				}
-			}
-		}
-
-		for (let bulletIndex = state.bullets.length - 1; bulletIndex >= 0; bulletIndex -= 1) {
-			const bullet = state.bullets[bulletIndex];
-			if (bullet.stuckEnemyId !== null) {
-				if (bullet.stuckTimer <= 0) {
-					detonateBombShot(bullet);
-					state.bullets.splice(bulletIndex, 1);
-				}
-				continue;
-			}
-
-			let removeBullet = false;
-			const nearbyEnemyIndices: number[] = [];
-			collectNearbyEnemyIndices(enemyGrid, bullet.x, bullet.y, nearbyEnemyIndices);
-
-			for (const enemyIndex of nearbyEnemyIndices) {
-				if (removeBullet) break;
-				const enemy = state.enemies[enemyIndex];
-				if (!enemy || enemy.hp <= 0 || defeatedEnemyIds.has(enemy.id)) continue;
-				if (bullet.hitEnemyIds.includes(enemy.id)) continue;
-				if (!circleHit(bullet.x, bullet.y, bullet.radius, enemy.x, enemy.y, enemy.radius)) continue;
-
-				bullet.hitEnemyIds.push(enemy.id);
-				const crit = Math.random() < getCritChance(state);
-				const damage = bullet.damage * (crit ? getCritDamageMultiplier(state) : 1);
-				const roundedDamage = Math.max(1, Math.round(damage));
-				const damageTint = getDamageTint(crit);
-				applyEnemyDamage(enemy, damage, {
-					text: `${roundedDamage}`,
-					tint: damageTint,
-					size: crit ? 18 : 15,
-					ttl: crit ? 0.52 : 0.45,
-					velocityY: crit ? 42 : 34,
-					particleColor: crit ? 0xf97316 : 0x7dd3fc,
-					particleCount: crit ? 7 : 4,
-				});
-				if (chainLightningStats) {
-					arcChainLightning(enemy, roundedDamage, bullet.hitEnemyIds);
-				}
-
-				if (bullet.extraHitsRemaining > 0) {
-					bullet.extraHitsRemaining -= 1;
-				} else if (bullet.ricochetsRemaining > 0) {
-					const nextTarget = findRicochetTarget(enemy, bullet.hitEnemyIds);
-					if (nextTarget) {
-						bullet.ricochetsRemaining -= 1;
-						bullet.x = enemy.x;
-						bullet.y = enemy.y;
-						const angle = Math.atan2(nextTarget.y - enemy.y, nextTarget.x - enemy.x);
-						bullet.vx = Math.cos(angle) * 560;
-						bullet.vy = Math.sin(angle) * 560;
-						bullet.life = Math.max(bullet.life, 0.35);
-					} else {
-						if (armBombShot(bullet, enemy)) {
-							break;
-						}
-						removeBullet = true;
-					}
-				} else {
-					if (armBombShot(bullet, enemy)) {
-						break;
-					}
-					removeBullet = true;
-				}
-			}
-
-			if (removeBullet) {
-				state.bullets.splice(bulletIndex, 1);
-			}
-		}
-
-		pruneDefeatedEnemies();
-
-		const collisionEnemyIndices = getActiveEnemyIndices(scene);
-		for (let activeIndex = collisionEnemyIndices.length - 1; activeIndex >= 0; activeIndex -= 1) {
-			const enemyIndex = collisionEnemyIndices[activeIndex];
-			const enemy = state.enemies[enemyIndex];
-			if (
-				enemy &&
-				state.player.invulnerabilityTimer <= 0 &&
-				state.shieldTimer <= 0 &&
-				circleHit(state.player.x, state.player.y, state.player.radius, enemy.x, enemy.y, enemy.radius)
-			) {
-				if (Math.random() < getDodgeChance(state)) {
-					state.player.invulnerabilityTimer = 0.35;
-					state.screenFlash = Math.max(state.screenFlash, 0.18);
-					addCombatText(
-						scene,
-						state.player.x,
-						state.player.y - state.player.radius - 10,
-						"DODGE",
-						0x93c5fd,
-						13,
-						0.38,
-						28,
-					);
-					const pushAngle = Math.atan2(enemy.y - state.player.y, enemy.x - state.player.x);
-					enemy.x += Math.cos(pushAngle) * 34;
-					enemy.y += Math.sin(pushAngle) * 34;
-					if (thornsStats) {
-						for (const otherEnemy of state.enemies) {
-							if (
-								otherEnemy.hp <= 0 ||
-								defeatedEnemyIds.has(otherEnemy.id) ||
-								!circleHit(
-									state.player.x,
-									state.player.y,
-									thornsStats.radius,
-									otherEnemy.x,
-									otherEnemy.y,
-									otherEnemy.radius,
-								)
-							) {
-								continue;
-							}
-							applyEnemyDamage(otherEnemy, thornsStats.damage);
-						}
-					}
-					continue;
-				}
-				state.player.lives -= 1;
-				state.player.invulnerabilityTimer = 1;
-				state.screenFlash = 0.9;
-				emitParticles(state.player.x, state.player.y, 0xf8fafc, 12, {
-					speedMin: 24,
-					speedMax: 100,
-					radiusMin: 1.2,
-					radiusMax: 4,
-					ttlMin: 0.14,
-					ttlMax: 0.32,
-					alpha: 0.85,
-				});
-				emitParticles(state.player.x, state.player.y, enemy.color, 6, {
-					speedMin: 18,
-					speedMax: 82,
-					radiusMin: 1,
-					radiusMax: 3,
-					ttlMin: 0.1,
-					ttlMax: 0.26,
-					alpha: 0.8,
-				});
-				if (thornsStats) {
-					for (const otherEnemy of state.enemies) {
-						if (
-							otherEnemy.hp <= 0 ||
-							defeatedEnemyIds.has(otherEnemy.id) ||
-							!circleHit(
-								state.player.x,
-								state.player.y,
-								thornsStats.radius,
-								otherEnemy.x,
-								otherEnemy.y,
-								otherEnemy.radius,
-							)
-						) {
-							continue;
-						}
-						applyEnemyDamage(otherEnemy, thornsStats.damage);
-					}
-				}
-				state.player.lives = Math.max(0, state.player.lives - (enemy.damage - 1));
-				state.enemies.splice(enemyIndex, 1);
-				if (state.player.lives <= 0) {
-					state.player.lives = 0;
-					state.phase = "gameOver";
-					state.bannerTimer = 0;
-					break;
-				}
-			}
-		}
-
-		if (state.shieldTimer > 0) {
-			for (const enemyIndex of collisionEnemyIndices) {
-				const enemy = state.enemies[enemyIndex];
-				if (
-					enemy &&
-					circleHit(state.player.x, state.player.y, state.player.radius + 10, enemy.x, enemy.y, enemy.radius)
-				) {
-					const pushAngle = Math.atan2(enemy.y - state.player.y, enemy.x - state.player.x);
-					enemy.x += Math.cos(pushAngle) * 28;
-					enemy.y += Math.sin(pushAngle) * 28;
-				}
-			}
-		}
-
-		pruneDefeatedEnemies();
-
-		rebuildXpOrbCulling(scene);
-		for (let pointer = xpOrbIndicesForUpdate.length - 1; pointer >= 0; pointer -= 1) {
-			const index = xpOrbIndicesForUpdate[pointer];
-			const orb = state.xpOrbs[index];
-			if (!orb) continue;
-			const dx = state.player.x - orb.x;
-			const dy = state.player.y - orb.y;
-			const distance = Math.hypot(dx, dy) || 1;
-			const magnetRadius = getMagnetRadius(state);
-			if (distance < magnetRadius) {
-				const pullSpeed = 140 + (magnetRadius - distance) * 2.2;
-				orb.x += (dx / distance) * pullSpeed * frameDt;
-				orb.y += (dy / distance) * pullSpeed * frameDt;
-			}
-			if (distance <= state.player.radius + orb.radius + 4) {
-				state.xp += Math.max(1, Math.round(orb.value * getXpGainMultiplier(state)));
-				if (orb.grantsPerk) {
-					const perkLabel = upgradePerk();
-					pushBanner(`Boss drop: ${perkLabel}`, 2.8);
-				}
-				state.xpOrbs.splice(index, 1);
-				xpOrbCullingFrame = -1;
-			}
-		}
-
-		if (xpOrbCullingFrame !== cullingFrameId) rebuildXpOrbCulling(scene);
-
-		levelUpIfNeeded();
-		updateHud(scene);
-		drawScene(scene);
-	};
-
-	class SurvivalShooterScene extends PhaserLib.Scene {
-		constructor() {
-			super("survival-shooter-phaser");
-		}
-
-		create() {
-			sceneRef = this;
-			graphics = this.add.graphics();
-			graphics.setDepth(0);
-
-			statsText = this.add.text(0, 0, "", createTextStyle(14, "left"));
-			abilityText = this.add.text(0, 0, "", createTextStyle(14, "right"));
-			pauseButtonText = this.add.text(0, 0, "PAUSE", createTextStyle(13, "center"));
-			xpTitleText = this.add.text(0, 0, "", createTextStyle(14, "left"));
-			xpMetaText = this.add.text(0, 0, "", createTextStyle(13, "right"));
-			bannerText = this.add.text(0, 0, "", createTextStyle(14, "center"));
-			centerText = this.add.text(0, 0, "", createTextStyle(22, "center"));
-
-			xpTitleText.setTint(0xf8fafc);
-			xpMetaText.setTint(0x94a3b8);
-			bannerText.setTint(0xf8fafc);
-			centerText.setTint(0xf8fafc);
-			statsText.setDepth(24).setStroke("#020617", 4);
-			abilityText.setDepth(24).setStroke("#020617", 4);
-			xpTitleText.setDepth(24).setStroke("#020617", 4);
-			xpMetaText.setDepth(24).setStroke("#020617", 4);
-			bannerText.setDepth(25).setStroke("#020617", 4);
-			centerText.setDepth(26).setStroke("#020617", 5);
-			centerText.setLineSpacing(12);
-			pauseButtonText
-				.setTint(0xe2e8f0)
-				.setDepth(25)
-				.setStroke("#020617", 4);
-
-			const keyboard = this.input.keyboard;
-			if (keyboard) {
-				cursors = keyboard.createCursorKeys();
-				keys = keyboard.addKeys("W,A,S,D,R,SPACE,ENTER,P") as KeyMap;
-			}
-
-			this.input.on("pointerdown", (pointer: { x: number; y: number }) => {
-				const pauseBounds = getPauseButtonBounds();
-				if (
-					pauseBounds &&
-					state.phase !== "start" &&
-					state.phase !== "gameOver" &&
-					pointer.x >= pauseBounds.x &&
-					pointer.x <= pauseBounds.x + pauseBounds.width &&
-					pointer.y >= pauseBounds.y &&
-					pointer.y <= pauseBounds.y + pauseBounds.height
-				) {
-					togglePause(this);
-					return;
-				}
-
-				if (state.phase !== "playing") restartRequested = true;
-			});
-
-			this.scale.on("resize", () => {
-				resizeWorldState(this);
-				updateHudLayout(this);
-			});
-
-			resetGame(this);
-			updateHud(this);
-			drawScene(this);
-			onReady();
-		}
-
-		update(_time: number, delta: number) {
-			updateGame(this, delta / 1000);
-		}
+function loadBestScore(): number {
+	if (typeof window === "undefined") return 0;
+	try {
+		const raw = window.localStorage.getItem(BEST_SCORE_KEY);
+		const n = raw ? Number.parseInt(raw, 10) : 0;
+		return Number.isFinite(n) && n > 0 ? n : 0;
+	} catch {
+		return 0;
 	}
+}
 
-	host.innerHTML = "";
-	const initialSize = resolveHostSize(host);
+function saveBestScore(score: number): void {
+	if (typeof window === "undefined") return;
+	try {
+		window.localStorage.setItem(BEST_SCORE_KEY, String(Math.floor(score)));
+	} catch {
+		// Ignore storage errors
+	}
+}
 
-	game = new PhaserLib.Game({
-		type: PhaserLib.CANVAS,
-		parent: host,
-		width: initialSize.width,
-		height: initialSize.height,
-		scene: new SurvivalShooterScene() as PhaserScene,
-		banner: false,
-		disableContextMenu: true,
-		audio: { noAudio: true },
-		transparent: false,
-		antialias: true,
-		pixelArt: false,
-		backgroundColor: "#07111a",
-	});
+function formatTimer(seconds: number): string {
+	const total = Math.max(0, Math.floor(seconds));
+	const m = Math.floor(total / 60);
+	const s = total % 60;
+	return `${m}:${s.toString().padStart(2, "0")}`;
+}
 
-	observer = new ResizeObserver(() => {
-		resizeGame();
-	});
-	observer.observe(host);
-	resizeGame();
-	resizeRafOne = window.requestAnimationFrame(() => {
-		resizeGame();
-		resizeRafTwo = window.requestAnimationFrame(() => {
-			resizeGame();
-		});
-	});
+function waveTitleForTime(elapsed: number): string {
+	if (elapsed < 45) return "Wave 1 · First Swarm";
+	if (elapsed < 105) return "Wave 2 · Pack Hunt";
+	if (elapsed < 180) return "Wave 3 · Cult & Iron";
+	if (elapsed < 300) return "Wave 4 · Abyssal Tide";
+	return "Endless Onslaught";
+}
 
-	return () => {
-		observer?.disconnect();
-		observer = null;
-		window.cancelAnimationFrame(resizeRafOne);
-		window.cancelAnimationFrame(resizeRafTwo);
-		clearDamageTexts();
-		if (game) {
-			game.destroy(true);
-			game = null;
-		}
-		graphics = null;
-		statsText = null;
-		abilityText = null;
-		pauseButtonText = null;
-		xpTitleText = null;
-		xpMetaText = null;
-		bannerText = null;
-		centerText = null;
-		sceneRef = null;
-		cursors = null;
-		keys = null;
+function createInitialSim(bestScore: number, phase: GamePhase): SimState {
+	return {
+		phase,
+		elapsed: 0,
+		clock: 0,
+		endless: false,
+		victoryTriggered: false,
+		player: {
+			x: 0,
+			y: 0,
+			vx: 0,
+			vy: 0,
+			facingAngle: 0,
+			radius: 15,
+			hp: 100,
+			maxHp: 100,
+			invulnTimer: 0,
+			hurtFlash: 0,
+			walkCycle: 0,
+			xp: 0,
+			xpToNext: xpRequiredForLevel(1),
+			level: 1,
+			kills: 0,
+			score: 0,
+			regenAcc: 0,
+		},
+		skills: { arcBolt: 1 },
+		draftChoices: [],
+		pendingLevelUps: 0,
+		enemies: [],
+		projectiles: [],
+		pools: [],
+		lightnings: [],
+		novas: [],
+		gems: [],
+		pickups: [],
+		particles: [],
+		texts: [],
+		boltTimer: 0.25,
+		stormTimer: 0.8,
+		novaTimer: 1.2,
+		flaskTimer: 1.0,
+		daggerTimer: 0.6,
+		bladeAngle: 0,
+		spawnAcc: 0,
+		ringTimer: 32,
+		nextBossIdx: 0,
+		nextEndlessBossAt: 360,
+		camX: -320,
+		camY: -220,
+		shakeTime: 0,
+		shakeMag: 0,
+		nextId: 1,
+		bestScore,
+		banner: null,
+		bannerTimer: 0,
 	};
+}
+
+function snapshotHud(s: SimState): HudSnapshot {
+	const activeBoss = s.enemies.find((e) => e.kind === "boss");
+	return {
+		phase: s.phase,
+		elapsed: s.elapsed,
+		level: s.player.level,
+		xp: s.player.xp,
+		xpToNext: s.player.xpToNext,
+		hp: Math.ceil(s.player.hp),
+		maxHp: s.player.maxHp,
+		kills: s.player.kills,
+		score: s.player.score,
+		bestScore: s.bestScore,
+		waveLabel: waveTitleForTime(s.elapsed),
+		bossHp: activeBoss ? Math.ceil(activeBoss.hp) : 0,
+		bossMaxHp: activeBoss ? activeBoss.maxHp : 0,
+		bossName: activeBoss ? "Dread Warden" : null,
+		skills: { ...s.skills },
+		draftChoices: s.draftChoices,
+		banner: s.banner,
+		endless: s.endless,
+	};
+}
+
+function SkillIcon({ id, className }: { id: SkillId; className?: string }) {
+	switch (id) {
+		case "arcBolt":
+			return <FaWandMagicSparkles className={className} />;
+		case "solarBlades":
+			return <FaSun className={className} />;
+		case "stormCoil":
+			return <FaBolt className={className} />;
+		case "frostNova":
+			return <FaSnowflake className={className} />;
+		case "blightFlask":
+			return <FaFlask className={className} />;
+		case "phantomDaggers":
+			return <FaFireFlameCurved className={className} />;
+		case "swiftBoots":
+			return <FaShoePrints className={className} />;
+		case "astralMagnet":
+			return <FaMagnet className={className} />;
+		case "vitalHeart":
+			return <FaHeart className={className} />;
+		case "focusLens":
+			return <FaBullseye className={className} />;
+	}
 }
 
 export default function SurvivalShooter({
@@ -3639,62 +266,1859 @@ export default function SurvivalShooter({
 }: {
 	className?: string;
 }) {
-	const hostRef = useRef<HTMLDivElement | null>(null);
-	const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
+	const stageRef = useRef<HTMLDivElement | null>(null);
+	const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
-	useEffect(() => {
-		const host = hostRef.current;
-		if (!host) return;
+	const initialBest = useRef(loadBestScore());
+	const simRef = useRef<SimState>(createInitialSim(initialBest.current, "intro"));
+	const viewportRef = useRef({ width: 640, height: 420, dpr: 1 });
+	const soundRef = useRef(true);
+	const keysRef = useRef<Set<string>>(new Set());
+	const stickRef = useRef<TouchStickVisual & { pointerId: number }>({
+		active: false,
+		pointerId: -1,
+		originX: 0,
+		originY: 0,
+		curX: 0,
+		curY: 0,
+		maxRadius: 48,
+	});
 
-		let cancelled = false;
-		let cleanup: (() => void) | undefined;
-		const waitForLayout = () =>
-			new Promise<void>((resolve) => {
-				requestAnimationFrame(() => {
-					requestAnimationFrame(() => resolve());
-				});
-			});
+	const [soundOn, setSoundOn] = useState(true);
+	const [hud, setHud] = useState<HudSnapshot>(() => snapshotHud(simRef.current));
 
-		setStatus("loading");
+	const syncHud = useCallback(() => {
+		setHud(snapshotHud(simRef.current));
+	}, []);
 
-		void (async () => {
-			try {
-				const PhaserLib = await import("phaser");
-				await waitForLayout();
-				if (cancelled || !hostRef.current) return;
+	const showBanner = useCallback((text: string, duration = 2.2) => {
+		simRef.current.banner = text;
+		simRef.current.bannerTimer = duration;
+	}, []);
 
-				cleanup = mountSurvivalShooter(hostRef.current, PhaserLib, () => {
-					if (!cancelled) setStatus("ready");
-				});
-			} catch (error) {
-				console.error("Unable to initialize Survival Shooter:", error);
-				if (!cancelled) setStatus("error");
+	const openNextDraftOrResume = useCallback(() => {
+		const s = simRef.current;
+		if (s.pendingLevelUps > 0) {
+			const choices = buildDraftChoices(s.skills, s.player.level);
+			if (choices.length > 0) {
+				s.pendingLevelUps -= 1;
+				s.draftChoices = choices;
+				s.phase = "levelUp";
+				playLevelUpSound(soundRef.current);
+				syncHud();
+				return;
 			}
-		})();
+			// All skills maxed: grant bonus heal + score!
+			s.pendingLevelUps = 0;
+			s.player.hp = Math.min(s.player.maxHp, s.player.hp + 25);
+			s.player.score += 250;
+			showBanner("Max Mastery · +25 HP & +250 Score!", 2.0);
+		}
+		s.draftChoices = [];
+		s.phase = "playing";
+		syncHud();
+	}, [showBanner, syncHud]);
+
+	const selectDraftChoice = useCallback(
+		(choice: DraftChoice) => {
+			const s = simRef.current;
+			if (s.phase !== "levelUp") return;
+
+			const prev = s.skills[choice.id] ?? 0;
+			const next = Math.min(SKILL_DEFS[choice.id].maxLevel, prev + 1);
+			s.skills[choice.id] = next;
+
+			if (choice.id === "vitalHeart") {
+				s.player.maxHp = 100 + next * 20;
+				s.player.hp =
+					next === 5
+						? s.player.maxHp
+						: Math.min(s.player.maxHp, s.player.hp + 25);
+			}
+
+			showBanner(
+				`${SKILL_DEFS[choice.id].name} Lv ${next}${next === 5 ? " · OVERCHARGED!" : ""}`,
+				1.8,
+			);
+			openNextDraftOrResume();
+		},
+		[openNextDraftOrResume, showBanner],
+	);
+
+	const startNewRun = useCallback(() => {
+		const next = createInitialSim(simRef.current.bestScore, "playing");
+		const vp = viewportRef.current;
+		next.camX = -vp.width * 0.5;
+		next.camY = -vp.height * 0.5;
+
+		// Opening welcoming ring so action starts immediately on frame 1!
+		const openCount = 10;
+		const openRadius = clamp(Math.min(vp.width, vp.height) * 0.42, 165, 255);
+		for (let i = 0; i < openCount; i += 1) {
+			const a = (i / openCount) * TAU + (Math.random() - 0.5) * 0.25;
+			const kind: EnemyKind = i % 3 === 0 ? "ghoul" : "swarmer";
+			next.enemies.push({
+				id: next.nextId++,
+				kind,
+				x: Math.cos(a) * openRadius,
+				y: Math.sin(a) * openRadius,
+				vx: 0,
+				vy: 0,
+				kbX: 0,
+				kbY: 0,
+				radius: kind === "ghoul" ? 14 : 11,
+				hp: kind === "ghoul" ? 22 : 12,
+				maxHp: kind === "ghoul" ? 22 : 12,
+				speed: kind === "ghoul" ? 76 : 110,
+				damage: kind === "ghoul" ? 10 : 7,
+				xpValue: kind === "ghoul" ? 2 : 1,
+				elite: false,
+				hitFlash: 0,
+				chillTimer: 0,
+				animPhase: Math.random() * TAU,
+				actionTimer: 2,
+				telegraphTimer: 0,
+				dashDirX: 0,
+				dashDirY: 0,
+				dashTime: 0,
+				bladeCooldown: 0,
+				poolCooldown: 0,
+			});
+		}
+
+		simRef.current = next;
+		stickRef.current.active = false;
+		stickRef.current.pointerId = -1;
+		showBanner("Survive the Sanctuary · Auto-Fire Active", 2.2);
+		syncHud();
+	}, [showBanner, syncHud]);
+
+	const resumeOrStart = useCallback(() => {
+		const s = simRef.current;
+		if (s.phase === "intro") {
+			startNewRun();
+		} else if (s.phase === "paused") {
+			s.phase = "playing";
+			syncHud();
+		} else if (s.phase === "victory") {
+			s.endless = true;
+			s.phase = "playing";
+			showBanner("Endless Mode Engaged!", 2.2);
+			syncHud();
+		} else if (s.phase === "gameover") {
+			startNewRun();
+		}
+	}, [showBanner, startNewRun, syncHud]);
+
+	const togglePause = useCallback(() => {
+		const s = simRef.current;
+		if (s.phase === "playing") {
+			s.phase = "paused";
+			syncHud();
+		} else if (s.phase === "paused") {
+			s.phase = "playing";
+			syncHud();
+		}
+	}, [syncHud]);
+
+	const toggleSound = () => {
+		soundRef.current = !soundRef.current;
+		setSoundOn(soundRef.current);
+	};
+
+	// Sync high-DPI canvas buffer to stage
+	useLayoutEffect(() => {
+		const stage = stageRef.current;
+		const canvas = canvasRef.current;
+		if (!stage || !canvas) return;
+
+		const syncSize = () => {
+			const rect = stage.getBoundingClientRect();
+			const cssW = Math.max(1, Math.floor(stage.clientWidth || rect.width));
+			const cssH = Math.max(1, Math.floor(stage.clientHeight || rect.height));
+			if (cssW < 2 || cssH < 2) return;
+
+			const dpr = Math.max(1, Math.min(window.devicePixelRatio || 1, 2));
+			const bufW = Math.round(cssW * dpr);
+			const bufH = Math.round(cssH * dpr);
+			if (canvas.width !== bufW || canvas.height !== bufH) {
+				canvas.width = bufW;
+				canvas.height = bufH;
+			}
+			canvas.style.width = "100%";
+			canvas.style.height = "100%";
+			viewportRef.current = { width: cssW, height: cssH, dpr };
+
+			// Keep camera centered cleanly on player across resizes
+			const s = simRef.current;
+			s.camX = s.player.x - cssW * 0.5;
+			s.camY = s.player.y - cssH * 0.5;
+		};
+
+		syncSize();
+		const rafId = window.requestAnimationFrame(syncSize);
+		const t1 = window.setTimeout(syncSize, 90);
+		const t2 = window.setTimeout(syncSize, 260);
+		const observer = new ResizeObserver(syncSize);
+		observer.observe(stage);
+		window.addEventListener("resize", syncSize);
+		window.addEventListener("orientationchange", syncSize);
+		window.visualViewport?.addEventListener("resize", syncSize);
 
 		return () => {
-			cancelled = true;
-			cleanup?.();
+			window.cancelAnimationFrame(rafId);
+			window.clearTimeout(t1);
+			window.clearTimeout(t2);
+			observer.disconnect();
+			window.removeEventListener("resize", syncSize);
+			window.removeEventListener("orientationchange", syncSize);
+			window.visualViewport?.removeEventListener("resize", syncSize);
 		};
 	}, []);
 
+	// Keyboard listeners (WASD / Arrows, 1/2/3 for Level-Up Draft, P/Esc Pause)
+	useEffect(() => {
+		const onKeyDown = (event: KeyboardEvent) => {
+			const target = event.target;
+			if (
+				target instanceof HTMLElement &&
+				(target.isContentEditable ||
+					target.closest("input, textarea, select"))
+			) {
+				return;
+			}
+			const code = event.code;
+			const key = event.key.toLowerCase();
+			keysRef.current.add(code);
+
+			if (
+				["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(
+					code,
+				)
+			) {
+				event.preventDefault();
+			}
+
+			const s = simRef.current;
+			if (s.phase === "levelUp") {
+				if (key === "1" && s.draftChoices[0]) {
+					selectDraftChoice(s.draftChoices[0]);
+				} else if (key === "2" && s.draftChoices[1]) {
+					selectDraftChoice(s.draftChoices[1]);
+				} else if (key === "3" && s.draftChoices[2]) {
+					selectDraftChoice(s.draftChoices[2]);
+				}
+				return;
+			}
+
+			if (code === "Space" || code === "Enter") {
+				if (s.phase === "intro" || s.phase === "gameover" || s.phase === "paused") {
+					resumeOrStart();
+				}
+				return;
+			}
+
+			if (key === "p") {
+				togglePause();
+			}
+		};
+
+		const onKeyUp = (event: KeyboardEvent) => {
+			keysRef.current.delete(event.code);
+		};
+
+		const onBlur = () => {
+			keysRef.current.clear();
+			stickRef.current.active = false;
+			stickRef.current.pointerId = -1;
+		};
+
+		window.addEventListener("keydown", onKeyDown, { passive: false });
+		window.addEventListener("keyup", onKeyUp);
+		window.addEventListener("blur", onBlur);
+		return () => {
+			window.removeEventListener("keydown", onKeyDown);
+			window.removeEventListener("keyup", onKeyUp);
+			window.removeEventListener("blur", onBlur);
+		};
+	}, [resumeOrStart, selectDraftChoice, togglePause]);
+
+	// Main 60fps Vampire-Survivors simulation & render loop
+	useEffect(() => {
+		const canvas = canvasRef.current;
+		if (!canvas) return;
+		const ctx = canvas.getContext("2d");
+		if (!ctx) return;
+
+		let rafId = 0;
+		let lastNow = performance.now();
+		let lastHudPush = 0;
+
+		const spawnParticles = (
+			x: number,
+			y: number,
+			color: string,
+			count: number,
+			speed = 110,
+		) => {
+			const s = simRef.current;
+			for (let i = 0; i < count; i += 1) {
+				if (s.particles.length >= MAX_PARTICLES) s.particles.shift();
+				const a = Math.random() * TAU;
+				const spd = (0.35 + Math.random() * 0.9) * speed;
+				s.particles.push({
+					x,
+					y,
+					vx: Math.cos(a) * spd,
+					vy: Math.sin(a) * spd,
+					radius: 2 + Math.random() * 2.6,
+					color,
+					life: 0.22 + Math.random() * 0.26,
+					maxLife: 0.48,
+				});
+			}
+		};
+
+		const addText = (
+			x: number,
+			y: number,
+			text: string,
+			color: string,
+			crit = false,
+		) => {
+			const s = simRef.current;
+			if (s.texts.length >= MAX_TEXTS) s.texts.shift();
+			s.texts.push({
+				x: x + (Math.random() - 0.5) * 14,
+				y: y - 10,
+				vy: crit ? -46 : -34,
+				text,
+				color,
+				crit,
+				life: crit ? 0.65 : 0.48,
+				maxLife: crit ? 0.65 : 0.48,
+			});
+		};
+
+		const addShake = (mag: number, duration = 0.14) => {
+			const s = simRef.current;
+			s.shakeMag = Math.max(s.shakeMag, mag);
+			s.shakeTime = Math.max(s.shakeTime, duration);
+		};
+
+		const dropXpGem = (x: number, y: number, value: number) => {
+			const s = simRef.current;
+			const tier: 1 | 2 | 3 = value >= 12 ? 3 : value >= 4 ? 2 : 1;
+			s.gems.push({
+				id: s.nextId++,
+				x,
+				y,
+				value,
+				tier,
+				magnetized: false,
+				age: 0,
+			});
+
+			// Smart gem merging if too many gems accumulate on the floor
+			if (s.gems.length > MAX_GEMS) {
+				let mergeIdx = -1;
+				let farthestD2 = -1;
+				for (let i = 0; i < s.gems.length - 1; i += 1) {
+					const g = s.gems[i];
+					if (g.magnetized) continue;
+					const d2 = (g.x - s.player.x) ** 2 + (g.y - s.player.y) ** 2;
+					if (d2 > farthestD2) {
+						farthestD2 = d2;
+						mergeIdx = i;
+					}
+				}
+				if (mergeIdx >= 0) {
+					const removed = s.gems.splice(mergeIdx, 1)[0];
+					// Absorb value into nearest remaining gem
+					let best = s.gems[0];
+					let bestD2 = Infinity;
+					for (const g of s.gems) {
+						const d2 = (g.x - removed.x) ** 2 + (g.y - removed.y) ** 2;
+						if (d2 < bestD2) {
+							bestD2 = d2;
+							best = g;
+						}
+					}
+					if (best) {
+						best.value += removed.value;
+						best.tier = best.value >= 12 ? 3 : best.value >= 4 ? 2 : 1;
+					}
+				}
+			}
+		};
+
+		const spawnEnemyAt = (
+			kind: EnemyKind,
+			x: number,
+			y: number,
+			elite = false,
+		) => {
+			const s = simRef.current;
+			if (kind !== "boss" && s.enemies.length >= MAX_ENEMIES) return;
+
+			const timeScale = 1 + s.elapsed / 92;
+			const eliteMult = elite ? 2.1 : 1;
+
+			let baseHp = 22;
+			let speed = 78;
+			let radius = 14;
+			let damage = 11;
+			let xpValue = 2;
+
+			if (kind === "swarmer") {
+				baseHp = 13;
+				speed = 112;
+				radius = 11;
+				damage = 8;
+				xpValue = 1;
+			} else if (kind === "ghoul") {
+				baseHp = 26;
+				speed = 76;
+				radius = 14;
+				damage = 12;
+				xpValue = 2;
+			} else if (kind === "charger") {
+				baseHp = 34;
+				speed = 92;
+				radius = 15;
+				damage = 16;
+				xpValue = 4;
+			} else if (kind === "spitter") {
+				baseHp = 24;
+				speed = 68;
+				radius = 14;
+				damage = 11;
+				xpValue = 4;
+			} else if (kind === "golem") {
+				baseHp = 78;
+				speed = 54;
+				radius = 20;
+				damage = 18;
+				xpValue = 7;
+			} else if (kind === "boss") {
+				baseHp = 320 * (1 + s.elapsed / 85);
+				speed = 78;
+				radius = 30;
+				damage = 22;
+				xpValue = 24;
+			}
+
+			const maxHp = Math.round(
+				kind === "boss" ? baseHp : baseHp * timeScale * eliteMult,
+			);
+			s.enemies.push({
+				id: s.nextId++,
+				kind,
+				x,
+				y,
+				vx: 0,
+				vy: 0,
+				kbX: 0,
+				kbY: 0,
+				radius: elite ? radius * 1.22 : radius,
+				hp: maxHp,
+				maxHp,
+				speed: speed * (1 + Math.min(0.28, s.elapsed / 420)),
+				damage: Math.round(damage * (1 + s.elapsed / 260)),
+				xpValue: elite ? xpValue * 3 : xpValue,
+				elite,
+				hitFlash: 0,
+				chillTimer: 0,
+				animPhase: Math.random() * TAU,
+				actionTimer: kind === "boss" ? 2.4 : 1.4 + Math.random() * 1.5,
+				telegraphTimer: 0,
+				dashDirX: 0,
+				dashDirY: 0,
+				dashTime: 0,
+				bladeCooldown: 0,
+				poolCooldown: 0,
+			});
+		};
+
+		const spawnOutsideViewport = (kind: EnemyKind, elite = false) => {
+			const s = simRef.current;
+			const vp = viewportRef.current;
+			const halfW = Math.min(vp.width * 0.5 + 36, 490);
+			const halfH = Math.min(vp.height * 0.5 + 36, 390);
+			const edge = Math.floor(Math.random() * 4);
+			let ex = s.player.x;
+			let ey = s.player.y;
+			if (edge === 0) {
+				ex += (Math.random() * 2 - 1) * halfW;
+				ey -= halfH;
+			} else if (edge === 1) {
+				ex += halfW;
+				ey += (Math.random() * 2 - 1) * halfH;
+			} else if (edge === 2) {
+				ex += (Math.random() * 2 - 1) * halfW;
+				ey += halfH;
+			} else {
+				ex -= halfW;
+				ey += (Math.random() * 2 - 1) * halfH;
+			}
+			spawnEnemyAt(kind, ex, ey, elite);
+		};
+
+		const damageEnemy = (
+			enemy: EnemyState,
+			rawDamage: number,
+			kbX = 0,
+			kbY = 0,
+			allowCrit = true,
+		) => {
+			const s = simRef.current;
+			if (enemy.hp <= 0) return;
+
+			const focusLv = s.skills.focusLens ?? 0;
+			const dmgMult = 1 + focusLv * 0.15 + (focusLv === 5 ? 0.05 : 0);
+			const critChance = 0.08 + focusLv * 0.08;
+			const isCrit = allowCrit && Math.random() < critChance;
+			const finalDmg = Math.max(
+				1,
+				Math.round(rawDamage * dmgMult * (isCrit ? 1.85 : 1)),
+			);
+
+			enemy.hp -= finalDmg;
+			enemy.hitFlash = 0.1;
+
+			const kbResist =
+				enemy.kind === "boss" ? 0.1 : enemy.kind === "golem" ? 0.32 : 1;
+			enemy.kbX += kbX * kbResist;
+			enemy.kbY += kbY * kbResist;
+
+			addText(
+				enemy.x,
+				enemy.y - enemy.radius * 0.6,
+				`${finalDmg}`,
+				isCrit ? "#fde047" : "#f8fafc",
+				isCrit,
+			);
+
+			if (enemy.hp <= 0) {
+				s.player.kills += 1;
+				const pts =
+					enemy.kind === "boss"
+						? 800
+						: enemy.elite
+							? 140
+							: enemy.kind === "golem"
+								? 60
+								: 20;
+				s.player.score += pts;
+				if (s.player.score > s.bestScore) {
+					s.bestScore = s.player.score;
+					saveBestScore(s.bestScore);
+				}
+
+				const deathColor =
+					enemy.kind === "boss"
+						? "#fb7185"
+						: enemy.kind === "spitter"
+							? "#4ade80"
+							: enemy.kind === "charger"
+								? "#fb923c"
+								: enemy.kind === "golem"
+									? "#fbbf24"
+									: "#f43f5e";
+				spawnParticles(
+					enemy.x,
+					enemy.y,
+					deathColor,
+					enemy.kind === "boss" ? 32 : enemy.elite ? 14 : 7,
+					enemy.kind === "boss" ? 210 : 120,
+				);
+
+				dropXpGem(enemy.x, enemy.y, enemy.xpValue);
+
+				// Guaranteed Golden Chest from Bosses & Elites!
+				if (enemy.kind === "boss" || enemy.elite) {
+					s.pickups.push({
+						id: s.nextId++,
+						x: enemy.x + 12,
+						y: enemy.y,
+						kind: "chest",
+						age: 0,
+					});
+					addShake(enemy.kind === "boss" ? 9 : 4, 0.22);
+
+					// Defeating the 5:00 Overlord triggers Victory (with Endless option!)
+					if (enemy.kind === "boss" && s.elapsed >= 295 && !s.victoryTriggered) {
+						s.victoryTriggered = true;
+						s.phase = "victory";
+						playChestSound(soundRef.current);
+						syncHud();
+					}
+				} else if (Math.random() < 0.022) {
+					s.pickups.push({
+						id: s.nextId++,
+						x: enemy.x,
+						y: enemy.y,
+						kind: Math.random() < 0.7 ? "heart" : "magnet",
+						age: 0,
+					});
+				}
+			}
+		};
+
+		const computeBlades = (s: SimState): BladePos[] => {
+			const lv = s.skills.solarBlades ?? 0;
+			if (lv <= 0) return [];
+			const count = lv === 1 ? 2 : lv === 2 ? 3 : lv === 3 ? 3 : lv === 4 ? 4 : 5;
+			const radius = 64 + lv * 8;
+			const out: BladePos[] = [];
+			for (let i = 0; i < count; i += 1) {
+				const a = s.bladeAngle + (i / count) * TAU;
+				out.push({
+					x: s.player.x + Math.cos(a) * radius,
+					y: s.player.y + Math.sin(a) * radius,
+					angle: a,
+				});
+			}
+			return out;
+		};
+
+		const stepSim = (dt: number) => {
+			const s = simRef.current;
+			s.clock += dt;
+
+			if (s.bannerTimer > 0) {
+				s.bannerTimer = Math.max(0, s.bannerTimer - dt);
+				if (s.bannerTimer === 0) s.banner = null;
+			}
+
+			if (s.shakeTime > 0) {
+				s.shakeTime = Math.max(0, s.shakeTime - dt);
+				if (s.shakeTime === 0) s.shakeMag = 0;
+			}
+
+			if (s.phase !== "playing") return;
+
+			s.elapsed += dt;
+			const p = s.player;
+			p.invulnTimer = Math.max(0, p.invulnTimer - dt);
+			p.hurtFlash = Math.max(0, p.hurtFlash - dt * 3.5);
+
+			// Passive HP regen from Vital Heart
+			const heartLv = s.skills.vitalHeart ?? 0;
+			if (heartLv > 0 && p.hp < p.maxHp) {
+				const regenRate = heartLv === 5 ? 3.2 : heartLv * 0.6;
+				p.hp = Math.min(p.maxHp, p.hp + regenRate * dt);
+			}
+
+			// 1. Player Movement (Keyboard WASD/Arrows + Drag-anywhere virtual stick)
+			const keys = keysRef.current;
+			let moveX =
+				(keys.has("KeyD") || keys.has("ArrowRight") ? 1 : 0) -
+				(keys.has("KeyA") || keys.has("ArrowLeft") ? 1 : 0);
+			let moveY =
+				(keys.has("KeyS") || keys.has("ArrowDown") ? 1 : 0) -
+				(keys.has("KeyW") || keys.has("ArrowUp") ? 1 : 0);
+
+			const st = stickRef.current;
+			if (st.active) {
+				const dx = st.curX - st.originX;
+				const dy = st.curY - st.originY;
+				const d = Math.hypot(dx, dy);
+				if (d > 4) {
+					const scale = Math.min(1, d / st.maxRadius);
+					moveX += (dx / d) * scale;
+					moveY += (dy / d) * scale;
+				}
+			}
+
+			const mag = Math.hypot(moveX, moveY);
+			if (mag > 1) {
+				moveX /= mag;
+				moveY /= mag;
+			}
+
+			const bootLv = s.skills.swiftBoots ?? 0;
+			const moveSpeed = 168 * (1 + bootLv * 0.12);
+			p.vx = moveX * moveSpeed;
+			p.vy = moveY * moveSpeed;
+			p.x += p.vx * dt;
+			p.y += p.vy * dt;
+
+			if (mag > 0.08) {
+				p.facingAngle = Math.atan2(p.vy, p.vx);
+				p.walkCycle += dt * 10 * Math.min(1, mag);
+			}
+
+			// Smooth camera lock on player
+			const vp = viewportRef.current;
+			s.camX = p.x - vp.width * 0.5;
+			s.camY = p.y - vp.height * 0.5;
+
+			// 2. Wave Director: brisk organic pack spawns + periodic Swarm Rings + Timed Bosses
+			const spawnRate = clamp(2.1 + s.elapsed * 0.028, 2.1, 6.8);
+			s.spawnAcc += dt * spawnRate;
+			while (s.spawnAcc >= 1) {
+				s.spawnAcc -= 1;
+				const roll = Math.random();
+				let kind: EnemyKind = "ghoul";
+				if (s.elapsed < 35) {
+					kind = roll < 0.6 ? "swarmer" : "ghoul";
+				} else if (s.elapsed < 95) {
+					kind = roll < 0.42 ? "swarmer" : roll < 0.8 ? "ghoul" : "charger";
+				} else if (s.elapsed < 170) {
+					kind =
+						roll < 0.3
+							? "swarmer"
+							: roll < 0.58
+								? "ghoul"
+								: roll < 0.78
+									? "charger"
+									: roll < 0.92
+										? "spitter"
+										: "golem";
+				} else {
+					kind =
+						roll < 0.25
+							? "swarmer"
+							: roll < 0.45
+								? "ghoul"
+								: roll < 0.65
+									? "charger"
+									: roll < 0.82
+										? "spitter"
+										: "golem";
+				}
+				const isElite = s.elapsed > 35 && Math.random() < 0.048;
+				spawnOutsideViewport(kind, isElite);
+			}
+
+			// Periodic encircling Swarm Ring (iconic Vampire Survivors tension spike!)
+			s.ringTimer -= dt;
+			if (s.ringTimer <= 0) {
+				s.ringTimer = clamp(34 - s.elapsed * 0.04, 18, 34);
+				const count = clamp(10 + Math.floor(s.elapsed / 35), 10, 18);
+				const ringR = Math.max(vp.width, vp.height) * 0.58 + 30;
+				for (let i = 0; i < count; i += 1) {
+					const a = (i / count) * TAU;
+					spawnEnemyAt(
+						"swarmer",
+						p.x + Math.cos(a) * ringR,
+						p.y + Math.sin(a) * ringR,
+					);
+				}
+				showBanner("Swarm Closing In!", 1.8);
+			}
+
+			// Timed Boss Spawns
+			const nextBossTime =
+				s.nextBossIdx < BOSS_INTERVALS.length
+					? BOSS_INTERVALS[s.nextBossIdx]
+					: s.nextEndlessBossAt;
+			if (s.elapsed >= nextBossTime) {
+				if (s.nextBossIdx < BOSS_INTERVALS.length) {
+					s.nextBossIdx += 1;
+				} else {
+					s.nextEndlessBossAt += 60;
+				}
+				spawnOutsideViewport("boss");
+				playBossHornSound(soundRef.current);
+				showBanner("Dread Warden Approaches!", 2.6);
+				addShake(5, 0.3);
+			}
+
+			// 3. Auto-Firing Weapons!
+			// 3a. Arc Bolt (nearest enemy auto-aim)
+			const boltLv = s.skills.arcBolt ?? 0;
+			if (boltLv > 0) {
+				s.boltTimer -= dt;
+				if (s.boltTimer <= 0 && s.enemies.length > 0) {
+					const cd =
+						boltLv === 5 ? 0.42 : clamp(0.84 - boltLv * 0.09, 0.42, 0.84);
+					// Find nearest visible/nearby target
+					let nearest: EnemyState | null = null;
+					let bestD2 = 440 * 440;
+					for (const e of s.enemies) {
+						const d2 = (e.x - p.x) ** 2 + (e.y - p.y) ** 2;
+						if (d2 < bestD2) {
+							bestD2 = d2;
+							nearest = e;
+						}
+					}
+					if (nearest) {
+						s.boltTimer = cd;
+						const count =
+							boltLv === 1 ? 1 : boltLv === 2 || boltLv === 3 ? 2 : boltLv === 4 ? 3 : 4;
+						const baseAng = Math.atan2(nearest.y - p.y, nearest.x - p.x);
+						const dmg = 14 + boltLv * 4.5 + (boltLv === 5 ? 5 : 0);
+						const pierce = boltLv >= 5 ? 3 : boltLv >= 3 ? 2 : 1;
+						for (let i = 0; i < count; i += 1) {
+							const spread = (i - (count - 1) * 0.5) * 0.14;
+							const a = baseAng + spread;
+							s.projectiles.push({
+								id: s.nextId++,
+								fromPlayer: true,
+								kind: "bolt",
+								x: p.x,
+								y: p.y,
+								vx: Math.cos(a) * 460,
+								vy: Math.sin(a) * 460,
+								radius: 6,
+								damage: dmg,
+								pierce,
+								knockback: 95,
+								color: boltLv === 5 ? "#67e8f9" : "#38bdf8",
+								life: 1.15,
+								maxLife: 1.15,
+								hitIds: new Set(),
+							});
+						}
+						playBoltSound(soundRef.current);
+					}
+				}
+			}
+
+			// 3b. Solar Blades (Orbitals)
+			const bladeLv = s.skills.solarBlades ?? 0;
+			if (bladeLv > 0) {
+				const rotSpeed = 2.6 + bladeLv * 0.48;
+				s.bladeAngle = (s.bladeAngle + rotSpeed * dt) % TAU;
+				const blades = computeBlades(s);
+				const bladeDmg = 13 + bladeLv * 5;
+				const bladeKb = 130 + bladeLv * 24;
+				for (const b of blades) {
+					for (const e of s.enemies) {
+						if (e.hp <= 0 || e.bladeCooldown > 0) continue;
+						const dx = e.x - b.x;
+						const dy = e.y - b.y;
+						const hitR = e.radius + 14;
+						if (dx * dx + dy * dy <= hitR * hitR) {
+							e.bladeCooldown = 0.28;
+							const outDist = Math.hypot(e.x - p.x, e.y - p.y) || 1;
+							damageEnemy(
+								e,
+								bladeDmg,
+								((e.x - p.x) / outDist) * bladeKb,
+								((e.y - p.y) / outDist) * bladeKb,
+							);
+							spawnParticles(b.x, b.y, "#fde047", 4, 80);
+						}
+					}
+				}
+			}
+
+			// 3c. Storm Coil (Chain Lightning)
+			const stormLv = s.skills.stormCoil ?? 0;
+			if (stormLv > 0) {
+				s.stormTimer -= dt;
+				if (s.stormTimer <= 0 && s.enemies.length > 0) {
+					const cd = clamp(2.35 - stormLv * 0.26, 1.0, 2.35);
+					const range = 290 + stormLv * 32;
+					const inRange = s.enemies.filter(
+						(e) => e.hp > 0 && (e.x - p.x) ** 2 + (e.y - p.y) ** 2 <= range * range,
+					);
+					if (inRange.length > 0) {
+						s.stormTimer = cd;
+						const arcs = stormLv === 5 ? 2 : 1;
+						const jumps = stormLv === 1 ? 3 : stormLv === 2 ? 4 : stormLv === 3 ? 4 : stormLv === 4 ? 6 : 7;
+						const dmg = 18 + stormLv * 6;
+
+						for (let arc = 0; arc < arcs; arc += 1) {
+							const hitSet = new Set<number>();
+							let cur = inRange[Math.floor(Math.random() * inRange.length)];
+							const pts: Vec2[] = [{ x: p.x, y: p.y }];
+
+							for (let j = 0; j < jumps && cur; j += 1) {
+								hitSet.add(cur.id);
+								const prevPt = pts[pts.length - 1];
+								// Add subtle jagged mid-point for crisp lightning look
+								const midX = (prevPt.x + cur.x) * 0.5 + (Math.random() - 0.5) * 26;
+								const midY = (prevPt.y + cur.y) * 0.5 + (Math.random() - 0.5) * 26;
+								pts.push({ x: midX, y: midY }, { x: cur.x, y: cur.y });
+								damageEnemy(cur, dmg, 0, 0);
+								spawnParticles(cur.x, cur.y, "#c4b5fd", 5, 95);
+
+								// Find nearest unhit neighbor
+								let nextTarget: EnemyState | null = null;
+								let bestD2 = 175 * 175;
+								for (const cand of s.enemies) {
+									if (cand.hp <= 0 || hitSet.has(cand.id)) continue;
+									const d2 = (cand.x - cur.x) ** 2 + (cand.y - cur.y) ** 2;
+									if (d2 < bestD2) {
+										bestD2 = d2;
+										nextTarget = cand;
+									}
+								}
+								cur = nextTarget as EnemyState;
+							}
+							s.lightnings.push({ points: pts, life: 0.2, maxLife: 0.2 });
+						}
+						playLightningSound(soundRef.current);
+					}
+				}
+			}
+
+			// 3d. Frost Nova (Chilling AoE Ring)
+			const novaLv = s.skills.frostNova ?? 0;
+			if (novaLv > 0) {
+				s.novaTimer -= dt;
+				if (s.novaTimer <= 0) {
+					const cd = clamp(4.2 - novaLv * 0.42, 2.1, 4.2);
+					const radius = 118 + novaLv * 24;
+					const dmg = 14 + novaLv * 6;
+					const chill = 2.0 + novaLv * 0.45;
+					s.novaTimer = cd;
+
+					s.novas.push({
+						x: p.x,
+						y: p.y,
+						radius: 16,
+						maxRadius: radius,
+						color: "#67e8f9",
+						life: 0.34,
+						maxLife: 0.34,
+					});
+					playNovaSound(soundRef.current);
+
+					for (const e of s.enemies) {
+						if (e.hp <= 0) continue;
+						const dx = e.x - p.x;
+						const dy = e.y - p.y;
+						const d = Math.hypot(dx, dy);
+						if (d <= radius + e.radius) {
+							e.chillTimer = Math.max(e.chillTimer, chill);
+							const inv = d > 1 ? 1 / d : 1;
+							damageEnemy(e, dmg, dx * inv * 145, dy * inv * 145);
+						}
+					}
+				}
+			}
+
+			// 3e. Blight Flask (Arcing AoE DoT Zone)
+			const flaskLv = s.skills.blightFlask ?? 0;
+			if (flaskLv > 0) {
+				s.flaskTimer -= dt;
+				if (s.flaskTimer <= 0 && s.enemies.length > 0) {
+					const cd = clamp(3.4 - flaskLv * 0.32, 1.8, 3.4);
+					const count = flaskLv >= 5 ? 3 : flaskLv >= 3 ? 2 : 1;
+					const poolR = 54 + flaskLv * 11;
+					const poolDps = 18 + flaskLv * 7;
+					const poolDur = 3.2 + flaskLv * 0.45;
+					const near = s.enemies.filter(
+						(e) => e.hp > 0 && (e.x - p.x) ** 2 + (e.y - p.y) ** 2 < 360 * 360,
+					);
+					if (near.length > 0) {
+						s.flaskTimer = cd;
+						for (let i = 0; i < count; i += 1) {
+							const target = near[Math.floor(Math.random() * near.length)];
+							const flightTime = 0.48;
+							s.projectiles.push({
+								id: s.nextId++,
+								fromPlayer: true,
+								kind: "flask",
+								x: p.x,
+								y: p.y,
+								vx: (target.x - p.x) / flightTime,
+								vy: (target.y - p.y) / flightTime,
+								radius: 8,
+								damage: 0,
+								pierce: 0,
+								knockback: 0,
+								color: "#4ade80",
+								life: flightTime,
+								maxLife: flightTime,
+								hitIds: new Set(),
+								poolRadius: poolR,
+								poolDuration: poolDur,
+								poolDps,
+							});
+						}
+					}
+				}
+			}
+
+			// 3f. Phantom Daggers (Facing Directional Fan)
+			const dagLv = s.skills.phantomDaggers ?? 0;
+			if (dagLv > 0) {
+				s.daggerTimer -= dt;
+				if (s.daggerTimer <= 0) {
+					const cd = clamp(1.18 - dagLv * 0.13, 0.52, 1.18);
+					const count = dagLv === 1 ? 2 : dagLv === 2 || dagLv === 3 ? 3 : dagLv === 4 ? 5 : 6;
+					const dmg = 16 + dagLv * 5;
+					const pierce = dagLv >= 3 ? 3 : 2;
+					s.daggerTimer = cd;
+
+					for (let i = 0; i < count; i += 1) {
+						const spread = (i - (count - 1) * 0.5) * 0.15;
+						const a = p.facingAngle + spread;
+						s.projectiles.push({
+							id: s.nextId++,
+							fromPlayer: true,
+							kind: "dagger",
+							x: p.x + Math.cos(a) * 14,
+							y: p.y + Math.sin(a) * 14,
+							vx: Math.cos(a) * 560,
+							vy: Math.sin(a) * 560,
+							radius: 6,
+							damage: dmg,
+							pierce,
+							knockback: 75,
+							color: "#fb7185",
+							life: 0.72,
+							maxLife: 0.72,
+							hitIds: new Set(),
+						});
+					}
+					playBoltSound(soundRef.current);
+				}
+			}
+
+			// 4. Update Ground Pools
+			for (let i = s.pools.length - 1; i >= 0; i -= 1) {
+				const pool = s.pools[i];
+				pool.life -= dt;
+				if (pool.life <= 0) {
+					s.pools.splice(i, 1);
+					continue;
+				}
+				for (const e of s.enemies) {
+					if (e.hp <= 0 || e.poolCooldown > 0) continue;
+					const dx = e.x - pool.x;
+					const dy = e.y - pool.y;
+					if (dx * dx + dy * dy <= (pool.radius + e.radius) ** 2) {
+						e.poolCooldown = 0.35;
+						damageEnemy(e, pool.dps * 0.35, 0, 0, false);
+					}
+				}
+			}
+
+			// 5. Update Projectiles
+			for (let i = s.projectiles.length - 1; i >= 0; i -= 1) {
+				const proj = s.projectiles[i];
+				proj.x += proj.vx * dt;
+				proj.y += proj.vy * dt;
+				proj.life -= dt;
+
+				if (proj.kind === "flask") {
+					if (proj.life <= 0) {
+						s.pools.push({
+							x: proj.x,
+							y: proj.y,
+							radius: proj.poolRadius ?? 64,
+							dps: proj.poolDps ?? 22,
+							life: proj.poolDuration ?? 3.5,
+							maxLife: proj.poolDuration ?? 3.5,
+						});
+						spawnParticles(proj.x, proj.y, "#4ade80", 10, 90);
+						s.projectiles.splice(i, 1);
+					}
+					continue;
+				}
+
+				if (proj.life <= 0) {
+					s.projectiles.splice(i, 1);
+					continue;
+				}
+
+				if (!proj.fromPlayer) {
+					// Enemy plasma orb vs Player
+					const d2 = (proj.x - p.x) ** 2 + (proj.y - p.y) ** 2;
+					const hitR = proj.radius + p.radius - 3;
+					if (d2 <= hitR * hitR) {
+						s.projectiles.splice(i, 1);
+						if (p.invulnTimer <= 0) {
+							p.hp = Math.max(0, p.hp - proj.damage);
+							p.invulnTimer = 0.42;
+							p.hurtFlash = 1;
+							playHurtSound(soundRef.current);
+							addShake(6, 0.16);
+							addText(p.x, p.y - 16, `-${proj.damage}`, "#fb7185", false);
+						}
+					}
+					continue;
+				}
+
+				// Player projectile vs Enemies
+				let consumed = false;
+				for (const e of s.enemies) {
+					if (e.hp <= 0 || proj.hitIds.has(e.id)) continue;
+					const dx = e.x - proj.x;
+					const dy = e.y - proj.y;
+					const hitR = e.radius + proj.radius;
+					if (dx * dx + dy * dy <= hitR * hitR) {
+						proj.hitIds.add(e.id);
+						const spd = Math.hypot(proj.vx, proj.vy) || 1;
+						damageEnemy(
+							e,
+							proj.damage,
+							(proj.vx / spd) * proj.knockback,
+							(proj.vy / spd) * proj.knockback,
+						);
+						spawnParticles(proj.x, proj.y, proj.color, 4, 80);
+						proj.pierce -= 1;
+						if (proj.pierce <= 0) {
+							consumed = true;
+							break;
+						}
+					}
+				}
+				if (consumed) {
+					s.projectiles.splice(i, 1);
+				}
+			}
+
+			// 6. Enemy AI + Spatial-Hashed Soft Separation (organic Vampire Survivors swarming!)
+			const grid = new Map<number, EnemyState[]>();
+			const cellHash = (cx: number, cy: number) =>
+				((cx + 4096) << 14) | ((cy + 4096) & 0x3fff);
+
+			for (const e of s.enemies) {
+				if (e.hp <= 0) continue;
+				const cx = Math.floor(e.x / SPATIAL_CELL);
+				const cy = Math.floor(e.y / SPATIAL_CELL);
+				const h = cellHash(cx, cy);
+				const bucket = grid.get(h);
+				if (bucket) bucket.push(e);
+				else grid.set(h, [e]);
+			}
+
+			for (let i = s.enemies.length - 1; i >= 0; i -= 1) {
+				const e = s.enemies[i];
+				if (e.hp <= 0) {
+					s.enemies.splice(i, 1);
+					continue;
+				}
+
+				e.hitFlash = Math.max(0, e.hitFlash - dt);
+				e.chillTimer = Math.max(0, e.chillTimer - dt);
+				e.bladeCooldown = Math.max(0, e.bladeCooldown - dt);
+				e.poolCooldown = Math.max(0, e.poolCooldown - dt);
+				e.actionTimer = Math.max(0, e.actionTimer - dt);
+
+				const toPX = p.x - e.x;
+				const toPY = p.y - e.y;
+				const dToP = Math.hypot(toPX, toPY) || 1;
+				const dirX = toPX / dToP;
+				const dirY = toPY / dToP;
+
+				// Cull super-distant offscreen non-boss enemies and recycle them closer
+				if (e.kind !== "boss" && dToP > 1150) {
+					s.enemies.splice(i, 1);
+					continue;
+				}
+
+				const chillMult = e.chillTimer > 0 ? 0.52 : 1;
+
+				// Archetype movement & special abilities
+				if (e.kind === "charger" && e.telegraphTimer > 0) {
+					e.telegraphTimer -= dt;
+					e.vx = 0;
+					e.vy = 0;
+					if (e.telegraphTimer <= 0) {
+						e.dashTime = 0.42;
+					}
+				} else if (e.kind === "charger" && e.dashTime > 0) {
+					e.dashTime -= dt;
+					e.vx = e.dashDirX * e.speed * 3.1 * chillMult;
+					e.vy = e.dashDirY * e.speed * 3.1 * chillMult;
+				} else {
+					if (
+						e.kind === "charger" &&
+						e.actionTimer <= 0 &&
+						dToP < 240 &&
+						dToP > 55
+					) {
+						e.telegraphTimer = 0.48;
+						e.dashDirX = dirX;
+						e.dashDirY = dirY;
+						e.actionTimer = 3.8;
+					} else if (e.kind === "spitter" && e.telegraphTimer > 0) {
+						e.telegraphTimer -= dt;
+						e.vx = 0;
+						e.vy = 0;
+						if (e.telegraphTimer <= 0) {
+							s.projectiles.push({
+								id: s.nextId++,
+								fromPlayer: false,
+								kind: "enemyOrb",
+								x: e.x,
+								y: e.y,
+								vx: dirX * 190,
+								vy: dirY * 190,
+								radius: 6.5,
+								damage: e.damage,
+								pierce: 1,
+								knockback: 0,
+								color: "#4ade80",
+								life: 2.6,
+								maxLife: 2.6,
+								hitIds: new Set(),
+							});
+							e.actionTimer = 2.8;
+						}
+					} else if (
+						e.kind === "spitter" &&
+						e.actionTimer <= 0 &&
+						dToP < 310
+					) {
+						e.telegraphTimer = 0.42;
+					} else if (e.kind === "boss" && e.actionTimer <= 0 && dToP < 420) {
+						// Boss radial orb burst (8 dodgeable crimson orbs)
+						const orbCount = 8;
+						const baseA = Math.atan2(toPY, toPX);
+						for (let k = 0; k < orbCount; k += 1) {
+							const a = baseA + (k / orbCount) * TAU;
+							s.projectiles.push({
+								id: s.nextId++,
+								fromPlayer: false,
+								kind: "enemyOrb",
+								x: e.x,
+								y: e.y,
+								vx: Math.cos(a) * 185,
+								vy: Math.sin(a) * 185,
+								radius: 7.5,
+								damage: 14,
+								pierce: 1,
+								knockback: 0,
+								color: "#f43f5e",
+								life: 2.8,
+								maxLife: 2.8,
+								hitIds: new Set(),
+							});
+						}
+						e.actionTimer = 4.2;
+					}
+
+					// Desired pursuit velocity (Spitters hold mid-range)
+					const holdRange = e.kind === "spitter" && dToP < 185;
+					const moveFactor = holdRange ? -0.25 : 1;
+					e.vx = dirX * e.speed * chillMult * moveFactor;
+					e.vy = dirY * e.speed * chillMult * moveFactor;
+				}
+
+				// Spatial-hash soft separation from neighboring enemies
+				let sepX = 0;
+				let sepY = 0;
+				const cx = Math.floor(e.x / SPATIAL_CELL);
+				const cy = Math.floor(e.y / SPATIAL_CELL);
+				for (let oy = -1; oy <= 1; oy += 1) {
+					for (let ox = -1; ox <= 1; ox += 1) {
+						const bucket = grid.get(cellHash(cx + ox, cy + oy));
+						if (!bucket) continue;
+						for (const other of bucket) {
+							if (other.id === e.id || other.hp <= 0) continue;
+							const dx = e.x - other.x;
+							const dy = e.y - other.y;
+							const minD = e.radius + other.radius + 1;
+							const d2 = dx * dx + dy * dy;
+							if (d2 > 0.001 && d2 < minD * minD) {
+								const d = Math.sqrt(d2);
+								const push = ((minD - d) / minD) * 135;
+								sepX += (dx / d) * push;
+								sepY += (dy / d) * push;
+							}
+						}
+					}
+				}
+
+				// Integrate velocity + separation + decaying knockback
+				e.x += (e.vx + sepX + e.kbX) * dt;
+				e.y += (e.vy + sepY + e.kbY) * dt;
+				const kbDecay = Math.exp(-dt * 9);
+				e.kbX *= kbDecay;
+				e.kbY *= kbDecay;
+
+				// Contact damage with Player
+				const contactR = e.radius + p.radius - 4;
+				const cd2 = (e.x - p.x) ** 2 + (e.y - p.y) ** 2;
+				if (cd2 <= contactR * contactR && p.invulnTimer <= 0) {
+					p.hp = Math.max(0, p.hp - e.damage);
+					p.invulnTimer = 0.45;
+					p.hurtFlash = 1;
+					playHurtSound(soundRef.current);
+					addShake(6, 0.16);
+					addText(p.x, p.y - 18, `-${e.damage}`, "#fb7185", false);
+					// Gentle push away so player isn't glued to enemy center
+					e.kbX -= dirX * 130;
+					e.kbY -= dirY * 130;
+				}
+			}
+
+			// 7. XP Gem Magnet Pull & Level-Up Check
+			const magnetLv = s.skills.astralMagnet ?? 0;
+			const magnetR = 104 * (1 + magnetLv * 0.35);
+			const xpMult = 1 + magnetLv * 0.12;
+
+			for (let i = s.gems.length - 1; i >= 0; i -= 1) {
+				const gem = s.gems[i];
+				gem.age += dt;
+				const dx = p.x - gem.x;
+				const dy = p.y - gem.y;
+				const d = Math.hypot(dx, dy);
+
+				if (d <= magnetR) {
+					gem.magnetized = true;
+				}
+
+				if (gem.magnetized) {
+					const pullSpeed = 420 + Math.min(260, gem.age * 160);
+					if (d > 1) {
+						gem.x += (dx / d) * pullSpeed * dt;
+						gem.y += (dy / d) * pullSpeed * dt;
+					}
+				}
+
+				if (d <= p.radius + 10) {
+					s.gems.splice(i, 1);
+					p.xp += gem.value * xpMult;
+					p.score += gem.value * 2;
+					playGemSound(soundRef.current);
+
+					while (p.xp >= p.xpToNext) {
+						p.xp -= p.xpToNext;
+						p.level += 1;
+						p.xpToNext = xpRequiredForLevel(p.level);
+						s.pendingLevelUps += 1;
+					}
+				}
+			}
+
+			// 8. World Pickups (Hearts, Magnet Shrines, Golden Chests)
+			for (let i = s.pickups.length - 1; i >= 0; i -= 1) {
+				const pk = s.pickups[i];
+				pk.age += dt;
+				const d = Math.hypot(pk.x - p.x, pk.y - p.y);
+				if (d > p.radius + 18) continue;
+
+				s.pickups.splice(i, 1);
+				if (pk.kind === "heart") {
+					const heal = Math.round(p.maxHp * 0.3);
+					p.hp = Math.min(p.maxHp, p.hp + heal);
+					addText(p.x, p.y - 20, `+${heal} HP`, "#4ade80", true);
+					playGemSound(soundRef.current);
+				} else if (pk.kind === "magnet") {
+					for (const g of s.gems) g.magnetized = true;
+					showBanner("Astral Vacuum · Pulling All XP!", 1.8);
+					playChestSound(soundRef.current);
+				} else if (pk.kind === "chest") {
+					p.hp = Math.min(p.maxHp, p.hp + 30);
+					p.score += 350;
+					if (p.score > s.bestScore) {
+						s.bestScore = p.score;
+						saveBestScore(s.bestScore);
+					}
+					s.pendingLevelUps += 1;
+					playChestSound(soundRef.current);
+					showBanner("Treasure Chest! +30 HP & Bonus Upgrade!", 2.2);
+				}
+			}
+
+			// 9. Update VFX (Novas, Lightnings, Particles, Floating Texts)
+			for (let i = s.novas.length - 1; i >= 0; i -= 1) {
+				const n = s.novas[i];
+				n.life -= dt;
+				const prog = 1 - clamp(n.life / n.maxLife, 0, 1);
+				n.radius = 16 + (n.maxRadius - 16) * (1 - Math.pow(1 - prog, 2));
+				if (n.life <= 0) s.novas.splice(i, 1);
+			}
+			for (let i = s.lightnings.length - 1; i >= 0; i -= 1) {
+				s.lightnings[i].life -= dt;
+				if (s.lightnings[i].life <= 0) s.lightnings.splice(i, 1);
+			}
+			for (let i = s.particles.length - 1; i >= 0; i -= 1) {
+				const pt = s.particles[i];
+				pt.x += pt.vx * dt;
+				pt.y += pt.vy * dt;
+				pt.vx *= Math.exp(-dt * 4);
+				pt.vy *= Math.exp(-dt * 4);
+				pt.life -= dt;
+				if (pt.life <= 0) s.particles.splice(i, 1);
+			}
+			for (let i = s.texts.length - 1; i >= 0; i -= 1) {
+				const ft = s.texts[i];
+				ft.y += ft.vy * dt;
+				ft.life -= dt;
+				if (ft.life <= 0) s.texts.splice(i, 1);
+			}
+
+			// 10. Death or Level-Up Draft transition
+			if (p.hp <= 0) {
+				if (p.score > s.bestScore) {
+					s.bestScore = p.score;
+					saveBestScore(s.bestScore);
+				}
+				s.phase = "gameover";
+				stickRef.current.active = false;
+				syncHud();
+				return;
+			}
+
+			if (s.pendingLevelUps > 0) {
+				openNextDraftOrResume();
+			}
+		};
+
+		const renderLoop = (now: number) => {
+			const dt = Math.min(MAX_DT, Math.max(0.001, (now - lastNow) / 1000));
+			lastNow = now;
+
+			stepSim(dt);
+
+			const s = simRef.current;
+			const vp = viewportRef.current;
+			const magnetLv = s.skills.astralMagnet ?? 0;
+			const magnetR = 104 * (1 + magnetLv * 0.35);
+
+			const shakeX =
+				s.shakeTime > 0 ? (Math.random() - 0.5) * 2 * s.shakeMag : 0;
+			const shakeY =
+				s.shakeTime > 0 ? (Math.random() - 0.5) * 2 * s.shakeMag : 0;
+
+			renderSurvivalWorld({
+				ctx,
+				width: vp.width,
+				height: vp.height,
+				dpr: vp.dpr,
+				clock: s.clock,
+				camX: s.camX,
+				camY: s.camY,
+				shakeX,
+				shakeY,
+				player: s.player,
+				magnetRadius: magnetR,
+				enemies: s.enemies,
+				projectiles: s.projectiles,
+				pools: s.pools,
+				lightnings: s.lightnings,
+				novas: s.novas,
+				gems: s.gems,
+				pickups: s.pickups,
+				particles: s.particles,
+				texts: s.texts,
+				blades: computeBlades(s),
+				stick: stickRef.current,
+			});
+
+			if (now - lastHudPush > 90) {
+				lastHudPush = now;
+				syncHud();
+			}
+
+			rafId = window.requestAnimationFrame(renderLoop);
+		};
+
+		rafId = window.requestAnimationFrame(renderLoop);
+		return () => window.cancelAnimationFrame(rafId);
+	}, [openNextDraftOrResume, showBanner, syncHud]);
+
+	// Drag-anywhere floating virtual thumbstick on canvas (works with touch AND mouse!)
+	const toLocal = (event: React.PointerEvent<HTMLCanvasElement>): Vec2 => {
+		const rect = event.currentTarget.getBoundingClientRect();
+		return { x: event.clientX - rect.left, y: event.clientY - rect.top };
+	};
+
+	const handlePointerDown = (event: React.PointerEvent<HTMLCanvasElement>) => {
+		if (simRef.current.phase !== "playing") return;
+		if (event.pointerType === "mouse" && event.button !== 0) return;
+		event.currentTarget.setPointerCapture(event.pointerId);
+		const pos = toLocal(event);
+		stickRef.current = {
+			active: true,
+			pointerId: event.pointerId,
+			originX: pos.x,
+			originY: pos.y,
+			curX: pos.x,
+			curY: pos.y,
+			maxRadius: 48,
+		};
+	};
+
+	const handlePointerMove = (event: React.PointerEvent<HTMLCanvasElement>) => {
+		const st = stickRef.current;
+		if (!st.active || st.pointerId !== event.pointerId) return;
+		const pos = toLocal(event);
+		st.curX = pos.x;
+		st.curY = pos.y;
+	};
+
+	const handlePointerEnd = (event: React.PointerEvent<HTMLCanvasElement>) => {
+		if (stickRef.current.pointerId === event.pointerId) {
+			stickRef.current.active = false;
+			stickRef.current.pointerId = -1;
+		}
+	};
+
+	const xpPct = clamp((hud.xp / Math.max(1, hud.xpToNext)) * 100, 0, 100);
+	const ownedSkillEntries = (Object.entries(hud.skills) as Array<[SkillId, number]>).filter(
+		([, lv]) => lv > 0,
+	);
+	const showModal =
+		hud.phase === "intro" ||
+		hud.phase === "paused" ||
+		hud.phase === "victory" ||
+		hud.phase === "gameover";
+
 	return (
 		<div
-			className={`relative h-full w-full overflow-hidden bg-slate-950 ${className}`}
+			className={`@container relative flex h-full min-h-0 w-full select-none flex-col overflow-hidden bg-[#060b16] text-slate-100 ${className}`}
 		>
-			<div ref={hostRef} className="absolute inset-0" />
+			{/* Razor-sharp full-width Vampire Survivors XP Progress Bar */}
+			<div className="relative h-2.5 w-full shrink-0 overflow-hidden bg-slate-900">
+				<div
+					className="h-full bg-gradient-to-r from-sky-400 via-cyan-300 to-violet-400 shadow-[0_0_10px_rgba(56,189,248,0.65)] transition-[width] duration-150"
+					style={{ width: `${xpPct}%` }}
+				/>
+			</div>
 
-			{status === "loading" && (
-				<div className="absolute inset-0 grid place-items-center bg-slate-950/70 text-sm text-slate-300">
-					Booting Phaser scene...
-				</div>
-			)}
+			{/* Compact Top Arcade HUD */}
+			<div className="shrink-0 border-b border-slate-800/80 bg-[#081020]/95 px-2.5 py-1.5 backdrop-blur @[640px]:px-4 @[640px]:py-2">
+				<div className="flex items-center justify-between gap-2">
+					{/* Left stats: Level, Timer, Kills, Score */}
+					<div className="flex min-w-0 items-center gap-1.5 @[480px]:gap-2">
+						<span className="inline-flex h-7 shrink-0 items-center justify-center whitespace-nowrap rounded-md border border-sky-400/45 bg-sky-500/18 px-2 font-mono text-[11px] font-bold leading-none text-sky-200">
+							LV {hud.level}
+						</span>
 
-			{status === "error" && (
-				<div className="absolute inset-0 grid place-items-center px-6 text-center text-sm text-rose-300">
-					Unable to start Survival Shooter.
+						<span className="inline-flex h-7 shrink-0 items-center justify-center whitespace-nowrap rounded-md border border-slate-700/70 bg-slate-900/90 px-2 font-mono text-[11px] font-bold leading-none tabular-nums text-slate-100">
+							{formatTimer(hud.elapsed)}
+						</span>
+
+						<span className="inline-flex h-7 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-rose-500/35 bg-rose-950/55 px-2 font-mono text-[11px] font-bold leading-none tabular-nums text-rose-200">
+							<FaSkull className="h-2.5 w-2.5 text-rose-400" aria-hidden="true" />
+							<span>{hud.kills}</span>
+						</span>
+
+						<span className="hidden h-7 shrink-0 items-center justify-center whitespace-nowrap rounded-md border border-amber-400/35 bg-amber-950/50 px-2 font-mono text-[11px] font-bold leading-none tabular-nums text-amber-200 @[440px]:inline-flex">
+							{hud.score}
+						</span>
+					</div>
+
+					{/* Center-right owned weapon/relic icons on wider screens */}
+					<div className="hidden min-w-0 items-center gap-1 overflow-x-auto [scrollbar-width:none] @[680px]:flex">
+						{ownedSkillEntries.map(([id, lv]) => {
+							const def = SKILL_DEFS[id];
+							return (
+								<span
+									key={id}
+									title={`${def.name} Lv ${lv}`}
+									className="inline-flex h-7 shrink-0 items-center justify-center gap-1 rounded-md border border-slate-700/80 bg-slate-900/90 px-1.5 font-mono text-[10px] font-bold leading-none text-slate-200"
+								>
+									<span style={{ color: def.color }}>
+										<SkillIcon id={id} className="h-3 w-3" />
+									</span>
+									<span>{lv}</span>
+								</span>
+							);
+						})}
+					</div>
+
+					{/* Right action controls */}
+					<div className="flex shrink-0 items-center gap-1.5">
+						<button
+							type="button"
+							onClick={(e) => {
+								e.currentTarget.blur();
+								toggleSound();
+							}}
+							aria-label={soundOn ? "Mute sound" : "Enable sound"}
+							className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-700/70 bg-slate-900 text-slate-200 transition hover:bg-slate-800 pointer-coarse:h-9 pointer-coarse:w-9"
+						>
+							{soundOn ? (
+								<FaVolumeHigh className="h-3.5 w-3.5" />
+							) : (
+								<FaVolumeXmark className="h-3.5 w-3.5 text-slate-500" />
+							)}
+						</button>
+
+						<button
+							type="button"
+							onClick={(e) => {
+								e.currentTarget.blur();
+								togglePause();
+							}}
+							aria-label={hud.phase === "paused" ? "Resume game" : "Pause game"}
+							className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-700/70 bg-slate-900 text-slate-200 transition hover:bg-slate-800 pointer-coarse:h-9 pointer-coarse:w-9"
+						>
+							{hud.phase === "paused" ? (
+								<FaPlay className="h-3 w-3" />
+							) : (
+								<FaPause className="h-3 w-3" />
+							)}
+						</button>
+
+						<button
+							type="button"
+							onClick={(e) => {
+								e.currentTarget.blur();
+								startNewRun();
+							}}
+							aria-label="Restart run"
+							className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-700/70 bg-slate-900 text-slate-200 transition hover:bg-slate-800 pointer-coarse:h-9 pointer-coarse:w-9"
+						>
+							<FaRotateRight className="h-3.5 w-3.5" />
+						</button>
+					</div>
 				</div>
-			)}
+			</div>
+
+			{/* Main Infinite Arena Stage */}
+			<div ref={stageRef} className="relative min-h-0 flex-1 overflow-hidden">
+				<canvas
+					ref={canvasRef}
+					onPointerDown={handlePointerDown}
+					onPointerMove={handlePointerMove}
+					onPointerUp={handlePointerEnd}
+					onPointerCancel={handlePointerEnd}
+					className="block h-full w-full cursor-move touch-none"
+				/>
+
+				{/* Dedicated Boss HP Bar */}
+				{hud.bossName && hud.bossMaxHp > 0 && hud.phase === "playing" ? (
+					<div className="pointer-events-none absolute inset-x-4 top-2.5 flex justify-center">
+						<div className="w-full max-w-sm rounded-xl border border-rose-500/50 bg-slate-950/88 px-3 py-1.5 shadow-xl backdrop-blur">
+							<div className="mb-1 flex items-center justify-between font-mono text-[10px] font-bold uppercase tracking-wider text-rose-200">
+								<span className="inline-flex items-center gap-1.5">
+									<FaCrown className="h-3 w-3 text-amber-300" />
+									<span>{hud.bossName}</span>
+								</span>
+								<span className="tabular-nums">
+									{hud.bossHp}/{hud.bossMaxHp}
+								</span>
+							</div>
+							<div className="h-2 w-full overflow-hidden rounded-full bg-rose-950">
+								<div
+									className="h-full bg-gradient-to-r from-rose-500 to-amber-400 transition-[width] duration-100"
+									style={{
+										width: `${clamp((hud.bossHp / hud.bossMaxHp) * 100, 0, 100)}%`,
+									}}
+								/>
+							</div>
+						</div>
+					</div>
+				) : null}
+
+				{/* Event Banner */}
+				{hud.banner && hud.phase === "playing" ? (
+					<div
+						className={`pointer-events-none absolute inset-x-4 flex justify-center ${
+							hud.bossName ? "top-14" : "top-2.5"
+						}`}
+					>
+						<span className="inline-flex min-h-7 items-center justify-center rounded-full border border-sky-400/45 bg-slate-950/85 px-3.5 py-1 text-center font-mono text-[11px] font-semibold leading-none text-sky-100 shadow-lg backdrop-blur">
+							{hud.banner}
+						</span>
+					</div>
+				) : null}
+
+				{/* Compact mobile build strip at bottom-left during play */}
+				{hud.phase === "playing" && ownedSkillEntries.length > 0 ? (
+					<div className="pointer-events-none absolute bottom-[max(0.625rem,env(safe-area-inset-bottom))] left-2.5 flex flex-wrap items-center gap-1 @[680px]:hidden">
+						{ownedSkillEntries.map(([id, lv]) => {
+							const def = SKILL_DEFS[id];
+							return (
+								<span
+									key={id}
+									className="inline-flex h-6 items-center justify-center gap-1 rounded-md border border-slate-700/75 bg-slate-950/78 px-1.5 font-mono text-[10px] font-bold leading-none text-slate-200 backdrop-blur"
+								>
+									<span style={{ color: def.color }}>
+										<SkillIcon id={id} className="h-2.5 w-2.5" />
+									</span>
+									<span>{lv}</span>
+								</span>
+							);
+						})}
+					</div>
+				) : null}
+
+				{/* Vampire Survivors 3-Card Level-Up Draft Modal */}
+				{hud.phase === "levelUp" && hud.draftChoices.length > 0 ? (
+					<div className="absolute inset-0 z-30 flex items-center justify-center bg-slate-950/80 p-2.5 backdrop-blur-xs">
+						<div className="flex max-h-full w-full max-w-2xl flex-col overflow-y-auto rounded-2xl border border-amber-400/45 bg-[#081022]/96 p-3.5 shadow-2xl @[560px]:p-5 [@media(max-height:460px)]:p-2.5">
+							<div className="text-center">
+								<div className="font-mono text-[10px] font-bold uppercase tracking-[0.26em] text-amber-300 [@media(max-height:460px)]:hidden">
+									Level {hud.level} Reached
+								</div>
+								<h3 className="mt-0.5 font-mono text-lg font-extrabold tracking-wide text-slate-50 @[560px]:text-xl [@media(max-height:460px)]:mt-0 [@media(max-height:460px)]:text-sm">
+									LEVEL {hud.level} · CHOOSE AN UPGRADE
+								</h3>
+							</div>
+
+							<div className="mt-3 grid grid-cols-1 gap-2 @[560px]:grid-cols-3 @[560px]:gap-3 [@media(max-height:460px)]:mt-2 [@media(max-height:460px)]:gap-2">
+								{hud.draftChoices.map((choice, idx) => {
+									const def = SKILL_DEFS[choice.id];
+									return (
+										<button
+											key={choice.id}
+											type="button"
+											data-draft-card="true"
+											onClick={() => selectDraftChoice(choice)}
+											className="group flex items-center gap-3 rounded-xl border border-slate-700/80 bg-slate-900/90 p-3 text-left transition hover:border-amber-300/80 hover:bg-slate-800/90 active:scale-[0.98] @[560px]:flex-col @[560px]:items-start @[560px]:justify-between @[560px]:p-3.5 [@media(max-height:460px)]:p-2.5"
+										>
+											<div className="flex w-full items-center gap-3 @[560px]:flex-col @[560px]:items-start [@media(max-height:460px)]:gap-1.5">
+												<div className="flex w-full items-center justify-between gap-2">
+													<span
+														className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/15 bg-slate-950/90 shadow-inner [@media(max-height:460px)]:h-8 [@media(max-height:460px)]:w-8"
+														style={{ color: def.color }}
+													>
+														<SkillIcon
+															id={choice.id}
+															className="h-5 w-5 [@media(max-height:460px)]:h-4 [@media(max-height:460px)]:w-4"
+														/>
+													</span>
+
+													<div className="flex min-w-0 flex-1 flex-col @[560px]:hidden">
+														<div className="flex items-center gap-1.5">
+															<span className="truncate font-mono text-xs font-bold text-slate-50">
+																{def.name}
+															</span>
+															<span
+																className={`inline-flex h-5 shrink-0 items-center justify-center rounded-full px-1.5 font-mono text-[9px] font-bold leading-none uppercase ${
+																	choice.isNew
+																		? "bg-amber-400/20 text-amber-200"
+																		: "bg-sky-400/20 text-sky-200"
+																}`}
+															>
+																{choice.isNew ? "New" : `Lv ${choice.nextLevel}`}
+															</span>
+														</div>
+														<p className="mt-1 text-[11px] leading-snug text-slate-300">
+															{choice.description}
+														</p>
+													</div>
+
+													<span
+														className={`hidden h-5 shrink-0 items-center justify-center rounded-full px-2 font-mono text-[10px] font-bold leading-none uppercase @[560px]:inline-flex ${
+															choice.isNew
+																? "bg-amber-400/20 text-amber-200"
+																: "bg-sky-400/20 text-sky-200"
+														}`}
+													>
+														{choice.isNew ? "New" : `Lv ${choice.nextLevel}`}
+													</span>
+												</div>
+
+												<div className="hidden @[560px]:block">
+													<div className="flex items-center gap-1.5">
+														<span className="font-mono text-sm font-bold text-slate-50 [@media(max-height:460px)]:text-xs">
+															{def.name}
+														</span>
+													</div>
+													<div className="mt-0.5 font-mono text-[10px] uppercase tracking-wider text-slate-400 [@media(max-height:460px)]:hidden">
+														{def.category === "weapon" ? "Weapon" : "Relic"} ·{" "}
+														{def.shortTag}
+													</div>
+													<p className="mt-2 text-xs leading-relaxed text-slate-300 [@media(max-height:460px)]:mt-1 [@media(max-height:460px)]:text-[11px] [@media(max-height:460px)]:leading-snug">
+														{choice.description}
+													</p>
+												</div>
+											</div>
+
+											<div className="hidden w-full items-center justify-between border-t border-slate-800 pt-2 font-mono text-[10px] text-slate-400 @[560px]:mt-3 @[560px]:flex [@media(max-height:460px)]:mt-1.5 [@media(max-height:460px)]:pt-1.5">
+												<span>Press {idx + 1}</span>
+												<span className="font-semibold text-amber-300 group-hover:text-amber-200">
+													Select →
+												</span>
+											</div>
+										</button>
+									);
+								})}
+							</div>
+						</div>
+					</div>
+				) : null}
+
+				{/* Start / Pause / Victory / Game Over Modal */}
+				{showModal ? (
+					<div className="absolute inset-0 z-30 flex items-center justify-center bg-slate-950/76 p-2.5 backdrop-blur-xs">
+						<div className="flex max-h-full w-full max-w-md flex-col overflow-y-auto rounded-2xl border border-slate-700/80 bg-[#081022]/96 p-4 text-center shadow-2xl @[520px]:p-5 [@media(max-height:460px)]:max-w-lg [@media(max-height:460px)]:p-3">
+							<div className="font-mono text-[10px] font-bold uppercase tracking-[0.24em] text-sky-300">
+								{hud.phase === "victory"
+									? "Sanctuary Cleared!"
+									: hud.phase === "gameover"
+										? hud.waveLabel
+										: "Arena Roguelite"}
+							</div>
+							<h3 className="mt-0.5 font-mono text-xl font-extrabold tracking-wide text-slate-50 [@media(max-height:460px)]:text-base">
+								{hud.phase === "intro"
+									? "SURVIVAL SHOOTER"
+									: hud.phase === "paused"
+										? "PAUSED"
+										: hud.phase === "victory"
+											? "VICTORY!"
+											: "FALLEN IN BATTLE"}
+							</h3>
+
+							<p className="mt-1.5 text-xs leading-relaxed text-slate-300 [@media(max-height:460px)]:hidden">
+								{hud.phase === "intro"
+									? "All weapons fire automatically. Dodge swarming hordes, collect XP gems to draft powerful weapon synergies, and defeat the Dread Warden."
+									: `Survived ${formatTimer(hud.elapsed)} · Level ${hud.level} · ${hud.kills} defeated · Score ${hud.score} (Best ${hud.bestScore}).`}
+							</p>
+
+							<div className="mt-3 grid grid-cols-3 gap-2 rounded-xl border border-slate-800 bg-slate-900/70 p-2 text-center font-mono [@media(max-height:460px)]:mt-2 [@media(max-height:460px)]:py-1.5">
+								<div>
+									<div className="text-[10px] uppercase text-slate-500">Best</div>
+									<div className="mt-0.5 text-sm font-bold tabular-nums text-amber-200">
+										{hud.bestScore}
+									</div>
+								</div>
+								<div>
+									<div className="text-[10px] uppercase text-slate-500">Time</div>
+									<div className="mt-0.5 text-sm font-bold tabular-nums text-sky-200">
+										{formatTimer(hud.elapsed)}
+									</div>
+								</div>
+								<div>
+									<div className="text-[10px] uppercase text-slate-500">Kills</div>
+									<div className="mt-0.5 text-sm font-bold tabular-nums text-rose-300">
+										{hud.kills}
+									</div>
+								</div>
+							</div>
+
+							<p className="mt-2.5 text-[11px] leading-snug text-slate-400 [@media(max-height:460px)]:hidden">
+								<span className="hidden @[760px]:inline">
+									Move with WASD, Arrow Keys, or click-drag · Press 1–3 on Level Up
+								</span>
+								<span className="@[760px]:hidden">
+									Drag anywhere on screen to move · Weapons auto-fire!
+								</span>
+							</p>
+
+							<div className="mt-4 flex items-center justify-center gap-2 [@media(max-height:460px)]:mt-2.5">
+								<button
+									type="button"
+									onClick={resumeOrStart}
+									className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-sky-400 px-5 font-mono text-xs font-bold leading-none uppercase tracking-wider text-slate-950 shadow-lg shadow-sky-500/20 transition hover:bg-sky-300 active:scale-95 [@media(max-height:460px)]:h-9"
+								>
+									<FaPlay className="h-3 w-3" aria-hidden="true" />
+									<span>
+										{hud.phase === "intro"
+											? "Start Run"
+											: hud.phase === "paused"
+												? "Resume"
+												: hud.phase === "victory"
+													? "Continue Endless"
+													: "Play Again"}
+									</span>
+								</button>
+
+								{hud.phase === "paused" || hud.phase === "victory" ? (
+									<button
+										type="button"
+										onClick={startNewRun}
+										className="inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-slate-700 bg-slate-900 px-4 font-mono text-xs font-semibold leading-none uppercase tracking-wider text-slate-200 hover:bg-slate-800 [@media(max-height:460px)]:h-9"
+									>
+										<FaRotateRight className="h-3 w-3" aria-hidden="true" />
+										<span>New Run</span>
+									</button>
+								) : null}
+							</div>
+						</div>
+					</div>
+				) : null}
+			</div>
 		</div>
 	);
 }
+
+// Keep WEAPON_IDS referenced cleanly if needed
+void WEAPON_IDS;
