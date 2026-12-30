@@ -174,6 +174,7 @@ const games: Game[] = [
 		id: "labyrinthExplorer",
 		img: "playground/labyrinth-explorer.png",
 		mode: "play",
+		mobileSupport: "playable",
 		importer: () => import("./labyrinth-explorer/LabyrinthExplorer"),
 	},
 ];
