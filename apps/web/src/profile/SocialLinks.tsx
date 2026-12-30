@@ -1,5 +1,5 @@
 import type { IconType } from "react-icons";
-import { FaGithub, FaLinkedin, FaTwitter, FaYoutube } from "react-icons/fa6";
+import { FaGithub, FaLinkedin, FaXTwitter, FaYoutube } from "react-icons/fa6";
 
 type SocialLink = {
 	provider: string;
@@ -19,11 +19,11 @@ function SocialLinkItem({ link }: { link: SocialLink }) {
 	return (
 		<a
 			href={link.url}
-			className={`flex items-center gap-3 rounded-2xl border px-4 py-3 text-sm text-zinc-100 transition-colors duration-200 ${link.bgColor} ${link.hoverBgColor}`}
+			className={`inline-flex items-center gap-2 rounded-xl border px-3 py-2 text-xs font-medium text-zinc-100 transition-colors duration-200 ${link.bgColor} ${link.hoverBgColor}`}
 			target="_blank"
 			rel="noopener noreferrer"
 		>
-			<Icon aria-hidden="true" className="text-base" />
+			<Icon aria-hidden="true" className="h-3.5 w-3.5" />
 			<span>{link.provider}</span>
 		</a>
 	);
@@ -63,10 +63,10 @@ export default function SocialLinks({ links }: SocialLinksProps) {
 			url: links.youtube,
 		},
 		{
-			provider: "Twitter",
-			icon: FaTwitter,
-			bgColor: "bg-sky-500/15 border-sky-400/30",
-			hoverBgColor: "hover:bg-sky-500/25",
+			provider: "X",
+			icon: FaXTwitter,
+			bgColor: "bg-zinc-800/80 border-zinc-600/45",
+			hoverBgColor: "hover:bg-zinc-700/80",
 			url: links.twitter,
 		},
 	];
@@ -78,7 +78,7 @@ export default function SocialLinks({ links }: SocialLinksProps) {
 	}
 
 	return (
-		<div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+		<div className="flex flex-wrap items-center justify-center gap-2 lg:justify-end">
 			{active.map((link) => (
 				<SocialLinkItem key={link.provider} link={link} />
 			))}

@@ -447,7 +447,7 @@ export const enMessages = {
 		uploadedImageLabel: "Uploaded image",
 		uploaded: (name: string) => `Uploaded: ${name}`,
 		displayName: "Display name",
-		profileUrl: (handle: string) => `Profile URL: \`/profile/${handle}\``,
+		profileUrl: (handle: string) => `Profile URL: /profile/${handle}`,
 		description: "Description",
 		changePassword: "Change password",
 		createPassword: "Create password",

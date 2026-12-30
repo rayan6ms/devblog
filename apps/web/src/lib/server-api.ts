@@ -227,13 +227,20 @@ export const getPostEditBundleServerFn = createServerFn({ method: "GET" })
 
 export const getUserProfileServerFn = createServerFn({ method: "GET" })
 	.validator((input: { slug: string }) => input)
-	.handler(async ({ data }): Promise<ProfileUser | null> => {
-		const res = await apiFetchJson<ProfileUser>(
-			`/api/user/${encodeURIComponent(data.slug)}`,
-			getServerFetchOptions(),
-		);
-		return res.ok ? res.data : null;
-	});
+	.handler(
+		async ({
+			data,
+		}): Promise<{ status: number; user: ProfileUser | null }> => {
+			const res = await apiFetchJson<ProfileUser>(
+				`/api/user/${encodeURIComponent(data.slug)}`,
+				getServerFetchOptions(),
+			);
+			return {
+				status: res.status,
+				user: res.ok ? res.data : null,
+			};
+		},
+	);
 
 export const getAdminUsersServerFn = createServerFn({ method: "GET" }).handler(
 	async (): Promise<{

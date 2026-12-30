@@ -400,7 +400,10 @@ func (s *Server) registerSocialRoutes() {
 			viewerID = viewer.ID
 		}
 		key := input.Slug
-		if key == "me" && viewerID != "" {
+		if key == "me" {
+			if viewerID == "" {
+				return nil, huma.Error401Unauthorized("Authentication required.")
+			}
 			key = viewerID
 		}
 		profile, err := s.store.FindUserProfile(ctx, key, viewerID)

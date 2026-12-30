@@ -23,6 +23,7 @@ import type { AdminCopy } from "@/admin/copy";
 import type { AdminManagedUser } from "@/admin/types";
 import { apiFetchJson } from "@/api/client";
 import type { Locale } from "@/lib/i18n-shared";
+import { getLocalizedRoleLabel } from "@/lib/roles";
 import type { UserRole } from "@/profile/types";
 
 const USER_ROLE_OPTIONS: UserRole[] = [
@@ -42,38 +43,6 @@ const roleRank: Record<UserRole, number> = {
 	vip: 4,
 	member: 5,
 };
-
-const defaultRoleLabels: Record<UserRole, string> = {
-	member: "Member",
-	volunteer: "Volunteer",
-	writer: "Writer",
-	vip: "VIP",
-	admin: "Admin",
-	owner: "Owner",
-};
-
-const roleLabelsByLocale: Partial<Record<Locale, Record<UserRole, string>>> = {
-	"pt-BR": {
-		member: "Membro",
-		volunteer: "Voluntário",
-		writer: "Autor",
-		vip: "VIP",
-		admin: "Admin",
-		owner: "Owner",
-	},
-	es: {
-		member: "Miembro",
-		volunteer: "Voluntario",
-		writer: "Autor",
-		vip: "VIP",
-		admin: "Admin",
-		owner: "Owner",
-	},
-};
-
-function getRoleLabel(role: UserRole, locale: Locale) {
-	return roleLabelsByLocale[locale]?.[role] || defaultRoleLabels[role];
-}
 
 const adminTableFeatures = tableFeatures({
 	rowSortingFeature,
@@ -249,7 +218,7 @@ export default function AdminRoleManager({
 											option === user.role,
 									).map((option) => (
 										<option key={option} value={option}>
-											{getRoleLabel(option, locale)}
+											{getLocalizedRoleLabel(option, locale)}
 										</option>
 									))}
 								</select>

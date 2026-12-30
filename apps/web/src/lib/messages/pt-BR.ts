@@ -453,7 +453,7 @@ export const ptBrMessages = {
 		uploadedImageLabel: "Imagem enviada",
 		uploaded: (name: string) => `Enviado: ${name}`,
 		displayName: "Nome de exibição",
-		profileUrl: (handle: string) => `URL do perfil: \`/profile/${handle}\``,
+		profileUrl: (handle: string) => `URL do perfil: /profile/${handle}`,
 		description: "Descrição",
 		changePassword: "Alterar senha",
 		createPassword: "Criar senha",

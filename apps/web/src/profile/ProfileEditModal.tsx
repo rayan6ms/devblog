@@ -52,6 +52,13 @@ export default function ProfileEditModal({
 	const [isDirty, setIsDirty] = useState(false);
 	const [confirmDiscard, setConfirmDiscard] = useState(false);
 
+	useEffect(() => {
+		if (!isOpen) {
+			setConfirmDiscard(false);
+			setIsDirty(false);
+		}
+	}, [isOpen]);
+
 	const handleRequestClose = useCallback(() => {
 		if (isDirty) {
 			setConfirmDiscard(true);
@@ -426,7 +433,7 @@ function ProfileEditModalBody({
 										</p>
 									) : null}
 									{errors.profilePicture ? (
-										<p className="mt-1 text-xs text-red-400">
+										<p role="alert" className="mt-1 text-xs text-red-400">
 											{errors.profilePicture}
 										</p>
 									) : null}
@@ -436,7 +443,10 @@ function ProfileEditModalBody({
 
 						<div className="grid min-w-0 grid-cols-1 gap-5">
 							{submitError ? (
-								<p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-300">
+								<p
+									role="alert"
+									className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-300"
+								>
 									{submitError}
 								</p>
 							) : null}
@@ -454,13 +464,16 @@ function ProfileEditModalBody({
 										value={name}
 										onChange={(event) => setName(event.target.value)}
 										maxLength={MAX_NAME}
+										aria-invalid={errors.name ? "true" : "false"}
 										className="w-full rounded-2xl border border-zinc-600/60 bg-zinc-900/60 px-4 py-3 text-zinc-100 outline-none transition-colors focus:border-purpleContrast"
 									/>
 									<div className="flex justify-between">
 										{errors.name ? (
-											<p className="mt-1 text-xs text-red-400">{errors.name}</p>
+											<p role="alert" className="mt-1 text-xs text-red-400">
+												{errors.name}
+											</p>
 										) : null}
-										<span className="ml-auto mt-1 text-xs text-zinc-400">
+										<span className="ml-auto mt-1 text-xs tabular-nums text-zinc-400">
 											{name.length}/{MAX_NAME}
 										</span>
 									</div>
@@ -480,6 +493,7 @@ function ProfileEditModalBody({
 												id="profile-handle"
 												value={handle}
 												onChange={(event) => setHandle(event.target.value)}
+												aria-invalid={errors.handle ? "true" : "false"}
 												className="w-full bg-transparent text-zinc-100 outline-none"
 												autoCapitalize="none"
 												autoCorrect="off"
@@ -489,7 +503,7 @@ function ProfileEditModalBody({
 									</div>
 									<div className="flex justify-between gap-3">
 										{errors.handle ? (
-											<p className="mt-1 text-xs text-red-400">
+											<p role="alert" className="mt-1 text-xs text-red-400">
 												{errors.handle}
 											</p>
 										) : (
@@ -516,15 +530,16 @@ function ProfileEditModalBody({
 									onChange={(event) => setDescription(event.target.value)}
 									maxLength={MAX_DESC}
 									rows={4}
+									aria-invalid={errors.description ? "true" : "false"}
 									className="w-full rounded-[24px] border border-zinc-600/60 bg-zinc-900/60 px-4 py-3 text-zinc-100 outline-none transition-colors focus:border-purpleContrast"
 								/>
 								<div className="flex justify-between">
 									{errors.description ? (
-										<p className="mt-1 text-xs text-red-400">
+										<p role="alert" className="mt-1 text-xs text-red-400">
 											{errors.description}
 										</p>
 									) : null}
-									<span className="ml-auto mt-1 text-xs text-zinc-400">
+									<span className="ml-auto mt-1 text-xs tabular-nums text-zinc-400">
 										{description.length}/{MAX_DESC}
 									</span>
 								</div>
@@ -543,6 +558,7 @@ function ProfileEditModalBody({
 											id={`profile-social-${provider}`}
 											type="url"
 											placeholder={`https://${hostForPlaceholder(provider)}/username`}
+											aria-invalid={errors[provider] ? "true" : "false"}
 											className="w-full rounded-2xl border border-zinc-600/60 bg-zinc-900/60 px-4 py-3 text-zinc-100 outline-none transition-colors focus:border-purpleContrast"
 											value={links[provider]}
 											onChange={(event) =>
@@ -553,7 +569,7 @@ function ProfileEditModalBody({
 											}
 										/>
 										{errors[provider] ? (
-											<p className="mt-1 text-xs text-red-400">
+											<p role="alert" className="mt-1 text-xs text-red-400">
 												{errors[provider]}
 											</p>
 										) : null}
@@ -598,10 +614,11 @@ function ProfileEditModalBody({
 												onChange={(event) =>
 													setCurrentPassword(event.target.value)
 												}
+												aria-invalid={errors.currentPassword ? "true" : "false"}
 												className="w-full rounded-2xl border border-zinc-600/60 bg-zinc-900/60 px-4 py-3 text-zinc-100 outline-none transition-colors focus:border-purpleContrast"
 											/>
 											{errors.currentPassword ? (
-												<p className="mt-1 text-xs text-red-400">
+												<p role="alert" className="mt-1 text-xs text-red-400">
 													{errors.currentPassword}
 												</p>
 											) : null}
@@ -620,10 +637,11 @@ function ProfileEditModalBody({
 											type="password"
 											value={newPassword}
 											onChange={(event) => setNewPassword(event.target.value)}
+											aria-invalid={errors.newPassword ? "true" : "false"}
 											className="w-full rounded-2xl border border-zinc-600/60 bg-zinc-900/60 px-4 py-3 text-zinc-100 outline-none transition-colors focus:border-purpleContrast"
 										/>
 										{errors.newPassword ? (
-											<p className="mt-1 text-xs text-red-400">
+											<p role="alert" className="mt-1 text-xs text-red-400">
 												{errors.newPassword}
 											</p>
 										) : null}
@@ -643,10 +661,11 @@ function ProfileEditModalBody({
 											onChange={(event) =>
 												setConfirmPassword(event.target.value)
 											}
+											aria-invalid={errors.confirmPassword ? "true" : "false"}
 											className="w-full rounded-2xl border border-zinc-600/60 bg-zinc-900/60 px-4 py-3 text-zinc-100 outline-none transition-colors focus:border-purpleContrast"
 										/>
 										{errors.confirmPassword ? (
-											<p className="mt-1 text-xs text-red-400">
+											<p role="alert" className="mt-1 text-xs text-red-400">
 												{errors.confirmPassword}
 											</p>
 										) : null}

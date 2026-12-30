@@ -454,7 +454,7 @@ export const jaMessages = {
 		uploadedImageLabel: "アップロード済み画像",
 		uploaded: (name: string) => `アップロード済み: ${name}`,
 		displayName: "表示名",
-		profileUrl: (handle: string) => `プロフィール URL: \`/profile/${handle}\``,
+		profileUrl: (handle: string) => `プロフィール URL: /profile/${handle}`,
 		description: "説明",
 		changePassword: "パスワードを変更",
 		createPassword: "パスワードを作成",

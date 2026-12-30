@@ -467,7 +467,7 @@ export const frMessages = {
 		uploadedImageLabel: "Image téléversée",
 		uploaded: (name: string) => `Téléversé : ${name}`,
 		displayName: "Nom affiché",
-		profileUrl: (handle: string) => `URL du profil : \`/profile/${handle}\``,
+		profileUrl: (handle: string) => `URL du profil : /profile/${handle}`,
 		description: "Description",
 		changePassword: "Changer le mot de passe",
 		createPassword: "Créer un mot de passe",

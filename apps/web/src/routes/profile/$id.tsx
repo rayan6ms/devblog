@@ -8,10 +8,13 @@ import type { ProfileUser } from "@/profile/types";
 export const Route = createFileRoute("/profile/$id")({
 	loader: async ({ context, params }) => {
 		const locale = context.locale ?? DEFAULT_LOCALE;
-		const user = await getUserProfileServerFn({ data: { slug: params.id } });
+		const { status, user } = await getUserProfileServerFn({
+			data: { slug: params.id },
+		});
 		return {
 			locale,
 			profileId: params.id,
+			initialStatus: status,
 			user: user as ProfileUser | null,
 		};
 	},
@@ -31,6 +34,12 @@ export const Route = createFileRoute("/profile/$id")({
 });
 
 function ProfilePage() {
-	const { profileId, user } = Route.useLoaderData();
-	return <ProfileClient profileId={profileId} initialUser={user} />;
+	const { profileId, initialStatus, user } = Route.useLoaderData();
+	return (
+		<ProfileClient
+			profileId={profileId}
+			initialStatus={initialStatus}
+			initialUser={user}
+		/>
+	);
 }

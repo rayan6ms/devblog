@@ -455,7 +455,7 @@ export const esMessages = {
 		uploadedImageLabel: "Imagen subida",
 		uploaded: (name: string) => `Subido: ${name}`,
 		displayName: "Nombre para mostrar",
-		profileUrl: (handle: string) => `URL del perfil: \`/profile/${handle}\``,
+		profileUrl: (handle: string) => `URL del perfil: /profile/${handle}`,
 		description: "Descripción",
 		changePassword: "Cambiar contraseña",
 		createPassword: "Crear contraseña",

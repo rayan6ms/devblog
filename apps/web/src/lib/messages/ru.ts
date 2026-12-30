@@ -471,7 +471,7 @@ export const ruMessages = {
 		uploadedImageLabel: "Загруженное изображение",
 		uploaded: (name: string) => `Загружено: ${name}`,
 		displayName: "Отображаемое имя",
-		profileUrl: (handle: string) => `URL профиля: \`/profile/${handle}\``,
+		profileUrl: (handle: string) => `URL профиля: /profile/${handle}`,
 		description: "Описание",
 		changePassword: "Изменить пароль",
 		createPassword: "Создать пароль",

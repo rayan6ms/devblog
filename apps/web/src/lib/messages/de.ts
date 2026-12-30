@@ -471,7 +471,7 @@ export const deMessages = {
 		uploadedImageLabel: "Hochgeladenes Bild",
 		uploaded: (name: string) => `Hochgeladen: ${name}`,
 		displayName: "Anzeigename",
-		profileUrl: (handle: string) => `Profil-URL: \`/profile/${handle}\``,
+		profileUrl: (handle: string) => `Profil-URL: /profile/${handle}`,
 		description: "Beschreibung",
 		changePassword: "Passwort ändern",
 		createPassword: "Passwort erstellen",
