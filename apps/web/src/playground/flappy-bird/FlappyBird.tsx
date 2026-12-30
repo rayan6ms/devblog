@@ -1,4 +1,10 @@
 import { type MutableRefObject, useEffect, useRef, useState } from "react";
+import {
+	bindPhaserResize,
+	getCanvasDpr,
+	measureHostMetrics,
+	type PhaserResizeHandle,
+} from "../phaserResize";
 
 type PhaserModule = typeof import("phaser");
 type PhaserGame = import("phaser").Game;
@@ -131,34 +137,6 @@ function isEditableTarget(target: EventTarget | null): boolean {
 }
 
 const GAME_OVER_RETRY_COOLDOWN = 0.35;
-
-function getDevicePixelRatio(): number {
-	if (typeof window === "undefined") return 1;
-	return Math.min(window.devicePixelRatio || 1, 2);
-}
-
-function resolveHostSize(host: HTMLDivElement): {
-	cssWidth: number;
-	cssHeight: number;
-	width: number;
-	height: number;
-	dpr: number;
-} {
-	const rect = host.getBoundingClientRect();
-	const cssWidth = Math.max(1, Math.floor(host.clientWidth || rect.width || 1));
-	const cssHeight = Math.max(
-		1,
-		Math.floor(host.clientHeight || rect.height || 1),
-	);
-	const dpr = getDevicePixelRatio();
-	return {
-		cssWidth,
-		cssHeight,
-		width: Math.max(1, Math.round(cssWidth * dpr)),
-		height: Math.max(1, Math.round(cssHeight * dpr)),
-		dpr,
-	};
-}
 
 function resolveLayout(scene: PhaserScene): Layout {
 	const width = scene.scale.width;
@@ -662,7 +640,8 @@ function mountFlappyBird(
 	bridge: Bridge,
 ): () => void {
 	let game: PhaserGame | null = null;
-	let observer: ResizeObserver | null = null;
+	let resizeHandle: PhaserResizeHandle | null = null;
+	let activeScene: PhaserScene | null = null;
 	let backdropGraphics: PhaserGraphics | null = null;
 	let worldGraphics: PhaserGraphics | null = null;
 	let birdGraphics: PhaserGraphics | null = null;
@@ -713,7 +692,7 @@ function mountFlappyBird(
 			return;
 		}
 
-		const dpr = getDevicePixelRatio();
+		const dpr = getCanvasDpr();
 		const layout = resolveLayout(scene);
 		syncViewportPadding(state, layout);
 		drawWorld(backdropGraphics, worldGraphics, birdGraphics, scene, layout, state);
@@ -785,6 +764,7 @@ function mountFlappyBird(
 		}
 
 		create() {
+			activeScene = this;
 			const canvas = this.game.canvas;
 			canvas.style.display = "block";
 			canvas.style.width = "100%";
@@ -828,6 +808,7 @@ function mountFlappyBird(
 			});
 
 			renderScene(this);
+			resizeHandle?.sync(true);
 			sync();
 			bridge.onReady();
 		}
@@ -900,12 +881,12 @@ function mountFlappyBird(
 	window.addEventListener("keydown", handleKeyDown, { passive: false });
 	document.addEventListener("visibilitychange", handleVisibilityChange);
 
-	const initialSize = resolveHostSize(host);
+	const initialSize = measureHostMetrics(host);
 	game = new PhaserLib.Game({
 		type: PhaserLib.CANVAS,
 		parent: host,
-		width: initialSize.width,
-		height: initialSize.height,
+		width: initialSize.pixelWidth,
+		height: initialSize.pixelHeight,
 		scene: new FlappyBirdScene() as PhaserScene,
 		banner: false,
 		disableContextMenu: true,
@@ -916,19 +897,16 @@ function mountFlappyBird(
 		pixelArt: false,
 	});
 
-	observer = new ResizeObserver(() => {
-		if (!game) return;
-		const size = resolveHostSize(host);
-		if (game.scale.width !== size.width || game.scale.height !== size.height) {
-			game.scale.resize(size.width, size.height);
-		}
-		game.canvas.style.width = "100%";
-		game.canvas.style.height = "100%";
+	resizeHandle = bindPhaserResize(host, game, PhaserLib, {
+		onResize: () => {
+			if (activeScene) renderScene(activeScene);
+		},
 	});
-	observer.observe(host);
 
 	return () => {
-		observer?.disconnect();
+		resizeHandle?.destroy();
+		resizeHandle = null;
+		activeScene = null;
 		window.removeEventListener("keydown", handleKeyDown);
 		document.removeEventListener("visibilitychange", handleVisibilityChange);
 		bridge.controlsRef.current = null;

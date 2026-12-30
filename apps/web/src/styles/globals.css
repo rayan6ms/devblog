@@ -773,16 +773,21 @@ dialog::backdrop {
 	}
 }
 
-.playground-modal-dialog {
+.site-modal-dialog.playground-modal-dialog {
 	margin: 0;
 	max-width: 100dvw;
 	max-height: 100dvh;
 	width: 100dvw;
 	height: 100dvh;
+	transform: none;
+}
+
+.site-modal-dialog.playground-modal-dialog[open]:where(:not([data-closing])) {
+	transform: none;
 }
 
 @media (min-width: 768px) {
-	.playground-modal-dialog {
+	.site-modal-dialog.playground-modal-dialog {
 		margin: auto;
 		max-width: min(96dvw, 1560px);
 		max-height: calc(100dvh - 2rem);

@@ -68,6 +68,7 @@ const games: Game[] = [
 		id: "minesweeper",
 		img: "playground/mine-sweeper.png",
 		mode: "play",
+		mobileSupport: "playable",
 		importer: () => import("./minesweeper/MineSweeper"),
 	},
 	{
@@ -454,7 +455,7 @@ const Playground: React.FC = () => {
 		let attempts = 0;
 		const MIN_VIEWPORT_WIDTH = 240;
 		const MIN_VIEWPORT_HEIGHT = 180;
-		const STABLE_FOR_MS = 160;
+		const STABLE_FOR_MS = 100;
 
 		const stopObserving = () => {
 			observer?.disconnect();
@@ -501,8 +502,8 @@ const Playground: React.FC = () => {
 			}
 
 			const rect = viewport.getBoundingClientRect();
-			const width = Math.round(rect.width);
-			const height = Math.round(rect.height);
+			const width = Math.round(viewport.clientWidth || rect.width);
+			const height = Math.round(viewport.clientHeight || rect.height);
 			const hasUsableSize =
 				width >= MIN_VIEWPORT_WIDTH && height >= MIN_VIEWPORT_HEIGHT;
 

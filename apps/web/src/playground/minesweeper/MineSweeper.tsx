@@ -1,4 +1,10 @@
 import { useEffect, useRef, useState } from "react";
+import {
+	bindPhaserResize,
+	measureHostMetrics,
+	type PhaserResizeHandle,
+	type PhaserViewportMetrics,
+} from "../phaserResize";
 
 type PhaserModule = typeof import("phaser");
 type PhaserGame = import("phaser").Game;
@@ -385,14 +391,6 @@ function resolveTheme(themeKey: ThemeKey, hueShift: number, glowBoost: number): 
 			7: hslToCss({ h: wrap01(0.8 + numberShift), s: 0.12, l: 0.24 }),
 			8: hslToCss({ h: wrap01(0.56 + numberShift), s: 0.1, l: 0.4 }),
 		},
-	};
-}
-
-function resolveHostSize(host: HTMLDivElement): Size {
-	const rect = host.getBoundingClientRect();
-	return {
-		width: Math.max(1, Math.floor(host.clientWidth || rect.width || 1)),
-		height: Math.max(1, Math.floor(host.clientHeight || rect.height || 1)),
 	};
 }
 
@@ -1280,17 +1278,14 @@ function toUiState(runtime: RuntimeGame, settings: SettingsSnapshot): UiState {
 }
 
 function createSurface(
-	size: Size,
+	metrics: PhaserViewportMetrics,
 	scene: PhaserScene,
 	textureKey: string,
 ) {
-	const dpr =
-		typeof window === "undefined"
-			? 1
-			: Math.max(1, Math.min(3, window.devicePixelRatio || 1));
+	const { cssWidth, cssHeight, pixelWidth, pixelHeight, dpr } = metrics;
 	const canvas = document.createElement("canvas");
-	canvas.width = Math.max(1, Math.floor(size.width * dpr));
-	canvas.height = Math.max(1, Math.floor(size.height * dpr));
+	canvas.width = Math.max(1, pixelWidth);
+	canvas.height = Math.max(1, pixelHeight);
 	const context = canvas.getContext("2d");
 	if (!context) {
 		throw new Error("Unable to create 2D canvas context");
@@ -1311,11 +1306,11 @@ function createSurface(
 		throw new Error("Unable to create Phaser canvas texture");
 	}
 	const image = scene.add.image(0, 0, textureKey).setOrigin(0, 0);
-	image.setDisplaySize(size.width, size.height);
+	image.setDisplaySize(pixelWidth, pixelHeight);
 
 	return {
-		width: size.width,
-		height: size.height,
+		width: cssWidth,
+		height: cssHeight,
 		dpr,
 		canvas,
 		context,
@@ -1408,15 +1403,16 @@ function drawPill(
 }
 
 function resolveLayout(size: Size, runtime: RuntimeGame): LayoutMetrics {
-	const pad = clamp(Math.min(size.width, size.height) * 0.028, 16, 28);
+	const minDim = Math.min(size.width, size.height);
+	const pad = clamp(minDim * 0.02, 6, 22);
 	const frameX = pad;
 	const frameY = pad;
-	const frameWidth = size.width - pad * 2;
-	const frameHeight = size.height - pad * 2;
+	const frameWidth = Math.max(40, size.width - pad * 2);
+	const frameHeight = Math.max(40, size.height - pad * 2);
 	const headerHeight = 0;
-	const boardPad = clamp(frameWidth * 0.04, 14, 24);
-	const boardAreaWidth = frameWidth - boardPad * 2;
-	const boardAreaHeight = frameHeight - boardPad * 2;
+	const boardPad = clamp(Math.min(frameWidth, frameHeight) * 0.028, 6, 20);
+	const boardAreaWidth = Math.max(32, frameWidth - boardPad * 2);
+	const boardAreaHeight = Math.max(32, frameHeight - boardPad * 2);
 	const cellSize = Math.max(
 		8,
 		Math.floor(
@@ -1643,12 +1639,9 @@ function mountMinesweeper(
 	bridge: Bridge,
 ) {
 	let game: PhaserGame | null = null;
-	let observer: ResizeObserver | null = null;
-	let currentSize = resolveHostSize(host);
-	const resolution =
-		typeof window === "undefined"
-			? 1
-			: Math.max(1, Math.min(3, window.devicePixelRatio || 1));
+	let resizeHandle: PhaserResizeHandle | null = null;
+	let activeScene: MinesweeperScene | null = null;
+	let currentMetrics = measureHostMetrics(host);
 
 	class MinesweeperScene extends PhaserLib.Scene {
 		private runtime = createRuntime(DIFFICULTIES[bridge.settingsRef.current.difficulty]);
@@ -1672,33 +1665,36 @@ function mountMinesweeper(
 		}
 
 		create() {
-				this.surface = createSurface(
-					currentSize,
-					this,
-					`minesweeper-surface-${Math.random().toString(36).slice(2)}`,
-				);
+			activeScene = this;
+			currentMetrics = measureHostMetrics(host);
+			this.surface = createSurface(
+				currentMetrics,
+				this,
+				`minesweeper-surface-${Math.random().toString(36).slice(2)}`,
+			);
 			this.cameras.main.setBackgroundColor("#04060c");
 			this.input.mouse?.disableContextMenu();
 			this.cleanupInput = this.bindInput();
 			refreshSolverPreview(this.runtime);
 			this.syncUi();
 			this.renderBoard();
-				bridge.controlsRef.current = {
-					reset: () => {
-						this.resetBoard();
-					},
-					solverStep: () => {
-						this.runSolver(true);
-					},
-					togglePause: () => {
-						if (togglePause(this.runtime, performance.now())) {
-							this.syncUi();
-							this.renderBoard();
-						}
-					},
-				};
+			bridge.controlsRef.current = {
+				reset: () => {
+					this.resetBoard();
+				},
+				solverStep: () => {
+					this.runSolver(true);
+				},
+				togglePause: () => {
+					if (togglePause(this.runtime, performance.now())) {
+						this.syncUi();
+						this.renderBoard();
+					}
+				},
+			};
 			this.events.once(PhaserLib.Scenes.Events.SHUTDOWN, this.cleanup, this);
 			this.events.once(PhaserLib.Scenes.Events.DESTROY, this.cleanup, this);
+			resizeHandle?.sync(true);
 		}
 
 		update(_time: number, delta: number) {
@@ -1717,12 +1713,12 @@ function mountMinesweeper(
 				needsRender = true;
 			}
 
-				if (
-					bridge.settingsRef.current.autoplay &&
-					!this.runtime.paused &&
-					this.runtime.state !== "won" &&
-					this.runtime.state !== "lost"
-				) {
+			if (
+				bridge.settingsRef.current.autoplay &&
+				!this.runtime.paused &&
+				this.runtime.state !== "won" &&
+				this.runtime.state !== "lost"
+			) {
 				this.solverAccumulator += delta;
 				const delay = bridge.settingsRef.current.solverDelayMs;
 				while (this.solverAccumulator >= delay) {
@@ -1741,16 +1737,15 @@ function mountMinesweeper(
 			}
 		}
 
-		handleResize(nextSize: Size) {
-			currentSize = nextSize;
+		handleResize(nextMetrics: PhaserViewportMetrics) {
+			currentMetrics = nextMetrics;
 			if (!this.surface) return;
 			destroySurface(this, this.surface);
-				this.surface = createSurface(
-					nextSize,
-					this,
-					`minesweeper-surface-${Math.random().toString(36).slice(2)}`,
-				);
-			this.scale.resize(nextSize.width, nextSize.height);
+			this.surface = createSurface(
+				nextMetrics,
+				this,
+				`minesweeper-surface-${Math.random().toString(36).slice(2)}`,
+			);
 			this.renderBoard();
 		}
 
@@ -1758,14 +1753,77 @@ function mountMinesweeper(
 			const canvas = this.game.canvas;
 			if (!canvas) return null;
 
+			canvas.style.touchAction = "manipulation";
+			canvas.style.userSelect = "none";
+
+			let activeTouch: {
+				id: number;
+				startX: number;
+				startY: number;
+				cell: number | null;
+				moved: boolean;
+				longPressed: boolean;
+				timer: number | null;
+			} | null = null;
+
+			const clearTouchTimer = () => {
+				if (activeTouch?.timer != null) {
+					window.clearTimeout(activeTouch.timer);
+					activeTouch.timer = null;
+				}
+			};
+
 			const toLogicalPoint = (event: PointerEvent) => {
 				const rect = canvas.getBoundingClientRect();
-				const x = ((event.clientX - rect.left) / Math.max(1, rect.width)) * this.scale.width;
-				const y = ((event.clientY - rect.top) / Math.max(1, rect.height)) * this.scale.height;
+				const x =
+					((event.clientX - rect.left) / Math.max(1, rect.width)) *
+					currentMetrics.cssWidth;
+				const y =
+					((event.clientY - rect.top) / Math.max(1, rect.height)) *
+					currentMetrics.cssHeight;
 				return { x, y };
 			};
 
+			const onPointerDown = (event: PointerEvent) => {
+				if (event.pointerType === "mouse") return;
+				clearTouchTimer();
+				const point = toLogicalPoint(event);
+				const cell = this.cellAtPoint(point.x, point.y);
+				activeTouch = {
+					id: event.pointerId,
+					startX: event.clientX,
+					startY: event.clientY,
+					cell,
+					moved: false,
+					longPressed: false,
+					timer:
+						cell !== null
+							? window.setTimeout(() => {
+									if (!activeTouch || activeTouch.moved || activeTouch.cell === null) {
+										return;
+									}
+									activeTouch.longPressed = true;
+									if (this.handleInputAction(activeTouch.cell, true)) {
+										this.syncUi();
+										this.renderBoard();
+									}
+								}, 360)
+							: null,
+				};
+			};
+
 			const onPointerMove = (event: PointerEvent) => {
+				if (event.pointerType !== "mouse") {
+					if (activeTouch && activeTouch.id === event.pointerId) {
+						const dx = event.clientX - activeTouch.startX;
+						const dy = event.clientY - activeTouch.startY;
+						if (Math.hypot(dx, dy) > 10) {
+							activeTouch.moved = true;
+							clearTouchTimer();
+						}
+					}
+					return;
+				}
 				const point = toLogicalPoint(event);
 				const hovered = this.cellAtPoint(point.x, point.y);
 				if (hovered !== this.hoveredCell) {
@@ -1781,6 +1839,14 @@ function mountMinesweeper(
 			};
 
 			const onPointerUp = (event: PointerEvent) => {
+				if (event.pointerType !== "mouse") {
+					if (!activeTouch || activeTouch.id !== event.pointerId) return;
+					const { moved, longPressed } = activeTouch;
+					clearTouchTimer();
+					activeTouch = null;
+					if (moved || longPressed) return;
+				}
+
 				const point = toLogicalPoint(event);
 				const cell = this.cellAtPoint(point.x, point.y);
 				if (cell === null) return;
@@ -1794,25 +1860,40 @@ function mountMinesweeper(
 				}
 			};
 
+			const onPointerCancel = (event: PointerEvent) => {
+				if (activeTouch && activeTouch.id === event.pointerId) {
+					clearTouchTimer();
+					activeTouch = null;
+				}
+			};
+
 			const onContextMenu = (event: MouseEvent) => {
 				event.preventDefault();
 			};
 
+			canvas.addEventListener("pointerdown", onPointerDown);
 			canvas.addEventListener("pointermove", onPointerMove);
 			canvas.addEventListener("pointerleave", onPointerLeave);
 			canvas.addEventListener("pointerup", onPointerUp);
+			canvas.addEventListener("pointercancel", onPointerCancel);
 			canvas.addEventListener("contextmenu", onContextMenu);
 
 			return () => {
+				clearTouchTimer();
+				canvas.removeEventListener("pointerdown", onPointerDown);
 				canvas.removeEventListener("pointermove", onPointerMove);
 				canvas.removeEventListener("pointerleave", onPointerLeave);
 				canvas.removeEventListener("pointerup", onPointerUp);
+				canvas.removeEventListener("pointercancel", onPointerCancel);
 				canvas.removeEventListener("contextmenu", onContextMenu);
 			};
 		}
 
 		private cellAtPoint(x: number, y: number) {
-			const layout = resolveLayout(currentSize, this.runtime);
+			const layout = resolveLayout(
+				{ width: currentMetrics.cssWidth, height: currentMetrics.cssHeight },
+				this.runtime,
+			);
 			if (
 				x < layout.boardX ||
 				y < layout.boardY ||
@@ -1894,65 +1975,56 @@ function mountMinesweeper(
 			this.cleanupInput = null;
 			destroySurface(this, this.surface);
 			this.surface = null;
+			activeScene = null;
 			bridge.controlsRef.current = null;
 		}
 	}
 
-	const gameConfig = {
+	host.innerHTML = "";
+	game = new PhaserLib.Game({
 		type: PhaserLib.CANVAS,
 		parent: host,
 		backgroundColor: "#04060c",
-		width: currentSize.width,
-		height: currentSize.height,
-		render: {
-			antialias: true,
-			pixelArt: false,
-			roundPixels: false,
-		},
-		scale: {
-			mode: PhaserLib.Scale.NONE,
-			autoCenter: PhaserLib.Scale.NO_CENTER,
-			width: currentSize.width,
-			height: currentSize.height,
-		},
+		width: currentMetrics.pixelWidth,
+		height: currentMetrics.pixelHeight,
+		banner: false,
+		disableContextMenu: true,
+		audio: { noAudio: true },
+		antialias: true,
+		pixelArt: false,
 		scene: [MinesweeperScene],
-	} as any;
-	gameConfig.resolution = resolution;
-
-	game = new PhaserLib.Game(gameConfig);
-
-	if (game.canvas) {
-		game.canvas.style.display = "block";
-		game.canvas.style.width = "100%";
-		game.canvas.style.height = "100%";
-		game.canvas.style.touchAction = "manipulation";
-	}
-
-	observer = new ResizeObserver(() => {
-		currentSize = resolveHostSize(host);
-		if (!game || currentSize.width <= 0 || currentSize.height <= 0) return;
-		const scene = game.scene.keys["minesweeper-phaser"] as
-			| MinesweeperScene
-			| undefined;
-		if (!scene) return;
-		scene.handleResize(currentSize);
 	});
-	observer.observe(host);
+
+	resizeHandle = bindPhaserResize(host, game, PhaserLib, {
+		onResize: (metrics) => {
+			currentMetrics = metrics;
+			activeScene?.handleResize(metrics);
+		},
+	});
 
 	return () => {
-		observer?.disconnect();
-		observer = null;
+		resizeHandle?.destroy();
+		resizeHandle = null;
+		activeScene = null;
 		bridge.controlsRef.current = null;
 		game?.destroy(true);
 		game = null;
 	};
 }
 
+function defaultDifficultyForViewport(): DifficultyKey {
+	if (typeof window !== "undefined" && window.innerWidth < 640) {
+		return "beginner";
+	}
+	return "intermediate";
+}
+
 export default function MineSweeper() {
+	const initialDifficulty = defaultDifficultyForViewport();
 	const hostRef = useRef<HTMLDivElement | null>(null);
 	const controlsRef = useRef<SceneControls | null>(null);
 	const settingsRef = useRef<SettingsSnapshot>({
-		difficulty: "intermediate",
+		difficulty: initialDifficulty,
 		autoplay: false,
 		solverDelayMs: SPEED_OPTIONS[1].delayMs,
 		themeKey: "glacier",
@@ -1962,14 +2034,19 @@ export default function MineSweeper() {
 	});
 	const [status, setStatus] = useState<LoadStatus>("loading");
 	const [errorMessage, setErrorMessage] = useState("");
-	const [uiState, setUiState] = useState<UiState>(EMPTY_UI_STATE);
-	const [difficulty, setDifficulty] = useState<DifficultyKey>("intermediate");
+	const [uiState, setUiState] = useState<UiState>(() => ({
+		...EMPTY_UI_STATE,
+		minesLeft: DIFFICULTIES[initialDifficulty].mines,
+		difficultyLabel: DIFFICULTIES[initialDifficulty].label,
+	}));
+	const [difficulty, setDifficulty] = useState<DifficultyKey>(initialDifficulty);
 	const [autoplay, setAutoplay] = useState(false);
 	const [speedIndex, setSpeedIndex] = useState(1);
 	const [themeKey, setThemeKey] = useState<ThemeKey>("glacier");
 	const [hueShift, setHueShift] = useState(0);
 	const [glowBoost, setGlowBoost] = useState(0.12);
 	const [pointerMode, setPointerMode] = useState<PointerMode>("reveal");
+	const [mobileOptionsOpen, setMobileOptionsOpen] = useState(false);
 
 	useEffect(() => {
 		settingsRef.current.difficulty = difficulty;
@@ -2064,40 +2141,123 @@ export default function MineSweeper() {
 
 	return (
 		<div
-			className="flex h-full min-h-0 w-full flex-col overflow-hidden lg:min-h-0"
+			className="@container relative flex h-full min-h-0 w-full select-none flex-col overflow-hidden"
 			style={{
 				backgroundImage: `linear-gradient(180deg, ${theme.backgroundTop} 0%, ${theme.backgroundBottom} 100%)`,
 				color: theme.text,
 			}}
 		>
+			{/* Top stats + compact mobile controls */}
 			<div
-				className="border-b px-4 py-4 sm:px-5"
-				style={{ borderColor: theme.panelEdge, backgroundColor: "rgba(10,12,18,0.22)" }}
+				className="shrink-0 border-b px-3 py-2 @[960px]:px-5 @[960px]:py-3.5"
+				style={{ borderColor: theme.panelEdge, backgroundColor: "rgba(10,12,18,0.28)" }}
 			>
-				<div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-					<div className="min-w-0 text-sm leading-6" style={{ color: theme.muted }}>
+				<div className="flex flex-wrap items-center justify-between gap-2 @[960px]:gap-4">
+					<div className="hidden min-w-0 text-sm leading-6 @[960px]:block" style={{ color: theme.muted }}>
 						{statusLabel} • {uiState.solverLabel} • risk {uiState.solverRiskText}
 					</div>
 
 					<div
-						className="flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-[11px] uppercase tracking-[0.18em]"
+						className="flex flex-1 flex-wrap items-center justify-between gap-x-3 gap-y-1 font-mono text-[11px] uppercase tracking-[0.14em] @[960px]:flex-none @[960px]:gap-x-4 @[960px]:tracking-[0.18em]"
 						style={{ color: theme.muted }}
 					>
-						<span>Mines <span style={{ color: theme.text }}>{uiState.minesLeft}</span></span>
-						<span>Time <span style={{ color: theme.text }}>{uiState.elapsedSec}s</span></span>
-						<span>Points <span style={{ color: theme.text }}>{uiState.score}</span></span>
-						<span>Clear <span style={{ color: theme.text }}>{uiState.progress.toFixed(0)}%</span></span>
+						<span className="tabular-nums">
+							Mines <strong style={{ color: theme.text }}>{uiState.minesLeft}</strong>
+						</span>
+						<span className="tabular-nums">
+							Time <strong style={{ color: theme.text }}>{uiState.elapsedSec}s</strong>
+						</span>
+						<span className="hidden tabular-nums @[480px]:inline">
+							Pts <strong style={{ color: theme.text }}>{uiState.score}</strong>
+						</span>
+						<span className="tabular-nums">
+							Clear <strong style={{ color: theme.text }}>{uiState.progress.toFixed(0)}%</strong>
+						</span>
 					</div>
+				</div>
+
+				{/* Compact mobile action bar */}
+				<div className="mt-2 grid grid-cols-4 gap-1.5 @[960px]:hidden">
+					<button
+						type="button"
+						onClick={(event) => {
+							event.currentTarget.blur();
+							setPointerMode((value) => (value === "reveal" ? "flag" : "reveal"));
+						}}
+						className="inline-flex min-h-9 items-center justify-center rounded-full border px-2 py-1 text-[11px] font-semibold uppercase tracking-[0.1em] transition pointer-coarse:min-h-10"
+						style={{
+							borderColor: pointerMode === "flag" ? theme.flag : theme.accent,
+							backgroundColor:
+								pointerMode === "flag"
+									? "rgba(239,68,68,0.22)"
+									: "rgba(255,255,255,0.08)",
+							color: theme.text,
+						}}
+					>
+						{pointerMode === "flag" ? "🚩 Flag" : "Reveal"}
+					</button>
+					<button
+						type="button"
+						onClick={(event) => {
+							event.currentTarget.blur();
+							controlsRef.current?.reset();
+						}}
+						className="inline-flex min-h-9 items-center justify-center rounded-full px-2 py-1 text-[11px] font-semibold uppercase tracking-[0.1em] transition pointer-coarse:min-h-10"
+						style={{ backgroundColor: theme.text, color: theme.backgroundBottom }}
+					>
+						New
+					</button>
+					<button
+						type="button"
+						onClick={(event) => {
+							event.currentTarget.blur();
+							controlsRef.current?.togglePause();
+						}}
+						className="inline-flex min-h-9 items-center justify-center rounded-full border px-2 py-1 text-[11px] font-semibold uppercase tracking-[0.1em] transition pointer-coarse:min-h-10"
+						style={{
+							borderColor: theme.panelEdge,
+							backgroundColor: "rgba(8,10,16,0.24)",
+						}}
+					>
+						{uiState.paused ? "Resume" : "Pause"}
+					</button>
+					<button
+						type="button"
+						aria-expanded={mobileOptionsOpen}
+						onClick={(event) => {
+							event.currentTarget.blur();
+							setMobileOptionsOpen((open) => !open);
+						}}
+						className="inline-flex min-h-9 items-center justify-center rounded-full border px-2 py-1 text-[11px] font-semibold uppercase tracking-[0.1em] transition pointer-coarse:min-h-10"
+						style={{
+							borderColor: mobileOptionsOpen ? theme.accent : theme.panelEdge,
+							backgroundColor: mobileOptionsOpen
+								? "rgba(255,255,255,0.12)"
+								: "rgba(8,10,16,0.24)",
+						}}
+					>
+						{mobileOptionsOpen ? "Close" : "Options"}
+					</button>
 				</div>
 			</div>
 
-			<div className="flex min-h-0 flex-1 flex-col lg:flex-row">
+			<div className="relative flex min-h-0 flex-1 flex-col @[960px]:flex-row">
+				{/* Sidebar: always visible on desktop, collapsible overlay sheet on mobile */}
 				<div
-					className="w-full border-b px-4 py-5 sm:px-5 lg:w-[320px] lg:border-b-0 lg:border-r"
-					style={{ borderColor: theme.panelEdge, backgroundColor: "rgba(10,12,18,0.2)" }}
+					className={`${
+						mobileOptionsOpen
+							? "absolute inset-x-0 top-0 z-20 max-h-full overflow-y-auto overscroll-contain border-b shadow-2xl backdrop-blur-md"
+							: "hidden"
+					} w-full px-4 py-4 @[960px]:static @[960px]:block @[960px]:w-[310px] @[960px]:shrink-0 @[960px]:overflow-y-auto @[960px]:border-b-0 @[960px]:border-r @[960px]:px-5 @[960px]:py-5 @[960px]:shadow-none`}
+					style={{
+						borderColor: theme.panelEdge,
+						backgroundColor: mobileOptionsOpen
+							? "rgba(8,12,20,0.94)"
+							: "rgba(10,12,18,0.2)",
+					}}
 				>
 					<div className="grid gap-4">
-						<div>
+						<div className="hidden @[960px]:block">
 							<div
 								className="text-xs font-semibold uppercase tracking-[0.24em]"
 								style={{ color: theme.muted }}
@@ -2107,7 +2267,10 @@ export default function MineSweeper() {
 							<div className="mt-3 flex flex-wrap gap-2">
 								<button
 									type="button"
-									onClick={() => controlsRef.current?.reset()}
+									onClick={(event) => {
+										event.currentTarget.blur();
+										controlsRef.current?.reset();
+									}}
 									className="rounded-full px-4 py-2 text-xs font-semibold uppercase tracking-[0.18em] transition"
 									style={{ backgroundColor: theme.text, color: theme.backgroundBottom }}
 								>
@@ -2115,7 +2278,10 @@ export default function MineSweeper() {
 								</button>
 								<button
 									type="button"
-									onClick={() => controlsRef.current?.togglePause()}
+									onClick={(event) => {
+										event.currentTarget.blur();
+										controlsRef.current?.togglePause();
+									}}
 									className="rounded-full border px-4 py-2 text-xs font-semibold uppercase tracking-[0.18em] transition"
 									style={{
 										borderColor: theme.panelEdge,
@@ -2126,18 +2292,26 @@ export default function MineSweeper() {
 								</button>
 								<button
 									type="button"
-									onClick={() => setAutoplay((value) => !value)}
+									onClick={(event) => {
+										event.currentTarget.blur();
+										setAutoplay((value) => !value);
+									}}
 									className="rounded-full border px-4 py-2 text-xs font-semibold uppercase tracking-[0.18em] transition"
 									style={{
-										borderColor: theme.panelEdge,
-										backgroundColor: "rgba(8,10,16,0.2)",
+										borderColor: autoplay ? theme.accent : theme.panelEdge,
+										backgroundColor: autoplay
+											? "rgba(255,255,255,0.1)"
+											: "rgba(8,10,16,0.2)",
 									}}
 								>
 									Autoplay {autoplay ? "On" : "Off"}
 								</button>
 								<button
 									type="button"
-									onClick={() => controlsRef.current?.solverStep()}
+									onClick={(event) => {
+										event.currentTarget.blur();
+										controlsRef.current?.solverStep();
+									}}
 									className="rounded-full border px-4 py-2 text-xs font-semibold uppercase tracking-[0.18em] transition"
 									style={{
 										borderColor: theme.panelEdge,
@@ -2156,19 +2330,22 @@ export default function MineSweeper() {
 							>
 								Difficulty
 							</div>
-							<div className="mt-3 flex flex-wrap gap-2">
+							<div className="mt-2.5 flex flex-wrap gap-2">
 								{DIFFICULTY_ORDER.map((key) => {
 									const active = difficulty === key;
 									return (
 										<button
 											key={key}
 											type="button"
-											onClick={() => setDifficulty(key)}
-											className="rounded-full border px-4 py-2 text-xs font-semibold uppercase tracking-[0.18em] transition"
+											onClick={() => {
+												setDifficulty(key);
+												setMobileOptionsOpen(false);
+											}}
+											className="min-h-9 rounded-full border px-3.5 py-1.5 text-xs font-semibold uppercase tracking-[0.16em] transition pointer-coarse:min-h-10"
 											style={{
 												borderColor: active ? theme.accent : theme.panelEdge,
 												backgroundColor: active
-													? "rgba(255,255,255,0.08)"
+													? "rgba(255,255,255,0.1)"
 													: "rgba(8,10,16,0.16)",
 												color: active ? theme.text : theme.muted,
 											}}
@@ -2185,9 +2362,76 @@ export default function MineSweeper() {
 								className="text-xs font-semibold uppercase tracking-[0.24em]"
 								style={{ color: theme.muted }}
 							>
+								Solver & Autoplay
+							</div>
+							<div className="mt-2.5 flex flex-wrap gap-2">
+								<button
+									type="button"
+									onClick={() => setAutoplay((value) => !value)}
+									className="min-h-9 rounded-full border px-3.5 py-1.5 text-xs font-semibold uppercase tracking-[0.16em] transition pointer-coarse:min-h-10 @[960px]:hidden"
+									style={{
+										borderColor: autoplay ? theme.accent : theme.panelEdge,
+										backgroundColor: autoplay
+											? "rgba(255,255,255,0.1)"
+											: "rgba(8,10,16,0.16)",
+									}}
+								>
+									Autoplay {autoplay ? "On" : "Off"}
+								</button>
+								<button
+									type="button"
+									onClick={() => {
+										controlsRef.current?.solverStep();
+										setMobileOptionsOpen(false);
+									}}
+									className="min-h-9 rounded-full border px-3.5 py-1.5 text-xs font-semibold uppercase tracking-[0.16em] transition pointer-coarse:min-h-10 @[960px]:hidden"
+									style={{
+										borderColor: theme.panelEdge,
+										backgroundColor: "rgba(8,10,16,0.16)",
+									}}
+								>
+									Hint step
+								</button>
+								<button
+									type="button"
+									onClick={() =>
+										setSpeedIndex((value) => (value + 1) % SPEED_OPTIONS.length)
+									}
+									className="min-h-9 rounded-full border px-3.5 py-1.5 text-xs font-semibold uppercase tracking-[0.16em] transition pointer-coarse:min-h-10"
+									style={{
+										borderColor: theme.panelEdge,
+										backgroundColor: "rgba(8,10,16,0.16)",
+									}}
+								>
+									Speed {speed.label}
+								</button>
+								<button
+									type="button"
+									onClick={() =>
+										setPointerMode((value) => (value === "reveal" ? "flag" : "reveal"))
+									}
+									className="hidden min-h-9 rounded-full border px-3.5 py-1.5 text-xs font-semibold uppercase tracking-[0.16em] transition @[960px]:inline-flex @[960px]:items-center"
+									style={{
+										borderColor: theme.panelEdge,
+										backgroundColor: "rgba(8,10,16,0.16)",
+									}}
+								>
+									Touch {pointerMode}
+								</button>
+							</div>
+							<p className="mt-2 text-[11px] @[960px]:hidden" style={{ color: theme.muted }}>
+								Tip: long-press any tile to flag without switching modes.
+							</p>
+						</div>
+
+						<div>
+							<div
+								className="text-xs font-semibold uppercase tracking-[0.24em]"
+								style={{ color: theme.muted }}
+							>
 								Color system
 							</div>
-							<div className="mt-3 flex flex-wrap gap-2">
+							<div className="mt-2.5 flex flex-wrap gap-2">
 								{THEME_ORDER.map((key) => {
 									const swatch = resolveTheme(key, 0, 0.2);
 									const active = themeKey === key;
@@ -2196,11 +2440,11 @@ export default function MineSweeper() {
 											key={key}
 											type="button"
 											onClick={() => setThemeKey(key)}
-											className="rounded-full border px-3 py-2 text-xs font-semibold uppercase tracking-[0.18em] transition"
+											className="min-h-9 rounded-full border px-3 py-1.5 text-xs font-semibold uppercase tracking-[0.16em] transition pointer-coarse:min-h-10"
 											style={{
 												borderColor: active ? theme.accent : theme.panelEdge,
 												backgroundColor: active
-													? "rgba(255,255,255,0.08)"
+													? "rgba(255,255,255,0.1)"
 													: "rgba(8,10,16,0.16)",
 												color: active ? theme.text : swatch.muted,
 											}}
@@ -2210,11 +2454,11 @@ export default function MineSweeper() {
 									);
 								})}
 							</div>
-							<div className="mt-3 flex flex-wrap gap-2">
+							<div className="mt-2.5 flex flex-wrap gap-2">
 								<button
 									type="button"
 									onClick={() => setHueShift(Math.random())}
-									className="rounded-full border px-4 py-2 text-xs font-semibold uppercase tracking-[0.18em] transition"
+									className="min-h-9 rounded-full border px-3.5 py-1.5 text-xs font-semibold uppercase tracking-[0.16em] transition pointer-coarse:min-h-10"
 									style={{
 										borderColor: theme.panelEdge,
 										backgroundColor: "rgba(8,10,16,0.16)",
@@ -2229,7 +2473,7 @@ export default function MineSweeper() {
 											value > 0.28 ? 0.04 : Number((value + 0.06).toFixed(2)),
 										)
 									}
-									className="rounded-full border px-4 py-2 text-xs font-semibold uppercase tracking-[0.18em] transition"
+									className="min-h-9 rounded-full border px-3.5 py-1.5 text-xs font-semibold uppercase tracking-[0.16em] transition pointer-coarse:min-h-10"
 									style={{
 										borderColor: theme.panelEdge,
 										backgroundColor: "rgba(8,10,16,0.16)",
@@ -2239,47 +2483,10 @@ export default function MineSweeper() {
 								</button>
 							</div>
 						</div>
-
-						<div>
-							<div
-								className="text-xs font-semibold uppercase tracking-[0.24em]"
-								style={{ color: theme.muted }}
-							>
-								Input + solver
-							</div>
-							<div className="mt-3 flex flex-wrap gap-2">
-								<button
-									type="button"
-									onClick={() =>
-										setSpeedIndex((value) => (value + 1) % SPEED_OPTIONS.length)
-									}
-									className="rounded-full border px-4 py-2 text-xs font-semibold uppercase tracking-[0.18em] transition"
-									style={{
-										borderColor: theme.panelEdge,
-										backgroundColor: "rgba(8,10,16,0.16)",
-									}}
-								>
-									Speed {speed.label}
-								</button>
-								<button
-									type="button"
-									onClick={() =>
-										setPointerMode((value) => (value === "reveal" ? "flag" : "reveal"))
-									}
-									className="rounded-full border px-4 py-2 text-xs font-semibold uppercase tracking-[0.18em] transition"
-									style={{
-										borderColor: theme.panelEdge,
-										backgroundColor: "rgba(8,10,16,0.16)",
-									}}
-								>
-									Touch {pointerMode}
-								</button>
-							</div>
-						</div>
 					</div>
 				</div>
 
-				<div className="relative min-h-[440px] flex-1 lg:min-h-0">
+				<div className="relative min-h-0 flex-1 overflow-hidden pb-[env(safe-area-inset-bottom)]">
 					<div ref={hostRef} className="absolute inset-0" />
 
 					{status === "loading" && (

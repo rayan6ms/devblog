@@ -1,5 +1,17 @@
 import { Chess, type Color, type PieceSymbol, type Square } from "chess.js";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+	useCallback,
+	useEffect,
+	useLayoutEffect,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
+import {
+	bindPhaserResize,
+	measureHostMetrics,
+	type PhaserResizeHandle,
+} from "../phaserResize";
 
 type PhaserModule = typeof import("phaser");
 type PhaserGame = import("phaser").Game;
@@ -185,16 +197,6 @@ function randomLegalUCIMove(fen: string) {
 	if (moves.length === 0) return "";
 	const move = moves[Math.floor(Math.random() * moves.length)];
 	return `${move.from}${move.to}${move.promotion || ""}`;
-}
-
-function resolveBoardSize(host: HTMLDivElement) {
-	const rect = host.getBoundingClientRect();
-	return Math.max(1, Math.floor(host.clientWidth || rect.width || 320));
-}
-
-function getDevicePixelRatio() {
-	if (typeof window === "undefined") return 1;
-	return Math.min(window.devicePixelRatio || 1, 2);
 }
 
 function squareToDisplay(square: Square, flipped: boolean) {
@@ -434,7 +436,7 @@ function mountChessBoard(
 	let game: PhaserGame | null = null;
 	let renderer: PhaserCanvasRenderer | null = null;
 	let canvas: HTMLCanvasElement | null = null;
-	let observer: ResizeObserver | null = null;
+	let resizeHandle: PhaserResizeHandle | null = null;
 	let hoverClientX = 0;
 	let hoverClientY = 0;
 	let pointerInside = false;
@@ -473,19 +475,6 @@ function mountChessBoard(
 		if (!renderer || !canvas) return;
 		drawBoardFrame(renderer.gameContext, canvas.width, stateRef.current);
 		updateCursor();
-	};
-
-	const resizeBoard = () => {
-		if (!host) return;
-		const cssSize = resolveBoardSize(host);
-		const pixelSize = Math.max(1, Math.round(cssSize * getDevicePixelRatio()));
-
-		if (!game) return;
-		game.scale.resize(pixelSize, pixelSize);
-		if (canvas) {
-			canvas.style.width = `${cssSize}px`;
-			canvas.style.height = `${cssSize}px`;
-		}
 	};
 
 	const handlePointerMove = (event: PointerEvent) => {
@@ -563,10 +552,9 @@ function mountChessBoard(
 		create() {
 			renderer = this.sys.game.renderer as PhaserCanvasRenderer;
 			canvas = this.game.canvas;
-			const cssSize = resolveBoardSize(host);
 			canvas.style.display = "block";
-			canvas.style.width = `${cssSize}px`;
-			canvas.style.height = `${cssSize}px`;
+			canvas.style.width = "100%";
+			canvas.style.height = "100%";
 			canvas.style.touchAction = "manipulation";
 			renderer.gameContext.imageSmoothingEnabled = true;
 			canvas.addEventListener("pointermove", handlePointerMove);
@@ -575,21 +563,18 @@ function mountChessBoard(
 			canvas.addEventListener("pointerup", handlePointerUp);
 			canvas.addEventListener("pointercancel", handlePointerCancel);
 			this.game.events.on(PhaserLib.Core.Events.POST_RENDER, drawFrame);
+			resizeHandle?.sync(true);
 		}
 	}
 
 	host.innerHTML = "";
-	const initialCssSize = resolveBoardSize(host);
-	const initialPixelSize = Math.max(
-		1,
-		Math.round(initialCssSize * getDevicePixelRatio()),
-	);
+	const initial = measureHostMetrics(host, { square: true });
 
 	game = new PhaserLib.Game({
 		type: PhaserLib.CANVAS,
 		parent: host,
-		width: initialPixelSize,
-		height: initialPixelSize,
+		width: initial.pixelWidth,
+		height: initial.pixelHeight,
 		scene: new ChessScene() as PhaserScene,
 		banner: false,
 		disableContextMenu: true,
@@ -601,14 +586,16 @@ function mountChessBoard(
 		backgroundColor: COLORS.dark,
 	});
 
-	observer = new ResizeObserver(() => {
-		resizeBoard();
+	resizeHandle = bindPhaserResize(host, game, PhaserLib, {
+		square: true,
+		onResize: () => {
+			drawFrame();
+		},
 	});
-	observer.observe(host);
 
 	return () => {
-		observer?.disconnect();
-		observer = null;
+		resizeHandle?.destroy();
+		resizeHandle = null;
 
 		if (canvas) {
 			canvas.removeEventListener("pointermove", handlePointerMove);
@@ -1186,7 +1173,7 @@ export default function ChessPhaser() {
 
 	clickRef.current = handleBoardSquareClick;
 
-	useEffect(() => {
+	useLayoutEffect(() => {
 		const root = rootRef.current;
 		if (!root) return;
 
@@ -1215,11 +1202,23 @@ export default function ChessPhaser() {
 		};
 
 		updateSize();
+		const rafId = window.requestAnimationFrame(updateSize);
+		const timerId = window.setTimeout(updateSize, 220);
 		const observer = new ResizeObserver(updateSize);
 		observer.observe(root);
 		if (toolbarRef.current) observer.observe(toolbarRef.current);
+		window.addEventListener("resize", updateSize);
+		window.addEventListener("orientationchange", updateSize);
+		window.visualViewport?.addEventListener("resize", updateSize);
 
-		return () => observer.disconnect();
+		return () => {
+			window.cancelAnimationFrame(rafId);
+			window.clearTimeout(timerId);
+			observer.disconnect();
+			window.removeEventListener("resize", updateSize);
+			window.removeEventListener("orientationchange", updateSize);
+			window.visualViewport?.removeEventListener("resize", updateSize);
+		};
 	}, []);
 
 	useEffect(() => {

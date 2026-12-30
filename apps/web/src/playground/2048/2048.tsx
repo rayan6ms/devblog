@@ -1,4 +1,10 @@
 import { useEffect, useRef, useState } from "react";
+import {
+	bindPhaserResize,
+	getCanvasDpr,
+	measureHostMetrics,
+	type PhaserResizeHandle,
+} from "../phaserResize";
 
 type PhaserModule = typeof import("phaser");
 type PhaserGame = import("phaser").Game;
@@ -850,30 +856,6 @@ function persistBestScore(best: number): void {
 	} catch {}
 }
 
-function getDevicePixelRatio(): number {
-	if (typeof window === "undefined") return 1;
-	return Math.min(window.devicePixelRatio || 1, 2);
-}
-
-function resolveHostSize(host: HTMLDivElement): {
-	width: number;
-	height: number;
-	dpr: number;
-} {
-	const bounds = host.getBoundingClientRect();
-	const cssWidth = Math.max(1, Math.floor(host.clientWidth || bounds.width || 1));
-	const cssHeight = Math.max(
-		1,
-		Math.floor(host.clientHeight || bounds.height || 1),
-	);
-	const dpr = getDevicePixelRatio();
-	return {
-		width: Math.max(1, Math.round(cssWidth * dpr)),
-		height: Math.max(1, Math.round(cssHeight * dpr)),
-		dpr,
-	};
-}
-
 function easeOutCubic(value: number): number {
 	return 1 - (1 - value) ** 3;
 }
@@ -886,8 +868,7 @@ function easeOutBack(value: number): number {
 
 function mount2048(host: HTMLDivElement, PhaserLib: PhaserModule, bridge: Bridge) {
 	let game: PhaserGame | null = null;
-	let observer: ResizeObserver | null = null;
-	let resizeRaf = 0;
+	let resizeHandle: PhaserResizeHandle | null = null;
 	let graphics: PhaserGraphics | null = null;
 	let statusText: PhaserText | null = null;
 	let hintText: PhaserText | null = null;
@@ -1145,7 +1126,7 @@ function mount2048(host: HTMLDivElement, PhaserLib: PhaserModule, bridge: Bridge
 
 		const width = sceneRef.scale.width;
 		const height = sceneRef.scale.height;
-		const dpr = getDevicePixelRatio();
+		const dpr = getCanvasDpr();
 		const outerPad = Math.max(
 			Math.round(12 * dpr),
 			Math.floor(Math.min(width, height) * 0.04),
@@ -1478,6 +1459,7 @@ function mount2048(host: HTMLDivElement, PhaserLib: PhaserModule, bridge: Bridge
 			state.best = readBestScore();
 			beginNewGame();
 			renderScene();
+			resizeHandle?.sync(true);
 			bridge.onReady();
 		}
 
@@ -1487,31 +1469,13 @@ function mount2048(host: HTMLDivElement, PhaserLib: PhaserModule, bridge: Bridge
 	}
 
 	host.innerHTML = "";
-	const initialSize = resolveHostSize(host);
-	const resizeGame = () => {
-		if (!game) return;
-		const size = resolveHostSize(host);
-		if (game.scale.width !== size.width || game.scale.height !== size.height) {
-			game.scale.resize(size.width, size.height);
-		}
-		if (game.canvas) {
-			game.canvas.style.width = "100%";
-			game.canvas.style.height = "100%";
-		}
-	};
-	const stabilizeResize = (remaining = 6) => {
-		resizeGame();
-		if (remaining <= 1) return;
-		resizeRaf = window.requestAnimationFrame(() => {
-			stabilizeResize(remaining - 1);
-		});
-	};
+	const initialSize = measureHostMetrics(host);
 
 	game = new PhaserLib.Game({
 		type: PhaserLib.CANVAS,
 		parent: host,
-		width: initialSize.width,
-		height: initialSize.height,
+		width: initialSize.pixelWidth,
+		height: initialSize.pixelHeight,
 		scene: new Game2048Scene() as PhaserScene,
 		banner: false,
 		disableContextMenu: true,
@@ -1522,17 +1486,16 @@ function mount2048(host: HTMLDivElement, PhaserLib: PhaserModule, bridge: Bridge
 		backgroundColor: "#08101b",
 	});
 
-	observer = new ResizeObserver(() => {
-		resizeGame();
+	resizeHandle = bindPhaserResize(host, game, PhaserLib, {
+		onResize: () => {
+			renderScene();
+		},
 	});
-	observer.observe(host);
-	stabilizeResize();
 
 	return () => {
 		bridge.controlsRef.current = null;
-		observer?.disconnect();
-		observer = null;
-		window.cancelAnimationFrame(resizeRaf);
+		resizeHandle?.destroy();
+		resizeHandle = null;
 		if (canvasEl) {
 			canvasEl.removeEventListener("pointerdown", handleSwipeStart);
 			canvasEl = null;
