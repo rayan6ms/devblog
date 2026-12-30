@@ -3,6 +3,7 @@ package domain
 import (
 	"encoding/base64"
 	"fmt"
+	"net/http"
 	"net/url"
 	"strings"
 	"unicode/utf8"
@@ -106,11 +107,16 @@ func ValidateCustomAvatarDataURL(value string) string {
 		return "Only JPG, PNG, or WEBP images are allowed."
 	}
 	decoded, err := base64.StdEncoding.DecodeString(payload)
-	if err != nil {
+	if err != nil || len(decoded) == 0 {
 		return "Only JPG, PNG, or WEBP images are allowed."
 	}
 	if len(decoded) > profileUploadMaxBytes {
 		return "Max image size is 2MB."
 	}
-	return ""
+	switch http.DetectContentType(decoded) {
+	case "image/jpeg", "image/png", "image/webp":
+		return ""
+	default:
+		return "Only JPG, PNG, or WEBP images are allowed."
+	}
 }

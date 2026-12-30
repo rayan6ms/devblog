@@ -2,6 +2,7 @@ package api
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"html"
 	"net/http"
@@ -19,6 +20,8 @@ import (
 const (
 	siteName        = "DevBlog"
 	siteDescription = "Articles, software engineering notes, experiments, and interactive playgrounds."
+	feedCacheTTL    = 10 * time.Minute
+	sitemapCacheTTL = 5 * time.Minute
 )
 
 var feedMarkdown = goldmark.New(
@@ -38,11 +41,25 @@ func (s *Server) handleRSSFeed(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "database unavailable", http.StatusServiceUnavailable)
 		return
 	}
-	posts, err := s.store.GetPublishedPostsForFeed(r.Context())
+	payload, err := s.store.CachedPostBytes(r.Context(), "feed-xml", feedCacheTTL, func(ctx context.Context) ([]byte, error) {
+		return s.renderRSSFeed(ctx)
+	})
 	if err != nil {
-		s.logger.Error("failed to load posts for feed", "error", err)
+		s.logger.Error("failed to generate RSS feed", "error", err)
 		http.Error(w, "unable to generate feed", http.StatusInternalServerError)
 		return
+	}
+
+	w.Header().Set("Content-Type", "application/rss+xml; charset=utf-8")
+	w.Header().Set("Cache-Control", "public, s-maxage=3600, stale-while-revalidate=86400")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(payload) //nolint:errcheck // response write error is terminal
+}
+
+func (s *Server) renderRSSFeed(ctx context.Context) ([]byte, error) {
+	posts, err := s.store.GetPublishedPostsForFeed(ctx)
+	if err != nil {
+		return nil, err
 	}
 
 	siteURL := strings.TrimRight(s.cfg.SiteURL, "/")
@@ -67,7 +84,7 @@ func (s *Server) handleRSSFeed(w http.ResponseWriter, r *http.Request) {
 	fmt.Fprintf(&buf, "<description>%s</description>\n", escapeXML(siteDescription))
 	buf.WriteString("<language>en-US</language>\n")
 	fmt.Fprintf(&buf, `<atom:link href="%s" rel="self" type="application/rss+xml" />`+"\n", escapeXML(feedURL))
-	fmt.Fprintf(&buf, "<lastBuildDate>%s</lastBuildDate>\n", lastBuild.Format(time.RFC1123))
+	fmt.Fprintf(&buf, "<lastBuildDate>%s</lastBuildDate>\n", lastBuild.Format(time.RFC1123Z))
 	buf.WriteString("<generator>DevBlog Go API</generator>\n")
 
 	for i := range posts {
@@ -79,10 +96,13 @@ func (s *Server) handleRSSFeed(w http.ResponseWriter, r *http.Request) {
 		}
 		var featured string
 		var media string
-		if post.Thumbnail != nil && strings.TrimSpace(*post.Thumbnail) != "" && !strings.HasPrefix(*post.Thumbnail, "data:") {
-			imgURL := escapeXML(resolveAbsoluteURL(siteURL, *post.Thumbnail))
-			featured = `<p><img src="` + imgURL + `" alt="` + escapeXML(post.ThumbnailAlt) + `" /></p>`
-			media = "\n<media:content url=\"" + imgURL + "\" medium=\"image\" />\n<media:thumbnail url=\"" + imgURL + "\" />"
+		if post.Thumbnail != nil {
+			trimmedThumb := strings.TrimSpace(*post.Thumbnail)
+			if trimmedThumb != "" && !strings.HasPrefix(strings.ToLower(trimmedThumb), "data:") {
+				imgURL := escapeXML(resolveAbsoluteURL(siteURL, trimmedThumb))
+				featured = `<p><img src="` + imgURL + `" alt="` + escapeXML(post.ThumbnailAlt) + `" /></p>`
+				media = "\n<media:content url=\"" + imgURL + "\" medium=\"image\" />\n<media:thumbnail url=\"" + imgURL + "\" />"
+			}
 		}
 		fullContent := strings.ReplaceAll(featured+htmlBuf.String(), "]]>", "]]]]><![CDATA[>")
 		pubDate := time.Now().UTC()
@@ -94,7 +114,7 @@ func (s *Server) handleRSSFeed(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprintf(&buf, "<title>%s</title>\n", escapeXML(post.Title))
 		fmt.Fprintf(&buf, "<link>%s</link>\n", escapeXML(postURL))
 		fmt.Fprintf(&buf, `<guid isPermaLink="true">%s</guid>`+"\n", escapeXML(postURL))
-		fmt.Fprintf(&buf, "<pubDate>%s</pubDate>\n", pubDate.Format(time.RFC1123))
+		fmt.Fprintf(&buf, "<pubDate>%s</pubDate>\n", pubDate.Format(time.RFC1123Z))
 		fmt.Fprintf(&buf, "<description>%s</description>\n", escapeXML(post.Description))
 		fmt.Fprintf(&buf, "<content:encoded><![CDATA[%s]]></content:encoded>\n", fullContent)
 		if post.MainTag != "" {
@@ -109,14 +129,32 @@ func (s *Server) handleRSSFeed(w http.ResponseWriter, r *http.Request) {
 	}
 
 	buf.WriteString("</channel>\n</rss>")
-
-	w.Header().Set("Content-Type", "application/rss+xml; charset=utf-8")
-	w.Header().Set("Cache-Control", "public, s-maxage=3600, stale-while-revalidate=86400")
-	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write([]byte(buf.String())) //nolint:errcheck // response write error is terminal
+	return []byte(buf.String()), nil
 }
 
 func (s *Server) handleSitemap(w http.ResponseWriter, r *http.Request) {
+	var payload []byte
+	var err error
+	if s.store != nil {
+		payload, err = s.store.CachedPostBytes(r.Context(), "sitemap-xml", sitemapCacheTTL, func(ctx context.Context) ([]byte, error) {
+			return s.renderSitemap(ctx), nil
+		})
+	} else {
+		payload = s.renderSitemap(r.Context())
+	}
+	if err != nil {
+		s.logger.Error("failed to generate sitemap", "error", err)
+		http.Error(w, "unable to generate sitemap", http.StatusInternalServerError)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/xml; charset=utf-8")
+	w.Header().Set("Cache-Control", "public, s-maxage=300, stale-while-revalidate=3600")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(payload) //nolint:errcheck // response write error is terminal
+}
+
+func (s *Server) renderSitemap(ctx context.Context) []byte {
 	siteURL := strings.TrimRight(s.cfg.SiteURL, "/")
 	staticPaths := []struct {
 		path       string
@@ -127,6 +165,7 @@ func (s *Server) handleSitemap(w http.ResponseWriter, r *http.Request) {
 		{"/about", "monthly", "0.6"},
 		{"/recent", "daily", "0.9"},
 		{"/trending", "daily", "0.8"},
+		{"/popular", "daily", "0.8"},
 		{"/tag", "daily", "0.8"},
 		{"/playground", "weekly", "0.7"},
 	}
@@ -140,7 +179,7 @@ func (s *Server) handleSitemap(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if s.store != nil {
-		posts, authors, err := s.store.GetSitemapData(r.Context())
+		posts, authors, err := s.store.GetSitemapData(ctx)
 		if err != nil {
 			s.logger.Warn("failed to load dynamic sitemap entries", "error", err)
 		} else {
@@ -166,10 +205,7 @@ func (s *Server) handleSitemap(w http.ResponseWriter, r *http.Request) {
 	}
 
 	buf.WriteString("</urlset>")
-	w.Header().Set("Content-Type", "application/xml; charset=utf-8")
-	w.Header().Set("Cache-Control", "public, s-maxage=300, stale-while-revalidate=3600")
-	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write([]byte(buf.String())) //nolint:errcheck // response write error is terminal
+	return []byte(buf.String())
 }
 
 func writeSitemapURL(buf *strings.Builder, siteURL, routePath, canonicalLocale string, locales []string, lastMod time.Time, changeFreq, priority string) {
@@ -183,7 +219,7 @@ func writeSitemapURL(buf *strings.Builder, siteURL, routePath, canonicalLocale s
 	fmt.Fprintf(buf, "    <priority>%s</priority>\n", priority)
 	for _, locale := range locales {
 		href := buildLocalizedSiteURL(siteURL, routePath, locale)
-		fmt.Fprintf(buf, `    <xhtml:link rel="alternate" hreflang="%s" href="%s" />`+"\n", escapeXML(locale), escapeXML(href))
+		fmt.Fprintf(buf, `    <xhtml:link rel="alternate" hreflang="%s" href="%s" />`+"\n", escapeXML(domain.IntlLocale(locale)), escapeXML(href))
 	}
 	buf.WriteString("  </url>\n")
 }

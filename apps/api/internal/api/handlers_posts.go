@@ -50,6 +50,7 @@ func (s *Server) registerPostRoutes() {
 	}
 	type HomeOutput struct {
 		CacheControl string `header:"Cache-Control"`
+		Vary         string `header:"Vary"`
 		Body         store.HomeCatalogsResponse
 	}
 	huma.Register(s.humaAPI, huma.Operation{
@@ -69,13 +70,13 @@ func (s *Server) registerPostRoutes() {
 		}
 		catalogs, err := s.store.GetHomePageCatalogs(ctx, domain.NormalizeLocale(input.Lang), userID)
 		if err != nil {
-			return nil, huma.Error500InternalServerError("Unable to load home catalogs.", err)
+			return nil, s.internalError("Unable to load home catalogs.", err)
 		}
 		cc := "public, s-maxage=300, stale-while-revalidate=600"
 		if userID != "" {
 			cc = "private, no-store"
 		}
-		return &HomeOutput{CacheControl: cc, Body: *catalogs}, nil
+		return &HomeOutput{CacheControl: cc, Vary: "Cookie", Body: *catalogs}, nil
 	})
 
 	// GET /api/post
@@ -125,7 +126,7 @@ func (s *Server) registerPostRoutes() {
 			ExcludeIDs: splitCSV(input.ExcludeIDs),
 		})
 		if err != nil {
-			return nil, huma.Error500InternalServerError("Unable to load posts right now.", err)
+			return nil, s.internalError("Unable to load posts right now.", err)
 		}
 		return &ListPostsOutput{Body: *res}, nil
 	})
@@ -161,7 +162,7 @@ func (s *Server) registerPostRoutes() {
 		}
 		id, slug, status, err := s.store.CreatePost(ctx, user.ID, mut)
 		if err != nil {
-			return nil, huma.Error500InternalServerError("Unable to create post right now.", err)
+			return nil, s.internalError("Unable to create post right now.", err)
 		}
 		return &CreatePostOutput{Body: PostMutationResponse{ID: id, Slug: slug, Status: status}}, nil
 	})
@@ -186,7 +187,7 @@ func (s *Server) registerPostRoutes() {
 		}
 		tags, err := s.store.GetPostTagCatalog(ctx, domain.NormalizeLocale(input.Lang))
 		if err != nil {
-			return nil, huma.Error500InternalServerError("Unable to load tag data right now.", err)
+			return nil, s.internalError("Unable to load tag data right now.", err)
 		}
 		return &TagsOutput{
 			CacheControl: "public, s-maxage=300, stale-while-revalidate=600",
@@ -212,7 +213,7 @@ func (s *Server) registerPostRoutes() {
 		}
 		tags, err := s.store.GetPostEditorMainTags(ctx)
 		if err != nil {
-			return nil, huma.Error500InternalServerError("Unable to load main tags.", err)
+			return nil, s.internalError("Unable to load main tags.", err)
 		}
 		out := &MainTagsOutput{}
 		out.Body.MainTags = tags
@@ -237,7 +238,7 @@ func (s *Server) registerPostRoutes() {
 		}
 		slugs, err := s.store.GetPublishedPostSlugs(ctx)
 		if err != nil {
-			return nil, huma.Error500InternalServerError("Unable to load post slugs.", err)
+			return nil, s.internalError("Unable to load post slugs.", err)
 		}
 		out := &SlugsOutput{}
 		out.Body.Slugs = slugs
@@ -275,7 +276,7 @@ func (s *Server) registerPostRoutes() {
 			if errors.Is(err, store.ErrNotFound) {
 				return nil, huma.Error404NotFound("Post not found")
 			}
-			return nil, huma.Error500InternalServerError("Unable to load post.", err)
+			return nil, s.internalError("Unable to load post.", err)
 		}
 		if !domain.CanViewPost(post.Status, post.AuthorID, viewerID, viewerRole) {
 			return nil, huma.Error404NotFound("Post not found")
@@ -311,7 +312,7 @@ func (s *Server) registerPostRoutes() {
 			if errors.Is(err, store.ErrNotFound) {
 				return nil, huma.Error404NotFound("Post not found")
 			}
-			return nil, huma.Error500InternalServerError("Unable to load post.", err)
+			return nil, s.internalError("Unable to load post.", err)
 		}
 		if !domain.CanViewPost(post.Status, post.AuthorID, viewerID, viewerRole) {
 			return nil, huma.Error404NotFound("Post not found")
@@ -319,13 +320,13 @@ func (s *Server) registerPostRoutes() {
 
 		related, err := s.store.GetRelatedPostsSummary(ctx, post, locale, 3)
 		if err != nil {
-			return nil, huma.Error500InternalServerError("Unable to load related posts.", err)
+			return nil, s.internalError("Unable to load related posts.", err)
 		}
 		var comments []store.PostComment
 		if post.Status == domain.PostStatusPublished {
 			comments, err = s.store.GetCommentsForPost(ctx, post.ID)
 			if err != nil {
-				return nil, huma.Error500InternalServerError("Unable to load comments.", err)
+				return nil, s.internalError("Unable to load comments.", err)
 			}
 		} else {
 			comments = []store.PostComment{}
@@ -374,18 +375,18 @@ func (s *Server) registerPostRoutes() {
 			if errors.Is(err, store.ErrNotFound) {
 				return nil, huma.Error404NotFound("Post not found")
 			}
-			return nil, huma.Error500InternalServerError("Unable to load post.", err)
+			return nil, s.internalError("Unable to load post.", err)
 		}
 		if !domain.CanEditPost(post.AuthorID, user.ID, user.Role) {
 			return nil, huma.Error403Forbidden("You do not have permission to edit this post.")
 		}
 		translations, err := s.store.GetPostTranslations(ctx, post.ID)
 		if err != nil {
-			return nil, huma.Error500InternalServerError("Unable to load translations.", err)
+			return nil, s.internalError("Unable to load translations.", err)
 		}
 		mainTags, err := s.store.GetPostEditorMainTags(ctx)
 		if err != nil {
-			return nil, huma.Error500InternalServerError("Unable to load main tags.", err)
+			return nil, s.internalError("Unable to load main tags.", err)
 		}
 		return &GetPostEditOutput{
 			Body: store.PostEditBundle{
@@ -423,7 +424,7 @@ func (s *Server) registerPostRoutes() {
 			if errors.Is(err, store.ErrNotFound) {
 				return nil, huma.Error404NotFound("Post not found")
 			}
-			return nil, huma.Error500InternalServerError("Unable to load post.", err)
+			return nil, s.internalError("Unable to load post.", err)
 		}
 		if !domain.CanEditPost(existing.AuthorID, user.ID, user.Role) {
 			return nil, huma.Error403Forbidden("You do not have permission to edit this post.")
@@ -437,7 +438,7 @@ func (s *Server) registerPostRoutes() {
 			if errors.Is(err, store.ErrConflict) {
 				return nil, huma.Error400BadRequest("A translation already exists for the selected original language.")
 			}
-			return nil, huma.Error500InternalServerError("Unable to update post right now.", err)
+			return nil, s.internalError("Unable to update post right now.", err)
 		}
 		return &CreatePostOutput{Body: PostMutationResponse{ID: existing.ID, Slug: nextSlug, Status: nextStatus}}, nil
 	})
@@ -471,7 +472,7 @@ func (s *Server) registerPostRoutes() {
 			if errors.Is(err, store.ErrNotFound) {
 				return nil, huma.Error404NotFound("Post not found")
 			}
-			return nil, huma.Error500InternalServerError("Unable to update bookmark.", err)
+			return nil, s.internalError("Unable to update bookmark.", err)
 		}
 		out := &BookmarkOutput{}
 		out.Body.Bookmarked = bookmarked
@@ -506,7 +507,7 @@ func (s *Server) registerPostRoutes() {
 			if errors.Is(err, store.ErrNotFound) {
 				return nil, huma.Error404NotFound("Post not found")
 			}
-			return nil, huma.Error500InternalServerError("Unable to track view.", err)
+			return nil, s.internalError("Unable to track view.", err)
 		}
 		out := &ViewOutput{}
 		out.Body.Tracked = tracked
@@ -530,17 +531,26 @@ func (s *Server) registerPostRoutes() {
 		if s.store == nil {
 			return nil, huma.Error503ServiceUnavailable("database unavailable")
 		}
-		user := auth.UserFromContext(ctx)
-		if user == nil {
-			return nil, huma.Error404NotFound("Post not found")
+		user, err := requireUser(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if !domain.CanWriteRole(user.Role) {
+			return nil, huma.Error403Forbidden("You do not have permission to edit posts.")
 		}
 		post, err := s.store.GetPostBySlug(ctx, input.Slug, "", false)
-		if err != nil || !domain.CanEditPost(post.AuthorID, user.ID, user.Role) {
-			return nil, huma.Error404NotFound("Post not found")
+		if err != nil {
+			if errors.Is(err, store.ErrNotFound) {
+				return nil, huma.Error404NotFound("Post not found")
+			}
+			return nil, s.internalError("Unable to load post.", err)
+		}
+		if !domain.CanEditPost(post.AuthorID, user.ID, user.Role) {
+			return nil, huma.Error403Forbidden("You do not have permission to edit this post.")
 		}
 		list, err := s.store.GetPostTranslations(ctx, post.ID)
 		if err != nil {
-			return nil, huma.Error500InternalServerError("Unable to load translations right now.", err)
+			return nil, s.internalError("Unable to load translations right now.", err)
 		}
 		out := &TranslationsListOutput{}
 		out.Body.Translations = list
@@ -580,7 +590,7 @@ func (s *Server) registerPostRoutes() {
 			if errors.Is(err, store.ErrNotFound) {
 				return nil, huma.Error404NotFound("Post not found")
 			}
-			return nil, huma.Error500InternalServerError("Unable to load post.", err)
+			return nil, s.internalError("Unable to load post.", err)
 		}
 		if !domain.CanEditPost(post.AuthorID, user.ID, user.Role) {
 			return nil, huma.Error403Forbidden("You do not have permission to edit this post.")
@@ -603,7 +613,7 @@ func (s *Server) registerPostRoutes() {
 
 		updatedAt, err := s.store.UpsertPostTranslation(ctx, post.ID, post.Slug, post.Status, locale, title, content, input.Body.Description, input.Body.ThumbnailAlt)
 		if err != nil {
-			return nil, huma.Error500InternalServerError("Unable to save the translation right now.", err)
+			return nil, s.internalError("Unable to save the translation right now.", err)
 		}
 		out := &UpsertTranslationOutput{}
 		out.Body.Locale = locale

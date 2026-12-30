@@ -44,3 +44,23 @@ func NormalizeLocale(raw string) string {
 	}
 	return DefaultLocale
 }
+
+// IntlLocale maps a canonical locale to its full BCP-47 region tag for sitemaps/SEO.
+func IntlLocale(locale string) string {
+	switch NormalizeLocale(locale) {
+	case "pt-BR":
+		return "pt-BR"
+	case "es":
+		return "es-ES"
+	case "de":
+		return "de-DE"
+	case "ru":
+		return "ru-RU"
+	case "fr":
+		return "fr-FR"
+	case "ja":
+		return "ja-JP"
+	default:
+		return "en-US"
+	}
+}

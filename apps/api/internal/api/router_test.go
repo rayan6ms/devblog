@@ -106,4 +106,14 @@ func TestOpenAPIAndHealthAndSession(t *testing.T) {
 	if logoutRec.Code != http.StatusOK {
 		t.Fatalf("POST /api/auth/logout = %d, want 200", logoutRec.Code)
 	}
+
+	// 7. Removed insecure /api/feedback endpoint is no longer mounted
+	feedbackReq := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/feedback", strings.NewReader(`{"userId":"victim","postId":"p1","score":999}`))
+	feedbackReq.Header.Set("Content-Type", "application/json")
+	feedbackReq.Header.Set("Origin", "http://localhost:3000")
+	feedbackRec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(feedbackRec, feedbackReq)
+	if feedbackRec.Code != http.StatusNotFound {
+		t.Fatalf("POST /api/feedback = %d, want 404", feedbackRec.Code)
+	}
 }

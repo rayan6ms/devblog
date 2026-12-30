@@ -195,19 +195,42 @@ func (s *Store) GetHomePageCatalogs(ctx context.Context, locale, userID string) 
 			recCandidates = append(recCandidates, posts[i])
 		}
 	}
-	recommended := sortFallbackRecommendedPosts(recCandidates, 5)
+	var recommended []PostListItem
+	if userID != "" {
+		sig, sigErr := s.getRecommendationSignals(ctx, userID)
+		if sigErr != nil {
+			return nil, sigErr
+		}
+		if sig.hasSignals {
+			scored := make([]PostListItem, 0, len(recCandidates))
+			for i := range recCandidates {
+				if _, seen := sig.excludedIDs[recCandidates[i].ID]; !seen {
+					scored = append(scored, recCandidates[i])
+				}
+			}
+			sort.SliceStable(scored, func(i, j int) bool {
+				return scoreRecommendedPost(&scored[i], sig) > scoreRecommendedPost(&scored[j], sig)
+			})
+			if len(scored) > 5 {
+				scored = scored[:5]
+			}
+			if len(scored) < 5 {
+				recommended = mergeUniquePostLists([][]PostListItem{
+					scored,
+					sortFallbackRecommendedPosts(recCandidates, 5),
+				}, 5)
+			} else {
+				recommended = scored
+			}
+		} else {
+			recommended = sortFallbackRecommendedPosts(recCandidates, 5)
+		}
+	} else {
+		recommended = sortFallbackRecommendedPosts(recCandidates, 5)
+	}
 
 	if userID != "" {
-		if recent, err = s.hydratePostUserState(ctx, recent, userID); err != nil {
-			return nil, err
-		}
-		if trending, err = s.hydratePostUserState(ctx, trending, userID); err != nil {
-			return nil, err
-		}
-		if popular, err = s.hydratePostUserState(ctx, popular, userID); err != nil {
-			return nil, err
-		}
-		if recommended, err = s.hydratePostUserState(ctx, recommended, userID); err != nil {
+		if err := s.hydratePostUserStateSlices(ctx, userID, &recent, &trending, &popular, &recommended); err != nil {
 			return nil, err
 		}
 	}
@@ -861,27 +884,31 @@ func (s *Store) ToggleBookmark(ctx context.Context, userID, slug string) (bookma
 	if err != nil {
 		return false, 0, fmt.Errorf("begin bookmark tx: %w", err)
 	}
-	defer func() { _ = tx.Rollback(ctx) }() //nolint:errcheck // rollback after commit is a no-op
+	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }() //nolint:errcheck // rollback after commit is a no-op
 
-	var exists bool
-	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM "UserBookmark" WHERE "userId" = $1 AND "postId" = $2)`, userID, postID).Scan(&exists); err != nil {
-		return false, 0, fmt.Errorf("check bookmark: %w", err)
+	delTag, err := tx.Exec(ctx, `DELETE FROM "UserBookmark" WHERE "userId" = $1 AND "postId" = $2`, userID, postID)
+	if err != nil {
+		return false, 0, fmt.Errorf("delete bookmark: %w", err)
 	}
 
-	if exists {
-		if _, err = tx.Exec(ctx, `DELETE FROM "UserBookmark" WHERE "userId" = $1 AND "postId" = $2`, userID, postID); err != nil {
-			return false, 0, fmt.Errorf("delete bookmark: %w", err)
-		}
+	if delTag.RowsAffected() > 0 {
 		if err = tx.QueryRow(ctx, `UPDATE "Post" SET "bookmarks" = GREATEST("bookmarks" - 1, 0) WHERE "id" = $1 RETURNING "bookmarks"`, postID).Scan(&count); err != nil {
 			return false, 0, fmt.Errorf("decrement bookmarks: %w", err)
 		}
 		bookmarked = false
 	} else {
-		if _, err = tx.Exec(ctx, `INSERT INTO "UserBookmark" ("userId", "postId", "createdAt") VALUES ($1, $2, $3)`, userID, postID, time.Now().UTC()); err != nil {
-			return false, 0, fmt.Errorf("insert bookmark: %w", err)
+		insTag, insErr := tx.Exec(ctx, `INSERT INTO "UserBookmark" ("userId", "postId", "createdAt") VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`, userID, postID, time.Now().UTC())
+		if insErr != nil {
+			return false, 0, fmt.Errorf("insert bookmark: %w", insErr)
 		}
-		if err = tx.QueryRow(ctx, `UPDATE "Post" SET "bookmarks" = "bookmarks" + 1 WHERE "id" = $1 RETURNING "bookmarks"`, postID).Scan(&count); err != nil {
-			return false, 0, fmt.Errorf("increment bookmarks: %w", err)
+		if insTag.RowsAffected() > 0 {
+			if err = tx.QueryRow(ctx, `UPDATE "Post" SET "bookmarks" = "bookmarks" + 1 WHERE "id" = $1 RETURNING "bookmarks"`, postID).Scan(&count); err != nil {
+				return false, 0, fmt.Errorf("increment bookmarks: %w", err)
+			}
+		} else {
+			if err = tx.QueryRow(ctx, `SELECT "bookmarks" FROM "Post" WHERE "id" = $1`, postID).Scan(&count); err != nil {
+				return false, 0, fmt.Errorf("read bookmarks: %w", err)
+			}
 		}
 		bookmarked = true
 	}
@@ -915,7 +942,7 @@ func (s *Store) TrackView(ctx context.Context, userID, slug string) (tracked boo
 	if err != nil {
 		return false, 0, fmt.Errorf("begin view tx: %w", err)
 	}
-	defer func() { _ = tx.Rollback(ctx) }() //nolint:errcheck // rollback after commit is a no-op
+	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }() //nolint:errcheck // rollback after commit is a no-op
 
 	tag, err := tx.Exec(ctx, `INSERT INTO "UserView" ("userId", "postId", "createdAt") VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`, userID, postID, time.Now().UTC())
 	if err != nil {
@@ -981,7 +1008,7 @@ func (s *Store) GetCommentsForPost(ctx context.Context, postID string) ([]PostCo
 				Score:     upvotes - downvotes,
 				Author: PostCommentAuthor{
 					ID:             aID,
-					Name:           firstNonEmptyString(aName, aUsername, aSlg, aEmail, aID),
+					Name:           firstNonEmptyString(aName, aUsername, aSlg, "User"),
 					Slug:           firstNonEmptyString(aSlg, aID),
 					ProfilePicture: domain.ResolveProfilePicture(aName, aEmail, aUsername, aImg, aPic),
 				},
@@ -1026,24 +1053,11 @@ func (s *Store) CreateComment(ctx context.Context, authorID, postID, text string
 		Score:     0,
 		Author: PostCommentAuthor{
 			ID:             author.ID,
-			Name:           firstNonEmptyString(author.Name, author.Username, author.Slug, author.Email, author.ID),
+			Name:           firstNonEmptyString(author.Name, author.Username, author.Slug, "User"),
 			Slug:           firstNonEmptyString(author.Slug, author.ID),
 			ProfilePicture: domain.ResolveProfilePicture(author.Name, author.Email, author.Username, author.Image, author.ProfilePic),
 		},
 	}, nil
-}
-
-// UpsertFeedback records user feedback on a post.
-func (s *Store) UpsertFeedback(ctx context.Context, userID, postID string, score int) error {
-	now := time.Now().UTC()
-	const q = `
-		INSERT INTO "Feedback" ("userId", "postId", "score", "createdAt", "updatedAt")
-		VALUES ($1, $2, $3, $4, $4)
-		ON CONFLICT ("userId", "postId") DO UPDATE SET "score" = EXCLUDED."score", "updatedAt" = EXCLUDED."updatedAt"`
-	if _, err := s.pool.Exec(ctx, q, userID, postID, score, now); err != nil {
-		return fmt.Errorf("upsert feedback: %w", err)
-	}
-	return nil
 }
 
 // GetReadingProgress fetches persisted reading progress for a user/post pair.
@@ -1089,7 +1103,7 @@ func (s *Store) SaveReadingProgress(ctx context.Context, userID, postID string, 
 	return true, false, false, percentage, nil
 }
 
-// GetPublishedPostsForFeed returns full published articles for RSS generation.
+// GetPublishedPostsForFeed returns the latest 50 published articles for RSS generation.
 func (s *Store) GetPublishedPostsForFeed(ctx context.Context) ([]PostPageData, error) {
 	const q = `
 		SELECT p."id", p."locale", p."title", p."slug", p."content",
@@ -1100,7 +1114,8 @@ func (s *Store) GetPublishedPostsForFeed(ctx context.Context) ([]PostPageData, e
 		FROM "Post" p
 		JOIN "User" u ON u."id" = p."authorId"
 		WHERE p."status" = 'published'
-		ORDER BY p."postedAt" DESC, p."createdAt" DESC`
+		ORDER BY p."postedAt" DESC, p."createdAt" DESC
+		LIMIT 50`
 
 	rows, err := s.pool.Query(ctx, q)
 	if err != nil {
@@ -1294,6 +1309,120 @@ func (s *Store) hydratePostUserState(ctx context.Context, posts []PostListItem, 
 		hydrated[i] = post
 	}
 	return hydrated, nil
+}
+
+// hydratePostUserStateSlices hydrates bookmark and reading progress across multiple post slices in 2 queries total.
+func (s *Store) hydratePostUserStateSlices(ctx context.Context, userID string, slicesList ...*[]PostListItem) error {
+	if userID == "" {
+		return nil
+	}
+	seen := make(map[string]struct{})
+	ids := make([]string, 0)
+	for _, sp := range slicesList {
+		if sp == nil {
+			continue
+		}
+		for i := range *sp {
+			id := (*sp)[i].ID
+			if _, ok := seen[id]; !ok {
+				seen[id] = struct{}{}
+				ids = append(ids, id)
+			}
+		}
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+
+	progressByPost := make(map[string]int)
+	pRows, err := s.pool.Query(ctx, `SELECT "postId", "percentageRead" FROM "Progress" WHERE "userId" = $1 AND "postId" = ANY($2::text[])`, userID, ids)
+	if err != nil {
+		return fmt.Errorf("query progress hydration: %w", err)
+	}
+	defer pRows.Close()
+	for pRows.Next() {
+		var postID string
+		var pct int
+		if scanErr := pRows.Scan(&postID, &pct); scanErr != nil {
+			return fmt.Errorf("scan progress hydration: %w", scanErr)
+		}
+		if domain.ShouldPersistReadingProgress(pct) {
+			progressByPost[postID] = domain.ClampReadingProgress(pct)
+		}
+	}
+	if iterErr := pRows.Err(); iterErr != nil {
+		return iterErr
+	}
+
+	bookmarked := make(map[string]struct{})
+	bRows, err := s.pool.Query(ctx, `SELECT "postId" FROM "UserBookmark" WHERE "userId" = $1 AND "postId" = ANY($2::text[])`, userID, ids)
+	if err != nil {
+		return fmt.Errorf("query bookmark hydration: %w", err)
+	}
+	defer bRows.Close()
+	for bRows.Next() {
+		var postID string
+		if scanErr := bRows.Scan(&postID); scanErr != nil {
+			return fmt.Errorf("scan bookmark hydration: %w", scanErr)
+		}
+		bookmarked[postID] = struct{}{}
+	}
+	if iterErr := bRows.Err(); iterErr != nil {
+		return iterErr
+	}
+
+	for _, sp := range slicesList {
+		if sp == nil || len(*sp) == 0 {
+			continue
+		}
+		next := make([]PostListItem, len(*sp))
+		for i := range *sp {
+			post := (*sp)[i]
+			_, isBookmarked := bookmarked[post.ID]
+			pct, hasStarted := progressByPost[post.ID]
+			post.IsBookmarked = isBookmarked
+			post.HasStartedReading = hasStarted
+			if hasStarted {
+				post.PercentRead = pct
+			}
+			next[i] = post
+		}
+		*sp = next
+	}
+	return nil
+}
+
+// FilterUnreferencedImageURLs returns only URLs that are not referenced by any Post thumbnail, Post content, or PostTranslation content.
+func (s *Store) FilterUnreferencedImageURLs(ctx context.Context, urls []string) ([]string, error) {
+	if len(urls) == 0 {
+		return nil, nil
+	}
+	unreferenced := make([]string, 0, len(urls))
+	const q = `
+		SELECT EXISTS(
+			SELECT 1 FROM "Post" WHERE "thumbnail" = $1 OR strpos("content", $1) > 0
+		) OR EXISTS(
+			SELECT 1 FROM "PostTranslation" WHERE strpos("content", $1) > 0
+		)`
+	for _, raw := range urls {
+		trimmed := strings.TrimSpace(raw)
+		if trimmed == "" {
+			continue
+		}
+		var referenced bool
+		if err := s.pool.QueryRow(ctx, q, trimmed).Scan(&referenced); err != nil {
+			return nil, fmt.Errorf("check image references: %w", err)
+		}
+		if !referenced {
+			unreferenced = append(unreferenced, trimmed)
+		}
+	}
+	return unreferenced, nil
+}
+
+// CachedPostBytes caches rendered byte payloads (such as RSS/sitemap XML) under the post cache tag.
+func (s *Store) CachedPostBytes(ctx context.Context, key string, ttl time.Duration, loader func(context.Context) ([]byte, error)) ([]byte, error) {
+	return cache.GetOrLoad(ctx, s.cache, key, ttl, []string{cacheTagPosts}, loader)
 }
 
 type recommendationSignals struct {

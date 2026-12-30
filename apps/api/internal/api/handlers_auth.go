@@ -19,11 +19,12 @@ import (
 )
 
 const (
-	loginIPLimit       = 10
-	loginEmailLimit    = 5
-	loginRateWindow    = 5 * time.Minute
-	registerIPLimit    = 5
-	registerRateWindow = 15 * time.Minute
+	loginIPLimit          = 10
+	loginIPEmailLimit     = 5
+	loginEmailGlobalLimit = 25
+	loginRateWindow       = 5 * time.Minute
+	registerIPLimit       = 5
+	registerRateWindow    = 15 * time.Minute
 )
 
 // SessionResponse represents the authenticated user state returned by /api/auth/session.
@@ -108,7 +109,7 @@ func (s *Server) registerAuthRoutes() {
 				domain.VerifyPasswordDummy(input.Body.Password)
 				return nil, huma.Error401Unauthorized("Invalid email or password.")
 			}
-			return nil, huma.Error500InternalServerError("Unable to sign in right now.", err)
+			return nil, s.internalError("Unable to sign in right now.", err)
 		}
 		if !domain.VerifyPassword(input.Body.Password, row.PasswordHash) {
 			return nil, huma.Error401Unauthorized("Invalid email or password.")
@@ -117,7 +118,7 @@ func (s *Server) registerAuthRoutes() {
 		sessionUser := store.BuildSessionUser(row, s.auth.PasswordVersion(row.PasswordHash))
 		cookie, err := s.auth.NewSessionCookie(sessionUser)
 		if err != nil {
-			return nil, huma.Error500InternalServerError("Unable to create session.", err)
+			return nil, s.internalError("Unable to create session.", err)
 		}
 
 		out := &LoginOutput{
@@ -166,20 +167,20 @@ func (s *Server) registerAuthRoutes() {
 
 		hash, err := domain.HashPassword(input.Body.Password)
 		if err != nil {
-			return nil, huma.Error500InternalServerError("Unable to hash password.", err)
+			return nil, s.internalError("Unable to hash password.", err)
 		}
 		row, err := s.store.RegisterUser(ctx, name, email, hash)
 		if err != nil {
 			if errors.Is(err, store.ErrConflict) {
 				return nil, huma.Error409Conflict("An account with this email already exists.")
 			}
-			return nil, huma.Error500InternalServerError("Unable to register account.", err)
+			return nil, s.internalError("Unable to register account.", err)
 		}
 
 		sessionUser := store.BuildSessionUser(row, s.auth.PasswordVersion(row.PasswordHash))
 		cookie, err := s.auth.NewSessionCookie(sessionUser)
 		if err != nil {
-			return nil, huma.Error500InternalServerError("Unable to create session.", err)
+			return nil, s.internalError("Unable to create session.", err)
 		}
 
 		out := &RegisterOutput{
@@ -220,11 +221,9 @@ func (s *Server) registerAuthRoutes() {
 		return out, nil
 	})
 
-	// Browser OAuth redirect endpoints (supports both NextAuth-compatible /api/auth/callback/{provider}
-	// so existing Google/GitHub OAuth dashboard settings require zero changes, and /api/auth/oauth/{provider}/callback).
+	// Browser OAuth redirect endpoints (/api/auth/callback/{provider} matches configured OAuth dashboards).
 	s.router.Get("/api/auth/oauth/{provider}", s.handleOAuthStart)
 	s.router.Get("/api/auth/callback/{provider}", s.handleOAuthCallback)
-	s.router.Get("/api/auth/oauth/{provider}/callback", s.handleOAuthCallback)
 }
 
 func (s *Server) enforceLoginRateLimit(ctx context.Context, email string) error {
@@ -235,7 +234,10 @@ func (s *Server) enforceLoginRateLimit(ctx context.Context, email string) error 
 	if allowed, retryAfter := s.authLimiter.Allow("login:ip:"+ip, loginIPLimit, loginRateWindow); !allowed {
 		return rateLimitedError(retryAfter)
 	}
-	if allowed, retryAfter := s.authLimiter.Allow("login:email:"+email, loginEmailLimit, loginRateWindow); !allowed {
+	if allowed, retryAfter := s.authLimiter.Allow("login:ip-email:"+ip+":"+email, loginIPEmailLimit, loginRateWindow); !allowed {
+		return rateLimitedError(retryAfter)
+	}
+	if allowed, retryAfter := s.authLimiter.Allow("login:email:"+email, loginEmailGlobalLimit, loginRateWindow); !allowed {
 		return rateLimitedError(retryAfter)
 	}
 	return nil

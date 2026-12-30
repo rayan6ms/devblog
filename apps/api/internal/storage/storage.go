@@ -19,7 +19,6 @@ import (
 	"github.com/aws/aws-sdk-go-v2/credentials"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 	"github.com/aws/aws-sdk-go-v2/service/s3/types"
-	"github.com/google/uuid"
 
 	"github.com/rayan6ms/devblog/apps/api/internal/config"
 	"github.com/rayan6ms/devblog/apps/api/internal/domain"
@@ -69,7 +68,7 @@ func buildObjectKey(originalName, extension string) string {
 	if slug == "" {
 		slug = "image"
 	}
-	shortID := uuid.NewString()[:8]
+	shortID := domain.NewID()[1:9]
 	return fmt.Sprintf("posts/%d-%s-%s.%s", time.Now().UnixMilli(), shortID, slug, extension)
 }
 

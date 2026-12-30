@@ -1,6 +1,8 @@
 package api
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"testing"
 	"time"
 )
@@ -30,5 +32,18 @@ func TestAuthRateLimiter(t *testing.T) {
 	allowed, _ = limiter.Allow("login:ip:127.0.0.1", 3, time.Minute)
 	if !allowed {
 		t.Fatal("attempt after window expiry should be allowed")
+	}
+}
+
+func TestExtractClientIPPrefersProxyHop(t *testing.T) {
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/auth/login", http.NoBody)
+	req.Header.Set("X-Forwarded-For", "1.2.3.4, 203.0.113.9")
+	if got := extractClientIP(req); got != "203.0.113.9" {
+		t.Fatalf("extractClientIP(XFF) = %q, want rightmost proxy hop 203.0.113.9", got)
+	}
+
+	req.Header.Set("X-Vercel-Forwarded-For", "198.51.100.7")
+	if got := extractClientIP(req); got != "198.51.100.7" {
+		t.Fatalf("extractClientIP(XVFF) = %q, want 198.51.100.7", got)
 	}
 }

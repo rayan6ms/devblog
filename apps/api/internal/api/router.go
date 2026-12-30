@@ -106,7 +106,8 @@ func (s *Server) registerHealthRoutes() {
 		out.Body.DB = "unconfigured"
 		if s.store != nil {
 			if err := s.store.Ping(ctx); err != nil {
-				return nil, huma.Error503ServiceUnavailable("database unavailable", err)
+				s.logger.Error("health check database ping failed", "error", err)
+				return nil, huma.Error503ServiceUnavailable("database unavailable")
 			}
 			out.Body.DB = "ok"
 		}
@@ -121,7 +122,8 @@ func (s *Server) sessionMiddleware(next http.Handler) http.Handler {
 			refreshed, err := s.store.FindAuthUserByID(r.Context(), user.ID)
 			if err == nil {
 				expectedPV := s.auth.PasswordVersion(refreshed.PasswordHash)
-				if user.PasswordVer != "" && user.PasswordVer != expectedPV {
+				if (user.PasswordVer != "" && user.PasswordVer != expectedPV) ||
+					(user.PasswordVer == "" && expectedPV != auth.NoPasswordVersion) {
 					// Password was changed or set elsewhere; invalidate stale session cookie.
 					user = nil
 					s.auth.ClearSessionCookie(w)
@@ -208,6 +210,13 @@ func originMatchesHost(origin, host string) bool {
 		return false
 	}
 	return strings.EqualFold(parsed.Host, host)
+}
+
+func (s *Server) internalError(message string, err error) error {
+	if err != nil {
+		s.logger.Error(message, "error", err)
+	}
+	return huma.Error500InternalServerError(message)
 }
 
 func requireUser(ctx context.Context) (*auth.SessionUser, error) {

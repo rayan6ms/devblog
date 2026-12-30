@@ -178,7 +178,7 @@ func truncateExcerpt(text string, maxLen int) string {
 	}
 	hard := maxLen - 3
 	if hard < 1 {
-		return text[:maxLen]
+		return string(runesSlice[:maxLen])
 	}
 	cut := string(runesSlice[:hard])
 	if idx := strings.LastIndex(cut, " "); idx >= (hard*6)/10 {
@@ -197,7 +197,14 @@ func ValidateImageSource(value string) bool {
 	if strings.HasPrefix(trimmed, PendingImagePrefix) {
 		return false
 	}
-	if strings.HasPrefix(trimmed, "/") || strings.HasPrefix(trimmed, "data:image/") {
+	if strings.HasPrefix(trimmed, "/") && !strings.HasPrefix(trimmed, "//") {
+		return true
+	}
+	lower := strings.ToLower(trimmed)
+	if strings.HasPrefix(lower, "data:image/jpeg;") ||
+		strings.HasPrefix(lower, "data:image/png;") ||
+		strings.HasPrefix(lower, "data:image/webp;") ||
+		strings.HasPrefix(lower, "data:image/gif;") {
 		return true
 	}
 	parsed, err := url.Parse(trimmed)

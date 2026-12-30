@@ -285,7 +285,7 @@ func UserFromContext(ctx context.Context) *SessionUser {
 // SanitizeReturnTo prevents open redirects by accepting only safe local paths.
 func SanitizeReturnTo(raw string) string {
 	trimmed := strings.TrimSpace(raw)
-	if trimmed == "" || !strings.HasPrefix(trimmed, "/") || strings.HasPrefix(trimmed, "//") || strings.ContainsAny(trimmed, "\r\n") {
+	if trimmed == "" || !strings.HasPrefix(trimmed, "/") || strings.HasPrefix(trimmed, "//") || strings.ContainsAny(trimmed, "\r\n\\") {
 		return "/"
 	}
 	return trimmed

@@ -131,6 +131,8 @@ func runServe() error {
 			return errors.New("AUTH_SECRET is required in HTTPS/production deployments")
 		}
 		logger.Warn("AUTH_SECRET is not set; using ephemeral signing secret for local development")
+	} else if (cfg.SecureCookies || os.Getenv("VERCEL") != "") && len(cfg.AuthSecret) < 32 {
+		return errors.New("AUTH_SECRET must be at least 32 bytes in HTTPS/production deployments")
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)

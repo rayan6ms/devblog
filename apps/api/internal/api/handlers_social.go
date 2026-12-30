@@ -22,13 +22,6 @@ type CreateCommentPayload struct {
 	Text   string `json:"text" minLength:"1" maxLength:"2000"`
 }
 
-// CreateFeedbackPayload is the body for POST /api/feedback.
-type CreateFeedbackPayload struct {
-	UserID string `json:"userId,omitempty"`
-	PostID string `json:"postId" minLength:"1"`
-	Score  int    `json:"score"`
-}
-
 // SaveProgressPayload is the body for POST /api/progress.
 type SaveProgressPayload struct {
 	Post           string `json:"post" minLength:"1"`
@@ -87,7 +80,7 @@ func (s *Server) registerSocialRoutes() {
 			if errors.Is(err, store.ErrNotFound) {
 				return nil, huma.Error404NotFound("Post not found")
 			}
-			return nil, huma.Error500InternalServerError("Unable to load comments.", err)
+			return nil, s.internalError("Unable to load comments.", err)
 		}
 		return &ListCommentsOutput{Body: comments}, nil
 	})
@@ -123,48 +116,9 @@ func (s *Server) registerSocialRoutes() {
 			if errors.Is(err, store.ErrNotFound) {
 				return nil, huma.Error404NotFound("Post not found")
 			}
-			return nil, huma.Error500InternalServerError("Unable to post comment.", err)
+			return nil, s.internalError("Unable to post comment.", err)
 		}
 		return &CreateCommentOutput{Body: *comment}, nil
-	})
-
-	// POST /api/feedback
-	type FeedbackInput struct {
-		Body CreateFeedbackPayload
-	}
-	type FeedbackOutput struct {
-		Body struct {
-			UserID string `json:"userId"`
-			PostID string `json:"postId"`
-			Score  int    `json:"score"`
-		}
-	}
-	huma.Register(s.humaAPI, huma.Operation{
-		OperationID: "submitFeedback",
-		Method:      http.MethodPost,
-		Path:        "/api/feedback",
-		Summary:     "Record feedback score for a post",
-		Tags:        []string{"Engagement"},
-	}, func(ctx context.Context, input *FeedbackInput) (*FeedbackOutput, error) {
-		if s.store == nil {
-			return nil, huma.Error503ServiceUnavailable("database unavailable")
-		}
-		user := auth.UserFromContext(ctx)
-		userID := strings.TrimSpace(input.Body.UserID)
-		if user != nil {
-			userID = user.ID
-		}
-		if userID == "" {
-			return nil, huma.Error401Unauthorized("Unauthorized")
-		}
-		if err := s.store.UpsertFeedback(ctx, userID, input.Body.PostID, input.Body.Score); err != nil {
-			return nil, huma.Error500InternalServerError("Unable to save feedback.", err)
-		}
-		out := &FeedbackOutput{}
-		out.Body.UserID = userID
-		out.Body.PostID = input.Body.PostID
-		out.Body.Score = input.Body.Score
-		return out, nil
 	})
 
 	// GET /api/progress
@@ -197,7 +151,7 @@ func (s *Server) registerSocialRoutes() {
 			if errors.Is(err, store.ErrNotFound) {
 				return nil, huma.Error404NotFound("Progress not found")
 			}
-			return nil, huma.Error500InternalServerError("Unable to load progress.", err)
+			return nil, s.internalError("Unable to load progress.", err)
 		}
 		out := &GetProgressOutput{}
 		out.Body.UserID = user.ID
@@ -235,7 +189,7 @@ func (s *Server) registerSocialRoutes() {
 		}
 		saved, cleared, ignored, pct, err := s.store.SaveReadingProgress(ctx, user.ID, strings.TrimSpace(input.Body.Post), input.Body.PercentageRead)
 		if err != nil {
-			return nil, huma.Error500InternalServerError("Unable to save progress.", err)
+			return nil, s.internalError("Unable to save progress.", err)
 		}
 		out := &SaveProgressOutput{}
 		out.Body.PostID = input.Body.Post
@@ -272,7 +226,7 @@ func (s *Server) registerSocialRoutes() {
 			if errors.Is(err, store.ErrNotFound) {
 				return nil, huma.Error404NotFound("User not found")
 			}
-			return nil, huma.Error500InternalServerError("Unable to load profile.", err)
+			return nil, s.internalError("Unable to load profile.", err)
 		}
 		return &UserProfileOutput{Body: *profile}, nil
 	})
@@ -287,11 +241,12 @@ func (s *Server) registerSocialRoutes() {
 		Body      store.ProfileUser
 	}
 	huma.Register(s.humaAPI, huma.Operation{
-		OperationID: "updateCurrentUserProfile",
-		Method:      http.MethodPatch,
-		Path:        "/api/user",
-		Summary:     "Update the authenticated user's profile and optional password",
-		Tags:        []string{"Users"},
+		OperationID:  "updateCurrentUserProfile",
+		Method:       http.MethodPatch,
+		Path:         "/api/user",
+		MaxBodyBytes: 4 * 1024 * 1024,
+		Summary:      "Update the authenticated user's profile and optional password",
+		Tags:         []string{"Users"},
 	}, func(ctx context.Context, input *UpdateProfileInput) (*UpdateProfileOutput, error) {
 		if s.store == nil {
 			return nil, huma.Error503ServiceUnavailable("database unavailable")
@@ -321,7 +276,7 @@ func (s *Server) registerSocialRoutes() {
 			if errors.Is(err, store.ErrNotFound) {
 				return nil, huma.Error404NotFound("User not found")
 			}
-			return nil, huma.Error500InternalServerError("Unable to load user.", err)
+			return nil, s.internalError("Unable to load user.", err)
 		}
 
 		var newPasswordHash *string
@@ -329,6 +284,11 @@ func (s *Server) registerSocialRoutes() {
 			pw := input.Body.Password
 			pwErrs := domain.ValidatePasswordUpdate(pw.CurrentPassword, pw.NewPassword, pw.ConfirmPassword, currentRow.PasswordHash != "")
 			if len(pwErrs) > 0 {
+				for _, field := range []string{"currentPassword", "newPassword", "confirmPassword"} {
+					if msg, ok := pwErrs[field]; ok {
+						return nil, huma.Error400BadRequest(msg)
+					}
+				}
 				for _, msg := range pwErrs {
 					return nil, huma.Error400BadRequest(msg)
 				}
@@ -339,7 +299,7 @@ func (s *Server) registerSocialRoutes() {
 				}
 				hashed, hashErr := domain.HashPassword(pw.NewPassword)
 				if hashErr != nil {
-					return nil, huma.Error500InternalServerError("Unable to hash password.", hashErr)
+					return nil, s.internalError("Unable to hash password.", hashErr)
 				}
 				newPasswordHash = &hashed
 			}
@@ -359,7 +319,7 @@ func (s *Server) registerSocialRoutes() {
 			if errors.Is(err, store.ErrConflict) {
 				return nil, huma.Error409Conflict("That handle is already taken.")
 			}
-			return nil, huma.Error500InternalServerError("Unable to save profile.", err)
+			return nil, s.internalError("Unable to save profile.", err)
 		}
 		nextPasswordHash := currentRow.PasswordHash
 		if newPasswordHash != nil {
@@ -380,7 +340,7 @@ func (s *Server) registerSocialRoutes() {
 		}, s.auth.PasswordVersion(nextPasswordHash))
 		cookie, cookieErr := s.auth.NewSessionCookie(sessionUser)
 		if cookieErr != nil {
-			return nil, huma.Error500InternalServerError("Unable to refresh session.", cookieErr)
+			return nil, s.internalError("Unable to refresh session.", cookieErr)
 		}
 		return &UpdateProfileOutput{SetCookie: cookie, Body: *updated}, nil
 	})
@@ -417,7 +377,7 @@ func (s *Server) registerSocialRoutes() {
 			if errors.Is(err, store.ErrNotFound) {
 				return nil, huma.Error404NotFound("User not found")
 			}
-			return nil, huma.Error500InternalServerError("Unable to load user profile.", err)
+			return nil, s.internalError("Unable to load user profile.", err)
 		}
 		return &UserProfileOutput{Body: *profile}, nil
 	})
@@ -448,11 +408,11 @@ func (s *Server) registerSocialRoutes() {
 		}
 		users, err := s.store.ListAdminManagedUsers(ctx)
 		if err != nil {
-			return nil, huma.Error500InternalServerError("Unable to load users.", err)
+			return nil, s.internalError("Unable to load users.", err)
 		}
 		pendingPosts, err := s.store.ListPendingReviewPosts(ctx)
 		if err != nil {
-			return nil, huma.Error500InternalServerError("Unable to load pending review posts.", err)
+			return nil, s.internalError("Unable to load pending review posts.", err)
 		}
 		out := &AdminUsersListOutput{}
 		out.Body.Users = users
@@ -499,7 +459,7 @@ func (s *Server) registerSocialRoutes() {
 			if errors.Is(err, store.ErrNotFound) {
 				return nil, huma.Error404NotFound("User not found.")
 			}
-			return nil, huma.Error500InternalServerError("Unable to load target user.", err)
+			return nil, s.internalError("Unable to load target user.", err)
 		}
 		if !domain.CanManageUserRole(actor.Role, target.Role) {
 			return nil, huma.Error403Forbidden("You do not have permission to edit this user.")
@@ -513,7 +473,7 @@ func (s *Server) registerSocialRoutes() {
 
 		updated, err := s.store.UpdateUserRole(ctx, target.ID, nextRole)
 		if err != nil {
-			return nil, huma.Error500InternalServerError("Unable to update user role.", err)
+			return nil, s.internalError("Unable to update user role.", err)
 		}
 		out := &UpdateRoleOutput{}
 		out.Body.User = *updated
@@ -546,12 +506,26 @@ func (s *Server) registerSocialRoutes() {
 		if len(input.Body.URLs) == 0 {
 			return &DeleteUploadOutput{}, nil
 		}
-		deleted, err := s.storage.Delete(ctx, input.Body.URLs)
+		if s.storage == nil {
+			return nil, huma.Error500InternalServerError("Media storage is not configured.")
+		}
+		urlsToDelete := input.Body.URLs
+		if !domain.CanManageAllPosts(user.Role) && s.store != nil {
+			filtered, filterErr := s.store.FilterUnreferencedImageURLs(ctx, urlsToDelete)
+			if filterErr != nil {
+				return nil, s.internalError("Unable to verify image references right now.", filterErr)
+			}
+			urlsToDelete = filtered
+		}
+		if len(urlsToDelete) == 0 {
+			return &DeleteUploadOutput{}, nil
+		}
+		deleted, err := s.storage.Delete(ctx, urlsToDelete)
 		if err != nil {
 			if errors.Is(err, storage.ErrNotConfigured) {
 				return nil, huma.Error500InternalServerError("Media storage is not configured.")
 			}
-			return nil, huma.Error500InternalServerError("Unable to delete image right now.", err)
+			return nil, s.internalError("Unable to delete image right now.", err)
 		}
 		out := &DeleteUploadOutput{}
 		out.Body.Deleted = deleted
@@ -570,6 +544,10 @@ func (s *Server) handleUploadImage(w http.ResponseWriter, r *http.Request) {
 	}
 	if !domain.CanWriteRole(user.Role) {
 		writeJSONError(w, http.StatusForbidden, "You do not have permission to upload images.")
+		return
+	}
+	if s.storage == nil {
+		writeJSONError(w, http.StatusInternalServerError, "Media storage is not configured.")
 		return
 	}
 
@@ -600,14 +578,11 @@ func (s *Server) handleUploadImage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	contentType := header.Header.Get("Content-Type")
+	// Always sniff file magic bytes rather than trusting the client-supplied Content-Type header.
+	contentType := http.DetectContentType(data)
 	if _, ok := domain.AllowedImageExtension(contentType); !ok {
-		detected := http.DetectContentType(data)
-		if _, okDetected := domain.AllowedImageExtension(detected); !okDetected {
-			writeJSONError(w, http.StatusBadRequest, "Only JPG, PNG, WEBP, and GIF files are supported.")
-			return
-		}
-		contentType = detected
+		writeJSONError(w, http.StatusBadRequest, "Only JPG, PNG, WEBP, and GIF files are supported.")
+		return
 	}
 
 	uploaded, err := s.storage.Upload(r.Context(), header.Filename, contentType, data)

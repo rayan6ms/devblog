@@ -48,8 +48,21 @@ func (l *authRateLimiter) Allow(key string, limit int, window time.Duration) (al
 				delete(l.buckets, k)
 			}
 		}
+		// Never wipe active rate-limit buckets wholesale; evict only the soonest-expiring entry if still full.
 		if len(l.buckets) >= maxRateLimiterBuckets {
-			clear(l.buckets)
+			var oldestKey string
+			var oldestReset time.Time
+			first := true
+			for k, b := range l.buckets {
+				if first || b.resetAt.Before(oldestReset) {
+					oldestKey = k
+					oldestReset = b.resetAt
+					first = false
+				}
+			}
+			if oldestKey != "" {
+				delete(l.buckets, oldestKey)
+			}
 		}
 	}
 
@@ -76,20 +89,35 @@ func (l *authRateLimiter) Allow(key string, limit int, window time.Duration) (al
 }
 
 func extractClientIP(r *http.Request) string {
-	if xff := strings.TrimSpace(r.Header.Get("X-Forwarded-For")); xff != "" {
-		first, _, _ := strings.Cut(xff, ",")
-		if ip := strings.TrimSpace(first); ip != "" {
+	// Prefer proxy-authoritative headers before falling back to X-Forwarded-For's rightmost hop.
+	if vff := strings.TrimSpace(r.Header.Get("X-Vercel-Forwarded-For")); vff != "" {
+		if ip := rightmostCSVValue(vff); ip != "" {
 			return ip
 		}
 	}
 	if xri := strings.TrimSpace(r.Header.Get("X-Real-IP")); xri != "" {
 		return xri
 	}
+	if xff := strings.TrimSpace(r.Header.Get("X-Forwarded-For")); xff != "" {
+		if ip := rightmostCSVValue(xff); ip != "" {
+			return ip
+		}
+	}
 	host, _, err := net.SplitHostPort(strings.TrimSpace(r.RemoteAddr))
 	if err == nil && host != "" {
 		return host
 	}
 	return strings.TrimSpace(r.RemoteAddr)
+}
+
+func rightmostCSVValue(raw string) string {
+	parts := strings.Split(raw, ",")
+	for i := len(parts) - 1; i >= 0; i-- {
+		if ip := strings.TrimSpace(parts[i]); ip != "" {
+			return ip
+		}
+	}
+	return ""
 }
 
 func withClientIP(ctx context.Context, ip string) context.Context {

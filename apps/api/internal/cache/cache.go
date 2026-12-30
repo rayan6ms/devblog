@@ -9,13 +9,18 @@ import (
 	"golang.org/x/sync/singleflight"
 )
 
+const (
+	maxCacheEntries    = 512
+	singleflightBudget = 15 * time.Second
+)
+
 type entry struct {
 	value     any
 	expiresAt time.Time
 	tags      []string
 }
 
-// Store is an in-memory TTL cache supporting tag-based invalidation.
+// Store is a bounded in-memory TTL cache supporting tag-based invalidation.
 type Store struct {
 	mu      sync.RWMutex
 	entries map[string]entry
@@ -46,14 +51,42 @@ func GetOrLoad[T any](ctx context.Context, s *Store, key string, ttl time.Durati
 	s.mu.RUnlock()
 
 	val, err, _ := s.group.Do(key, func() (any, error) {
-		loaded, loadErr := loader(ctx)
+		// Detach from caller #1's cancellation so one client disconnect does not fail coalesced callers.
+		loadCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), singleflightBudget)
+		defer cancel()
+
+		loaded, loadErr := loader(loadCtx)
 		if loadErr != nil {
 			return nil, loadErr
 		}
+		nowStore := time.Now()
 		s.mu.Lock()
+		if len(s.entries) >= maxCacheEntries {
+			for k, item := range s.entries {
+				if !nowStore.Before(item.expiresAt) {
+					delete(s.entries, k)
+				}
+			}
+			// If still at capacity, evict the soonest-to-expire entry.
+			if len(s.entries) >= maxCacheEntries {
+				var oldestKey string
+				var oldestExp time.Time
+				first := true
+				for k, item := range s.entries {
+					if first || item.expiresAt.Before(oldestExp) {
+						oldestKey = k
+						oldestExp = item.expiresAt
+						first = false
+					}
+				}
+				if oldestKey != "" {
+					delete(s.entries, oldestKey)
+				}
+			}
+		}
 		s.entries[key] = entry{
 			value:     loaded,
-			expiresAt: time.Now().Add(ttl),
+			expiresAt: nowStore.Add(ttl),
 			tags:      append([]string(nil), tags...),
 		}
 		s.mu.Unlock()

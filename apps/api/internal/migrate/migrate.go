@@ -57,8 +57,16 @@ func Run(ctx context.Context, databaseURL string, out io.Writer) error {
 	}
 	sort.Strings(names)
 
-	// Detect pre-existing Prisma schema so baseline migrations are marked applied cleanly.
-	hasExistingPostTranslations, err := tableExists(ctx, pool, "PostTranslation")
+	// Detect pre-existing Prisma schema per migration so baseline files are marked applied cleanly.
+	hasUserTable, err := tableExists(ctx, pool, "User")
+	if err != nil {
+		return err
+	}
+	hasPostStatusColumn, err := columnExists(ctx, pool, "Post", "status")
+	if err != nil {
+		return err
+	}
+	hasPostTranslationsTable, err := tableExists(ctx, pool, "PostTranslation")
 	if err != nil {
 		return err
 	}
@@ -73,7 +81,10 @@ func Run(ctx context.Context, databaseURL string, out io.Writer) error {
 			continue
 		}
 
-		if hasExistingPostTranslations && (name == "001_init.sql" || name == "002_post_authoring_upgrade.sql" || name == "003_post_translations.sql") {
+		isBaselined := (name == "001_init.sql" && hasUserTable) ||
+			(name == "002_post_authoring_upgrade.sql" && hasPostStatusColumn) ||
+			(name == "003_post_translations.sql" && hasPostTranslationsTable)
+		if isBaselined {
 			if _, markErr := pool.Exec(ctx, `INSERT INTO "_devblog_migrations" ("name") VALUES ($1) ON CONFLICT DO NOTHING`, name); markErr != nil {
 				return fmt.Errorf("baseline migration %s: %w", name, markErr)
 			}
@@ -91,11 +102,11 @@ func Run(ctx context.Context, databaseURL string, out io.Writer) error {
 			return fmt.Errorf("begin migration %s: %w", name, txErr)
 		}
 		if _, execErr := tx.Exec(ctx, string(sqlBytes)); execErr != nil {
-			_ = tx.Rollback(ctx) //nolint:errcheck // rollback on failed migration
+			_ = tx.Rollback(context.WithoutCancel(ctx)) //nolint:errcheck // rollback on failed migration
 			return fmt.Errorf("apply migration %s: %w", name, execErr)
 		}
 		if _, markErr := tx.Exec(ctx, `INSERT INTO "_devblog_migrations" ("name") VALUES ($1)`, name); markErr != nil {
-			_ = tx.Rollback(ctx) //nolint:errcheck // rollback on failed migration
+			_ = tx.Rollback(context.WithoutCancel(ctx)) //nolint:errcheck // rollback on failed migration
 			return fmt.Errorf("record migration %s: %w", name, markErr)
 		}
 		if commitErr := tx.Commit(ctx); commitErr != nil {
@@ -116,6 +127,15 @@ func tableExists(ctx context.Context, pool *pgxpool.Pool, tableName string) (boo
 	const q = `SELECT EXISTS(SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = $1)`
 	if err := pool.QueryRow(ctx, q, tableName).Scan(&exists); err != nil {
 		return false, fmt.Errorf("check table %s: %w", tableName, err)
+	}
+	return exists, nil
+}
+
+func columnExists(ctx context.Context, pool *pgxpool.Pool, tableName, columnName string) (bool, error) {
+	var exists bool
+	const q = `SELECT EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = $1 AND column_name = $2)`
+	if err := pool.QueryRow(ctx, q, tableName, columnName).Scan(&exists); err != nil {
+		return false, fmt.Errorf("check column %s.%s: %w", tableName, columnName, err)
 	}
 	return exists, nil
 }

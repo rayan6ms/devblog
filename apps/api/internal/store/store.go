@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"golang.org/x/sync/errgroup"
 
@@ -222,13 +223,18 @@ func (s *Store) RegisterUser(ctx context.Context, name, email, passwordHash stri
 	}
 
 	id := domain.NewID()
-	role := domain.ResolveRoleForNewUser(normalizedEmail, s.ownerEmail)
+	// Credentials registration does not verify email ownership; never auto-promote to owner here.
+	role := domain.RoleMember
 	now := time.Now().UTC()
 
 	const q = `
 		INSERT INTO "User" ("id", "name", "email", "passwordHash", "username", "slug", "role", "createdAt", "updatedAt")
 		VALUES ($1, $2, $3, $4, $5, $6, $7::"Role", $8, $8)`
 	if _, err := s.pool.Exec(ctx, q, id, strings.TrimSpace(name), normalizedEmail, passwordHash, username, slug, string(role), now); err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+			return nil, ErrConflict
+		}
 		return nil, fmt.Errorf("insert user: %w", err)
 	}
 

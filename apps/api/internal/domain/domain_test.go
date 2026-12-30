@@ -94,4 +94,18 @@ func TestSocialLinksAndAvatar(t *testing.T) {
 	if !domain.IsGeneratedAvatar(avatar) {
 		t.Fatalf("expected generated avatar data URL, got %q", avatar)
 	}
+	// Spoofed base64 SVG labeled as PNG must be rejected by magic-byte sniffing.
+	if msg := domain.ValidateCustomAvatarDataURL("data:image/png;base64,PHN2Zz48L3N2Zz4="); msg == "" {
+		t.Fatal("expected spoofed PNG avatar data URL to be rejected")
+	}
+	// Protocol-relative and SVG data URIs must be rejected as post thumbnails.
+	if domain.ValidateImageSource("//evil.example/a.png") {
+		t.Fatal("expected protocol-relative image URL to be rejected")
+	}
+	if domain.ValidateImageSource("data:image/svg+xml,<svg/>") {
+		t.Fatal("expected SVG data URI thumbnail to be rejected")
+	}
+	if !domain.ValidateImageSource("/playground/chess.png") {
+		t.Fatal("expected local image path to be accepted")
+	}
 }

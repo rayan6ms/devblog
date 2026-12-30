@@ -52,7 +52,13 @@ func Load() Config {
 		"http://localhost:3000",
 	), "/")
 
-	port := firstNonEmpty(os.Getenv("API_PORT"), os.Getenv("PORT"), "8080")
+	isServerless := os.Getenv("VERCEL") != ""
+	var port string
+	if isServerless {
+		port = firstNonEmpty(os.Getenv("PORT"), os.Getenv("API_PORT"), "8080")
+	} else {
+		port = firstNonEmpty(os.Getenv("API_PORT"), os.Getenv("PORT"), "8080")
+	}
 	publicAPIURL := strings.TrimRight(firstNonEmpty(
 		os.Getenv("PUBLIC_API_URL"),
 		os.Getenv("AUTH_URL"),
@@ -68,15 +74,18 @@ func Load() Config {
 
 	authSecret := firstNonEmpty(os.Getenv("AUTH_SECRET"), os.Getenv("NEXTAUTH_SECRET"))
 
-	corsRaw := firstNonEmpty(os.Getenv("CORS_ALLOWED_ORIGINS"), siteURL+",http://localhost:3000,http://127.0.0.1:3000")
+	defaultCORS := siteURL
+	if !isServerless && !strings.HasPrefix(siteURL, "https://") {
+		defaultCORS = siteURL + ",http://localhost:3000,http://127.0.0.1:3000"
+	}
+	corsRaw := firstNonEmpty(os.Getenv("CORS_ALLOWED_ORIGINS"), defaultCORS)
 	corsOrigins := parseOrigins(corsRaw, vercelProdURL, vercelURL)
 
-	secureCookies := strings.HasPrefix(siteURL, "https://") || os.Getenv("VERCEL") != ""
+	secureCookies := strings.HasPrefix(siteURL, "https://") || isServerless
 	if raw := strings.TrimSpace(os.Getenv("SECURE_COOKIES")); raw != "" {
 		secureCookies = strings.EqualFold(raw, "true") || raw == "1"
 	}
 
-	isServerless := os.Getenv("VERCEL") != ""
 	var dbMaxConns int32
 	if raw := strings.TrimSpace(os.Getenv("DB_MAX_CONNS")); raw != "" {
 		if parsed, err := strconv.ParseInt(raw, 10, 32); err == nil && parsed > 0 {
