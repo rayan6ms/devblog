@@ -3,6 +3,7 @@ import {
 	useCallback,
 	useEffect,
 	useId,
+	useLayoutEffect,
 	useRef,
 	useState,
 } from "react";
@@ -76,6 +77,12 @@ const SOCIAL_LINKS = [
 	{ Icon: FaGithub, href: "https://github.com/rayan6ms", label: "GitHub" },
 ];
 
+const OPEN_DURATION_MS = 220;
+const CLOSE_DURATION_MS = 180;
+
+const useIsomorphicLayoutEffect =
+	typeof window !== "undefined" ? useLayoutEffect : useEffect;
+
 export default function MobileNavDrawer({
 	isOpen,
 	onOpenChange,
@@ -97,12 +104,110 @@ export default function MobileNavDrawer({
 	const closeBtnRef = useRef<HTMLButtonElement>(null);
 	const wasOpenRef = useRef(false);
 	const isClosingRef = useRef(false);
+	const isAnimatingRef = useRef(false);
+	const animFrameRef = useRef<number | null>(null);
 	const [isLangOpen, setIsLangOpen] = useState(false);
 	const langListId = useId();
 
 	const activeLocaleOption = localeOptions.find(
 		(option) => option.value === locale,
 	);
+
+	const syncBackdropFallback = useCallback(() => {
+		const dialog = dialogRef.current;
+		const scroller = scrollerRef.current;
+		const sheet = sheetRef.current;
+		if (!dialog || !scroller || !sheet) return;
+		if (window.CSS?.supports?.("animation-timeline: scroll()")) return;
+		const width = sheet.offsetWidth || 1;
+		const ratio = Math.max(0, Math.min(1, 1 - scroller.scrollLeft / width));
+		dialog.style.setProperty("--drawer-backdrop", String(ratio));
+	}, []);
+
+	const cancelAnimation = useCallback(() => {
+		if (animFrameRef.current !== null) {
+			cancelAnimationFrame(animFrameRef.current);
+			animFrameRef.current = null;
+		}
+		isAnimatingRef.current = false;
+		const scroller = scrollerRef.current;
+		if (scroller) {
+			delete scroller.dataset.animating;
+		}
+	}, []);
+
+	const animateScrollTo = useCallback(
+		(targetLeft: number, durationMs: number, onComplete?: () => void) => {
+			const scroller = scrollerRef.current;
+			if (!scroller) {
+				onComplete?.();
+				return;
+			}
+
+			cancelAnimation();
+
+			const prefersReducedMotion = window.matchMedia(
+				"(prefers-reduced-motion: reduce)",
+			).matches;
+			const startLeft = scroller.scrollLeft;
+			const distance = targetLeft - startLeft;
+
+			if (prefersReducedMotion || Math.abs(distance) < 1 || durationMs <= 0) {
+				scroller.dataset.animating = "true";
+				scroller.scrollLeft = targetLeft;
+				delete scroller.dataset.animating;
+				isAnimatingRef.current = false;
+				syncBackdropFallback();
+				onComplete?.();
+				return;
+			}
+
+			isAnimatingRef.current = true;
+			scroller.dataset.animating = "true";
+
+			const startedAt = performance.now();
+			let firstFrameOffset: number | null = null;
+
+			const step = (now: number) => {
+				if (firstFrameOffset === null) {
+					const rawElapsed = Math.max(0, now - startedAt);
+					firstFrameOffset = rawElapsed > 24 ? rawElapsed - 16 : 0;
+				}
+
+				const elapsed = Math.max(0, now - startedAt - firstFrameOffset);
+				const progress = Math.min(1, elapsed / durationMs);
+				const eased = 1 - (1 - progress) ** 4;
+				scroller.scrollLeft = startLeft + distance * eased;
+				syncBackdropFallback();
+
+				if (progress < 1) {
+					animFrameRef.current = requestAnimationFrame(step);
+				} else {
+					animFrameRef.current = null;
+					scroller.scrollLeft = targetLeft;
+					delete scroller.dataset.animating;
+					isAnimatingRef.current = false;
+					syncBackdropFallback();
+					onComplete?.();
+				}
+			};
+
+			animFrameRef.current = requestAnimationFrame(step);
+		},
+		[cancelAnimation, syncBackdropFallback],
+	);
+
+	const closeImmediately = useCallback(() => {
+		const dialog = dialogRef.current;
+		cancelAnimation();
+		wasOpenRef.current = false;
+		isClosingRef.current = false;
+		setIsLangOpen(false);
+		if (dialog?.open) {
+			dialog.close();
+		}
+		onOpenChange(false);
+	}, [cancelAnimation, onOpenChange]);
 
 	const animateClose = useCallback(() => {
 		const dialog = dialogRef.current;
@@ -112,40 +217,65 @@ export default function MobileNavDrawer({
 			return;
 		}
 
-		isClosingRef.current = true;
 		const targetLeft = scroller.scrollWidth - scroller.clientWidth;
 		if (targetLeft <= 0) {
-			dialog.close();
-			isClosingRef.current = false;
-			onOpenChange(false);
+			closeImmediately();
 			return;
 		}
 
-		scroller.scrollTo({ left: targetLeft, behavior: "auto" });
-	}, [onOpenChange]);
+		isClosingRef.current = true;
+		animateScrollTo(targetLeft, CLOSE_DURATION_MS, () => {
+			wasOpenRef.current = false;
+			isClosingRef.current = false;
+			setIsLangOpen(false);
+			if (dialog.open) {
+				dialog.close();
+			}
+			onOpenChange(false);
+		});
+	}, [animateScrollTo, closeImmediately, onOpenChange]);
 
-	const closeImmediately = useCallback(() => {
-		const dialog = dialogRef.current;
-		isClosingRef.current = false;
-		setIsLangOpen(false);
-		if (dialog?.open) {
-			dialog.close();
-		}
-		onOpenChange(false);
-	}, [onOpenChange]);
+	// Cancel programmatic scroll immediately if the user grabs/swipes the drawer
+	useEffect(() => {
+		const scroller = scrollerRef.current;
+		if (!scroller) return;
 
-	// IntersectionObserver on the sheet drives the final close once swiped/scrolled off-screen
+		const handleUserScrollIntent = () => {
+			if (!isAnimatingRef.current) return;
+			cancelAnimation();
+			wasOpenRef.current = true;
+			isClosingRef.current = false;
+		};
+
+		scroller.addEventListener("pointerdown", handleUserScrollIntent, {
+			passive: true,
+		});
+		scroller.addEventListener("touchstart", handleUserScrollIntent, {
+			passive: true,
+		});
+		scroller.addEventListener("wheel", handleUserScrollIntent, {
+			passive: true,
+		});
+
+		return () => {
+			scroller.removeEventListener("pointerdown", handleUserScrollIntent);
+			scroller.removeEventListener("touchstart", handleUserScrollIntent);
+			scroller.removeEventListener("wheel", handleUserScrollIntent);
+		};
+	}, [cancelAnimation]);
+
+	// IntersectionObserver on the sheet drives the final close once swiped off-screen
 	useEffect(() => {
 		const dialog = dialogRef.current;
 		const sheet = sheetRef.current;
 		if (!dialog || !sheet) return;
 
-		const visibleThreshold = 1 / Math.max(window.innerWidth, 320);
+		const visibleThreshold = 0.005;
 
 		const observer = new IntersectionObserver(
 			(entries) => {
 				const entry = entries.at(-1);
-				if (!entry || !dialog.open) return;
+				if (!entry || !dialog.open || isAnimatingRef.current) return;
 
 				if (entry.intersectionRatio < visibleThreshold) {
 					if (wasOpenRef.current || isClosingRef.current) {
@@ -169,67 +299,60 @@ export default function MobileNavDrawer({
 
 	// Fallback backdrop opacity sync for browsers without CSS scroll-driven animations
 	useEffect(() => {
-		const dialog = dialogRef.current;
 		const scroller = scrollerRef.current;
-		const sheet = sheetRef.current;
-		if (!dialog || !scroller || !sheet) return;
+		if (!scroller) return;
 		if (window.CSS?.supports?.("animation-timeline: scroll()")) {
 			return;
 		}
 
-		const syncBackdrop = () => {
-			const width = sheet.offsetWidth || 1;
-			const ratio = Math.max(0, Math.min(1, 1 - scroller.scrollLeft / width));
-			dialog.style.setProperty("--drawer-backdrop", String(ratio));
-		};
+		scroller.addEventListener("scroll", syncBackdropFallback, {
+			passive: true,
+		});
+		return () => scroller.removeEventListener("scroll", syncBackdropFallback);
+	}, [syncBackdropFallback]);
 
-		scroller.addEventListener("scroll", syncBackdrop, { passive: true });
-		return () => scroller.removeEventListener("scroll", syncBackdrop);
-	}, []);
+	// Cancel any in-flight animation frame on unmount
+	useEffect(() => cancelAnimation, [cancelAnimation]);
 
-	// Sync external isOpen state with native modal <dialog> + scroll-snap animation
-	useEffect(() => {
+	// Sync external isOpen state with native modal <dialog> + fast ease-out slide before paint
+	useIsomorphicLayoutEffect(() => {
 		const dialog = dialogRef.current;
 		const scroller = scrollerRef.current;
 		if (!dialog || !scroller) return;
 
 		if (isOpen) {
-			if (dialog.open) return;
-			let cancelled = false;
-			wasOpenRef.current = false;
-			isClosingRef.current = false;
-
-			const openDrawer = async () => {
+			if (!dialog.open) {
+				if (!window.CSS?.supports?.("animation-timeline: scroll()")) {
+					dialog.style.setProperty("--drawer-backdrop", "0");
+				}
+				wasOpenRef.current = false;
+				isClosingRef.current = false;
 				dialog.showModal();
 				// Focus the close button without scrolling or flashing keyboard
 				closeBtnRef.current?.focus({ preventScroll: true });
 
-				const supportsInitialTarget = Boolean(
-					window.CSS?.supports?.("scroll-initial-target", "nearest"),
-				);
-				if (!supportsInitialTarget) {
-					const closedLeft = scroller.scrollWidth - scroller.clientWidth;
-					scroller.scrollTo({ left: closedLeft, behavior: "instant" });
-					await new Promise<void>((resolve) =>
-						requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
-					);
-				}
+				const closedLeft = scroller.scrollWidth - scroller.clientWidth;
+				scroller.dataset.animating = "true";
+				scroller.scrollLeft = closedLeft;
+			} else if (wasOpenRef.current && !isClosingRef.current) {
+				return;
+			}
 
-				if (!cancelled && dialog.open) {
-					scroller.scrollTo({ left: 0, behavior: "auto" });
-				}
-			};
+			isClosingRef.current = false;
+			animateScrollTo(0, OPEN_DURATION_MS, () => {
+				wasOpenRef.current = true;
+				isClosingRef.current = false;
+			});
 
-			void openDrawer();
 			return () => {
-				cancelled = true;
+				cancelAnimation();
 			};
 		}
 
 		if (dialog.open && !isClosingRef.current) {
 			animateClose();
 		}
-	}, [isOpen, animateClose]);
+	}, [isOpen, animateScrollTo, animateClose, cancelAnimation]);
 
 	// Handle Escape (`cancel`) so the drawer slides out cleanly instead of snapping away
 	useEffect(() => {
@@ -241,6 +364,7 @@ export default function MobileNavDrawer({
 				event.preventDefault();
 				animateClose();
 			} else {
+				cancelAnimation();
 				wasOpenRef.current = false;
 				isClosingRef.current = false;
 				setIsLangOpen(false);
@@ -249,6 +373,7 @@ export default function MobileNavDrawer({
 		};
 
 		const handleNativeClose = () => {
+			cancelAnimation();
 			wasOpenRef.current = false;
 			isClosingRef.current = false;
 			setIsLangOpen(false);
@@ -261,7 +386,7 @@ export default function MobileNavDrawer({
 			dialog.removeEventListener("cancel", handleCancel);
 			dialog.removeEventListener("close", handleNativeClose);
 		};
-	}, [animateClose, onOpenChange]);
+	}, [animateClose, cancelAnimation, onOpenChange]);
 
 	return (
 		<dialog

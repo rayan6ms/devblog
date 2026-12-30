@@ -532,9 +532,8 @@ dialog::backdrop {
 }
 
 .site-nav-drawer::backdrop {
-	background: rgba(8, 10, 14, 0.62);
+	background: rgba(8, 10, 14, 0.68);
 	opacity: var(--drawer-backdrop);
-	backdrop-filter: blur(4px);
 }
 
 .site-nav-drawer__scroller {
@@ -550,14 +549,13 @@ dialog::backdrop {
 	scroll-snap-type: x mandatory;
 }
 
-.site-nav-drawer__scroller::-webkit-scrollbar {
-	display: none;
+.site-nav-drawer__scroller[data-animating="true"] {
+	scroll-snap-type: none;
+	scroll-behavior: auto;
 }
 
-@media (prefers-reduced-motion: no-preference) {
-	.site-nav-drawer__scroller {
-		scroll-behavior: smooth;
-	}
+.site-nav-drawer__scroller::-webkit-scrollbar {
+	display: none;
 }
 
 .site-nav-drawer__scroller::after {
@@ -573,6 +571,7 @@ dialog::backdrop {
 	height: 100svh;
 	scroll-snap-align: start;
 	overflow: hidden;
+	contain: layout paint;
 }
 
 @supports (animation-timeline: scroll()) {
