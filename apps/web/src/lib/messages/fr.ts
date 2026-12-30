@@ -34,6 +34,8 @@ export const frMessages = {
 		preparingPage: "Chargement de la page",
 		noItemsYet: "Rien à afficher pour le moment.",
 		noDescriptionYet: "Aucune description de profil pour le moment.",
+		pauseAnimation: "Mettre l'animation en pause",
+		playAnimation: "Lancer l'animation",
 		percentComplete: (progress: number) => `${progress}% terminé`,
 	},
 	language: {
@@ -54,6 +56,7 @@ export const frMessages = {
 		navigation: "Navigation",
 		openMenu: "Ouvrir le menu de navigation",
 		closeMenu: "Fermer le menu de navigation",
+		skipToContent: "Aller au contenu principal",
 	},
 	footer: {
 		...enMessages.footer,

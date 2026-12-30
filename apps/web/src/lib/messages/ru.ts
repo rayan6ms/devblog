@@ -34,6 +34,8 @@ export const ruMessages = {
 		preparingPage: "Загрузка страницы",
 		noItemsYet: "Пока ничего нет.",
 		noDescriptionYet: "Описание профиля пока отсутствует.",
+		pauseAnimation: "Приостановить анимацию",
+		playAnimation: "Воспроизвести анимацию",
 		percentComplete: (progress: number) => `${progress}% завершено`,
 	},
 	language: {
@@ -54,6 +56,7 @@ export const ruMessages = {
 		navigation: "Навигация",
 		openMenu: "Открыть меню навигации",
 		closeMenu: "Закрыть меню навигации",
+		skipToContent: "Перейти к основному содержимому",
 	},
 	footer: {
 		...enMessages.footer,

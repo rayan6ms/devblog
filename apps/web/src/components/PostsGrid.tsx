@@ -5,7 +5,6 @@ import slugify from "slugify";
 import Image from "@/components/AppImage";
 import { useI18n } from "@/components/LocaleProvider";
 import LocalizedLink from "@/components/LocalizedLink";
-import { useLocaleNavigation } from "@/hooks/useLocaleNavigation";
 import { getIntlLocale } from "@/lib/i18n-shared";
 import { getAuthorHref, getPostHref, type IPost } from "@/lib/posts-client";
 
@@ -49,7 +48,6 @@ function highlight(text: string, term?: string) {
 
 export default function PostsGrid({ posts, heading, highlightTerm }: Props) {
 	const { locale } = useI18n();
-	const { push } = useLocaleNavigation();
 
 	const formattedDate = (date: string) =>
 		new Date(date).toLocaleDateString(getIntlLocale(locale), {
@@ -66,20 +64,6 @@ export default function PostsGrid({ posts, heading, highlightTerm }: Props) {
 			year: "numeric",
 		});
 
-	const pushTo = (
-		type: "author" | "tag",
-		value: string,
-		e: React.MouseEvent,
-		post?: IPost,
-	) => {
-		e.preventDefault();
-		const url =
-			type === "author"
-				? getAuthorHref(post || { author: value, authorSlug: "" })
-				: `/tag?selected=${slugify(value, { lower: true, strict: true })}`;
-		push(url);
-	};
-
 	return (
 		<>
 			{heading ? (
@@ -89,59 +73,65 @@ export default function PostsGrid({ posts, heading, highlightTerm }: Props) {
 			) : null}
 
 			<div className="grid w-full grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-				{posts.map((post) => (
-					<LocalizedLink
-						key={post.id}
-						className="group flex flex-col overflow-hidden rounded-2xl border border-zinc-800/90 bg-lessDarkBg/90 transition-colors hover:border-zinc-600/80"
-						href={getPostHref(post)}
-					>
-						<div className="relative aspect-[16/10] w-full overflow-hidden bg-darkBg">
-							<Image
-								src={post.image}
-								alt={post.imageAlt}
-								fill
-								className="object-cover transition-transform duration-500 group-hover:scale-105"
-								sizes="(max-width: 1024px) 100vw, 25vw"
-							/>
-						</div>
+				{posts.map((post) => {
+					const tagHref = `/tag?selected=${slugify(post.mainTag, { lower: true, strict: true })}`;
 
-						<div className="flex flex-1 flex-col p-4">
-							<div className="flex items-center justify-between gap-2 text-xs text-zinc-500">
-								<button
-									type="button"
-									onClick={(e) => pushTo("tag", post.mainTag, e)}
-									className="font-semibold uppercase tracking-[0.14em] text-zinc-400 transition-colors hover:text-wheat"
-								>
-									{highlight(post.mainTag, highlightTerm)}
-								</button>
-								<time
-									title={fullFormattedDate(post.date)}
-									dateTime={post.date}
-								>
-									{formattedDate(post.date)}
-								</time>
+					return (
+						<article
+							key={post.id}
+							className="group relative flex flex-col overflow-hidden rounded-2xl border border-zinc-800/90 bg-lessDarkBg/90 transition-colors duration-200 hover:border-zinc-600/80 focus-within:ring-2 focus-within:ring-purpleContrast/60"
+						>
+							<div className="relative aspect-[16/10] w-full overflow-hidden bg-darkBg">
+								<Image
+									src={post.image}
+									alt={post.imageAlt}
+									fill
+									className="object-cover transition-transform duration-300 ease-out group-hover:scale-[1.03] motion-reduce:transition-none motion-reduce:group-hover:scale-100"
+									sizes="(max-width: 1024px) 100vw, 25vw"
+								/>
 							</div>
 
-							<h2 className="mt-2 line-clamp-2 text-base font-semibold leading-snug text-wheat transition-colors group-hover:text-zinc-100">
-								{highlight(post.title, highlightTerm)}
-							</h2>
+							<div className="flex flex-1 flex-col p-4">
+								<div className="flex items-center justify-between gap-2 text-xs text-zinc-500">
+									<LocalizedLink
+										href={tagHref}
+										className="relative z-10 font-semibold uppercase tracking-[0.14em] text-zinc-400 transition-colors hover:text-wheat"
+									>
+										{highlight(post.mainTag, highlightTerm)}
+									</LocalizedLink>
+									<time
+										title={fullFormattedDate(post.date)}
+										dateTime={post.date}
+									>
+										{formattedDate(post.date)}
+									</time>
+								</div>
 
-							<p className="mt-2 line-clamp-2 text-sm leading-relaxed text-zinc-400">
-								{highlight(post.description, highlightTerm)}
-							</p>
+								<h2 className="mt-2 line-clamp-2 text-base font-semibold leading-snug text-wheat transition-colors group-hover:text-zinc-100">
+									<LocalizedLink
+										href={getPostHref(post)}
+										className="after:absolute after:inset-0 after:content-[''] focus-visible:outline-none"
+									>
+										{highlight(post.title, highlightTerm)}
+									</LocalizedLink>
+								</h2>
 
-							<div className="mt-auto pt-3 text-xs text-zinc-500">
-								<button
-									type="button"
-									onClick={(e) => pushTo("author", post.author, e, post)}
-									className="transition-colors hover:text-wheat"
-								>
-									{highlight(post.author, highlightTerm)}
-								</button>
+								<p className="mt-2 line-clamp-2 text-sm leading-relaxed text-zinc-400">
+									{highlight(post.description, highlightTerm)}
+								</p>
+
+								<div className="mt-auto pt-3 text-xs text-zinc-500">
+									<LocalizedLink
+										href={getAuthorHref(post)}
+										className="relative z-10 transition-colors hover:text-wheat"
+									>
+										{highlight(post.author, highlightTerm)}
+									</LocalizedLink>
+								</div>
 							</div>
-						</div>
-					</LocalizedLink>
-				))}
+						</article>
+					);
+				})}
 			</div>
 		</>
 	);

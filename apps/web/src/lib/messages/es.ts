@@ -34,6 +34,8 @@ export const esMessages = {
 		preparingPage: "Cargando página",
 		noItemsYet: "Nada que mostrar todavía.",
 		noDescriptionYet: "Todavía no hay descripción del perfil.",
+		pauseAnimation: "Pausar animación",
+		playAnimation: "Reproducir animación",
 		percentComplete: (progress: number) => `${progress}% completado`,
 	},
 	language: {
@@ -51,6 +53,7 @@ export const esMessages = {
 		navigation: "Navegación",
 		openMenu: "Abrir menú de navegación",
 		closeMenu: "Cerrar menú de navegación",
+		skipToContent: "Saltar al contenido principal",
 	},
 	footer: {
 		title: "Publicaciones, experimentos y UI.",

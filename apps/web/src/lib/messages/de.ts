@@ -34,6 +34,8 @@ export const deMessages = {
 		preparingPage: "Seite wird geladen",
 		noItemsYet: "Noch nichts zu zeigen.",
 		noDescriptionYet: "Noch keine Profilbeschreibung.",
+		pauseAnimation: "Animation pausieren",
+		playAnimation: "Animation abspielen",
 		percentComplete: (progress: number) => `${progress}% abgeschlossen`,
 	},
 	language: {
@@ -54,6 +56,7 @@ export const deMessages = {
 		navigation: "Navigation",
 		openMenu: "Navigationsmenü öffnen",
 		closeMenu: "Navigationsmenü schließen",
+		skipToContent: "Zum Hauptinhalt springen",
 	},
 	footer: {
 		...enMessages.footer,

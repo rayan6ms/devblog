@@ -158,12 +158,15 @@ export default function Popover({
 			<button
 				type="button"
 				onClick={handleMenuClick}
-				className={`z-10 flex h-9 w-9 items-center justify-center rounded-2xl border border-zinc-700/70 text-wheat shadow-lg shadow-zinc-950/20 backdrop-blur-md transition-all duration-200 ease-in-out xxl:opacity-0 group-hover:opacity-100 focus:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purpleContrast/70 ${baseBgClass} ${hoverClass} ${isOpen ? "border-zinc-500/80 bg-greyBg/95 text-wheat" : ""}`}
+				aria-label={messages.popover.aria}
+				title={messages.popover.aria}
+				className={`z-10 flex h-9 w-9 items-center justify-center rounded-2xl border border-zinc-700/70 text-wheat shadow-lg shadow-zinc-950/20 backdrop-blur-md transition-colors duration-200 ease-in-out xxl:opacity-0 group-hover:opacity-100 focus:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purpleContrast/70 ${baseBgClass} ${hoverClass} ${isOpen ? "border-zinc-500/80 bg-greyBg/95 text-wheat opacity-100" : ""}`}
 				aria-expanded={isOpen}
 				aria-haspopup="menu"
 				aria-controls={menuId}
 			>
 				<FaEllipsisVertical
+					aria-hidden="true"
 					size={
 						typeof iconSize === "number"
 							? iconSize

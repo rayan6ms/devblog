@@ -45,7 +45,10 @@ function EditPostPage() {
 	if (denied || !bundle) {
 		return (
 			<>
-				<main className="min-h-screen bg-darkBg px-4 pb-12 pt-6 text-gray sm:px-6 lg:px-8">
+				<main
+				id="main-content"
+				className="min-h-screen bg-darkBg px-4 pb-12 pt-6 sm:px-6 lg:px-8"
+			>
 					<div className="mx-auto flex w-full max-w-[960px] flex-col gap-8">
 						<section className="rounded-[30px] border border-zinc-700/50 bg-lessDarkBg/90 px-6 py-8 shadow-xl shadow-zinc-950/20 sm:px-8">
 							<p className="text-xs uppercase tracking-[0.24em] text-zinc-500">
@@ -84,7 +87,10 @@ function EditPostPage() {
 
 	return (
 		<>
-			<main className="min-h-screen overflow-x-clip bg-darkBg px-4 pb-12 pt-6 text-gray sm:px-6 lg:px-8">
+			<main
+				id="main-content"
+				className="min-h-screen overflow-x-clip bg-darkBg px-4 pb-12 pt-6 sm:px-6 lg:px-8"
+			>
 				<div className="mx-auto flex w-full max-w-[1440px] flex-col gap-8">
 					<section className="rounded-[30px] border border-zinc-700/50 bg-lessDarkBg/90 px-6 py-8 shadow-xl shadow-zinc-950/20 sm:px-8">
 						<p className="text-xs uppercase tracking-[0.24em] text-zinc-500">

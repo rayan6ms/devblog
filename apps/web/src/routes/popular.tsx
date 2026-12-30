@@ -34,7 +34,10 @@ function PopularPage() {
 
 	return (
 		<>
-			<main className="min-h-screen bg-darkBg px-4 pb-12 pt-6 text-gray sm:px-6 lg:px-8">
+			<main
+				id="main-content"
+				className="min-h-screen bg-darkBg px-4 pb-12 pt-6 sm:px-6 lg:px-8"
+			>
 				<section className="mx-auto w-full max-w-[1440px]">
 					<PostsGrid posts={posts} heading={messages.home.browseByTag} />
 				</section>

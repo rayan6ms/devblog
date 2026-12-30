@@ -40,7 +40,7 @@ function PostPreviewPage() {
 
 	return (
 		<>
-			<div className="min-h-screen overflow-x-clip bg-darkBg text-gray">
+			<main id="main-content" className="min-h-screen overflow-x-clip bg-darkBg">
 				<section className="mx-auto w-full max-w-[1440px] px-4 pb-10 pt-5 sm:px-6 sm:pt-6 lg:px-8">
 					<div className="grid grid-cols-1 gap-6">
 						<PostHeader
@@ -60,7 +60,7 @@ function PostPreviewPage() {
 						</div>
 					</div>
 				</section>
-			</div>
+			</main>
 			<Footer />
 		</>
 	);

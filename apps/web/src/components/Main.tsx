@@ -19,7 +19,7 @@ export default function Main({ posts }: MainProps) {
 	const recommendedPosts = posts.recommended.slice(0, 5);
 
 	return (
-		<main className="grid w-full items-start gap-5 lg:grid-cols-[minmax(280px,1fr)_minmax(0,1.45fr)] xl:grid-cols-[minmax(300px,1fr)_minmax(0,1.45fr)] xl:gap-6 xxl:grid-cols-[minmax(300px,1fr)_minmax(500px,1.45fr)_minmax(340px,1.1fr)]">
+		<div className="grid w-full items-start gap-5 lg:grid-cols-[minmax(280px,1fr)_minmax(0,1.45fr)] xl:grid-cols-[minmax(300px,1fr)_minmax(0,1.45fr)] xl:gap-6 xxl:grid-cols-[minmax(300px,1fr)_minmax(500px,1.45fr)_minmax(340px,1.1fr)]">
 			{recentHighlights.length > 0 ? (
 				<div className="grid gap-5 md:grid-cols-2 lg:grid-cols-1">
 					{recentHighlights.map((post: IPost, index: number) => (
@@ -66,6 +66,6 @@ export default function Main({ posts }: MainProps) {
 					{messages.home.noPosts}
 				</div>
 			) : null}
-		</main>
+		</div>
 	);
 }

@@ -88,7 +88,7 @@ function PostPage() {
 
 	return (
 		<>
-			<div className="min-h-screen overflow-x-clip bg-darkBg text-gray">
+			<main id="main-content" className="min-h-screen overflow-x-clip bg-darkBg">
 				<script
 					type="application/ld+json"
 					// biome-ignore lint/security/noDangerouslySetInnerHtml: serialized JSON-LD with escaped angle brackets
@@ -168,7 +168,7 @@ function PostPage() {
 						</div>
 					</div>
 				</section>
-			</div>
+			</main>
 			<Footer />
 		</>
 	);

@@ -34,6 +34,8 @@ export const jaMessages = {
 		preparingPage: "ページを読み込み中",
 		noItemsYet: "まだ表示できる項目はありません。",
 		noDescriptionYet: "プロフィール説明はまだありません。",
+		pauseAnimation: "アニメーションを一時停止",
+		playAnimation: "アニメーションを再生",
 		percentComplete: (progress: number) => `${progress}% 完了`,
 	},
 	language: {
@@ -55,6 +57,7 @@ export const jaMessages = {
 		navigation: "ナビゲーション",
 		openMenu: "ナビゲーションメニューを開く",
 		closeMenu: "ナビゲーションメニューを閉じる",
+		skipToContent: "メインコンテンツへスキップ",
 	},
 	footer: {
 		...enMessages.footer,

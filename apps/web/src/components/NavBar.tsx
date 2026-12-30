@@ -1,6 +1,6 @@
 import { useLocation } from "@tanstack/react-router";
 import { useStore } from "@tanstack/react-store";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
 	FaArrowRightFromBracket,
 	FaGamepad,
@@ -86,39 +86,41 @@ export default function NavBar() {
 			typeof next === "function" ? next(uiStore.state.mobileMenuOpen) : next;
 		setMobileMenuOpen(resolved);
 	};
-	const [progress, setProgress] = useState(0);
+	const progressBarRef = useRef<HTMLDivElement>(null);
 	const [isSuggestOpen, setIsSuggestOpen] = useState(false);
 	const canManageRoles = canManageUsers(role);
 	const adminCopy = getAdminCopy(locale);
 
 	useEffect(() => {
 		if (!inPost) {
-			setProgress(0);
 			return;
 		}
 
-		const handleScroll = () => {
+		// Modern browsers drive the progress bar purely via CSS scroll-driven animation.
+		if (window.CSS?.supports?.("animation-timeline", "scroll()")) {
+			return;
+		}
+
+		const updateProgress = () => {
+			const bar = progressBarRef.current;
+			if (!bar) return;
 			const scrollTop = Math.max(window.scrollY, 0);
-			const scrollHeight = document.documentElement.scrollHeight;
-			const clientHeight = document.documentElement.clientHeight;
-			const nextProgress =
-				scrollHeight > clientHeight
-					? (scrollTop / (scrollHeight - clientHeight)) * 100
-					: 0;
-			setProgress(Math.max(0, Math.min(nextProgress, 100)));
+			const scrollable =
+				document.documentElement.scrollHeight -
+				document.documentElement.clientHeight;
+			const ratio =
+				scrollable > 0 ? Math.max(0, Math.min(scrollTop / scrollable, 1)) : 0;
+			bar.style.transform = `scaleX(${ratio})`;
 		};
 
-		handleScroll();
-		window.addEventListener("scroll", handleScroll, { passive: true });
-		return () => window.removeEventListener("scroll", handleScroll);
-	}, [inPost, pathname]);
-
-	useEffect(() => {
-		document.body.classList.toggle("overflow-hidden", isMenuOpen);
+		updateProgress();
+		window.addEventListener("scroll", updateProgress, { passive: true });
+		window.addEventListener("resize", updateProgress, { passive: true });
 		return () => {
-			document.body.classList.remove("overflow-hidden");
+			window.removeEventListener("scroll", updateProgress);
+			window.removeEventListener("resize", updateProgress);
 		};
-	}, [isMenuOpen]);
+	}, [inPost, pathname]);
 
 	if (hideNav) return null;
 
@@ -259,11 +261,14 @@ export default function NavBar() {
 					</div>
 				</div>
 
-				{inPost && progress > 0 ? (
-					<div className="pointer-events-none absolute inset-x-0 bottom-0 h-[2px] bg-zinc-800/70">
+				{inPost ? (
+					<div
+						aria-hidden="true"
+						className="pointer-events-none absolute inset-x-0 bottom-0 h-[2px] bg-zinc-800/70"
+					>
 						<div
-							style={{ width: `${progress}%` }}
-							className="h-full bg-purpleContrast transition-[width] duration-150"
+							ref={progressBarRef}
+							className="reading-progress-bar h-full w-full bg-purpleContrast"
 						/>
 					</div>
 				) : null}

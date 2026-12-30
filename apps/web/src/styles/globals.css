@@ -82,7 +82,7 @@ body:has([data-not-found-page]) [data-site-chrome] {
 @keyframes slide-down {
 	0% {
 		opacity: 0;
-		transform: translateY(-50px);
+		transform: translateY(-20px);
 	}
 
 	100% {
@@ -92,7 +92,9 @@ body:has([data-not-found-page]) [data-site-chrome] {
 }
 
 .animate-slide-down {
-	animation: slide-down 1s ease-out forwards;
+	@media (prefers-reduced-motion: no-preference) {
+		animation: slide-down 0.45s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+	}
 }
 
 @keyframes tag-marquee {
@@ -106,8 +108,37 @@ body:has([data-not-found-page]) [data-site-chrome] {
 }
 
 .animate-tag-marquee {
-	animation: tag-marquee var(--marquee-duration, 28s) linear infinite;
-	will-change: transform;
+	@media (prefers-reduced-motion: no-preference) {
+		animation: tag-marquee var(--marquee-duration, 28s) linear infinite;
+		will-change: transform;
+	}
+}
+
+.animate-tag-marquee[data-paused="true"] {
+	animation-play-state: paused;
+	will-change: auto;
+}
+
+@keyframes grow-reading-progress {
+	from {
+		transform: scaleX(0);
+	}
+
+	to {
+		transform: scaleX(1);
+	}
+}
+
+.reading-progress-bar {
+	transform: scaleX(0);
+	transform-origin: 0 50%;
+}
+
+@supports (animation-timeline: scroll()) {
+	.reading-progress-bar {
+		animation: grow-reading-progress auto linear;
+		animation-timeline: scroll(root);
+	}
 }
 
 @keyframes about-float {
@@ -451,7 +482,6 @@ dialog::backdrop {
 		scroll-behavior: auto;
 	}
 
-	.animate-tag-marquee,
 	.animate-about-float,
 	.animate-about-pan {
 		animation-play-state: paused;

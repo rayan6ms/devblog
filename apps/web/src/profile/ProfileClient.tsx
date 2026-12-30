@@ -164,7 +164,7 @@ export default function Profile({
 
 	return (
 		<>
-			<div className="min-h-screen overflow-x-clip bg-darkBg text-gray">
+			<main id="main-content" className="min-h-screen overflow-x-clip bg-darkBg">
 				<section className="mx-auto w-full max-w-[1440px] px-4 pb-10 pt-8 sm:px-6 lg:px-8">
 					{isLoading ? (
 						<div className="rounded-[30px] border border-zinc-700/50 bg-lessDarkBg/90 px-4 py-16 text-center shadow-xl shadow-zinc-950/20 sm:px-8">
@@ -298,7 +298,7 @@ export default function Profile({
 						</div>
 					)}
 				</section>
-			</div>
+			</main>
 			{user?.isCurrentUser ? (
 				<ProfileEditModal
 					isOpen={isEditOpen}

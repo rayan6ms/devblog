@@ -32,6 +32,8 @@ export const enMessages = {
 		preparingPage: "Loading page",
 		noItemsYet: "Nothing to show yet.",
 		noDescriptionYet: "No profile description yet.",
+		pauseAnimation: "Pause animation",
+		playAnimation: "Play animation",
 		percentComplete: (progress: number) => `${progress}% complete`,
 	},
 	language: {
@@ -50,6 +52,7 @@ export const enMessages = {
 		navigation: "Navigation",
 		openMenu: "Open navigation menu",
 		closeMenu: "Close navigation menu",
+		skipToContent: "Skip to main content",
 	},
 	footer: {
 		title: "Posts, experiments, and UI work.",

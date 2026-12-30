@@ -148,7 +148,7 @@ export default function RegisterForm({ returnTo }: RegisterFormProps) {
 			: "/login";
 
 	return (
-		<div className="relative min-h-screen overflow-hidden bg-darkBg text-gray">
+		<main id="main-content" className="relative min-h-screen overflow-hidden bg-darkBg">
 			<div className="absolute inset-0">
 				{mounted ? (
 					<Suspense fallback={null}>
@@ -377,6 +377,6 @@ export default function RegisterForm({ returnTo }: RegisterFormProps) {
 					</div>
 				</form>
 			</div>
-		</div>
+		</main>
 	);
 }

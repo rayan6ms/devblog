@@ -51,7 +51,7 @@ export default function SearchPageClient({
 
 	return (
 		<>
-			<main className="min-h-screen bg-darkBg text-gray">
+			<main id="main-content" className="min-h-screen bg-darkBg">
 				<div className="mx-auto w-full max-w-[1440px] px-4 pb-12 pt-6 sm:px-6 lg:px-8">
 					<div className="flex flex-col gap-2 border-b border-zinc-800/80 pb-5 sm:flex-row sm:items-end sm:justify-between">
 						<div className="max-w-2xl">

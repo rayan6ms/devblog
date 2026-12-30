@@ -1,4 +1,4 @@
-import { lazy, Suspense, useMemo } from "react";
+import { useMemo } from "react";
 import { FaEye } from "react-icons/fa6";
 import slugify from "slugify";
 import Image from "@/components/AppImage";
@@ -7,16 +7,7 @@ import { useI18n } from "@/components/LocaleProvider";
 import LocalizedLink from "@/components/LocalizedLink";
 import { getIntlLocale } from "@/lib/i18n-shared";
 import { getAuthorHref, getPostHref, type IPost } from "@/lib/posts-client";
-
-const LazyAccordion = lazy(() => import("@/trending/Accordion"));
-
-function Accordion(props: { posts: IPost[] }) {
-	return (
-		<Suspense fallback={null}>
-			<LazyAccordion {...props} />
-		</Suspense>
-	);
-}
+import Accordion from "@/trending/Accordion";
 
 function formatViews(views: number) {
 	return views >= 1000 ? `${(views / 1000).toFixed(1)}k` : `${views}`;
@@ -124,7 +115,7 @@ export default function TrendingPageClient({ posts }: { posts: IPost[] }) {
 
 	return (
 		<>
-			<main className="min-h-screen bg-darkBg text-gray">
+			<main id="main-content" className="min-h-screen bg-darkBg">
 				<div className="mx-auto w-full max-w-[1440px] px-4 pb-12 pt-6 sm:px-6 lg:px-8">
 					<div className="flex flex-col gap-3 border-b border-zinc-800/80 pb-5 sm:flex-row sm:items-end sm:justify-between">
 						<div className="max-w-2xl">

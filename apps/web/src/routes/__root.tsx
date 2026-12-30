@@ -164,6 +164,12 @@ function RootDocument() {
 			<body className="font-sans">
 				<LocaleProvider locale={locale} messages={messages}>
 					<HotkeysProvider>
+						<a
+							href="#main-content"
+							className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[120] focus:rounded-xl focus:border focus:border-purpleContrast/60 focus:bg-lessDarkBg focus:px-4 focus:py-2.5 focus:text-sm focus:font-semibold focus:text-wheat focus:shadow-xl"
+						>
+							{messages.nav.skipToContent}
+						</a>
 						<NavBar />
 						<Outlet />
 					</HotkeysProvider>

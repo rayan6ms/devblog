@@ -87,10 +87,14 @@ export default function CommentSection({
 					</div>
 				)}
 				<div className="flex h-full min-w-0 flex-1 flex-col overflow-hidden rounded-[24px] border border-zinc-700/50 bg-greyBg/90 shadow-md shadow-zinc-900">
+					<label htmlFor="post-comment-input" className="sr-only">
+						{messages.post.commentPlaceholder}
+					</label>
 					<textarea
+						id="post-comment-input"
 						value={draft}
 						className="border-b border-zinc-700/50 bg-greyBg/90 p-5 text-zinc-300 outline-none placeholder:text-zinc-500"
-						name="Comment input area"
+						name="comment"
 						cols={5}
 						rows={2}
 						placeholder={messages.post.commentPlaceholder}

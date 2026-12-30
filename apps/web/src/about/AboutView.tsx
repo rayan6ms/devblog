@@ -200,7 +200,7 @@ export default function AboutView({ locale: _locale }: { locale?: Locale }) {
 
 	return (
 		<>
-			<div className="min-h-screen bg-darkBg text-gray">
+			<main id="main-content" className="min-h-screen bg-darkBg">
 				<section className="mx-auto w-full max-w-[1440px] px-4 pb-10 pt-6 sm:px-6 lg:px-8">
 					<div
 						className="relative overflow-hidden rounded-[34px] border border-zinc-700/60 shadow-[0_28px_90px_rgba(0,0,0,0.38)]"
@@ -245,10 +245,9 @@ export default function AboutView({ locale: _locale }: { locale?: Locale }) {
 										{storyCards.map((card, index) => (
 											<div
 												key={card.title}
-												className={`relative mx-auto w-full max-w-4xl overflow-hidden rounded-[28px] border p-7 transition-transform duration-500 ${horizontalVariants[index % horizontalVariants.length]} animate-slide-down opacity-0`}
+												className={`relative mx-auto w-full max-w-4xl overflow-hidden rounded-[28px] border p-7 transition-transform duration-500 motion-reduce:transition-none ${horizontalVariants[index % horizontalVariants.length]} animate-slide-down`}
 												style={{
-													animationDelay: `${0.15 + index * 0.15}s`,
-													animationFillMode: "forwards",
+													animationDelay: `${0.1 + index * 0.1}s`,
 													...staticCardStyles[index % staticCardStyles.length],
 												}}
 											>
@@ -299,7 +298,7 @@ export default function AboutView({ locale: _locale }: { locale?: Locale }) {
 						</div>
 					</div>
 				</section>
-			</div>
+			</main>
 			<Footer />
 		</>
 	);

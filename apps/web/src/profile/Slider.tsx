@@ -1,12 +1,10 @@
 "use client";
 
-import type React from "react";
 import type { IconType } from "react-icons";
 import { FaBookmark, FaClock, FaEye, FaFileLines } from "react-icons/fa6";
 import slugify from "slugify";
 import { useI18n } from "@/components/LocaleProvider";
 import LocalizedLink from "@/components/LocalizedLink";
-import { useLocaleNavigation } from "@/hooks/useLocaleNavigation";
 import type { ProfilePost } from "@/profile/types";
 
 type SliderProps = {
@@ -29,36 +27,32 @@ function SliderItem({
 	item: ProfilePost;
 	isPreview?: boolean;
 }) {
-	const { push } = useLocaleNavigation();
 	const { messages } = useI18n();
-
-	const onTagClick = (event: React.MouseEvent<HTMLButtonElement>) => {
-		event.preventDefault();
-		event.stopPropagation();
-		push(
-			`/tag?selected=${slugify(item.mainTag, { lower: true, strict: true })}`,
-		);
-	};
+	const postHref = isPreview
+		? `/post/${item.slug}/preview`
+		: `/post/${item.slug}`;
+	const tagHref = `/tag?selected=${slugify(item.mainTag, { lower: true, strict: true })}`;
 
 	return (
-		<LocalizedLink
-			href={isPreview ? `/post/${item.slug}/preview` : `/post/${item.slug}`}
-			className="group w-[min(280px,calc(100vw-4.5rem))] shrink-0 rounded-[24px] border border-zinc-700/50 bg-greyBg/65 p-3 shadow-lg shadow-zinc-950/10 transition-transform hover:-translate-y-1 sm:w-[280px]"
-		>
+		<article className="group relative w-[min(280px,calc(100vw-4.5rem))] shrink-0 rounded-[24px] border border-zinc-700/50 bg-greyBg/65 p-3 shadow-lg shadow-zinc-950/10 transition-colors duration-200 hover:border-zinc-500/80 hover:bg-greyBg/85 focus-within:ring-2 focus-within:ring-purpleContrast/60 sm:w-[280px]">
 			<div className="relative flex h-40 flex-col justify-end overflow-hidden rounded-[20px] border border-zinc-700/40 bg-[radial-gradient(circle_at_top_left,rgba(103,79,248,0.35),transparent_56%),linear-gradient(180deg,rgba(52,56,64,0.35),rgba(23,25,29,0.95))] p-4">
 				<p className="truncate text-xs uppercase tracking-[0.3em] text-zinc-500">
 					{item.slug}
 				</p>
-				<p className="mt-3 line-clamp-2 break-words text-2xl font-somerton uppercase text-wheat">
-					{item.title}
-				</p>
-				<button
-					type="button"
-					onClick={onTagClick}
-					className="mt-4 w-fit rounded-full bg-darkBg/85 px-3 py-1 text-xs uppercase tracking-[0.12em] text-zinc-200 transition-colors hover:bg-purpleContrast"
+				<h4 className="mt-3 line-clamp-2 break-words text-2xl font-somerton uppercase text-wheat">
+					<LocalizedLink
+						href={postHref}
+						className="after:absolute after:inset-0 after:content-[''] focus-visible:outline-none"
+					>
+						{item.title}
+					</LocalizedLink>
+				</h4>
+				<LocalizedLink
+					href={tagHref}
+					className="relative z-10 mt-4 w-fit rounded-full bg-darkBg/85 px-3 py-1 text-xs uppercase tracking-[0.12em] text-zinc-200 transition-colors hover:bg-purpleContrast hover:text-white"
 				>
 					{item.mainTag}
-				</button>
+				</LocalizedLink>
 			</div>
 
 			<div className="pt-4">
@@ -81,7 +75,7 @@ function SliderItem({
 					))}
 				</div>
 			</div>
-		</LocalizedLink>
+		</article>
 	);
 }
 
@@ -94,7 +88,7 @@ export default function Slider({ title, iconKey, items = [] }: SliderProps) {
 		<section className="min-w-0 w-full rounded-[30px] border border-zinc-700/50 bg-lessDarkBg/90 p-4 shadow-xl shadow-zinc-950/20 sm:p-6">
 			<div className="mb-5 flex items-center gap-3 text-wheat">
 				<div className="shrink-0 rounded-full border border-zinc-600/50 bg-greyBg/80 p-2">
-					{Icon ? <Icon /> : null}
+					{Icon ? <Icon aria-hidden="true" /> : null}
 				</div>
 				<div className="min-w-0">
 					<h3 className="font-somerton text-2xl uppercase">{title}</h3>

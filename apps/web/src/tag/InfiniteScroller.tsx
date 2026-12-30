@@ -1,6 +1,8 @@
 import type { CSSProperties } from "react";
 import { useMemo, useState } from "react";
+import { FaPause, FaPlay } from "react-icons/fa6";
 import slugify from "slugify";
+import { useI18n } from "@/components/LocaleProvider";
 
 interface InfiniteScrollerProps {
 	tags: string[];
@@ -17,15 +19,18 @@ export default function InfiniteScroller({
 	selectedTags = [],
 	onSelectTag,
 }: InfiniteScrollerProps) {
-	const [isPaused, setIsPaused] = useState(false);
+	const { messages } = useI18n();
+	const [isUserPaused, setIsUserPaused] = useState(false);
+	const [isHoverOrFocusPaused, setIsHoverOrFocusPaused] = useState(false);
+	const isPaused = isUserPaused || isHoverOrFocusPaused;
+
 	const marqueeStyle = useMemo(
 		() =>
 			({
 				"--marquee-duration": `${Math.max(tags.length * 4, 24)}s`,
 				animationDirection: direction === "left" ? "normal" : "reverse",
-				animationPlayState: isPaused ? "paused" : "running",
 			}) as CSSProperties,
-		[direction, isPaused, tags.length],
+		[direction, tags.length],
 	);
 
 	if (tags.length === 0) {
@@ -34,8 +39,9 @@ export default function InfiniteScroller({
 
 	const renderTags = (suffix: string, hidden = false) => (
 		<div
-			className="flex shrink-0 items-center gap-2 pr-2"
+			className={`flex shrink-0 items-center gap-2 pr-2 ${hidden ? "motion-reduce:hidden" : ""}`}
 			aria-hidden={hidden || undefined}
+			inert={hidden || undefined}
 		>
 			{tags.map((tag) => {
 				const isSelected = selectedTags.includes(
@@ -46,6 +52,8 @@ export default function InfiniteScroller({
 					<button
 						key={`${tag}-${suffix}`}
 						type="button"
+						tabIndex={hidden ? -1 : undefined}
+						aria-pressed={hidden ? undefined : isSelected}
 						className={`inline-flex h-8 items-center rounded-full border px-3.5 text-xs font-medium uppercase tracking-[0.12em] transition-colors ${
 							isSelected
 								? "border-purpleContrast/60 bg-purpleContrast/20 text-wheat"
@@ -66,17 +74,42 @@ export default function InfiniteScroller({
 				{label}
 			</span>
 			<div
-				className="min-w-0 flex-1 overflow-hidden [mask-image:linear-gradient(to_right,transparent,black_6%,black_94%,transparent)]"
-				onMouseEnter={() => setIsPaused(true)}
-				onMouseLeave={() => setIsPaused(false)}
-				onFocusCapture={() => setIsPaused(true)}
-				onBlurCapture={() => setIsPaused(false)}
+				className="min-w-0 flex-1 overflow-hidden [mask-image:linear-gradient(to_right,transparent,black_6%,black_94%,transparent)] motion-reduce:overflow-x-auto motion-reduce:[mask-image:none]"
+				onMouseEnter={() => setIsHoverOrFocusPaused(true)}
+				onMouseLeave={() => setIsHoverOrFocusPaused(false)}
+				onFocusCapture={() => setIsHoverOrFocusPaused(true)}
+				onBlurCapture={() => setIsHoverOrFocusPaused(false)}
 			>
-				<div className="animate-tag-marquee flex w-max" style={marqueeStyle}>
+				<div
+					className="animate-tag-marquee flex w-max"
+					data-paused={isPaused ? "true" : undefined}
+					style={marqueeStyle}
+				>
 					{renderTags("primary")}
 					{renderTags("duplicate", true)}
 				</div>
 			</div>
+			<button
+				type="button"
+				onClick={() => setIsUserPaused((current) => !current)}
+				aria-label={
+					isUserPaused
+						? messages.common.playAnimation
+						: messages.common.pauseAnimation
+				}
+				title={
+					isUserPaused
+						? messages.common.playAnimation
+						: messages.common.pauseAnimation
+				}
+				className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-zinc-800 bg-darkBg/70 text-zinc-300 transition-colors hover:border-zinc-600 hover:text-wheat motion-reduce:hidden"
+			>
+				{isUserPaused ? (
+					<FaPlay className="ml-0.5 h-3 w-3" aria-hidden="true" />
+				) : (
+					<FaPause className="h-3 w-3" aria-hidden="true" />
+				)}
+			</button>
 		</div>
 	);
 }

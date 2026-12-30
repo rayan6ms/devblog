@@ -34,6 +34,8 @@ export const ptBrMessages = {
 		preparingPage: "Carregando página",
 		noItemsYet: "Nada para mostrar ainda.",
 		noDescriptionYet: "Ainda não há descrição de perfil.",
+		pauseAnimation: "Pausar animação",
+		playAnimation: "Reproduzir animação",
 		percentComplete: (progress: number) => `${progress}% concluído`,
 	},
 	language: {
@@ -51,6 +53,7 @@ export const ptBrMessages = {
 		navigation: "Navegação",
 		openMenu: "Abrir menu de navegação",
 		closeMenu: "Fechar menu de navegação",
+		skipToContent: "Pular para o conteúdo principal",
 	},
 	footer: {
 		title: "Posts, experimentos e UI.",

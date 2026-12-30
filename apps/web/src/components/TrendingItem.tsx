@@ -1,9 +1,8 @@
 "use client";
 
-import Image from "@/components/AppImage";
 import slugify from "slugify";
+import Image from "@/components/AppImage";
 import LocalizedLink from "@/components/LocalizedLink";
-import { useLocaleNavigation } from "@/hooks/useLocaleNavigation";
 import { getPostHref, type IPost } from "@/lib/posts-client";
 import Popover from "./Popover";
 
@@ -21,27 +20,14 @@ export default function TrendingItem({
 	const { image, imageAlt, mainTag, title } = post;
 
 	const tagId = slugify(mainTag, { lower: true, strict: true });
-	const { push } = useLocaleNavigation();
-
-	function handleRouteButtonClick(
-		e: React.MouseEvent<HTMLButtonElement, MouseEvent>,
-		path: string,
-	) {
-		e.preventDefault();
-		e.stopPropagation();
-		push(path);
-	}
 
 	return (
-		<LocalizedLink
-			href={getPostHref(post)}
-			className={`group flex gap-4 transition-colors duration-300
-        ${
-					section
-						? "w-full max-w-none items-center border-r border-zinc-700/70 pr-4 hover:bg-[#1d2026]/70"
-						: "h-[112px] w-full items-center overflow-hidden rounded-[18px] border border-zinc-700/50 bg-greyBg/70 pr-3 shadow-lg shadow-zinc-950/10 hover:bg-[#1d2026]"
-				}
-        ${addSeparation ? "mt-5" : ""}`}
+		<article
+			className={`group relative flex gap-4 transition-colors duration-200 focus-within:ring-2 focus-within:ring-purpleContrast/60 ${
+				section
+					? "w-full max-w-none items-center rounded-xl border-r border-zinc-700/70 pr-4 hover:bg-[#1d2026]/70"
+					: "h-[112px] w-full items-center rounded-[18px] border border-zinc-700/50 bg-greyBg/70 pr-3 shadow-lg shadow-zinc-950/10 hover:border-zinc-600/80 hover:bg-[#1d2026]"
+			} ${addSeparation ? "mt-5" : ""}`}
 		>
 			<div
 				className={`relative flex shrink-0 overflow-hidden ${
@@ -55,7 +41,7 @@ export default function TrendingItem({
 					alt={imageAlt}
 					fill
 					quality={90}
-					className={`w-full h-full object-cover transform group-hover:scale-110 transition-transform group-hover:duration-1000 duration-1000 ease-out ${
+					className={`h-full w-full object-cover transition-transform duration-300 ease-out group-hover:scale-[1.04] motion-reduce:transition-none motion-reduce:group-hover:scale-100 ${
 						section ? "rounded-lg" : "rounded-l-[18px]"
 					}`}
 					sizes="320px"
@@ -63,26 +49,30 @@ export default function TrendingItem({
 			</div>
 			<div className="flex min-w-0 flex-1 flex-col justify-center py-2">
 				<div className="flex items-center justify-between gap-2">
-					<button
-						type="button"
-						onClick={(e) => handleRouteButtonClick(e, `/tag?selected=${tagId}`)}
-						className="text-xs tracking-[.06em] leading-5 w-fit font-sans text-zinc-400 hover:text-purpleContrast uppercase transition-all ease-in-out duration-300"
+					<LocalizedLink
+						href={`/tag?selected=${tagId}`}
+						className="relative z-10 w-fit font-sans text-xs leading-5 tracking-[.06em] text-zinc-400 uppercase transition-colors duration-200 hover:text-wheat"
 					>
 						{mainTag}
-					</button>
-					<Popover post={post} iconSize="lg" hoverBg="[#34373d]" />
+					</LocalizedLink>
+					<div className="relative z-20">
+						<Popover post={post} iconSize="lg" hoverBg="[#34373d]" />
+					</div>
 				</div>
 				<h3
-					className={`mt-1 w-full break-words font-sans font-semibold line-clamp-2 ${
-						section
-							? "text-base leading-6 sm:text-lg"
-							: "text-base leading-snug"
+					className={`mt-1 w-full break-words font-sans font-semibold text-wheat line-clamp-2 ${
+						section ? "text-base leading-6 sm:text-lg" : "text-base leading-snug"
 					}`}
 					title={title}
 				>
-					{title}
+					<LocalizedLink
+						href={getPostHref(post)}
+						className="after:absolute after:inset-0 after:content-[''] focus-visible:outline-none"
+					>
+						{title}
+					</LocalizedLink>
 				</h3>
 			</div>
-		</LocalizedLink>
+		</article>
 	);
 }

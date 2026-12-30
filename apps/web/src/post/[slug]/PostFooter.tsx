@@ -5,11 +5,11 @@ import LocalizedLink from "@/components/LocalizedLink";
 import type { Locale } from "@/lib/i18n-shared";
 import { type PostPageData, slugifyPostValue } from "@/lib/post-shared";
 
-const SOCIAL_ICON_MAP: Record<string, IconType> = {
-	twitter: FaTwitter,
-	linkedin: FaLinkedin,
-	youtube: FaYoutube,
-	github: FaGithub,
+const SOCIAL_ICON_MAP: Record<string, { icon: IconType; label: string }> = {
+	twitter: { icon: FaTwitter, label: "Twitter" },
+	linkedin: { icon: FaLinkedin, label: "LinkedIn" },
+	youtube: { icon: FaYoutube, label: "YouTube" },
+	github: { icon: FaGithub, label: "GitHub" },
 };
 
 function getInitials(name: string) {
@@ -88,10 +88,11 @@ export default function PostFooter({
 				{authorSocials.length > 0 ? (
 					<div className="mt-6 flex flex-wrap gap-3">
 						{authorSocials.map(([provider, link]) => {
-							const Icon = SOCIAL_ICON_MAP[provider];
-							if (!Icon || !link) {
+							const social = SOCIAL_ICON_MAP[provider];
+							if (!social || !link) {
 								return null;
 							}
+							const Icon = social.icon;
 
 							return (
 								<a
@@ -99,9 +100,14 @@ export default function PostFooter({
 									href={link}
 									target="_blank"
 									rel="noreferrer"
+									aria-label={social.label}
+									title={social.label}
 									className="group flex rounded-2xl border border-zinc-700/60 bg-darkBg/60 p-3 transition-colors hover:border-zinc-500/70"
 								>
-									<Icon className="text-base text-wheat transition-colors group-hover:text-purpleContrast" />
+									<Icon
+										aria-hidden="true"
+										className="text-base text-wheat transition-colors group-hover:text-purpleContrast"
+									/>
 								</a>
 							);
 						})}

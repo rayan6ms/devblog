@@ -14,6 +14,7 @@ export default function NotFound() {
 
 	return (
 		<main
+			id="main-content"
 			data-not-found-page
 			className="relative flex min-h-dvh w-full flex-col items-center justify-center overflow-x-clip bg-darkBg px-6 py-12 text-center"
 		>

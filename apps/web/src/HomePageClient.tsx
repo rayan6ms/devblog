@@ -56,7 +56,7 @@ export default function HomePageClient({
 
 	return (
 		<>
-			<div className="min-h-screen bg-darkBg text-gray">
+			<main id="main-content" className="min-h-screen bg-darkBg">
 				<section className="mx-auto w-full max-w-[1440px] px-4 pb-6 pt-5 sm:px-6 lg:px-8">
 					<div className="mb-5 flex flex-col gap-1.5 border-b border-zinc-800/80 pb-4 lg:flex-row lg:items-baseline lg:justify-between lg:gap-8">
 						<h1 className="shrink-0 text-3xl font-somerton uppercase text-wheat sm:text-4xl">
@@ -114,7 +114,7 @@ export default function HomePageClient({
 						/>
 					</div>
 				</section>
-			</div>
+			</main>
 			<Footer />
 		</>
 	);

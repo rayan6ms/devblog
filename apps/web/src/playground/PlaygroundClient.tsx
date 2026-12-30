@@ -616,8 +616,9 @@ const Playground: React.FC = () => {
 	return (
 		<>
 			{!isOpen && (
-				<div className="min-h-screen bg-darkBg text-gray">
+				<div className="min-h-screen bg-darkBg">
 					<main
+						id="main-content"
 						ref={contentRef}
 						tabIndex={-1}
 						className="mx-auto w-full max-w-[1440px] px-4 pb-12 pt-6 sm:px-6 lg:px-8"

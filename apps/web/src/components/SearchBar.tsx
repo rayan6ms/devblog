@@ -1,7 +1,7 @@
 import { useHotkey } from "@tanstack/react-hotkeys";
 import { useDebouncedValue } from "@tanstack/react-pacer";
 import { useQuery } from "@tanstack/react-query";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { FaMagnifyingGlass } from "react-icons/fa6";
 import { useLocaleNavigation } from "@/hooks/useLocaleNavigation";
 import { getSearchSuggestions } from "@/lib/posts-client";
@@ -33,6 +33,7 @@ export default function SearchBar({
 
 	const searchInput = useRef<HTMLInputElement>(null);
 	const containerRef = useRef<HTMLFormElement>(null);
+	const listboxId = useId();
 	const { messages } = useI18n();
 	const { push } = useLocaleNavigation();
 
@@ -53,6 +54,11 @@ export default function SearchBar({
 		trimmedQuery.length >= 2 && !dismissedSuggestions
 			? (suggestionsQuery.data ?? [])
 			: [];
+	const hasSuggestions = visibleSuggestions.length > 0;
+	const activeOptionId =
+		hasSuggestions && activeIndex >= 0
+			? `${listboxId}-option-${activeIndex}`
+			: undefined;
 	const searchExpanded = forceExpanded || isSearchOpen;
 
 	const clearSuggestions = useCallback(() => {
@@ -195,6 +201,11 @@ export default function SearchBar({
 						ref={searchInput}
 						tabIndex={tabIndex}
 						type="search"
+						role="combobox"
+						aria-autocomplete="list"
+						aria-expanded={hasSuggestions}
+						aria-controls={hasSuggestions ? listboxId : undefined}
+						aria-activedescendant={activeOptionId}
 						value={query}
 						onChange={(event) => {
 							setQuery(event.target.value);
@@ -216,34 +227,43 @@ export default function SearchBar({
 					) : null}
 				</div>
 
-				{visibleSuggestions.length > 0 ? (
-					<ul
-						className="absolute inset-x-0 top-[calc(100%+0.5rem)] z-20 overflow-hidden rounded-2xl border border-zinc-700/70 bg-lessDarkBg shadow-2xl shadow-black/50"
-						aria-label={messages.searchBar.searchSuggestions}
-					>
-						{visibleSuggestions.map((suggestion, index) => {
-							const isActive = index === activeIndex;
+				{hasSuggestions ? (
+					<div className="absolute inset-x-0 top-[calc(100%+0.5rem)] z-20 overflow-hidden rounded-2xl border border-zinc-700/70 bg-lessDarkBg shadow-2xl shadow-black/50">
+						<ul
+							id={listboxId}
+							role="listbox"
+							aria-label={messages.searchBar.searchSuggestions}
+						>
+							{visibleSuggestions.map((suggestion, index) => {
+								const isActive = index === activeIndex;
 
-							return (
-								<li key={suggestion.id}>
-									<button
-										type="button"
-										onMouseDown={(event) => {
-											event.preventDefault();
-											setQuery(suggestion.title);
-											goToResults(suggestion.title);
-										}}
-										className={`w-full px-3.5 py-2.5 text-left text-sm leading-snug text-zinc-200 transition-colors ${
-											isActive ? "bg-purpleContrast/18" : "hover:bg-greyBg/85"
-										}`}
+								return (
+									<li
+										key={suggestion.id}
+										id={`${listboxId}-option-${index}`}
+										role="option"
+										aria-selected={isActive}
 									>
-										{suggestion.title}
-									</button>
-								</li>
-							);
-						})}
+										<button
+											type="button"
+											tabIndex={-1}
+											onMouseDown={(event) => {
+												event.preventDefault();
+												setQuery(suggestion.title);
+												goToResults(suggestion.title);
+											}}
+											className={`w-full px-3.5 py-2.5 text-left text-sm leading-snug text-zinc-200 transition-colors ${
+												isActive ? "bg-purpleContrast/18" : "hover:bg-greyBg/85"
+											}`}
+										>
+											{suggestion.title}
+										</button>
+									</li>
+								);
+							})}
+						</ul>
 
-						<li className="border-t border-zinc-800 px-3.5 py-2.5 text-right">
+						<div className="border-t border-zinc-800 px-3.5 py-2.5 text-right">
 							<button
 								type="button"
 								onMouseDown={(event) => {
@@ -254,8 +274,8 @@ export default function SearchBar({
 							>
 								{messages.searchBar.viewAllResults}
 							</button>
-						</li>
-					</ul>
+						</div>
+					</div>
 				) : null}
 			</form>
 		);
@@ -281,6 +301,11 @@ export default function SearchBar({
 						ref={searchInput}
 						tabIndex={tabIndex}
 						type="text"
+						role="combobox"
+						aria-autocomplete="list"
+						aria-expanded={hasSuggestions}
+						aria-controls={hasSuggestions ? listboxId : undefined}
+						aria-activedescendant={activeOptionId}
 						value={query}
 						onChange={(event) => {
 							setQuery(event.target.value);
@@ -289,7 +314,7 @@ export default function SearchBar({
 						}}
 						onKeyDown={handleKeyDown}
 						placeholder={messages.searchBar.placeholder}
-						className={`h-full w-full bg-transparent text-sm text-zinc-100 outline-none transition-[opacity,padding,width] duration-200 placeholder:text-zinc-500 ${
+						className={`h-full w-full bg-transparent text-sm text-zinc-100 outline-none transition-[opacity,padding,width] duration-200 motion-reduce:transition-none placeholder:text-zinc-500 ${
 							searchExpanded
 								? "pl-3 pr-2 opacity-100"
 								: "pointer-events-none w-0 px-0 opacity-0"
@@ -309,39 +334,48 @@ export default function SearchBar({
 								: messages.searchBar.openSearch
 						}
 					>
-						<FaMagnifyingGlass className="h-3.5 w-3.5" />
+						<FaMagnifyingGlass aria-hidden="true" className="h-3.5 w-3.5" />
 					</button>
 				</div>
 			</div>
 
-			{visibleSuggestions.length > 0 ? (
-				<ul
-					className="absolute right-0 top-[calc(100%+0.75rem)] z-[90] w-full overflow-hidden rounded-[22px] border border-zinc-700/60 bg-lessDarkBg/98 shadow-2xl shadow-zinc-950/40"
-					aria-label={messages.searchBar.searchSuggestions}
-				>
-					{visibleSuggestions.map((suggestion, index) => {
-						const isActive = index === activeIndex;
+			{hasSuggestions ? (
+				<div className="absolute right-0 top-[calc(100%+0.75rem)] z-[90] w-full overflow-hidden rounded-[22px] border border-zinc-700/60 bg-lessDarkBg/98 shadow-2xl shadow-zinc-950/40">
+					<ul
+						id={listboxId}
+						role="listbox"
+						aria-label={messages.searchBar.searchSuggestions}
+					>
+						{visibleSuggestions.map((suggestion, index) => {
+							const isActive = index === activeIndex;
 
-						return (
-							<li key={suggestion.id}>
-								<button
-									type="button"
-									onMouseDown={(event) => {
-										event.preventDefault();
-										setQuery(suggestion.title);
-										goToResults(suggestion.title);
-									}}
-									className={`w-full px-4 py-3 text-left text-sm leading-6 text-zinc-200 transition-colors ${
-										isActive ? "bg-purpleContrast/18" : "hover:bg-greyBg/80"
-									}`}
+							return (
+								<li
+									key={suggestion.id}
+									id={`${listboxId}-option-${index}`}
+									role="option"
+									aria-selected={isActive}
 								>
-									{suggestion.title}
-								</button>
-							</li>
-						);
-					})}
+									<button
+										type="button"
+										tabIndex={-1}
+										onMouseDown={(event) => {
+											event.preventDefault();
+											setQuery(suggestion.title);
+											goToResults(suggestion.title);
+										}}
+										className={`w-full px-4 py-3 text-left text-sm leading-6 text-zinc-200 transition-colors ${
+											isActive ? "bg-purpleContrast/18" : "hover:bg-greyBg/80"
+										}`}
+									>
+										{suggestion.title}
+									</button>
+								</li>
+							);
+						})}
+					</ul>
 
-					<li className="border-t border-zinc-700/60 px-4 py-3 text-right">
+					<div className="border-t border-zinc-700/60 px-4 py-3 text-right">
 						<button
 							type="button"
 							onMouseDown={(event) => {
@@ -352,8 +386,8 @@ export default function SearchBar({
 						>
 							{messages.searchBar.viewAllResults}
 						</button>
-					</li>
-				</ul>
+					</div>
+				</div>
 			) : null}
 		</form>
 	);
