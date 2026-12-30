@@ -203,6 +203,7 @@ export default function AdminRoleManager({
 								<select
 									value={draftRole}
 									disabled={isLocked || isPending}
+									aria-label={`${copy.roleLabel}: ${user.name}`}
 									onChange={(e) =>
 										setDraftRoles((prev) => ({
 											...prev,
@@ -304,15 +305,15 @@ export default function AdminRoleManager({
 		<section className="rounded-[30px] border border-zinc-700/50 bg-lessDarkBg/90 p-6 shadow-xl shadow-zinc-950/20 sm:p-8">
 			<div className="flex flex-col gap-4 border-b border-zinc-700/50 pb-6 sm:flex-row sm:items-end sm:justify-between">
 				<div>
-					<p className="inline-flex items-center gap-2 text-xs uppercase tracking-[0.22em] text-zinc-500">
-						<FaShieldHalved className="text-purpleContrast" />
-						{copy.pageEyebrow}
-					</p>
-					<h1 className="mt-2 text-3xl font-somerton uppercase text-wheat sm:text-4xl">
-						{copy.pageTitle}
-					</h1>
+					<h2 className="inline-flex items-center gap-2.5 text-3xl font-somerton uppercase text-wheat">
+						<FaShieldHalved
+							className="h-5 w-5 text-purpleContrast"
+							aria-hidden="true"
+						/>
+						<span>{copy.roleLabel}</span>
+					</h2>
 					<p className="mt-2 max-w-2xl text-sm text-zinc-400">
-						{copy.pageDescription}
+						{copy.statsUsers}: {rows.length}
 					</p>
 				</div>
 				<div className="w-full sm:w-80">
@@ -321,11 +322,9 @@ export default function AdminRoleManager({
 						value={globalFilter}
 						onChange={(e) => setGlobalFilter(e.target.value)}
 						placeholder={copy.searchPlaceholder}
+						aria-label={copy.searchPlaceholder}
 						className="w-full rounded-2xl border border-zinc-700/70 bg-darkBg/80 px-4 py-2.5 text-sm text-zinc-100 outline-none focus:border-purpleContrast"
 					/>
-					<p className="mt-1.5 text-right text-xs text-zinc-500">
-						{copy.statsUsers}: {rows.length}
-					</p>
 				</div>
 			</div>
 

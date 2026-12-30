@@ -75,9 +75,15 @@ export default function TagsInput({
 	};
 
 	const handleKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
-		if (event.key === "Enter" || event.key === "Tab" || event.key === ",") {
+		if (event.key === "Enter" || event.key === ",") {
 			event.preventDefault();
 			commitPendingInput();
+			return;
+		}
+		if (event.key === "Tab" && input.trim()) {
+			event.preventDefault();
+			commitPendingInput();
+			return;
 		}
 
 		if (event.key === "Backspace" && !input && value.length > 0) {
@@ -93,6 +99,7 @@ export default function TagsInput({
 						key={tag}
 						type="button"
 						onClick={() => removeTag(tag)}
+						aria-label={messages.tag.removeTag(tag)}
 						className="inline-flex items-center gap-2 rounded-full border border-zinc-600/60 bg-zinc-800/85 px-3 py-1.5 text-sm text-zinc-200 transition-colors hover:border-zinc-500/70 hover:text-wheat"
 					>
 						<span>{tag}</span>
@@ -106,6 +113,7 @@ export default function TagsInput({
 					onChange={handleInputChange}
 					onKeyDown={handleKeyDown}
 					onBlur={commitPendingInput}
+					aria-label={messages.newPost.tags}
 					className="min-w-[9rem] flex-1 bg-transparent px-2 py-1.5 text-zinc-100 outline-none placeholder:text-zinc-500"
 					placeholder={
 						value.length < maxTags

@@ -5,7 +5,6 @@ import { buildPageHead, SITE_DESCRIPTION } from "@/lib/seo";
 import PlaygroundClient from "@/playground/PlaygroundClient";
 
 export const Route = createFileRoute("/playground")({
-	ssr: false,
 	head: ({ match }) => {
 		const locale = match.context.locale ?? DEFAULT_LOCALE;
 		const messages = getLoadedMessages(locale);

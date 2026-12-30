@@ -6,6 +6,7 @@ import {
 	FaEllipsisVertical,
 	FaShareNodes,
 } from "react-icons/fa6";
+import { apiFetchJson } from "@/api/client";
 import { useLocaleNavigation } from "@/hooks/useLocaleNavigation";
 import {
 	CURRENT_PROFILE_QUERY_KEY,
@@ -34,22 +35,23 @@ export default function Popover({
 	const [copied, setCopied] = useState(false);
 	const copyTimerRef = useRef<number | null>(null);
 
+	useEffect(() => {
+		setIsBookmarked(Boolean(post.isBookmarked));
+	}, [post.isBookmarked]);
+
 	const bookmarkMutation = useMutation({
 		mutationFn: async () => {
-			const response = await fetch(
+			const res = await apiFetchJson<{ bookmarked?: boolean }>(
 				`/api/post/${encodeURIComponent(post.slug)}/bookmark`,
-				{
-					method: "POST",
-					credentials: "include",
-				},
+				{ method: "POST" },
 			);
-			if (response.status === 401) {
+			if (res.status === 401) {
 				throw new Error("UNAUTHORIZED");
 			}
-			if (!response.ok) {
+			if (!res.ok || !res.data) {
 				throw new Error("FAILED");
 			}
-			return (await response.json()) as { bookmarked?: boolean };
+			return res.data;
 		},
 		onMutate: () => {
 			const previous = isBookmarked;
@@ -143,6 +145,10 @@ export default function Popover({
 	}
 
 	useEffect(() => {
+		if (!isOpen) {
+			return;
+		}
+
 		const handleClickOutside = (e: MouseEvent) => {
 			if (ref.current && !ref.current.contains(e.target as Node)) {
 				setIsOpen(false);
@@ -161,7 +167,7 @@ export default function Popover({
 			document.removeEventListener("mousedown", handleClickOutside);
 			document.removeEventListener("keydown", handleEscape);
 		};
-	}, []);
+	}, [isOpen]);
 
 	return (
 		<div className="relative" ref={ref}>

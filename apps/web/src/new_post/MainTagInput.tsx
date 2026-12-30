@@ -20,6 +20,7 @@ export default function MainTagInput({
 				type="text"
 				value={value}
 				onChange={(event) => onChange(event.target.value)}
+				aria-label={messages.newPost.mainTag}
 				className="h-12 w-full rounded-2xl border border-zinc-700/50 bg-darkBg/55 px-4 text-zinc-100 outline-none transition-colors placeholder:text-zinc-500 focus:border-purpleContrast/45"
 				placeholder={messages.newPost.mainTagPlaceholder}
 			/>

@@ -1,5 +1,11 @@
 import type React from "react";
-import { useLayoutEffect, useRef, useState } from "react";
+import {
+	useDeferredValue,
+	useLayoutEffect,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
 import { createPortal } from "react-dom";
 import type { IconType } from "react-icons";
 import {
@@ -26,7 +32,7 @@ import {
 	markdownRehypePlugins,
 	markdownRemarkPlugins,
 } from "@/lib/markdown";
-import { getReadingTimeMinutes, stripMarkdown } from "@/lib/post-shared";
+import { stripMarkdown } from "@/lib/post-shared";
 
 type UploadedImage = {
 	name: string;
@@ -103,13 +109,17 @@ export default function MarkdownEditor({
 	const [feedback, setFeedback] = useState<FeedbackState | null>(null);
 	const [isUploading, setIsUploading] = useState(false);
 	const [editorHeight, setEditorHeight] = useState(MIN_EDITOR_HEIGHT);
+	const deferredValue = useDeferredValue(value);
+	const previewComponents = useMemo(
+		() => createMarkdownComponents({ resolveImageSrc }),
+		[resolveImageSrc],
+	);
 	const fileInputRef = useRef<HTMLInputElement>(null);
 	const textareaRef = useRef<HTMLTextAreaElement>(null);
 	const previewRef = useRef<HTMLDivElement>(null);
 	const syncingScrollRef = useRef(false);
 	const lastSelectionRef = useRef<TextSelection | null>(null);
 
-	// biome-ignore lint/correctness/useExhaustiveDependencies: height must be remeasured when editor content or mode changes.
 	useLayoutEffect(() => {
 		const textarea = textareaRef.current;
 		if (!textarea) {
@@ -117,9 +127,8 @@ export default function MarkdownEditor({
 		}
 
 		setEditorHeight(clampEditorHeight(textarea.scrollHeight));
-	}, [mode, value]);
+	}, [mode, deferredValue]);
 
-	// biome-ignore lint/correctness/useExhaustiveDependencies: split preview scroll must resync after editor height or content changes.
 	useLayoutEffect(() => {
 		const textarea = textareaRef.current;
 		const preview = previewRef.current;
@@ -128,7 +137,7 @@ export default function MarkdownEditor({
 		}
 
 		syncScrollPosition(textarea, preview);
-	}, [editorHeight, mode, value]);
+	}, [editorHeight, mode, deferredValue]);
 
 	function syncEditorScroll(source: "markdown" | "preview") {
 		if (mode !== "split" || syncingScrollRef.current) {
@@ -317,9 +326,14 @@ export default function MarkdownEditor({
 		}
 	}
 
-	const plainText = stripMarkdown(value);
-	const wordCount = plainText ? plainText.split(" ").filter(Boolean).length : 0;
-	const readingTime = getReadingTimeMinutes(value);
+	const { wordCount, readingTime } = useMemo(() => {
+		const plainText = stripMarkdown(deferredValue);
+		const words = plainText ? plainText.split(" ").filter(Boolean).length : 0;
+		return {
+			wordCount: words,
+			readingTime: Math.max(1, Math.round(words / 220)),
+		};
+	}, [deferredValue]);
 	const remaining = maxLength - value.length;
 	const modeOptions: Array<{
 		value: EditorMode;
@@ -542,6 +556,7 @@ export default function MarkdownEditor({
 						<textarea
 							ref={textareaRef}
 							value={value}
+							aria-label={messages.newPost.markdownEyebrow}
 							onChange={(event) => {
 								lastSelectionRef.current = {
 									start: event.currentTarget.selectionStart ?? value.length,
@@ -584,15 +599,15 @@ export default function MarkdownEditor({
 							style={{ height: editorHeight }}
 							className="overflow-y-auto px-5 py-4"
 						>
-							{value.trim() ? (
+							{deferredValue.trim() ? (
 								<div className={MARKDOWN_ARTICLE_CLASS}>
 									<ReactMarkdown
 										remarkPlugins={markdownRemarkPlugins}
 										rehypePlugins={markdownRehypePlugins}
 										urlTransform={allowPreviewImageUrls}
-										components={createMarkdownComponents({ resolveImageSrc })}
+										components={previewComponents}
 									>
-										{value}
+										{deferredValue}
 									</ReactMarkdown>
 								</div>
 							) : (

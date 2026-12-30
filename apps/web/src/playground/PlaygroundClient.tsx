@@ -12,6 +12,7 @@ import { FaEye, FaGamepad, FaPlay, FaXmark } from "react-icons/fa6";
 import Image from "@/components/AppImage";
 import Footer from "@/components/Footer";
 import { useI18n } from "@/components/LocaleProvider";
+import ModalDialog from "@/components/ModalDialog";
 
 type Importer = () => Promise<{ default: React.ComponentType<any> }>;
 type GameId =
@@ -253,7 +254,7 @@ const GameCard = memo(function GameCard({
 		>
 			<div
 				ref={innerRef}
-				className={`flex h-full flex-col overflow-hidden rounded-2xl border border-zinc-800/90 bg-lessDarkBg/90 shadow-lg shadow-black/20 transition-[transform,border-color,box-shadow] duration-200 ease-out transform-gpu group-hover:border-purpleContrast/55 group-hover:shadow-xl group-hover:shadow-black/35 group-focus-visible:border-purpleContrast group-focus-visible:ring-2 group-focus-visible:ring-purpleContrast/40 ${tiltEnabled ? "will-change-transform" : ""}`}
+				className="flex h-full flex-col overflow-hidden rounded-2xl border border-zinc-800/90 bg-lessDarkBg/90 shadow-lg shadow-black/20 transition-[transform,border-color,box-shadow] duration-200 ease-out transform-gpu group-hover:border-purpleContrast/55 group-hover:shadow-xl group-hover:shadow-black/35 group-focus-visible:border-purpleContrast group-focus-visible:ring-2 group-focus-visible:ring-purpleContrast/40"
 			>
 				<div className="relative aspect-[4/3] w-full overflow-hidden bg-darkBg">
 					<Image
@@ -339,13 +340,12 @@ const Playground: React.FC = () => {
 	const [selectedGame, setSelectedGame] = useState<Game | null>(null);
 	const [SelectedComponent, setSelectedComponent] =
 		useState<React.ComponentType | null>(null);
+	const [loadError, setLoadError] = useState(false);
 	const [isMobileViewport, setIsMobileViewport] = useState(false);
 	const [isCardTiltEnabled, setIsCardTiltEnabled] = useState(false);
 	const [isGameMountReady, setIsGameMountReady] = useState(false);
 	const [gameMountVersion, setGameMountVersion] = useState(0);
-	const contentRef = useRef<HTMLDivElement | null>(null);
 	const gameViewportRef = useRef<HTMLDivElement | null>(null);
-	const backdropMouseDownRef = useRef(false);
 
 	const playable = useMemo(() => games.filter((g) => g.mode === "play"), []);
 	const watchOnly = useMemo(() => games.filter((g) => g.mode === "watch"), []);
@@ -369,17 +369,26 @@ const Playground: React.FC = () => {
 	useEffect(() => {
 		if (!selectedGame) {
 			setSelectedComponent(null);
+			setLoadError(false);
 			return;
 		}
 
 		let cancelled = false;
 		setSelectedComponent(null);
+		setLoadError(false);
 
-		void selectedGame.importer().then((module) => {
-			if (!cancelled) {
-				setSelectedComponent(() => module.default);
-			}
-		});
+		void selectedGame
+			.importer()
+			.then((module) => {
+				if (!cancelled) {
+					setSelectedComponent(() => module.default);
+				}
+			})
+			.catch(() => {
+				if (!cancelled) {
+					setLoadError(true);
+				}
+			});
 
 		return () => {
 			cancelled = true;
@@ -411,19 +420,12 @@ const Playground: React.FC = () => {
 		startTransition(() => {
 			setSelectedGame(null);
 			setSelectedComponent(null);
+			setLoadError(false);
 		});
 	}, []);
 	const selectedGameText = selectedGame
 		? messages.playgroundPage.games[selectedGame.id]
 		: null;
-
-	useEffect(() => {
-		const onKey = (e: KeyboardEvent) => {
-			if (e.key === "Escape" && selectedGame) closeGame();
-		};
-		window.addEventListener("keydown", onKey);
-		return () => window.removeEventListener("keydown", onKey);
-	}, [selectedGame, closeGame]);
 
 	const isOpen = !!selectedGame;
 	const gameComponentKey = selectedGame
@@ -536,38 +538,25 @@ const Playground: React.FC = () => {
 
 	useEffect(() => {
 		if (!isOpen) {
-			document.body.classList.remove("overflow-hidden");
-			if (contentRef.current) {
-				contentRef.current.removeAttribute("inert");
-				contentRef.current.removeAttribute("aria-hidden");
-				contentRef.current.classList.remove("pointer-events-none");
-			}
 			return;
 		}
 
-		document.body.classList.add("overflow-hidden");
-		if (contentRef.current) {
-			contentRef.current.setAttribute("inert", "");
-			contentRef.current.setAttribute("aria-hidden", "true");
-			contentRef.current.classList.add("pointer-events-none");
-		}
-
-		const isEditableTarget = (target: EventTarget | null) => {
+		const isInteractiveTarget = (target: EventTarget | null) => {
 			if (!(target instanceof HTMLElement)) {
 				return false;
 			}
-
 			if (target.isContentEditable) {
 				return true;
 			}
-
 			return Boolean(
-				target.closest("input, textarea, select, [contenteditable='true']"),
+				target.closest(
+					"input, textarea, select, button, a, [contenteditable='true']",
+				),
 			);
 		};
 
 		const blockKeys = (e: KeyboardEvent) => {
-			if (isEditableTarget(e.target)) {
+			if (isInteractiveTarget(e.target)) {
 				return;
 			}
 
@@ -612,14 +601,12 @@ const Playground: React.FC = () => {
 
 	return (
 		<>
-			{!isOpen && (
-				<div className="min-h-screen bg-darkBg">
-					<main
-						id="main-content"
-						ref={contentRef}
-						tabIndex={-1}
-						className="mx-auto w-full max-w-[1440px] px-4 pb-12 pt-6 sm:px-6 lg:px-8"
-					>
+			<div className="min-h-screen bg-darkBg">
+				<main
+					id="main-content"
+					tabIndex={-1}
+					className="mx-auto w-full max-w-[1440px] px-4 pb-12 pt-6 sm:px-6 lg:px-8"
+				>
 						<div className="flex flex-col gap-4 border-b border-zinc-800/80 pb-5 lg:flex-row lg:items-end lg:justify-between">
 							<div className="max-w-2xl">
 								<h1 className="text-3xl font-somerton uppercase text-wheat sm:text-4xl">
@@ -681,124 +668,86 @@ const Playground: React.FC = () => {
 									/>
 								)}
 						</div>
-					</main>
-				</div>
-			)}
+				</main>
+			</div>
 
-			{isOpen && (
-				<>
+			<ModalDialog
+				isOpen={isOpen}
+				onClose={closeGame}
+				ariaLabelledBy="game-title"
+				className={
+					isMobileViewport
+						? "max-w-[1600px]"
+						: "max-w-[min(96vw,1560px)]"
+				}
+			>
+				{selectedGame ? (
 					<div
-						className="fixed inset-0 z-[70] bg-black/80 backdrop-blur-sm"
-						onMouseDown={(e) => {
-							if (e.currentTarget === e.target)
-								backdropMouseDownRef.current = true;
-						}}
-						onMouseUp={(e) => {
-							if (
-								backdropMouseDownRef.current &&
-								e.currentTarget === e.target
-							) {
-								closeGame();
-							}
-							backdropMouseDownRef.current = false;
-						}}
-					/>
-
-					<div
-						className="fixed inset-0 z-[80] overflow-y-auto p-2 md:flex md:items-center md:justify-center md:p-4"
-						role="dialog"
-						aria-modal="true"
-						aria-labelledby="game-title"
-						onMouseDown={() => {
-							backdropMouseDownRef.current = false;
-						}}
+						className={`relative flex flex-col overflow-hidden rounded-2xl border border-zinc-800 bg-lessDarkBg shadow-2xl shadow-black/60 ${
+							isMobileViewport
+								? "h-[min(94dvh,1000px)] w-full"
+								: "h-[min(92dvh,1000px)] w-full"
+						}`}
 					>
-						<div className="flex min-h-full items-start justify-center md:min-h-0">
-							<div
-								className={`relative flex flex-col overflow-hidden border border-zinc-800 bg-lessDarkBg shadow-2xl shadow-black/60 ${
-									isMobileViewport
-										? "h-[min(96dvh,1000px)] w-full max-w-[1600px] rounded-2xl"
-										: "h-[min(92vh,1000px)] w-[min(96vw,1560px)] rounded-2xl"
-								}`}
-								onClick={(e) => e.stopPropagation()}
-							>
-								<div className="relative z-20 flex items-center justify-between gap-4 border-b border-zinc-800 bg-lessDarkBg px-4 py-3 md:px-5">
-									<div className="flex min-w-0 items-center gap-3">
-										<span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-zinc-800 bg-darkBg/80 text-purpleContrast">
-											<FaGamepad className="h-4 w-4" aria-hidden="true" />
+						<div className="relative z-20 flex items-center justify-between gap-4 border-b border-zinc-800 bg-lessDarkBg px-4 py-3 md:px-5">
+							<div className="flex min-w-0 items-center gap-3">
+								<span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-zinc-800 bg-darkBg/80 text-purpleContrast">
+									<FaGamepad className="h-4 w-4" aria-hidden="true" />
+								</span>
+								<div className="min-w-0">
+									<div className="flex items-center gap-2">
+										<h2
+											id="game-title"
+											className="truncate font-somerton text-xl uppercase tracking-[0.06em] text-wheat"
+											title={selectedGameText?.name}
+										>
+											{selectedGameText?.name}
+										</h2>
+										<span
+											className={`hidden rounded-md px-2 py-0.5 text-[11px] font-medium sm:inline-block ${
+												selectedGame.mode === "play"
+													? "bg-emerald-500/15 text-emerald-300"
+													: "bg-sky-500/15 text-sky-300"
+											}`}
+										>
+											{selectedGame.mode === "play"
+												? messages.playgroundPage.badges.playable
+												: messages.playgroundPage.badges.watchOnly}
 										</span>
-										<div className="min-w-0">
-											<div className="flex items-center gap-2">
-												<h2
-													id="game-title"
-													className="truncate font-somerton text-xl uppercase tracking-[0.06em] text-wheat"
-													title={selectedGameText?.name}
-												>
-													{selectedGameText?.name}
-												</h2>
-												<span
-													className={`hidden rounded-md px-2 py-0.5 text-[11px] font-medium sm:inline-block ${
-														selectedGame?.mode === "play"
-															? "bg-emerald-500/15 text-emerald-300"
-															: "bg-sky-500/15 text-sky-300"
-													}`}
-												>
-													{selectedGame?.mode === "play"
-														? messages.playgroundPage.badges.playable
-														: messages.playgroundPage.badges.watchOnly}
-												</span>
-											</div>
-											{selectedGameText?.description &&
-											selectedGameText.description.trim().toLowerCase() !==
-												selectedGameText.name.trim().toLowerCase() ? (
-												<p className="hidden truncate text-xs text-zinc-400 sm:block">
-													{selectedGameText.description}
-												</p>
-											) : null}
-										</div>
 									</div>
-
-									<button
-										type="button"
-										onClick={closeGame}
-										aria-label={messages.playgroundPage.closeGame}
-										className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-zinc-800 bg-darkBg/80 text-zinc-300 transition-colors hover:border-zinc-600 hover:bg-greyBg hover:text-wheat"
-									>
-										<FaXmark className="h-4 w-4" aria-hidden="true" />
-									</button>
+									{selectedGameText?.description &&
+									selectedGameText.description.trim().toLowerCase() !==
+										selectedGameText.name.trim().toLowerCase() ? (
+										<p className="hidden truncate text-xs text-zinc-400 sm:block">
+											{selectedGameText.description}
+										</p>
+									) : null}
 								</div>
+							</div>
 
-								{isMobileViewport ? (
-									<div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-										<div className="flex min-h-full flex-col">
-											<div className="border-b border-amber-300/20 bg-amber-400/10 px-4 py-3 text-sm text-amber-100 md:px-5">
-												<p className="font-semibold uppercase tracking-[0.16em] text-amber-200/90">
-													{messages.playgroundPage.mobileNoticeTitle}
-												</p>
-												<p className="mt-1 max-w-4xl text-amber-100/90">
-													{messages.playgroundPage.mobileNoticeBody}
-												</p>
-											</div>
+							<button
+								type="button"
+								onClick={closeGame}
+								autoFocus
+								aria-label={messages.playgroundPage.closeGame}
+								className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-zinc-800 bg-darkBg/80 text-zinc-300 transition-colors hover:border-zinc-600 hover:bg-greyBg hover:text-wheat"
+							>
+								<FaXmark className="h-4 w-4" aria-hidden="true" />
+							</button>
+						</div>
 
-											<div
-												ref={gameViewportRef}
-												className="min-h-0 flex-1 overflow-hidden"
-												style={{
-													contain: "strict",
-													isolation: "isolate",
-												}}
-											>
-												{SelectedComponent && isGameMountReady ? (
-													<SelectedComponent key={gameComponentKey} />
-												) : (
-													<p className="p-6 text-zinc-200">
-														{messages.playgroundPage.loading}
-													</p>
-												)}
-											</div>
-										</div>
+						{isMobileViewport ? (
+							<div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+								<div className="flex min-h-full flex-col">
+									<div className="border-b border-amber-300/20 bg-amber-400/10 px-4 py-3 text-sm text-amber-100 md:px-5">
+										<p className="font-semibold uppercase tracking-[0.16em] text-amber-200/90">
+											{messages.playgroundPage.mobileNoticeTitle}
+										</p>
+										<p className="mt-1 max-w-4xl text-amber-100/90">
+											{messages.playgroundPage.mobileNoticeBody}
+										</p>
 									</div>
-								) : (
+
 									<div
 										ref={gameViewportRef}
 										className="min-h-0 flex-1 overflow-hidden"
@@ -807,7 +756,11 @@ const Playground: React.FC = () => {
 											isolation: "isolate",
 										}}
 									>
-										{SelectedComponent && isGameMountReady ? (
+										{loadError ? (
+											<p role="alert" className="p-6 text-sm text-red-300">
+												Unable to load this project. Please try again.
+											</p>
+										) : SelectedComponent && isGameMountReady ? (
 											<SelectedComponent key={gameComponentKey} />
 										) : (
 											<p className="p-6 text-zinc-200">
@@ -815,13 +768,34 @@ const Playground: React.FC = () => {
 											</p>
 										)}
 									</div>
+								</div>
+							</div>
+						) : (
+							<div
+								ref={gameViewportRef}
+								className="min-h-0 flex-1 overflow-hidden"
+								style={{
+									contain: "strict",
+									isolation: "isolate",
+								}}
+							>
+								{loadError ? (
+									<p role="alert" className="p-6 text-sm text-red-300">
+										Unable to load this project. Please try again.
+									</p>
+								) : SelectedComponent && isGameMountReady ? (
+									<SelectedComponent key={gameComponentKey} />
+								) : (
+									<p className="p-6 text-zinc-200">
+										{messages.playgroundPage.loading}
+									</p>
 								)}
 							</div>
-						</div>
+						)}
 					</div>
-				</>
-			)}
-			{!isOpen && <Footer />}
+				) : null}
+			</ModalDialog>
+			<Footer />
 		</>
 	);
 };

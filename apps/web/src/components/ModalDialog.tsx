@@ -52,6 +52,8 @@ export default function ModalDialog({
 	children,
 }: ModalDialogProps) {
 	const dialogRef = useRef<HTMLDialogElement>(null);
+	const isOpenRef = useRef(isOpen);
+	isOpenRef.current = isOpen;
 	const [rendered, setRendered] = useState(isOpen);
 
 	const handleDismissAttempt = useCallback(() => {
@@ -130,10 +132,16 @@ export default function ModalDialog({
 		const handleNativeClose = () => {
 			dialog.removeAttribute("data-closing");
 			setRendered(false);
-			onClose();
+			// Only notify parent when closed externally while controlled prop still thinks it's open.
+			if (isOpenRef.current) {
+				onClose();
+			}
 		};
 
 		const isOutside = (event: PointerEvent) => {
+			if (event.target !== dialog) {
+				return false;
+			}
 			const rect = dialog.getBoundingClientRect();
 			return (
 				event.clientX < rect.left ||
