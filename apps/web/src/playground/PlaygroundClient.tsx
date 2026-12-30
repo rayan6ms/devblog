@@ -140,6 +140,7 @@ const games: Game[] = [
 		id: "2048",
 		img: "playground/2048.png",
 		mode: "play",
+		mobileSupport: "playable",
 		importer: () => import("./2048/2048"),
 	},
 	{

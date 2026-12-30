@@ -850,11 +850,27 @@ function persistBestScore(best: number): void {
 	} catch {}
 }
 
-function resolveHostSize(host: HTMLDivElement): { width: number; height: number } {
+function getDevicePixelRatio(): number {
+	if (typeof window === "undefined") return 1;
+	return Math.min(window.devicePixelRatio || 1, 2);
+}
+
+function resolveHostSize(host: HTMLDivElement): {
+	width: number;
+	height: number;
+	dpr: number;
+} {
 	const bounds = host.getBoundingClientRect();
+	const cssWidth = Math.max(1, Math.floor(host.clientWidth || bounds.width || 1));
+	const cssHeight = Math.max(
+		1,
+		Math.floor(host.clientHeight || bounds.height || 1),
+	);
+	const dpr = getDevicePixelRatio();
 	return {
-		width: Math.max(320, Math.floor(bounds.width)),
-		height: Math.max(420, Math.floor(bounds.height)),
+		width: Math.max(1, Math.round(cssWidth * dpr)),
+		height: Math.max(1, Math.round(cssHeight * dpr)),
+		dpr,
 	};
 }
 
@@ -880,7 +896,8 @@ function mount2048(host: HTMLDivElement, PhaserLib: PhaserModule, bridge: Bridge
 	let sceneRef: PhaserScene | null = null;
 	let cursors: CursorKeys | null = null;
 	let keys: KeyMap | null = null;
-	let pointerStart: { x: number; y: number } | null = null;
+	let canvasEl: HTMLCanvasElement | null = null;
+	let activeSwipe: { id: number; x: number; y: number } | null = null;
 	const solver = createAutoplaySolver();
 
 	const state: RuntimeState = {
@@ -1088,7 +1105,7 @@ function mount2048(host: HTMLDivElement, PhaserLib: PhaserModule, bridge: Bridge
 		const cacheKey = `${payload.size}:${payload.exp}`;
 
 		if (view.cacheKey !== cacheKey) {
-			const radius = Math.max(14, Math.floor(payload.size * 0.18));
+			const radius = Math.max(8, Math.floor(payload.size * 0.18));
 			const splitY = payload.size * 0.5;
 			const capHeight = splitY + radius * 0.7;
 			view.background.clear();
@@ -1128,13 +1145,27 @@ function mount2048(host: HTMLDivElement, PhaserLib: PhaserModule, bridge: Bridge
 
 		const width = sceneRef.scale.width;
 		const height = sceneRef.scale.height;
-		const outerPad = Math.max(18, Math.floor(Math.min(width, height) * 0.045));
-		const boardSize = Math.min(width - outerPad * 2, height - outerPad * 2);
+		const dpr = getDevicePixelRatio();
+		const outerPad = Math.max(
+			Math.round(12 * dpr),
+			Math.floor(Math.min(width, height) * 0.04),
+		);
+		const boardSize = Math.max(
+			120,
+			Math.min(width - outerPad * 2, height - outerPad * 2),
+		);
 		const boardX = Math.floor((width - boardSize) / 2);
 		const boardY = Math.floor((height - boardSize) / 2);
-		const gap = Math.max(8, Math.floor(boardSize * 0.022));
-		const tileSize = Math.floor((boardSize - gap * (BOARD_SIZE + 1)) / BOARD_SIZE);
-		const tileRadius = Math.max(14, Math.floor(tileSize * 0.18));
+		const gap = Math.max(Math.round(6 * dpr), Math.floor(boardSize * 0.022));
+		const tileSize = Math.max(
+			16,
+			Math.floor((boardSize - gap * (BOARD_SIZE + 1)) / BOARD_SIZE),
+		);
+		const tileRadius = Math.max(
+			Math.round(10 * dpr),
+			Math.floor(tileSize * 0.18),
+		);
+		const strokeW = Math.max(1.5, Math.round(1.5 * dpr));
 
 		graphics.clear();
 		graphics.fillStyle(0x08101b, 1);
@@ -1147,7 +1178,7 @@ function mount2048(host: HTMLDivElement, PhaserLib: PhaserModule, bridge: Bridge
 			boardSize + gap * 2.5,
 			tileRadius,
 		);
-		graphics.lineStyle(2, 0x26364f, 0.95);
+		graphics.lineStyle(strokeW, 0x26364f, 0.95);
 		graphics.strokeRoundedRect(
 			boardX - gap * 1.25,
 			boardY - gap * 1.25,
@@ -1162,7 +1193,7 @@ function mount2048(host: HTMLDivElement, PhaserLib: PhaserModule, bridge: Bridge
 				const cellY = boardY + gap + row * (tileSize + gap);
 				graphics.fillStyle(0x111b2d, 1);
 				graphics.fillRoundedRect(cellX, cellY, tileSize, tileSize, tileRadius);
-				graphics.lineStyle(2, 0x1e2a40, 1);
+				graphics.lineStyle(strokeW, 0x1e2a40, 1);
 				graphics.strokeRoundedRect(cellX, cellY, tileSize, tileSize, tileRadius);
 			}
 		}
@@ -1246,22 +1277,26 @@ function mount2048(host: HTMLDivElement, PhaserLib: PhaserModule, bridge: Bridge
 
 		if (state.over && !state.animation) {
 			graphics.fillStyle(0x020617, 0.66);
-			graphics.fillRoundedRect(boardX, boardY, boardSize, boardSize, 24);
+			graphics.fillRoundedRect(boardX, boardY, boardSize, boardSize, tileRadius);
 			statusText
 				.setText("Game Over")
-				.setFontSize(`${Math.max(28, boardSize * 0.085)}px`)
-				.setPosition(width / 2, height / 2 - 12)
+				.setFontSize(`${Math.max(24 * dpr, boardSize * 0.085)}px`)
+				.setStroke("#020617", Math.max(4, Math.round(6 * dpr)))
+				.setPosition(width / 2, height / 2 - Math.round(14 * dpr))
 				.setVisible(true);
 			hintText
-				.setText("Press R or use New Game to restart")
-				.setFontSize(`${Math.max(14, boardSize * 0.032)}px`)
-				.setPosition(width / 2, height / 2 + 30)
+				.setWordWrapWidth(Math.max(140 * dpr, boardSize - 24 * dpr), true)
+				.setText("Tap New or press R to play again")
+				.setFontSize(`${Math.max(12 * dpr, boardSize * 0.034)}px`)
+				.setStroke("#020617", Math.max(3, Math.round(4 * dpr)))
+				.setPosition(width / 2, height / 2 + Math.round(24 * dpr))
 				.setVisible(true);
 		} else if (state.won && !state.over && !state.animation && state.bannerUntil > performance.now()) {
 			statusText
 				.setText("2048 reached")
-				.setFontSize(`${Math.max(20, boardSize * 0.05)}px`)
-				.setPosition(width / 2, boardY - gap * 1.8)
+				.setFontSize(`${Math.max(18 * dpr, boardSize * 0.05)}px`)
+				.setStroke("#020617", Math.max(4, Math.round(6 * dpr)))
+				.setPosition(width / 2, Math.max(20 * dpr, boardY - gap * 1.4))
 				.setVisible(true);
 		}
 
@@ -1269,8 +1304,10 @@ function mount2048(host: HTMLDivElement, PhaserLib: PhaserModule, bridge: Bridge
 			const alpha = Math.min(1, (state.bannerUntil - performance.now()) / 400);
 			bannerText
 				.setText(state.bannerText)
+				.setFontSize(`${Math.max(13 * dpr, boardSize * 0.036)}px`)
+				.setStroke("#020617", Math.max(3, Math.round(4 * dpr)))
 				.setAlpha(alpha)
-				.setPosition(width / 2, height - Math.max(18, outerPad * 0.9))
+				.setPosition(width / 2, height - Math.max(16 * dpr, outerPad * 0.8))
 				.setVisible(Boolean(state.bannerText));
 		}
 	};
@@ -1351,6 +1388,38 @@ function mount2048(host: HTMLDivElement, PhaserLib: PhaserModule, bridge: Bridge
 		cycleSpeed,
 	};
 
+	const handleSwipeStart = (event: PointerEvent) => {
+		if (event.pointerType === "mouse" && event.button !== 0) return;
+		activeSwipe = { id: event.pointerId, x: event.clientX, y: event.clientY };
+	};
+
+	const handleSwipeEnd = (event: PointerEvent) => {
+		if (!activeSwipe || activeSwipe.id !== event.pointerId) return;
+		const deltaX = event.clientX - activeSwipe.x;
+		const deltaY = event.clientY - activeSwipe.y;
+		activeSwipe = null;
+
+		const absX = Math.abs(deltaX);
+		const absY = Math.abs(deltaY);
+		if (Math.max(absX, absY) < 22) return;
+
+		if (state.animation) {
+			finalizeAnimation();
+		}
+
+		if (absX > absY) {
+			performMove(deltaX < 0 ? 0 : 2);
+		} else {
+			performMove(deltaY < 0 ? 1 : 3);
+		}
+	};
+
+	const handleSwipeCancel = (event: PointerEvent) => {
+		if (activeSwipe && activeSwipe.id === event.pointerId) {
+			activeSwipe = null;
+		}
+	};
+
 	class Game2048Scene extends PhaserLib.Scene {
 		constructor() {
 			super("game-2048-phaser");
@@ -1358,6 +1427,16 @@ function mount2048(host: HTMLDivElement, PhaserLib: PhaserModule, bridge: Bridge
 
 		create() {
 			sceneRef = this;
+			canvasEl = this.game.canvas;
+			canvasEl.style.display = "block";
+			canvasEl.style.width = "100%";
+			canvasEl.style.height = "100%";
+			canvasEl.style.touchAction = "none";
+			canvasEl.style.userSelect = "none";
+			canvasEl.addEventListener("pointerdown", handleSwipeStart);
+			window.addEventListener("pointerup", handleSwipeEnd);
+			window.addEventListener("pointercancel", handleSwipeCancel);
+
 			graphics = this.add.graphics();
 			graphics.setDepth(0);
 
@@ -1392,34 +1471,6 @@ function mount2048(host: HTMLDivElement, PhaserLib: PhaserModule, bridge: Bridge
 				keys = keyboard.addKeys("W,A,S,D,R,Z,SPACE") as KeyMap;
 			}
 
-			this.input.on(
-				"pointerdown",
-				(pointer: { x: number; y: number }) => {
-					pointerStart = { x: pointer.x, y: pointer.y };
-				},
-				this,
-			);
-
-			this.input.on(
-				"pointerup",
-				(pointer: { x: number; y: number }) => {
-					if (!pointerStart || state.animation) return;
-					const deltaX = pointer.x - pointerStart.x;
-					const deltaY = pointer.y - pointerStart.y;
-					const absX = Math.abs(deltaX);
-					const absY = Math.abs(deltaY);
-					pointerStart = null;
-
-					if (Math.max(absX, absY) < 22) return;
-					if (absX > absY) {
-						performMove(deltaX < 0 ? 0 : 2);
-					} else {
-						performMove(deltaY < 0 ? 1 : 3);
-					}
-				},
-				this,
-			);
-
 			this.scale.on("resize", () => {
 				renderScene();
 			});
@@ -1440,7 +1491,13 @@ function mount2048(host: HTMLDivElement, PhaserLib: PhaserModule, bridge: Bridge
 	const resizeGame = () => {
 		if (!game) return;
 		const size = resolveHostSize(host);
-		game.scale.resize(size.width, size.height);
+		if (game.scale.width !== size.width || game.scale.height !== size.height) {
+			game.scale.resize(size.width, size.height);
+		}
+		if (game.canvas) {
+			game.canvas.style.width = "100%";
+			game.canvas.style.height = "100%";
+		}
 	};
 	const stabilizeResize = (remaining = 6) => {
 		resizeGame();
@@ -1476,6 +1533,12 @@ function mount2048(host: HTMLDivElement, PhaserLib: PhaserModule, bridge: Bridge
 		observer?.disconnect();
 		observer = null;
 		window.cancelAnimationFrame(resizeRaf);
+		if (canvasEl) {
+			canvasEl.removeEventListener("pointerdown", handleSwipeStart);
+			canvasEl = null;
+		}
+		window.removeEventListener("pointerup", handleSwipeEnd);
+		window.removeEventListener("pointercancel", handleSwipeCancel);
 		if (game) {
 			game.destroy(true);
 			game = null;
@@ -1488,7 +1551,7 @@ function mount2048(host: HTMLDivElement, PhaserLib: PhaserModule, bridge: Bridge
 		sceneRef = null;
 		cursors = null;
 		keys = null;
-		pointerStart = null;
+		activeSwipe = null;
 	};
 }
 
@@ -1553,19 +1616,40 @@ export default function Game2048({ className = "" }: { className?: string }) {
 
 	return (
 		<div
-			className={`flex h-full min-h-0 w-full flex-col overflow-hidden bg-[radial-gradient(circle_at_top,#173150_0%,#0b1422_35%,#050810_100%)] text-slate-100 ${className}`}
+			className={`@container flex h-full min-h-0 w-full select-none flex-col overflow-hidden bg-[radial-gradient(circle_at_top,#173150_0%,#0b1422_35%,#050810_100%)] text-slate-100 ${className}`}
 		>
-			<div className="border-b border-[#233247] bg-[#07111d]/92 backdrop-blur">
-				<div className="flex flex-wrap items-center gap-3 px-4 py-4 sm:px-5">
-					<div className="mr-auto font-mono text-xs text-slate-400">
+			<div className="shrink-0 border-b border-[#233247] bg-[#07111d]/92 backdrop-blur">
+				<div className="flex flex-col gap-2 px-3 py-2 @[680px]:flex-row @[680px]:flex-wrap @[680px]:items-center @[680px]:justify-between @[680px]:gap-3 @[680px]:px-5 @[680px]:py-3">
+					<div className="hidden font-mono text-xs text-slate-400 @[1024px]:block">
 						Arrow keys or swipe to play. Space toggles autoplay, Z undoes.
 					</div>
-					<div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-[11px] uppercase tracking-[0.2em] text-slate-400">
-						<span>Score <span className="text-slate-100">{uiState.score}</span></span>
-						<span>Best <span className="text-slate-100">{uiState.best}</span></span>
-						<span>Moves <span className="text-slate-100">{uiState.moves}</span></span>
-						<span>Max <span className="text-slate-100">{uiState.maxTile || 2}</span></span>
-						<span className="text-slate-200">
+
+					<div className="grid grid-cols-4 gap-1.5 font-mono text-[10px] uppercase tracking-[0.12em] text-slate-400 @[680px]:flex @[680px]:flex-wrap @[680px]:items-center @[680px]:gap-x-4 @[680px]:gap-y-1 @[680px]:text-[11px] @[680px]:tracking-[0.18em]">
+						<div className="flex flex-col items-center rounded-lg bg-[#0b1524] px-2 py-1 @[680px]:flex-row @[680px]:gap-1.5 @[680px]:bg-transparent @[680px]:p-0">
+							<span>Score</span>
+							<strong className="text-xs tabular-nums text-slate-100 @[680px]:text-[11px]">
+								{uiState.score}
+							</strong>
+						</div>
+						<div className="flex flex-col items-center rounded-lg bg-[#0b1524] px-2 py-1 @[680px]:flex-row @[680px]:gap-1.5 @[680px]:bg-transparent @[680px]:p-0">
+							<span>Best</span>
+							<strong className="text-xs tabular-nums text-slate-100 @[680px]:text-[11px]">
+								{uiState.best}
+							</strong>
+						</div>
+						<div className="flex flex-col items-center rounded-lg bg-[#0b1524] px-2 py-1 @[680px]:flex-row @[680px]:gap-1.5 @[680px]:bg-transparent @[680px]:p-0">
+							<span>Moves</span>
+							<strong className="text-xs tabular-nums text-slate-100 @[680px]:text-[11px]">
+								{uiState.moves}
+							</strong>
+						</div>
+						<div className="flex flex-col items-center rounded-lg bg-[#0b1524] px-2 py-1 @[680px]:flex-row @[680px]:gap-1.5 @[680px]:bg-transparent @[680px]:p-0">
+							<span>Max</span>
+							<strong className="text-xs tabular-nums text-amber-200 @[680px]:text-[11px] @[680px]:text-slate-100">
+								{uiState.maxTile || 2}
+							</strong>
+						</div>
+						<span className="hidden text-slate-200 @[680px]:inline">
 							{status === "loading"
 								? "Loading"
 								: status === "error"
@@ -1577,43 +1661,68 @@ export default function Game2048({ className = "" }: { className?: string }) {
 											: "Ready"}
 						</span>
 					</div>
-				</div>
 
-				<div className="flex flex-wrap gap-2 px-4 pb-4 sm:px-5">
-					<button
-						type="button"
-						onClick={() => controlsRef.current?.newGame()}
-						className="rounded-full bg-slate-100 px-4 py-2 font-mono text-xs font-semibold uppercase tracking-[0.2em] text-slate-950 transition hover:bg-white"
-					>
-						New Game
-					</button>
-					<button
-						type="button"
-						onClick={() => controlsRef.current?.undo()}
-						disabled={!uiState.canUndo}
-						className="rounded-full border border-[#223048] bg-[#0b1320] px-4 py-2 font-mono text-xs font-semibold uppercase tracking-[0.2em] text-slate-100 transition hover:border-[#2d4262] hover:bg-[#10192a] disabled:cursor-not-allowed disabled:opacity-45"
-					>
-						Undo
-					</button>
-					<button
-						type="button"
-						onClick={() => controlsRef.current?.toggleAutoplay()}
-						className="rounded-full border border-[#223048] bg-[#0b1320] px-4 py-2 font-mono text-xs font-semibold uppercase tracking-[0.2em] text-slate-100 transition hover:border-[#2d4262] hover:bg-[#10192a]"
-					>
-						Autoplay {uiState.autoplay ? "On" : "Off"}
-					</button>
-					<button
-						type="button"
-						onClick={() => controlsRef.current?.cycleSpeed()}
-						className="rounded-full border border-[#223048] bg-[#0b1320] px-4 py-2 font-mono text-xs font-semibold uppercase tracking-[0.2em] text-slate-100 transition hover:border-[#2d4262] hover:bg-[#10192a]"
-					>
-						Speed {uiState.speed}
-					</button>
+					<div className="grid grid-cols-4 gap-1.5 @[680px]:flex @[680px]:flex-wrap @[680px]:items-center @[680px]:gap-2">
+						<button
+							type="button"
+							onClick={(event) => {
+								event.currentTarget.blur();
+								controlsRef.current?.newGame();
+							}}
+							className="inline-flex min-h-9 items-center justify-center rounded-full bg-slate-100 px-2 py-1.5 font-mono text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-950 transition hover:bg-white pointer-coarse:min-h-10 @[680px]:px-4 @[680px]:text-xs @[680px]:tracking-[0.18em]"
+						>
+							<span className="@[680px]:hidden">New</span>
+							<span className="hidden @[680px]:inline">New Game</span>
+						</button>
+						<button
+							type="button"
+							onClick={(event) => {
+								event.currentTarget.blur();
+								controlsRef.current?.undo();
+							}}
+							disabled={!uiState.canUndo}
+							className="inline-flex min-h-9 items-center justify-center rounded-full border border-[#223048] bg-[#0b1320] px-2 py-1.5 font-mono text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-100 transition hover:border-[#2d4262] hover:bg-[#10192a] disabled:cursor-not-allowed disabled:opacity-45 pointer-coarse:min-h-10 @[680px]:px-4 @[680px]:text-xs @[680px]:tracking-[0.18em]"
+						>
+							Undo
+						</button>
+						<button
+							type="button"
+							onClick={(event) => {
+								event.currentTarget.blur();
+								controlsRef.current?.toggleAutoplay();
+							}}
+							className={`inline-flex min-h-9 items-center justify-center rounded-full border px-2 py-1.5 font-mono text-[11px] font-semibold uppercase tracking-[0.12em] transition pointer-coarse:min-h-10 @[680px]:px-4 @[680px]:text-xs @[680px]:tracking-[0.18em] ${
+								uiState.autoplay
+									? "border-amber-400/60 bg-amber-400/20 text-amber-100"
+									: "border-[#223048] bg-[#0b1320] text-slate-100 hover:border-[#2d4262] hover:bg-[#10192a]"
+							}`}
+						>
+							<span className="@[680px]:hidden">
+								Auto {uiState.autoplay ? "On" : "Off"}
+							</span>
+							<span className="hidden @[680px]:inline">
+								Autoplay {uiState.autoplay ? "On" : "Off"}
+							</span>
+						</button>
+						<button
+							type="button"
+							onClick={(event) => {
+								event.currentTarget.blur();
+								controlsRef.current?.cycleSpeed();
+							}}
+							className="inline-flex min-h-9 items-center justify-center rounded-full border border-[#223048] bg-[#0b1320] px-2 py-1.5 font-mono text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-100 transition hover:border-[#2d4262] hover:bg-[#10192a] pointer-coarse:min-h-10 @[680px]:px-4 @[680px]:text-xs @[680px]:tracking-[0.18em]"
+						>
+							<span className="@[680px]:hidden">{uiState.speed}</span>
+							<span className="hidden @[680px]:inline">
+								Speed {uiState.speed}
+							</span>
+						</button>
+					</div>
 				</div>
 			</div>
 
-			<div className="relative min-h-0 flex-1">
-				<div ref={hostRef} className="absolute inset-0" />
+			<div className="relative min-h-0 flex-1 overflow-hidden pb-[env(safe-area-inset-bottom)]">
+				<div ref={hostRef} className="absolute inset-0 touch-none" />
 
 				{status === "loading" && (
 					<div className="absolute inset-0 grid place-items-center bg-[#050810]/70 font-mono text-sm text-slate-300">
