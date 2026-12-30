@@ -119,6 +119,7 @@ const games: Game[] = [
 		id: "tetris",
 		img: "playground/tetris.png",
 		mode: "play",
+		mobileSupport: "playable",
 		importer: () => import("./tetris/Tetris"),
 	},
 	{

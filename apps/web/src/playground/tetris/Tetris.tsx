@@ -1,4 +1,10 @@
 import { type MutableRefObject, useEffect, useRef, useState } from "react";
+import {
+	bindPhaserResize,
+	getCanvasDpr,
+	measureHostMetrics,
+	type PhaserResizeHandle,
+} from "../phaserResize";
 
 type PhaserModule = typeof import("phaser");
 type PhaserGame = import("phaser").Game;
@@ -35,6 +41,10 @@ type TetrisControls = {
 	toggleAutoplay: () => void;
 	hardDrop: () => void;
 	holdPiece: () => void;
+	moveLeft: () => void;
+	moveRight: () => void;
+	rotate: () => void;
+	setSoftDrop: (active: boolean) => void;
 };
 
 type MountBridge = {
@@ -64,6 +74,8 @@ type LayoutMetrics = {
 	valueSize: number;
 	statusSize: number;
 	previewCell: number;
+	previewCount: number;
+	dpr: number;
 };
 
 const COLS = 10;
@@ -325,40 +337,39 @@ function boardHeuristics(board: Board, linesCleared: number): number {
 	);
 }
 
-function resolveHostSize(host: HTMLDivElement) {
-	const width = Math.max(1, host.clientWidth || Math.floor(host.getBoundingClientRect().width));
-	const height = Math.max(
-		1,
-		host.clientHeight || Math.floor(host.getBoundingClientRect().height),
+function resolveLayout(width: number, height: number, dpr: number): LayoutMetrics {
+	const outerPad = Math.max(
+		Math.round(6 * dpr),
+		Math.floor(Math.min(width, height) * 0.02),
 	);
-
-	return { width, height };
-}
-
-function resolveLayout(width: number, height: number): LayoutMetrics {
-	const outerPad = Math.max(8, Math.floor(Math.min(width, height) * 0.02));
-	const frameWidth = Math.max(320, width - outerPad * 2);
-	const frameHeight = Math.max(360, height - outerPad * 2);
-	const innerPad = Math.max(10, Math.floor(Math.min(frameWidth, frameHeight) * 0.025));
-	const usableWidth = frameWidth - innerPad * 3;
-	const usableHeight = frameHeight - innerPad * 2;
-	const minPanelWidth = Math.min(170, Math.max(132, Math.floor(frameWidth * 0.22)));
+	const frameWidth = Math.max(120, width - outerPad * 2);
+	const frameHeight = Math.max(120, height - outerPad * 2);
+	const innerPad = Math.max(
+		Math.round(6 * dpr),
+		Math.floor(Math.min(frameWidth, frameHeight) * 0.022),
+	);
+	const usableWidth = Math.max(80, frameWidth - innerPad * 3);
+	const usableHeight = Math.max(80, frameHeight - innerPad * 2);
+	const minPanelWidth = Math.min(
+		Math.round(170 * dpr),
+		Math.max(Math.round(78 * dpr), Math.floor(frameWidth * 0.27)),
+	);
 	const cell = Math.max(
-		12,
+		Math.round(6 * dpr),
 		Math.floor(
 			Math.min(
 				usableHeight / ROWS,
-				(usableWidth - minPanelWidth) / COLS,
+				Math.max(usableWidth - minPanelWidth, usableWidth * 0.56) / COLS,
 			),
 		),
 	);
 	const boardWidth = cell * COLS;
 	const boardHeight = cell * ROWS;
 	const panelWidth = Math.max(
-		minPanelWidth,
+		Math.min(minPanelWidth, Math.max(Math.round(68 * dpr), frameWidth - boardWidth - innerPad * 3)),
 		Math.min(
-			Math.floor(frameWidth * 0.26),
-			frameWidth - boardWidth - innerPad * 3,
+			Math.round(Math.max(minPanelWidth, frameWidth * 0.28)),
+			Math.max(Math.round(68 * dpr), frameWidth - boardWidth - innerPad * 3),
 		),
 	);
 	const contentWidth = boardWidth + panelWidth + innerPad;
@@ -368,6 +379,20 @@ function resolveLayout(width: number, height: number): LayoutMetrics {
 	const boardY = frameY + Math.max(innerPad, Math.floor((frameHeight - boardHeight) / 2));
 	const panelX = boardX + boardWidth + innerPad;
 	const panelY = boardY;
+	const panelInset = Math.max(Math.round(6 * dpr), Math.floor(cell * 0.48));
+	const maxPreviewCellByWidth = Math.floor((panelWidth - panelInset * 2) / 4.2);
+	const previewCell = Math.max(
+		Math.round(5 * dpr),
+		Math.min(Math.floor(cell * 0.56), Math.max(Math.round(5 * dpr), maxPreviewCellByWidth)),
+	);
+	const queueAvailableH = Math.max(
+		previewCell * 2,
+		Math.floor(boardHeight * 0.52) - Math.floor(cell * 1.6),
+	);
+	const previewCount = Math.max(
+		1,
+		Math.min(PREVIEW_QUEUE, Math.floor(queueAvailableH / Math.max(1, Math.floor(previewCell * 2.25)))),
+	);
 
 	return {
 		frameX,
@@ -383,11 +408,13 @@ function resolveLayout(width: number, height: number): LayoutMetrics {
 		panelWidth,
 		panelHeight: boardHeight,
 		cell,
-		titleSize: Math.max(16, Math.floor(cell * 0.82)),
-		labelSize: Math.max(12, Math.floor(cell * 0.68)),
-		valueSize: Math.max(12, Math.floor(cell * 0.72)),
-		statusSize: Math.max(10, Math.floor(cell * 0.5)),
-		previewCell: Math.max(10, Math.floor(cell * 0.58)),
+		titleSize: Math.max(Math.round(11 * dpr), Math.floor(cell * 0.72)),
+		labelSize: Math.max(Math.round(10 * dpr), Math.floor(cell * 0.6)),
+		valueSize: Math.max(Math.round(10 * dpr), Math.floor(cell * 0.62)),
+		statusSize: Math.max(Math.round(9 * dpr), Math.floor(cell * 0.48)),
+		previewCell,
+		previewCount,
+		dpr,
 	};
 }
 
@@ -397,7 +424,8 @@ function mountTetris(
 	bridge: MountBridge,
 ) {
 	let game: PhaserGame | null = null;
-	let observer: ResizeObserver | null = null;
+	let resizeHandle: PhaserResizeHandle | null = null;
+	let activeScene: TetrisScene | null = null;
 	let removeInputListeners: (() => void) | null = null;
 
 	const publishUiState = (() => {
@@ -467,6 +495,14 @@ function mountTetris(
 		}
 
 		create() {
+			activeScene = this;
+			const canvas = this.game.canvas;
+			canvas.style.display = "block";
+			canvas.style.width = "100%";
+			canvas.style.height = "100%";
+			canvas.style.touchAction = "none";
+			canvas.style.userSelect = "none";
+
 			this.graphics = this.add.graphics();
 			this.titleText = this.add.text(0, 0, "NEXT");
 			this.nextText = this.add.text(0, 0, "HOLD");
@@ -479,6 +515,8 @@ function mountTetris(
 			this.bindInput();
 			this.installControls();
 			this.resetGame();
+			resizeHandle?.sync(true);
+			this.drawFrame();
 			bridge.onReady();
 		}
 
@@ -593,13 +631,51 @@ function mountTetris(
 			});
 		}
 
+		private claimManualControl() {
+			if (bridge.autoplayRef.current) {
+				bridge.autoplayRef.current = false;
+				this.plannedMoves = [];
+				bridge.setAutoplay(false);
+			}
+		}
+
 		private installControls() {
 			bridge.controlsRef.current = {
 				reset: () => this.resetGame(),
 				togglePause: () => this.togglePause(),
 				toggleAutoplay: () => this.toggleAutoplay(),
-				hardDrop: () => this.hardDrop(),
-				holdPiece: () => this.holdPiece(),
+				hardDrop: () => {
+					if (this.paused || this.gameOver || !this.active) return;
+					this.claimManualControl();
+					this.hardDrop();
+				},
+				holdPiece: () => {
+					if (this.paused || this.gameOver || !this.active) return;
+					this.claimManualControl();
+					this.holdPiece();
+				},
+				moveLeft: () => {
+					if (this.paused || this.gameOver || !this.active) return;
+					this.claimManualControl();
+					this.tryMove(-1, 0, true);
+				},
+				moveRight: () => {
+					if (this.paused || this.gameOver || !this.active) return;
+					this.claimManualControl();
+					this.tryMove(1, 0, true);
+				},
+				rotate: () => {
+					if (this.paused || this.gameOver || !this.active) return;
+					this.claimManualControl();
+					this.tryRotate(1);
+				},
+				setSoftDrop: (active: boolean) => {
+					if (active) {
+						if (this.paused || this.gameOver || !this.active) return;
+						this.claimManualControl();
+					}
+					this.softDrop = active;
+				},
 			};
 		}
 
@@ -1016,6 +1092,10 @@ function mountTetris(
 			this.plannedMoves = moves;
 		}
 
+		redraw() {
+			this.drawFrame();
+		}
+
 		private drawFrame() {
 			if (
 				!this.graphics ||
@@ -1030,7 +1110,11 @@ function mountTetris(
 			}
 
 			const graphics = this.graphics;
-			const layout = resolveLayout(this.scale.width, this.scale.height);
+			const layout = resolveLayout(
+				this.scale.width,
+				this.scale.height,
+				getCanvasDpr(),
+			);
 
 			graphics.clear();
 			graphics.fillGradientStyle(0x07111f, 0x0b1626, 0x040712, 0x09111e, 1);
@@ -1119,13 +1203,16 @@ function mountTetris(
 				}
 			}
 
-			const panelInset = Math.floor(layout.cell * 0.55);
-			const queueTitleY = layout.panelY + Math.floor(layout.cell * 0.52);
-			const queueItemsY = layout.panelY + Math.floor(layout.cell * 1.55);
-			const holdTitleY = layout.panelY + Math.floor(layout.panelHeight * 0.58);
-			const holdItemY = holdTitleY + Math.floor(layout.cell * 1.05);
-			const statsTitleY = layout.panelY + Math.floor(layout.panelHeight * 0.73);
-			const statsBodyY = statsTitleY + Math.floor(layout.cell * 1.0);
+			const panelInset = Math.max(
+				Math.round(6 * layout.dpr),
+				Math.floor(layout.cell * 0.48),
+			);
+			const queueTitleY = layout.panelY + Math.floor(layout.cell * 0.42);
+			const queueItemsY = queueTitleY + Math.max(Math.round(14 * layout.dpr), Math.floor(layout.titleSize * 1.35));
+			const holdTitleY = layout.panelY + Math.floor(layout.panelHeight * 0.56);
+			const holdItemY = holdTitleY + Math.max(Math.round(13 * layout.dpr), Math.floor(layout.labelSize * 1.35));
+			const statsTitleY = layout.panelY + Math.floor(layout.panelHeight * 0.72);
+			const statsBodyY = statsTitleY + Math.max(Math.round(13 * layout.dpr), Math.floor(layout.labelSize * 1.35));
 			const statusY = layout.panelY + Math.floor(layout.panelHeight * 0.91);
 
 			this.drawPanelCard(
@@ -1135,18 +1222,18 @@ function mountTetris(
 				layout.panelWidth,
 				layout.panelHeight,
 			);
-			graphics.lineStyle(1, 0x24374f, 0.9);
+			graphics.lineStyle(Math.max(1, layout.dpr), 0x24374f, 0.9);
 			graphics.lineBetween(
 				layout.panelX + panelInset,
-				holdTitleY - Math.floor(layout.cell * 0.42),
+				holdTitleY - Math.floor(layout.cell * 0.35),
 				layout.panelX + layout.panelWidth - panelInset,
-				holdTitleY - Math.floor(layout.cell * 0.42),
+				holdTitleY - Math.floor(layout.cell * 0.35),
 			);
 			graphics.lineBetween(
 				layout.panelX + panelInset,
-				statsTitleY - Math.floor(layout.cell * 0.42),
+				statsTitleY - Math.floor(layout.cell * 0.35),
 				layout.panelX + layout.panelWidth - panelInset,
-				statsTitleY - Math.floor(layout.cell * 0.42),
+				statsTitleY - Math.floor(layout.cell * 0.35),
 			);
 
 			this.drawQueuePreview(
@@ -1154,6 +1241,7 @@ function mountTetris(
 				layout.panelX + panelInset,
 				queueItemsY,
 				layout.previewCell,
+				layout.previewCount,
 			);
 			this.drawHoldPreview(
 				graphics,
@@ -1191,7 +1279,9 @@ function mountTetris(
 					color: "#cbd5e1",
 				});
 
+			const showCanvasStats = layout.panelHeight >= Math.round(240 * layout.dpr);
 			this.holdText
+				.setVisible(showCanvasStats)
 				.setPosition(
 					layout.panelX + panelInset,
 					statsTitleY,
@@ -1204,27 +1294,29 @@ function mountTetris(
 				});
 
 			this.statsText
+				.setVisible(showCanvasStats)
 				.setPosition(
 					layout.panelX + panelInset,
 					statsBodyY,
 				)
 				.setText(
-					`Score  ${this.score}\nLines  ${this.lines}\nLevel  ${this.level}`,
+					`Score ${this.score}\nLines ${this.lines}\nLevel ${this.level}`,
 				)
 				.setStyle({
 					...textStyle,
 					fontSize: `${layout.valueSize}px`,
 					color: "#e2e8f0",
-					lineSpacing: 8,
+					lineSpacing: Math.max(3, Math.round(4 * layout.dpr)),
 				});
 
 			const statusLines = [
-				bridge.autoplayRef.current ? "Autoplay" : "Manual",
+				bridge.autoplayRef.current ? "Auto" : "Manual",
 				this.paused ? "Paused" : null,
-				this.gameOver ? "Game Over" : null,
+				this.gameOver ? "Over" : null,
 			].filter(Boolean);
 
 			this.statusText
+				.setVisible(showCanvasStats)
 				.setPosition(
 					layout.panelX + panelInset,
 					statusY,
@@ -1254,17 +1346,17 @@ function mountTetris(
 					)
 					.setText(
 						this.gameOver
-							? "GAME OVER\nUse Reset to start again"
-							: "PAUSED\nUse the button above",
+							? "GAME OVER\nTap Reset to play again"
+							: "PAUSED\nTap Resume to continue",
 					)
-					.setWordWrapWidth(layout.boardWidth - layout.cell * 2, true)
+					.setWordWrapWidth(layout.boardWidth - layout.cell * 1.6, true)
 					.setStyle({
 						...textStyle,
-						fontSize: `${Math.max(16, Math.floor(layout.cell * 0.72))}px`,
+						fontSize: `${Math.max(Math.round(13 * layout.dpr), Math.floor(layout.cell * 0.68))}px`,
 						fontStyle: "bold",
 						color: "#f8fafc",
 						align: "center",
-						lineSpacing: 12,
+						lineSpacing: Math.max(6, Math.round(8 * layout.dpr)),
 					});
 			} else {
 				this.overlayText.setVisible(false);
@@ -1280,7 +1372,7 @@ function mountTetris(
 		) {
 			graphics.fillStyle(0x121d2c, 0.98);
 			graphics.fillRect(x, y, width, height);
-			graphics.lineStyle(2, 0x24374f, 1);
+			graphics.lineStyle(Math.max(1.5, getCanvasDpr() * 1.5), 0x24374f, 1);
 			graphics.strokeRect(x, y, width, height);
 		}
 
@@ -1289,12 +1381,13 @@ function mountTetris(
 			x: number,
 			y: number,
 			cell: number,
+			count: number,
 		) {
 			let currentY = y;
 
-			for (const key of this.nextQueue.slice(0, PREVIEW_QUEUE)) {
+			for (const key of this.nextQueue.slice(0, count)) {
 				this.drawMiniPiece(graphics, x, currentY, cell, key);
-				currentY += Math.floor(cell * 2.3);
+				currentY += Math.floor(cell * 2.25);
 			}
 		}
 
@@ -1376,13 +1469,13 @@ function mountTetris(
 	}
 
 	host.innerHTML = "";
-	const initialSize = resolveHostSize(host);
+	const initialSize = measureHostMetrics(host);
 
 	game = new PhaserLib.Game({
 		type: PhaserLib.CANVAS,
 		parent: host,
-		width: initialSize.width,
-		height: initialSize.height,
+		width: initialSize.pixelWidth,
+		height: initialSize.pixelHeight,
 		scene: new TetrisScene() as PhaserScene,
 		banner: false,
 		disableContextMenu: true,
@@ -1393,19 +1486,19 @@ function mountTetris(
 		backgroundColor: "#05070d",
 	});
 
-	observer = new ResizeObserver(() => {
-		if (!game) return;
-		const size = resolveHostSize(host);
-		game.scale.resize(size.width, size.height);
+	resizeHandle = bindPhaserResize(host, game, PhaserLib, {
+		onResize: () => {
+			activeScene?.redraw();
+		},
 	});
-	observer.observe(host);
 
 	return () => {
 		bridge.controlsRef.current = null;
 		removeInputListeners?.();
 		removeInputListeners = null;
-		observer?.disconnect();
-		observer = null;
+		resizeHandle?.destroy();
+		resizeHandle = null;
+		activeScene = null;
 
 		if (game) {
 			game.destroy(true);
@@ -1418,6 +1511,16 @@ export default function Tetris() {
 	const hostRef = useRef<HTMLDivElement | null>(null);
 	const controlsRef = useRef<TetrisControls | null>(null);
 	const autoplayRef = useRef(false);
+	const repeatTimeoutRef = useRef<number | null>(null);
+	const repeatIntervalRef = useRef<number | null>(null);
+	const stageGestureRef = useRef<{
+		id: number;
+		startX: number;
+		startY: number;
+		lastStepX: number;
+		moved: boolean;
+		dropped: boolean;
+	} | null>(null);
 	const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
 	const [autoplay, setAutoplay] = useState(false);
 	const [uiState, setUiState] = useState<UiState>(EMPTY_UI_STATE);
@@ -1427,6 +1530,31 @@ export default function Tetris() {
 		setAutoplay(next);
 		setUiState((current) => ({ ...current, autoplay: next }));
 	};
+
+	const stopHoldRepeat = () => {
+		if (repeatTimeoutRef.current !== null) {
+			window.clearTimeout(repeatTimeoutRef.current);
+			repeatTimeoutRef.current = null;
+		}
+		if (repeatIntervalRef.current !== null) {
+			window.clearInterval(repeatIntervalRef.current);
+			repeatIntervalRef.current = null;
+		}
+	};
+
+	const startHoldRepeat = (action: () => void) => {
+		stopHoldRepeat();
+		action();
+		repeatTimeoutRef.current = window.setTimeout(() => {
+			repeatIntervalRef.current = window.setInterval(action, 85);
+		}, 160);
+	};
+
+	useEffect(() => {
+		return () => {
+			stopHoldRepeat();
+		};
+	}, []);
 
 	useEffect(() => {
 		autoplayRef.current = autoplay;
@@ -1475,75 +1603,219 @@ export default function Tetris() {
 		};
 	}, []);
 
+	const handleStagePointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
+		if (event.pointerType === "mouse") return;
+		stageGestureRef.current = {
+			id: event.pointerId,
+			startX: event.clientX,
+			startY: event.clientY,
+			lastStepX: event.clientX,
+			moved: false,
+			dropped: false,
+		};
+	};
+
+	const handleStagePointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
+		const g = stageGestureRef.current;
+		if (!g || g.id !== event.pointerId || g.dropped) return;
+		const dxFromStep = event.clientX - g.lastStepX;
+		const dyTotal = event.clientY - g.startY;
+
+		if (Math.abs(dxFromStep) >= 24) {
+			const dir = dxFromStep < 0 ? -1 : 1;
+			if (dir < 0) controlsRef.current?.moveLeft();
+			else controlsRef.current?.moveRight();
+			g.lastStepX = event.clientX;
+			g.moved = true;
+			return;
+		}
+
+		if (dyTotal >= 64 && Math.abs(event.clientX - g.startX) < 40) {
+			controlsRef.current?.hardDrop();
+			g.moved = true;
+			g.dropped = true;
+		}
+	};
+
+	const handleStagePointerUp = (event: React.PointerEvent<HTMLDivElement>) => {
+		const g = stageGestureRef.current;
+		if (!g || g.id !== event.pointerId) return;
+		stageGestureRef.current = null;
+		if (!g.moved) {
+			const dist = Math.hypot(event.clientX - g.startX, event.clientY - g.startY);
+			if (dist < 14) {
+				controlsRef.current?.rotate();
+			}
+		}
+	};
+
+	const handleStagePointerCancel = (event: React.PointerEvent<HTMLDivElement>) => {
+		if (stageGestureRef.current?.id === event.pointerId) {
+			stageGestureRef.current = null;
+		}
+	};
+
+	const statusText =
+		status === "loading"
+			? "Loading"
+			: status === "error"
+				? "Error"
+				: uiState.gameOver
+					? "Over"
+					: uiState.paused
+						? "Paused"
+						: "Ready";
+
 	return (
-		<div className="flex h-full min-h-0 w-full flex-col overflow-hidden bg-[radial-gradient(circle_at_top,#15304f_0%,#09111d_38%,#05070d_100%)] text-slate-100">
-			<div className="border-b border-[#263244] bg-[#07101b]/90 backdrop-blur">
-				<div className="flex flex-wrap items-center gap-3 px-4 py-3 sm:px-5">
-					<div className="mr-auto font-mono text-xs text-slate-400">
-						WASD or arrow keys for play. Buttons handle the rest.
-					</div>
-					<div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-[11px] uppercase tracking-[0.2em] text-slate-400">
-						<span>Score <span className="text-slate-100">{uiState.score}</span></span>
-						<span>Lines <span className="text-slate-100">{uiState.lines}</span></span>
-						<span>Level <span className="text-slate-100">{uiState.level}</span></span>
-						<span className="text-slate-200">
-							{status === "loading"
-								? "Loading"
-								: status === "error"
-									? "Error"
-									: uiState.gameOver
-										? "Game Over"
-										: uiState.paused
-											? "Paused"
-											: "Ready"}
+		<div className="@container flex h-full min-h-0 w-full select-none flex-col overflow-hidden bg-[radial-gradient(circle_at_top,#15304f_0%,#09111d_38%,#05070d_100%)] text-slate-100">
+			<div className="shrink-0 border-b border-[#263244] bg-[#07101b]/90 backdrop-blur">
+				{/* Compact mobile HUD */}
+				<div className="flex flex-col gap-2 px-3 py-2 @[900px]:hidden">
+					<div className="flex items-center justify-between gap-2 font-mono text-[11px] uppercase tracking-[0.14em] text-slate-400">
+						<span className="tabular-nums">
+							Score <strong className="text-slate-100">{uiState.score}</strong>
 						</span>
+						<span className="tabular-nums">
+							Lines <strong className="text-slate-100">{uiState.lines}</strong>
+						</span>
+						<span className="tabular-nums">
+							Lvl <strong className="text-slate-100">{uiState.level}</strong>
+						</span>
+						<span className="text-slate-200">{statusText}</span>
+					</div>
+
+					<div className="grid grid-cols-4 gap-1.5">
 						<button
 							type="button"
-							onClick={() => controlsRef.current?.toggleAutoplay()}
-							className={`border px-3 py-1.5 font-mono text-xs font-semibold uppercase tracking-[0.16em] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] transition ${
+							onClick={(event) => {
+								event.currentTarget.blur();
+								controlsRef.current?.toggleAutoplay();
+							}}
+							className={`inline-flex min-h-9 items-center justify-center rounded-lg border px-2 py-1 font-mono text-[11px] font-semibold uppercase tracking-[0.1em] transition pointer-coarse:min-h-10 ${
 								autoplay
 									? "border-lime-200 bg-lime-300 text-slate-950"
-									: "border-[#324765] bg-[#162336] text-slate-100 hover:bg-[#1d3047]"
+									: "border-[#324765] bg-[#162336] text-slate-100"
 							}`}
 						>
-							{autoplay ? "Autoplay On" : "Autoplay Off"}
+							{autoplay ? "Auto On" : "Auto"}
 						</button>
 						<button
 							type="button"
-							onClick={() => controlsRef.current?.togglePause()}
-							className="border border-[#324765] bg-[#162336] px-3 py-1.5 font-mono text-xs font-semibold uppercase tracking-[0.16em] text-slate-100 shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] transition hover:bg-[#1d3047]"
+							onClick={(event) => {
+								event.currentTarget.blur();
+								controlsRef.current?.togglePause();
+							}}
+							className={`inline-flex min-h-9 items-center justify-center rounded-lg border px-2 py-1 font-mono text-[11px] font-semibold uppercase tracking-[0.1em] transition pointer-coarse:min-h-10 ${
+								uiState.paused
+									? "border-amber-300/70 bg-amber-300/20 text-amber-100"
+									: "border-[#324765] bg-[#162336] text-slate-100"
+							}`}
 						>
 							{uiState.paused ? "Resume" : "Pause"}
 						</button>
 						<button
 							type="button"
-							onClick={() => controlsRef.current?.reset()}
-							className="border border-[#324765] bg-[#162336] px-3 py-1.5 font-mono text-xs font-semibold uppercase tracking-[0.16em] text-slate-100 shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] transition hover:bg-[#1d3047]"
-						>
-							Reset
-						</button>
-						<button
-							type="button"
-							onClick={() => controlsRef.current?.hardDrop()}
-							className="border border-[#324765] bg-[#162336] px-3 py-1.5 font-mono text-xs font-semibold uppercase tracking-[0.16em] text-slate-100 shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] transition hover:bg-[#1d3047]"
-						>
-							Hard Drop
-						</button>
-						<button
-							type="button"
-							onClick={() => controlsRef.current?.holdPiece()}
-							className="border border-[#324765] bg-[#162336] px-3 py-1.5 font-mono text-xs font-semibold uppercase tracking-[0.16em] text-slate-100 shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] transition hover:bg-[#1d3047]"
+							onClick={(event) => {
+								event.currentTarget.blur();
+								controlsRef.current?.holdPiece();
+							}}
+							className="inline-flex min-h-9 items-center justify-center rounded-lg border border-[#324765] bg-[#162336] px-2 py-1 font-mono text-[11px] font-semibold uppercase tracking-[0.1em] text-slate-100 transition pointer-coarse:min-h-10"
 						>
 							Hold
 						</button>
+						<button
+							type="button"
+							onClick={(event) => {
+								event.currentTarget.blur();
+								controlsRef.current?.reset();
+							}}
+							className="inline-flex min-h-9 items-center justify-center rounded-lg border border-[#324765] bg-[#162336] px-2 py-1 font-mono text-[11px] font-semibold uppercase tracking-[0.1em] text-slate-100 transition pointer-coarse:min-h-10"
+						>
+							Reset
+						</button>
 					</div>
 				</div>
-				<div className="border-t border-[#1a2434] px-4 py-2 font-mono text-[11px] uppercase tracking-[0.18em] text-slate-400 sm:px-5">
-					Move with A / D or Left / Right. Rotate with W or Up. Soft drop with S or Down. Space hard drops.
+
+				{/* Desktop HUD */}
+				<div className="hidden @[900px]:block">
+					<div className="flex flex-wrap items-center gap-3 px-5 py-3">
+						<div className="mr-auto font-mono text-xs text-slate-400">
+							WASD or arrow keys for play. Buttons handle the rest.
+						</div>
+						<div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-[11px] uppercase tracking-[0.2em] text-slate-400">
+							<span className="tabular-nums">Score <span className="text-slate-100">{uiState.score}</span></span>
+							<span className="tabular-nums">Lines <span className="text-slate-100">{uiState.lines}</span></span>
+							<span className="tabular-nums">Level <span className="text-slate-100">{uiState.level}</span></span>
+							<span className="text-slate-200">{statusText}</span>
+							<button
+								type="button"
+								onClick={(event) => {
+									event.currentTarget.blur();
+									controlsRef.current?.toggleAutoplay();
+								}}
+								className={`border px-3 py-1.5 font-mono text-xs font-semibold uppercase tracking-[0.16em] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] transition ${
+									autoplay
+										? "border-lime-200 bg-lime-300 text-slate-950"
+										: "border-[#324765] bg-[#162336] text-slate-100 hover:bg-[#1d3047]"
+								}`}
+							>
+								{autoplay ? "Autoplay On" : "Autoplay Off"}
+							</button>
+							<button
+								type="button"
+								onClick={(event) => {
+									event.currentTarget.blur();
+									controlsRef.current?.togglePause();
+								}}
+								className="border border-[#324765] bg-[#162336] px-3 py-1.5 font-mono text-xs font-semibold uppercase tracking-[0.16em] text-slate-100 shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] transition hover:bg-[#1d3047]"
+							>
+								{uiState.paused ? "Resume" : "Pause"}
+							</button>
+							<button
+								type="button"
+								onClick={(event) => {
+									event.currentTarget.blur();
+									controlsRef.current?.reset();
+								}}
+								className="border border-[#324765] bg-[#162336] px-3 py-1.5 font-mono text-xs font-semibold uppercase tracking-[0.16em] text-slate-100 shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] transition hover:bg-[#1d3047]"
+							>
+								Reset
+							</button>
+							<button
+								type="button"
+								onClick={(event) => {
+									event.currentTarget.blur();
+									controlsRef.current?.hardDrop();
+								}}
+								className="border border-[#324765] bg-[#162336] px-3 py-1.5 font-mono text-xs font-semibold uppercase tracking-[0.16em] text-slate-100 shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] transition hover:bg-[#1d3047]"
+							>
+								Hard Drop
+							</button>
+							<button
+								type="button"
+								onClick={(event) => {
+									event.currentTarget.blur();
+									controlsRef.current?.holdPiece();
+								}}
+								className="border border-[#324765] bg-[#162336] px-3 py-1.5 font-mono text-xs font-semibold uppercase tracking-[0.16em] text-slate-100 shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] transition hover:bg-[#1d3047]"
+							>
+								Hold
+							</button>
+						</div>
+					</div>
+					<div className="border-t border-[#1a2434] px-5 py-2 font-mono text-[11px] uppercase tracking-[0.18em] text-slate-400">
+						Move with A / D or Left / Right. Rotate with W or Up. Soft drop with S or Down. Space hard drops.
+					</div>
 				</div>
 			</div>
 
-			<div className="relative h-[82vh] min-h-[600px] flex-1 bg-transparent">
+			<div
+				onPointerDown={handleStagePointerDown}
+				onPointerMove={handleStagePointerMove}
+				onPointerUp={handleStagePointerUp}
+				onPointerCancel={handleStagePointerCancel}
+				className="relative min-h-0 flex-1 touch-none overflow-hidden bg-transparent"
+			>
 				<div ref={hostRef} className="absolute inset-0 overflow-hidden" />
 
 				{status === "loading" ? (
@@ -1557,6 +1829,76 @@ export default function Tetris() {
 						Unable to initialize Phaser for Tetris.
 					</div>
 				) : null}
+			</div>
+
+			{/* Mobile tactile arcade controls */}
+			<div className="shrink-0 border-t border-[#263244] bg-[#07101b]/95 px-2.5 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] @[900px]:hidden">
+				<div className="mx-auto grid max-w-[440px] grid-cols-5 gap-1.5">
+					<button
+						type="button"
+						aria-label="Move left"
+						onPointerDown={(event) => {
+							event.preventDefault();
+							event.currentTarget.setPointerCapture(event.pointerId);
+							startHoldRepeat(() => controlsRef.current?.moveLeft());
+						}}
+						onPointerUp={stopHoldRepeat}
+						onPointerCancel={stopHoldRepeat}
+						className="flex min-h-11 items-center justify-center rounded-xl border border-[#324765] bg-[#162336] text-base font-bold text-slate-100 active:bg-[#223856] touch-manipulation"
+					>
+						◀
+					</button>
+					<button
+						type="button"
+						aria-label="Move right"
+						onPointerDown={(event) => {
+							event.preventDefault();
+							event.currentTarget.setPointerCapture(event.pointerId);
+							startHoldRepeat(() => controlsRef.current?.moveRight());
+						}}
+						onPointerUp={stopHoldRepeat}
+						onPointerCancel={stopHoldRepeat}
+						className="flex min-h-11 items-center justify-center rounded-xl border border-[#324765] bg-[#162336] text-base font-bold text-slate-100 active:bg-[#223856] touch-manipulation"
+					>
+						▶
+					</button>
+					<button
+						type="button"
+						aria-label="Rotate piece"
+						onPointerDown={(event) => {
+							event.preventDefault();
+							controlsRef.current?.rotate();
+						}}
+						className="flex min-h-11 items-center justify-center rounded-xl border border-purpleContrast/60 bg-purpleContrast/25 text-base font-bold text-wheat active:bg-purpleContrast/40 touch-manipulation"
+					>
+						↻
+					</button>
+					<button
+						type="button"
+						aria-label="Soft drop"
+						onPointerDown={(event) => {
+							event.preventDefault();
+							event.currentTarget.setPointerCapture(event.pointerId);
+							controlsRef.current?.setSoftDrop(true);
+						}}
+						onPointerUp={() => controlsRef.current?.setSoftDrop(false)}
+						onPointerCancel={() => controlsRef.current?.setSoftDrop(false)}
+						className="flex min-h-11 items-center justify-center rounded-xl border border-[#324765] bg-[#162336] text-base font-bold text-slate-100 active:bg-[#223856] touch-manipulation"
+					>
+						▼
+					</button>
+					<button
+						type="button"
+						aria-label="Hard drop"
+						onPointerDown={(event) => {
+							event.preventDefault();
+							controlsRef.current?.hardDrop();
+						}}
+						className="flex min-h-11 items-center justify-center rounded-xl border border-sky-400/50 bg-sky-400/20 text-base font-bold text-sky-100 active:bg-sky-400/35 touch-manipulation"
+					>
+						⤓
+					</button>
+				</div>
 			</div>
 		</div>
 	);
