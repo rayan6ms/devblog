@@ -421,40 +421,39 @@ body:has([data-not-found-page]) [data-site-chrome] {
 	}
 }
 
-@keyframes about-tile-parallax {
-	from {
-		transform: translate3d(0, var(--tile-y-from, 16px), 0)
-			rotate(calc(var(--tile-rotate, 0deg) - var(--tile-tilt, 3deg)));
+@keyframes about-tile-drift {
+	0% {
+		transform: translate3d(0, 0, 0) rotate(var(--tile-rotate, 0deg));
 	}
 
-	to {
-		transform: translate3d(0, var(--tile-y-to, -16px), 0)
-			rotate(calc(var(--tile-rotate, 0deg) + var(--tile-tilt, 3deg)));
+	33% {
+		transform: translate3d(var(--tile-dx-a, 18px), var(--tile-dy-a, -22px), 0)
+			rotate(calc(var(--tile-rotate, 0deg) + var(--tile-spin-a, 9deg)));
+	}
+
+	66% {
+		transform: translate3d(var(--tile-dx-b, -14px), var(--tile-dy-b, 16px), 0)
+			rotate(calc(var(--tile-rotate, 0deg) + var(--tile-spin-b, -7deg)));
+	}
+
+	100% {
+		transform: translate3d(0, 0, 0) rotate(var(--tile-rotate, 0deg));
 	}
 }
 
 .about-tile {
 	transform: rotate(var(--tile-rotate, 0deg));
+
+	@media (prefers-reduced-motion: no-preference) {
+		animation: about-tile-drift var(--tile-duration, 12s) ease-in-out
+			var(--tile-phase, 0s) infinite;
+	}
 }
 
 .about-tile-inner {
 	@media (prefers-reduced-motion: no-preference) {
 		animation: about-tile-in 0.55s cubic-bezier(0.16, 1, 0.3, 1)
 			var(--tile-delay, 0s) backwards;
-	}
-}
-
-@supports ((animation-timeline: view()) and (animation-range: entry)) {
-	.about-canvas {
-		view-timeline: --about-canvas block;
-	}
-
-	.about-tile {
-		@media (prefers-reduced-motion: no-preference) {
-			animation: about-tile-parallax linear both;
-			animation-timeline: --about-canvas;
-			animation-range: entry 0% exit 100%;
-		}
 	}
 }
 
