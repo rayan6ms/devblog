@@ -23,7 +23,14 @@ func Run(ctx context.Context, databaseURL string, out io.Writer) error {
 	if out == nil {
 		out = os.Stdout
 	}
-	pool, err := pgxpool.New(ctx, databaseURL)
+	cfg, err := pgxpool.ParseConfig(databaseURL)
+	if err != nil {
+		return fmt.Errorf("parse postgres URL for migrations: %w", err)
+	}
+	cfg.MaxConns = 1
+	cfg.MinConns = 0
+
+	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
 		return fmt.Errorf("connect postgres for migrations: %w", err)
 	}

@@ -1,6 +1,38 @@
 package store
 
-import "testing"
+import (
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+func TestApplyPoolConfigDefaults(t *testing.T) {
+	base, err := pgxpool.ParseConfig("postgres://user:pass@localhost:5432/devblog")
+	if err != nil {
+		t.Fatalf("parse base config: %v", err)
+	}
+
+	serverlessCfg := base.Copy()
+	applyPoolConfig(serverlessCfg, Options{Serverless: true})
+	if serverlessCfg.MaxConns != 2 || serverlessCfg.MinConns != 0 || serverlessCfg.MaxConnIdleTime != 15*time.Second {
+		t.Fatalf("unexpected serverless pool config: max=%d min=%d idle=%v",
+			serverlessCfg.MaxConns, serverlessCfg.MinConns, serverlessCfg.MaxConnIdleTime)
+	}
+
+	serverCfg := base.Copy()
+	applyPoolConfig(serverCfg, Options{})
+	if serverCfg.MaxConns != 8 || serverCfg.MinConns != 0 || serverCfg.MaxConnIdleTime != 2*time.Minute {
+		t.Fatalf("unexpected server pool config: max=%d min=%d idle=%v",
+			serverCfg.MaxConns, serverCfg.MinConns, serverCfg.MaxConnIdleTime)
+	}
+
+	cliCfg := base.Copy()
+	applyPoolConfig(cliCfg, Options{MaxConns: 1})
+	if cliCfg.MaxConns != 1 || cliCfg.MinConns != 0 {
+		t.Fatalf("unexpected cli pool config: max=%d min=%d", cliCfg.MaxConns, cliCfg.MinConns)
+	}
+}
 
 func TestSortRecentPostsUsesPublishDateFirst(t *testing.T) {
 	posts := []PostListItem{

@@ -33,23 +33,35 @@ type Store struct {
 	ownerEmail string
 }
 
-// New creates a Store connected to PostgreSQL.
+// Options tunes PostgreSQL connection pooling for long-lived servers, serverless functions, or CLI commands.
+type Options struct {
+	MaxConns   int32
+	Serverless bool
+	SkipPing   bool
+}
+
+// New creates a Store connected to PostgreSQL with default server pool settings.
 func New(ctx context.Context, databaseURL, ownerEmail string) (*Store, error) {
+	return NewWithOptions(ctx, databaseURL, ownerEmail, Options{})
+}
+
+// NewWithOptions creates a Store connected to PostgreSQL with explicit pool options.
+func NewWithOptions(ctx context.Context, databaseURL, ownerEmail string, opts Options) (*Store, error) {
 	cfg, err := pgxpool.ParseConfig(databaseURL)
 	if err != nil {
 		return nil, fmt.Errorf("parse database URL: %w", err)
 	}
-	cfg.MaxConns = 12
-	cfg.MinConns = 1
-	cfg.MaxConnLifetime = 30 * time.Minute
+	applyPoolConfig(cfg, opts)
 
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
 		return nil, fmt.Errorf("create pgx pool: %w", err)
 	}
-	if err := pool.Ping(ctx); err != nil {
-		pool.Close()
-		return nil, fmt.Errorf("ping postgres: %w", err)
+	if !opts.SkipPing {
+		if err := pingWithRetry(ctx, pool); err != nil {
+			pool.Close()
+			return nil, fmt.Errorf("ping postgres: %w", err)
+		}
 	}
 
 	return &Store{
@@ -57,6 +69,48 @@ func New(ctx context.Context, databaseURL, ownerEmail string) (*Store, error) {
 		cache:      cache.New(),
 		ownerEmail: ownerEmail,
 	}, nil
+}
+
+func applyPoolConfig(cfg *pgxpool.Config, opts Options) {
+	cfg.MinConns = 0
+	switch {
+	case opts.MaxConns > 0:
+		cfg.MaxConns = opts.MaxConns
+	case opts.Serverless:
+		cfg.MaxConns = 2
+	default:
+		cfg.MaxConns = 8
+	}
+	if opts.Serverless {
+		cfg.MaxConnIdleTime = 15 * time.Second
+		cfg.MaxConnLifetime = 5 * time.Minute
+		cfg.HealthCheckPeriod = 30 * time.Second
+	} else {
+		cfg.MaxConnIdleTime = 2 * time.Minute
+		cfg.MaxConnLifetime = 15 * time.Minute
+	}
+}
+
+func pingWithRetry(ctx context.Context, pool *pgxpool.Pool) error {
+	backoffs := []time.Duration{0, 250 * time.Millisecond, 600 * time.Millisecond}
+	var lastErr error
+	for _, wait := range backoffs {
+		if wait > 0 {
+			timer := time.NewTimer(wait)
+			select {
+			case <-ctx.Done():
+				timer.Stop()
+				return ctx.Err()
+			case <-timer.C:
+			}
+		}
+		err := pool.Ping(ctx)
+		if err == nil {
+			return nil
+		}
+		lastErr = err
+	}
+	return lastErr
 }
 
 // Close releases all database connections.
@@ -399,6 +453,7 @@ func (s *Store) FindUserProfile(ctx context.Context, profileKey, viewerID string
 	)
 
 	g, gctx := errgroup.WithContext(ctx)
+	g.SetLimit(2)
 	g.Go(func() error {
 		var qErr error
 		stats, qErr = s.getUserProfileStats(gctx, id)

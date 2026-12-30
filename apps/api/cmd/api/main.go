@@ -79,12 +79,13 @@ func runPublish(args []string) error {
 	fs := flag.NewFlagSet("publish", flag.ContinueOnError)
 	dryRun := fs.Bool("dry-run", false, "Validate bundle without uploading or writing to Postgres")
 	reupload := fs.Bool("reupload", false, "Ignore .uploaded.json cache and upload images fresh")
+	viaAPI := fs.Bool("via-api", false, "Upload images through live /api/upload using DEVBLOG_EMAIL and DEVBLOG_PASSWORD")
 	statusOverride := fs.String("status", "", "Override post status (draft|pending_review|published)")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
 	if fs.NArg() < 1 {
-		return errors.New("usage: api publish [--dry-run] [--reupload] [--status ...] <bundle-dir>")
+		return errors.New("usage: api publish [--dry-run] [--reupload] [--via-api] [--status ...] <bundle-dir>")
 	}
 
 	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
@@ -94,13 +95,20 @@ func runPublish(args []string) error {
 	if cfg.DatabaseURL == "" {
 		return errors.New("DATABASE_URL is required")
 	}
-	db, err := store.New(ctx, cfg.DatabaseURL, cfg.OwnerEmail)
+	db, err := store.NewWithOptions(ctx, cfg.DatabaseURL, cfg.OwnerEmail, store.Options{
+		MaxConns: 1,
+	})
 	if err != nil {
 		return err
 	}
 	defer db.Close()
 
-	media, err := storage.New(ctx, cfg)
+	var media storage.Store
+	if *viaAPI {
+		media, err = storage.NewAPIStore(cfg.SiteURL, os.Getenv("DEVBLOG_EMAIL"), os.Getenv("DEVBLOG_PASSWORD"))
+	} else {
+		media, err = storage.New(ctx, cfg)
+	}
 	if err != nil {
 		return err
 	}
@@ -131,12 +139,16 @@ func runServe() error {
 	var db *store.Store
 	if cfg.DatabaseURL != "" {
 		var err error
-		db, err = store.New(ctx, cfg.DatabaseURL, cfg.OwnerEmail)
+		db, err = store.NewWithOptions(ctx, cfg.DatabaseURL, cfg.OwnerEmail, store.Options{
+			MaxConns:   cfg.DBMaxConns,
+			Serverless: cfg.IsServerless,
+			SkipPing:   cfg.IsServerless,
+		})
 		if err != nil {
 			return fmt.Errorf("connect database: %w", err)
 		}
 		defer db.Close()
-		logger.Info("connected to PostgreSQL")
+		logger.Info("connected to PostgreSQL", "serverless", cfg.IsServerless)
 	} else {
 		logger.Warn("DATABASE_URL not set; starting API in degraded mode")
 	}

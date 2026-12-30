@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -31,6 +32,8 @@ type Config struct {
 	S3PublicBaseURL    string
 	CORSAllowedOrigins []string
 	SecureCookies      bool
+	IsServerless       bool
+	DBMaxConns         int32
 }
 
 // Load reads environment variables, optionally loading a local .env file
@@ -73,6 +76,14 @@ func Load() Config {
 		secureCookies = strings.EqualFold(raw, "true") || raw == "1"
 	}
 
+	isServerless := os.Getenv("VERCEL") != ""
+	var dbMaxConns int32
+	if raw := strings.TrimSpace(os.Getenv("DB_MAX_CONNS")); raw != "" {
+		if parsed, err := strconv.ParseInt(raw, 10, 32); err == nil && parsed > 0 {
+			dbMaxConns = int32(parsed)
+		}
+	}
+
 	return Config{
 		Port:               port,
 		DatabaseURL:        dbURL,
@@ -94,6 +105,8 @@ func Load() Config {
 		S3PublicBaseURL:    strings.TrimRight(strings.TrimSpace(os.Getenv("S3_PUBLIC_BASE_URL")), "/"),
 		CORSAllowedOrigins: corsOrigins,
 		SecureCookies:      secureCookies,
+		IsServerless:       isServerless,
+		DBMaxConns:         dbMaxConns,
 	}
 }
 

@@ -89,7 +89,7 @@ func Run(ctx context.Context, cfg config.Config, db *store.Store, media storage.
 	if out == nil {
 		out = os.Stdout
 	}
-	bundleDir, err := filepath.Abs(opts.BundleDir)
+	bundleDir, err := resolveBundleDir(opts.BundleDir)
 	if err != nil {
 		return fmt.Errorf("resolve bundle path: %w", err)
 	}
@@ -316,6 +316,23 @@ func Run(ctx context.Context, cfg config.Config, db *store.Store, media storage.
 
 	_, _ = fmt.Fprintf(out, "\nSaved post %q (status: %s)\nPreview: %s/post/%s\n", savedSlug, finalStatus, cfg.SiteURL, savedSlug) //nolint:errcheck // CLI progress output
 	return nil
+}
+
+func resolveBundleDir(raw string) (string, error) {
+	candidates := []string{raw}
+	if !filepath.IsAbs(raw) {
+		candidates = append(candidates, filepath.Join("..", "..", raw))
+	}
+	for _, candidate := range candidates {
+		abs, err := filepath.Abs(candidate)
+		if err != nil {
+			continue
+		}
+		if _, statErr := os.Stat(filepath.Join(abs, "post.json")); statErr == nil {
+			return abs, nil
+		}
+	}
+	return filepath.Abs(raw)
 }
 
 func isRemoteURL(v string) bool {
