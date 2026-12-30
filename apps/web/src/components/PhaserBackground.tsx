@@ -4,7 +4,6 @@ import { type ReactElement, useEffect, useRef } from "react";
 
 const CELL_SIZE = 20;
 const NOISE_SCALE = 0.002;
-const FADE_ALPHA = 25 / 255;
 const FRAME_INTERVAL_MS = 1000 / 30;
 const PERLIN_YWRAPB = 4;
 const PERLIN_YWRAP = 1 << PERLIN_YWRAPB;
@@ -110,48 +109,38 @@ class PerlinNoise {
 	}
 }
 
-function getRandomColor(): RGBColor {
-	return {
-		r: Math.random() * 255,
-		g: Math.random() * 255,
-		b: Math.random() * 255,
-	};
-}
-
-function colorDistance(c1: RGBColor, c2: RGBColor): number {
-	const rDiff = c1.r - c2.r;
-	const gDiff = c1.g - c2.g;
-	const bDiff = c1.b - c2.b;
-
-	return Math.sqrt(rDiff * rDiff + gDiff * gDiff + bDiff * bDiff);
-}
+// Curated dark editorial palettes anchored to devblog's darkBg / purpleContrast / wheat identity
+const CURATED_PALETTES: Palette[] = [
+	{
+		baseColor: { r: 20, g: 23, b: 28 },
+		secondColor: { r: 34, g: 37, b: 52 },
+		thirdColor: { r: 72, g: 58, b: 162 },
+		fourthColor: { r: 103, g: 79, b: 248 },
+	},
+	{
+		baseColor: { r: 18, g: 22, b: 28 },
+		secondColor: { r: 32, g: 40, b: 58 },
+		thirdColor: { r: 58, g: 74, b: 138 },
+		fourthColor: { r: 103, g: 79, b: 248 },
+	},
+	{
+		baseColor: { r: 22, g: 22, b: 28 },
+		secondColor: { r: 44, g: 38, b: 62 },
+		thirdColor: { r: 92, g: 64, b: 158 },
+		fourthColor: { r: 146, g: 112, b: 214 },
+	},
+	{
+		baseColor: { r: 20, g: 23, b: 26 },
+		secondColor: { r: 36, g: 44, b: 52 },
+		thirdColor: { r: 64, g: 72, b: 118 },
+		fourthColor: { r: 114, g: 98, b: 218 },
+	},
+];
 
 function selectColors(): Palette {
-	const base = getRandomColor();
-	let second = getRandomColor();
-	let third = getRandomColor();
-	let fourth = getRandomColor();
-
-	while (colorDistance(base, second) < 50) {
-		second = getRandomColor();
-	}
-	while (colorDistance(base, third) < 50 || colorDistance(second, third) < 50) {
-		third = getRandomColor();
-	}
-	while (
-		colorDistance(base, fourth) < 50 ||
-		colorDistance(second, fourth) < 50 ||
-		colorDistance(third, fourth) < 50
-	) {
-		fourth = getRandomColor();
-	}
-
-	return {
-		baseColor: base,
-		secondColor: second,
-		thirdColor: third,
-		fourthColor: fourth,
-	};
+	return CURATED_PALETTES[
+		Math.floor(Math.random() * CURATED_PALETTES.length)
+	] ?? CURATED_PALETTES[0];
 }
 
 function mapValue(
@@ -300,12 +289,8 @@ export default function PhaserBackground(): ReactElement {
 			context.imageSmoothingEnabled = false;
 		};
 
-		const renderFrame = (fade: boolean) => {
+		const renderFrame = () => {
 			context.imageSmoothingEnabled = false;
-			if (fade) {
-				context.fillStyle = `rgba(255, 255, 255, ${FADE_ALPHA})`;
-				context.fillRect(0, 0, size.width, size.height);
-			}
 			drawGrid(surface, frameTime, palette, noise);
 			context.drawImage(
 				surface.canvas,
@@ -328,7 +313,7 @@ export default function PhaserBackground(): ReactElement {
 			rafId = requestAnimationFrame(tick);
 			if (now - lastDraw < FRAME_INTERVAL_MS) return;
 			lastDraw = now;
-			renderFrame(true);
+			renderFrame();
 		};
 
 		const startLoop = () => {
@@ -339,7 +324,7 @@ export default function PhaserBackground(): ReactElement {
 
 		const handleResize = () => {
 			syncCanvasSize();
-			renderFrame(false);
+			renderFrame();
 		};
 
 		const handleVisibility = () => {
@@ -359,7 +344,7 @@ export default function PhaserBackground(): ReactElement {
 		};
 
 		syncCanvasSize();
-		renderFrame(false);
+		renderFrame();
 		startLoop();
 
 		window.addEventListener("resize", handleResize, { passive: true });

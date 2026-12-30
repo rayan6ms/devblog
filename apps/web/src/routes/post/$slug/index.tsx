@@ -126,7 +126,7 @@ function PostPage() {
 											{relatedPosts.map((item) => (
 												<article
 													key={item.id}
-													className="min-w-0 overflow-hidden rounded-[24px] border border-zinc-700/50 bg-darkBg/45"
+													className="group min-w-0 overflow-hidden rounded-[24px] border border-zinc-700/50 bg-darkBg/45 transition-colors hover:border-zinc-600/80"
 												>
 													<LocalizedLink
 														href={`/post/${item.slug}`}
@@ -138,7 +138,7 @@ function PostPage() {
 																alt={item.thumbnailAlt}
 																loading="lazy"
 																decoding="async"
-																className="aspect-[16/10] w-full object-cover transition-transform duration-700 hover:scale-105"
+																className="aspect-[16/10] w-full object-cover transition-transform duration-300 ease-out group-hover:scale-[1.03] motion-reduce:transition-none motion-reduce:group-hover:scale-100"
 															/>
 														) : null}
 													</LocalizedLink>

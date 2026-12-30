@@ -1,5 +1,6 @@
 "use client";
 
+import type { CSSProperties } from "react";
 import { useEffect, useMemo, useState } from "react";
 import { FaArrowRight, FaEye, FaPause, FaPlay } from "react-icons/fa6";
 import slugify from "slugify";
@@ -24,24 +25,9 @@ function formatViews(views: number) {
 export default function Accordion({ posts }: AccordionProps) {
 	const { locale, messages } = useI18n();
 	const [activePanel, setActivePanel] = useState(0);
-	const [windowWidth, setWindowWidth] = useState(0);
 	const [isHoverOrFocusPaused, setIsHoverOrFocusPaused] = useState(false);
 	const [isUserPaused, setIsUserPaused] = useState(false);
 	const [prefersReducedMotion, setPrefersReducedMotion] = useState(false);
-	const isMobile = windowWidth > 0 && windowWidth < 960;
-
-	useEffect(() => {
-		const handleResize = () => {
-			setWindowWidth(window.innerWidth);
-		};
-
-		handleResize();
-		window.addEventListener("resize", handleResize);
-
-		return () => {
-			window.removeEventListener("resize", handleResize);
-		};
-	}, []);
 
 	useEffect(() => {
 		const mediaQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -55,10 +41,7 @@ export default function Accordion({ posts }: AccordionProps) {
 		};
 	}, []);
 
-	const visiblePosts = useMemo(() => {
-		const maxPanels = windowWidth > 0 && windowWidth < 1280 ? 5 : 7;
-		return posts.slice(0, maxPanels);
-	}, [posts, windowWidth]);
+	const visiblePosts = useMemo(() => posts.slice(0, 5), [posts]);
 	const currentPanel =
 		visiblePosts.length === 0
 			? 0
@@ -84,17 +67,14 @@ export default function Accordion({ posts }: AccordionProps) {
 		return null;
 	}
 
-	const trackStyle = isMobile
-		? {
-				gridTemplateRows: visiblePosts
-					.map((_, index) => (index === currentPanel ? "3.4fr" : "1fr"))
-					.join(" "),
-			}
-		: {
-				gridTemplateColumns: visiblePosts
-					.map((_, index) => (index === currentPanel ? "3.4fr" : "1fr"))
-					.join(" "),
-			};
+	const trackPattern = visiblePosts
+		.map((_, index) => (index === currentPanel ? "3.4fr" : "1fr"))
+		.join(" ");
+
+	const trackStyle = {
+		"--accordion-cols": trackPattern,
+		"--accordion-rows": trackPattern,
+	} as CSSProperties;
 
 	return (
 		<div
@@ -104,9 +84,7 @@ export default function Accordion({ posts }: AccordionProps) {
 			onBlurCapture={() => setIsHoverOrFocusPaused(false)}
 		>
 			<div
-				className={`grid gap-4 transition-[grid-template-columns,grid-template-rows] duration-500 ease-out motion-reduce:transition-none ${
-					isMobile ? "h-[720px] grid-cols-1" : "h-[520px]"
-				}`}
+				className="grid h-[720px] grid-cols-1 grid-rows-[var(--accordion-rows)] gap-4 transition-[grid-template-columns,grid-template-rows] duration-500 ease-out motion-reduce:transition-none lg:h-[520px] lg:grid-cols-[var(--accordion-cols)] lg:grid-rows-1"
 				style={trackStyle}
 			>
 				{visiblePosts.map((post, index) => {

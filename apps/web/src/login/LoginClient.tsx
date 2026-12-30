@@ -297,13 +297,16 @@ export default function LoginForm({ oauthError, returnTo }: LoginFormProps) {
 							{(isSubmitting) => (
 								<button
 									type="submit"
-									className="flex w-full items-center justify-center gap-3 rounded-2xl border border-zinc-600/70 bg-purpleContrast px-4 py-3 text-sm font-semibold text-white transition-all hover:bg-purpleContrast/85 disabled:cursor-not-allowed disabled:bg-zinc-700/70 disabled:text-zinc-400"
+									className="flex w-full items-center justify-center gap-3 rounded-2xl border border-zinc-600/70 bg-purpleContrast px-4 py-3 text-sm font-semibold text-white transition-colors hover:bg-purpleContrast/85 disabled:cursor-not-allowed disabled:bg-zinc-700/70 disabled:text-zinc-400"
 									disabled={isSubmitting}
 								>
 									{isSubmitting ? (
-										<FaSpinner className="animate-spin text-lg" />
+										<FaSpinner
+											aria-hidden="true"
+											className="animate-spin text-lg motion-reduce:animate-none"
+										/>
 									) : (
-										<FaArrowRight className="text-lg" />
+										<FaArrowRight aria-hidden="true" className="text-lg" />
 									)}
 									{messages.login.title}
 								</button>

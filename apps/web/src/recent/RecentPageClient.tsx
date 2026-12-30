@@ -116,7 +116,7 @@ function RecentPostCard({ post }: { post: IPost }) {
 					src={post.image}
 					alt={post.imageAlt}
 					quality={90}
-					className="object-cover transition-transform duration-500 group-hover:scale-105"
+					className="object-cover transition-transform duration-300 ease-out group-hover:scale-[1.03] motion-reduce:transition-none motion-reduce:group-hover:scale-100"
 					sizes="(max-width: 768px) 100vw, (max-width: 1280px) 50vw, 33vw"
 				/>
 			</LocalizedLink>
@@ -290,7 +290,7 @@ export default function RecentPageClient({
 									src={spotlightPost.image}
 									alt={spotlightPost.imageAlt}
 									quality={90}
-									className="object-cover transition-transform duration-700 group-hover:scale-105"
+									className="object-cover transition-transform duration-300 ease-out group-hover:scale-[1.03] motion-reduce:transition-none motion-reduce:group-hover:scale-100"
 									sizes="(max-width: 1024px) 100vw, 60vw"
 								/>
 							</LocalizedLink>

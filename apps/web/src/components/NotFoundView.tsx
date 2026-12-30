@@ -40,7 +40,7 @@ export default function NotFound() {
 				</p>
 				<LocalizedLink
 					href="/"
-					className="mt-6 inline-flex items-center justify-center rounded-full border border-blue-400/40 bg-blue-500 px-6 py-3 text-sm font-semibold text-zinc-100 shadow-lg shadow-zinc-950/25 transition-colors duration-200 hover:bg-blue-600 sm:text-base"
+					className="mt-6 inline-flex items-center justify-center rounded-full border border-purpleContrast/60 bg-purpleContrast px-6 py-3 text-sm font-semibold text-white shadow-lg shadow-zinc-950/25 transition-colors duration-200 hover:bg-purpleContrast/90 sm:text-base"
 				>
 					{messages.notFound.backHome}
 				</LocalizedLink>

@@ -31,37 +31,26 @@ export default function HamburgerMenu({
 			aria-expanded={isMenuOpen}
 			aria-controls={controlsId}
 		>
-			<svg
-				className="h-5 w-5 fill-current"
-				viewBox="0 0 100 100"
+			<span
 				aria-hidden="true"
-				focusable="false"
+				className="relative flex h-3.5 w-4 flex-col justify-between"
 			>
-				<rect
-					className={`transition-transform duration-300 ${isMenuOpen ? "translate-y-0 translate-x-[39px] rotate-45" : ""}`}
-					width="80"
-					height="10"
-					x="10"
-					y="25"
-					rx="5"
+				<span
+					className={`block h-[2px] w-full origin-center rounded-full bg-current transition-transform duration-200 ease-out motion-reduce:transition-none ${
+						isMenuOpen ? "translate-y-[6px] rotate-45" : ""
+					}`}
 				/>
-				<rect
-					className={`transition-transform duration-400 ${isMenuOpen ? "opacity-0" : ""}`}
-					width="80"
-					height="10"
-					x="10"
-					y="45"
-					rx="5"
+				<span
+					className={`block h-[2px] w-full origin-center rounded-full bg-current transition-[transform,opacity] duration-200 ease-out motion-reduce:transition-none ${
+						isMenuOpen ? "scale-x-0 opacity-0" : "scale-x-100 opacity-100"
+					}`}
 				/>
-				<rect
-					className={`transition-transform duration-300 ${isMenuOpen ? "translate-y-[41px] -translate-x-[34px] -rotate-45" : ""}`}
-					width="80"
-					height="10"
-					x="10"
-					y="65"
-					rx="5"
+				<span
+					className={`block h-[2px] w-full origin-center rounded-full bg-current transition-transform duration-200 ease-out motion-reduce:transition-none ${
+						isMenuOpen ? "-translate-y-[6px] -rotate-45" : ""
+					}`}
 				/>
-			</svg>
+			</span>
 		</button>
 	);
 }

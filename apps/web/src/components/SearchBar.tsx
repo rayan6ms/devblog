@@ -228,7 +228,7 @@ export default function SearchBar({
 				</div>
 
 				{hasSuggestions ? (
-					<div className="absolute inset-x-0 top-[calc(100%+0.5rem)] z-20 overflow-hidden rounded-2xl border border-zinc-700/70 bg-lessDarkBg shadow-2xl shadow-black/50">
+					<div className="animate-menu-in absolute inset-x-0 top-[calc(100%+0.5rem)] z-20 overflow-hidden rounded-2xl border border-zinc-700/70 bg-lessDarkBg shadow-2xl shadow-black/50">
 						<ul
 							id={listboxId}
 							role="listbox"
@@ -340,7 +340,7 @@ export default function SearchBar({
 			</div>
 
 			{hasSuggestions ? (
-				<div className="absolute right-0 top-[calc(100%+0.75rem)] z-[90] w-full overflow-hidden rounded-[22px] border border-zinc-700/60 bg-lessDarkBg/98 shadow-2xl shadow-zinc-950/40">
+				<div className="animate-menu-in absolute right-0 top-[calc(100%+0.75rem)] z-[90] w-full origin-top-right overflow-hidden rounded-[22px] border border-zinc-700/60 bg-lessDarkBg/98 shadow-2xl shadow-zinc-950/40">
 					<ul
 						id={listboxId}
 						role="listbox"

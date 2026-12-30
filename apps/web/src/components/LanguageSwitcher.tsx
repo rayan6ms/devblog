@@ -112,7 +112,10 @@ export default function LanguageSwitcher({
 				aria-haspopup="menu"
 				aria-controls={menuId}
 			>
-				<FaGlobe className="h-4 w-4 text-wheat transition-colors ease-in-out group-hover:text-purpleContrast" />
+				<FaGlobe
+					aria-hidden="true"
+					className="h-4 w-4 text-wheat transition-colors ease-in-out group-hover:text-purpleContrast"
+				/>
 			</button>
 
 			{isOpen ? (
@@ -123,7 +126,7 @@ export default function LanguageSwitcher({
 					aria-orientation="vertical"
 					aria-label={messages.language.menuTitle}
 					style={menuPosition ?? undefined}
-					className={`fixed z-[95] w-[min(15rem,calc(100vw-1.5rem))] overflow-hidden rounded-[20px] border border-zinc-700/70 bg-lessDarkBg/95 shadow-2xl shadow-black/35 backdrop-blur-xl ${menuPosition ? "" : "invisible"}`}
+					className={`animate-menu-in fixed z-[95] w-[min(15rem,calc(100vw-1.5rem))] origin-top-right overflow-hidden rounded-[20px] border border-zinc-700/70 bg-lessDarkBg/95 shadow-2xl shadow-black/35 backdrop-blur-xl ${menuPosition ? "" : "invisible"}`}
 				>
 					<div className="pointer-events-none absolute inset-0 overflow-hidden">
 						<div className="absolute -right-8 top-0 h-24 w-24 rounded-full bg-purpleContrast/12 blur-3xl" />
@@ -157,7 +160,7 @@ export default function LanguageSwitcher({
 												{ scroll: false },
 											);
 										}}
-										className={`flex w-full items-center justify-between gap-3 rounded-2xl border px-3 py-2.5 text-left transition-all duration-200 focus-visible:outline-none ${
+										className={`flex w-full items-center justify-between gap-3 rounded-2xl border px-3 py-2.5 text-left transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purpleContrast/70 ${
 											isActive
 												? "border-purpleContrast/35 bg-purpleContrast/12"
 												: "border-transparent hover:border-zinc-600/70 hover:bg-greyBg/85 focus-visible:border-zinc-500/80 focus-visible:bg-greyBg/85"
@@ -173,7 +176,7 @@ export default function LanguageSwitcher({
 										</div>
 										<span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-zinc-700/70 bg-darkBg/80 text-zinc-200">
 											{isActive ? (
-												<FaCheck className="text-xs text-wheat" />
+												<FaCheck aria-hidden="true" className="text-xs text-wheat" />
 											) : null}
 										</span>
 									</button>

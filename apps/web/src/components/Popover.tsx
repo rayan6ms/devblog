@@ -191,7 +191,7 @@ export default function Popover({
 			{isOpen && (
 				<div
 					id={menuId}
-					className="absolute right-0 z-20 mt-2 w-[15.5rem] origin-top-right overflow-hidden rounded-[20px] border border-zinc-700/70 bg-lessDarkBg/95 shadow-2xl shadow-black/35 backdrop-blur-xl"
+					className="animate-menu-in absolute right-0 z-20 mt-2 w-[15.5rem] origin-top-right overflow-hidden rounded-[20px] border border-zinc-700/70 bg-lessDarkBg/95 shadow-2xl shadow-black/35 backdrop-blur-xl"
 					role="menu"
 					aria-orientation="vertical"
 					aria-label={messages.popover.aria}

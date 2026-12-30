@@ -58,7 +58,7 @@ export default function Comment({ author, postedAt, score, text }: PostComment) 
 						</div>
 					)}
 					<div className="min-w-0">
-						<p className="break-words text-lg font-semibold text-zinc-100 transition-all ease-in-out hover:text-purpleContrast">
+						<p className="break-words text-lg font-semibold text-zinc-100 transition-colors hover:text-purpleContrast">
 							{formattedAuthor(author.name)}
 						</p>
 						<p className="flex gap-1 text-sm text-zinc-400">

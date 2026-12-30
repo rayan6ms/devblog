@@ -19,11 +19,11 @@ function SocialLinkItem({ link }: { link: SocialLink }) {
 	return (
 		<a
 			href={link.url}
-			className={`flex items-center gap-3 rounded-2xl border px-4 py-3 text-sm text-zinc-100 transition-all duration-300 ${link.bgColor} ${link.hoverBgColor}`}
+			className={`flex items-center gap-3 rounded-2xl border px-4 py-3 text-sm text-zinc-100 transition-colors duration-200 ${link.bgColor} ${link.hoverBgColor}`}
 			target="_blank"
 			rel="noopener noreferrer"
 		>
-			<Icon className="text-base" />
+			<Icon aria-hidden="true" className="text-base" />
 			<span>{link.provider}</span>
 		</a>
 	);
