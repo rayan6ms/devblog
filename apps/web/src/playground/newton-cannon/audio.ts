@@ -99,3 +99,25 @@ export function playOrbitSound(enabled: boolean) {
 	osc.start(now);
 	osc.stop(now + 0.25);
 }
+
+export function playDiscoverySound(enabled: boolean) {
+	if (!enabled) return;
+	const ctx = getCtx();
+	if (!ctx) return;
+
+	const now = ctx.currentTime;
+	const notes = [523.25, 659.25, 783.99, 1046.5];
+	notes.forEach((freq, index) => {
+		const osc = ctx.createOscillator();
+		const gain = ctx.createGain();
+		osc.type = "triangle";
+		const start = now + index * 0.065;
+		osc.frequency.setValueAtTime(freq, start);
+		gain.gain.setValueAtTime(0.075, start);
+		gain.gain.exponentialRampToValueAtTime(0.001, start + 0.3);
+		osc.connect(gain);
+		gain.connect(ctx.destination);
+		osc.start(start);
+		osc.stop(start + 0.31);
+	});
+}
