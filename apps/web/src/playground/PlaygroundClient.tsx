@@ -151,6 +151,7 @@ const games: Game[] = [
 		id: "pacman",
 		img: "playground/pacman.png",
 		mode: "play",
+		mobileSupport: "playable",
 		importer: () => import("./pacman/Pacman"),
 	},
 	{
