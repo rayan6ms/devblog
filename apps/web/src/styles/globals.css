@@ -588,8 +588,86 @@ dialog::backdrop {
 	}
 }
 
+/* Smooth upward-expanding language tray inside MobileNavDrawer */
+.drawer-lang-tray {
+	display: grid;
+	grid-template-rows: 0fr;
+	opacity: 0;
+	visibility: hidden;
+	transition-property: grid-template-rows, opacity, visibility;
+	transition-duration: 0.2s, 0.16s, 0.2s;
+	transition-timing-function: cubic-bezier(0.4, 0, 1, 1);
+}
+
+.drawer-lang-tray[data-open="true"] {
+	grid-template-rows: 1fr;
+	opacity: 1;
+	visibility: visible;
+	transition-duration: 0.28s, 0.22s, 0s;
+	transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.drawer-lang-tray__inner {
+	overflow: hidden;
+	min-height: 0;
+}
+
+.drawer-lang-tray__content {
+	transform: translateY(8px);
+	transition: transform 0.2s cubic-bezier(0.4, 0, 1, 1);
+}
+
+.drawer-lang-tray[data-open="true"] .drawer-lang-tray__content {
+	transform: translateY(0);
+	transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.drawer-lang-tray__item {
+	opacity: 0;
+	transform: translateY(6px);
+	transition:
+		opacity 0.15s ease-out,
+		transform 0.18s cubic-bezier(0.4, 0, 1, 1),
+		background-color 0.15s ease,
+		color 0.15s ease;
+}
+
+.drawer-lang-tray[data-open="true"] .drawer-lang-tray__item {
+	opacity: 1;
+	transform: translateY(0);
+	transition:
+		opacity 0.22s ease-out var(--lang-delay, 0ms),
+		transform 0.28s cubic-bezier(0.16, 1, 0.3, 1) var(--lang-delay, 0ms),
+		background-color 0.15s ease,
+		color 0.15s ease;
+}
+
 @media (prefers-reduced-motion: reduce) {
 	html {
 		scroll-behavior: auto;
+	}
+
+	.drawer-lang-tray {
+		transition:
+			opacity 0.12s ease,
+			visibility 0.12s ease;
+	}
+
+	.drawer-lang-tray[data-open="true"] {
+		transition:
+			opacity 0.12s ease,
+			visibility 0s;
+	}
+
+	.drawer-lang-tray__content,
+	.drawer-lang-tray__item {
+		transform: none;
+		transition:
+			background-color 0.15s ease,
+			color 0.15s ease;
+	}
+
+	.drawer-lang-tray__item {
+		opacity: 1;
 	}
 }

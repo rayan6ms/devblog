@@ -1,4 +1,5 @@
 import {
+	type CSSProperties,
 	useCallback,
 	useEffect,
 	useId,
@@ -8,8 +9,8 @@ import {
 import {
 	FaArrowRightFromBracket,
 	FaCheck,
-	FaChevronDown,
 	FaChevronRight,
+	FaChevronUp,
 	FaCircleInfo,
 	FaClock,
 	FaFire,
@@ -437,93 +438,116 @@ export default function MobileNavDrawer({
 								</LocalizedLink>
 							)}
 						</div>
-
-						{/* Inline language picker (stays cleanly inside the dialog top layer) */}
-						{isLangOpen ? (
-							<div
-								id={langListId}
-								role="menu"
-								aria-label={messages.language.menuTitle}
-								className="mt-3 rounded-2xl border border-zinc-800 bg-darkBg/80 p-1.5"
-							>
-								<div className="grid grid-cols-2 gap-1">
-									{localeOptions.map((option) => {
-										const isActive = option.value === locale;
-										return (
-											<button
-												key={option.value}
-												type="button"
-												role="menuitemradio"
-												aria-checked={isActive}
-												onClick={() => {
-													setIsLangOpen(false);
-													const currentQuery =
-														typeof window !== "undefined"
-															? window.location.search.replace(/^\?/, "")
-															: "";
-													replaceWithLocale(
-														currentQuery ? `?${currentQuery}` : "?",
-														option.value,
-														{ scroll: false },
-													);
-												}}
-												className={`flex items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-xs font-medium transition-colors ${
-													isActive
-														? "bg-purpleContrast/18 text-wheat ring-1 ring-inset ring-purpleContrast/40"
-														: "text-zinc-300 hover:bg-greyBg/85 hover:text-wheat"
-												}`}
-											>
-												<span className="truncate">{option.label}</span>
-												{isActive ? (
-													<FaCheck className="h-3 w-3 shrink-0 text-purpleContrast" aria-hidden="true" />
-												) : null}
-											</button>
-										);
-									})}
-								</div>
-							</div>
-						) : null}
 					</div>
 
-					{/* Sticky footer: social links + language toggle */}
-					<div className="mt-auto flex items-center justify-between gap-2 border-t border-zinc-800/80 bg-darkBg/40 px-4 py-3">
-						<div className="flex items-center gap-1.5">
-							{SOCIAL_LINKS.map(({ Icon, href, label }) => (
-								<a
-									key={href}
-									href={href}
-									target="_blank"
-									rel="noreferrer"
-									aria-label={label}
-									title={label}
-									className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-zinc-800 bg-greyBg/60 text-zinc-300 transition-colors hover:border-zinc-600 hover:bg-greyBg hover:text-wheat"
-								>
-									<Icon className="h-4 w-4" aria-hidden="true" />
-								</a>
-							))}
+					{/* Sticky footer: upward-expanding language tray + bottom bar */}
+					<div className="mt-auto border-t border-zinc-800/80 bg-darkBg/45">
+						<div
+							id={langListId}
+							role="menu"
+							aria-label={messages.language.menuTitle}
+							aria-hidden={!isLangOpen || undefined}
+							inert={!isLangOpen || undefined}
+							data-open={isLangOpen ? "true" : undefined}
+							className="drawer-lang-tray"
+						>
+							<div className="drawer-lang-tray__inner">
+								<div className="drawer-lang-tray__content border-b border-zinc-800/80 px-4 pb-3 pt-3">
+									<p className="mb-2 px-1 text-[11px] font-semibold uppercase tracking-[0.16em] text-zinc-500">
+										{messages.language.menuTitle}
+									</p>
+									<div className="grid grid-cols-2 gap-1 rounded-2xl border border-zinc-800/90 bg-lessDarkBg/85 p-1.5">
+										{localeOptions.map((option, index) => {
+											const isActive = option.value === locale;
+											return (
+												<button
+													key={option.value}
+													type="button"
+													role="menuitemradio"
+													aria-checked={isActive}
+													tabIndex={isLangOpen ? undefined : -1}
+													style={
+														{
+															"--lang-delay": `${Math.min(index * 16, 96)}ms`,
+														} as CSSProperties
+													}
+													onClick={() => {
+														setIsLangOpen(false);
+														const currentQuery =
+															typeof window !== "undefined"
+																? window.location.search.replace(/^\?/, "")
+																: "";
+														replaceWithLocale(
+															currentQuery ? `?${currentQuery}` : "?",
+															option.value,
+															{ scroll: false },
+														);
+													}}
+													className={`drawer-lang-tray__item flex items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-xs font-medium ${
+														isActive
+															? "bg-purpleContrast/18 text-wheat ring-1 ring-inset ring-purpleContrast/40"
+															: "text-zinc-300 hover:bg-greyBg/85 hover:text-wheat"
+													}`}
+												>
+													<span className="truncate">{option.label}</span>
+													{isActive ? (
+														<FaCheck
+															className="h-3 w-3 shrink-0 text-purpleContrast"
+															aria-hidden="true"
+														/>
+													) : null}
+												</button>
+											);
+										})}
+									</div>
+								</div>
+							</div>
 						</div>
 
-						<button
-							type="button"
-							onClick={() => setIsLangOpen((current) => !current)}
-							aria-expanded={isLangOpen}
-							aria-controls={langListId}
-							aria-label={messages.language.ariaLabel}
-							className={`inline-flex h-9 items-center gap-2 rounded-xl border px-3 text-xs font-semibold uppercase tracking-[0.12em] transition-colors ${
-								isLangOpen
-									? "border-purpleContrast/50 bg-purpleContrast/15 text-wheat"
-									: "border-zinc-800 bg-greyBg/60 text-zinc-300 hover:border-zinc-600 hover:text-wheat"
-							}`}
-						>
-							<FaGlobe className="h-3.5 w-3.5 text-zinc-400" aria-hidden="true" />
-							<span>{activeLocaleOption?.shortLabel ?? locale}</span>
-							<FaChevronDown
-								className={`h-2.5 w-2.5 text-zinc-400 transition-transform ${
-									isLangOpen ? "rotate-180" : ""
+						<div className="flex items-center justify-between gap-2 px-4 py-3">
+							<div className="flex items-center gap-1.5">
+								{SOCIAL_LINKS.map(({ Icon, href, label }) => (
+									<a
+										key={href}
+										href={href}
+										target="_blank"
+										rel="noreferrer"
+										aria-label={label}
+										title={label}
+										className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-zinc-800 bg-greyBg/60 text-zinc-300 transition-colors hover:border-zinc-600 hover:bg-greyBg hover:text-wheat"
+									>
+										<Icon className="h-4 w-4" aria-hidden="true" />
+									</a>
+								))}
+							</div>
+
+							<button
+								type="button"
+								onClick={() => setIsLangOpen((current) => !current)}
+								aria-expanded={isLangOpen}
+								aria-controls={langListId}
+								aria-label={messages.language.ariaLabel}
+								className={`inline-flex h-9 items-center gap-2 rounded-xl border px-3 text-xs font-semibold uppercase tracking-[0.12em] transition-colors ${
+									isLangOpen
+										? "border-purpleContrast/50 bg-purpleContrast/15 text-wheat"
+										: "border-zinc-800 bg-greyBg/60 text-zinc-300 hover:border-zinc-600 hover:text-wheat"
 								}`}
-								aria-hidden="true"
-							/>
-						</button>
+							>
+								<FaGlobe
+									className={`h-3.5 w-3.5 transition-colors ${
+										isLangOpen ? "text-purpleContrast" : "text-zinc-400"
+									}`}
+									aria-hidden="true"
+								/>
+								<span>{activeLocaleOption?.shortLabel ?? locale}</span>
+								<FaChevronUp
+									className={`h-2.5 w-2.5 text-zinc-400 transition-transform duration-250 ease-out motion-reduce:transition-none ${
+										isLangOpen ? "rotate-180" : ""
+									}`}
+									aria-hidden="true"
+								/>
+							</button>
+						</div>
 					</div>
 				</nav>
 			</div>
