@@ -36,10 +36,13 @@ type GameId =
 	| "flappyBird"
 	| "labyrinthExplorer";
 
+type MobileSupport = "playable" | "view-only";
+
 type GameBase = {
 	id: GameId;
 	img: string;
 	importer: Importer;
+	mobileSupport?: MobileSupport;
 };
 
 type PlayableGame = GameBase & { mode: "play" };
@@ -52,6 +55,7 @@ const games: Game[] = [
 		id: "chess",
 		img: "playground/chess.png",
 		mode: "play",
+		mobileSupport: "playable",
 		importer: () => import("./chess/ChessPhaser"),
 	},
 	{
@@ -446,8 +450,8 @@ const Playground: React.FC = () => {
 		let stableSince = 0;
 		let lastSignature = "";
 		let attempts = 0;
-		const MIN_VIEWPORT_WIDTH = 320;
-		const MIN_VIEWPORT_HEIGHT = 240;
+		const MIN_VIEWPORT_WIDTH = 240;
+		const MIN_VIEWPORT_HEIGHT = 180;
 		const STABLE_FOR_MS = 160;
 
 		const stopObserving = () => {
@@ -675,22 +679,12 @@ const Playground: React.FC = () => {
 				isOpen={isOpen}
 				onClose={closeGame}
 				ariaLabelledBy="game-title"
-				className={
-					isMobileViewport
-						? "max-w-[1600px]"
-						: "max-w-[min(96vw,1560px)]"
-				}
+				className="playground-modal-dialog"
 			>
 				{selectedGame ? (
-					<div
-						className={`relative flex flex-col overflow-hidden rounded-2xl border border-zinc-800 bg-lessDarkBg shadow-2xl shadow-black/60 ${
-							isMobileViewport
-								? "h-[min(94dvh,1000px)] w-full"
-								: "h-[min(92dvh,1000px)] w-full"
-						}`}
-					>
-						<div className="relative z-20 flex items-center justify-between gap-4 border-b border-zinc-800 bg-lessDarkBg px-4 py-3 md:px-5">
-							<div className="flex min-w-0 items-center gap-3">
+					<div className="relative flex h-dvh w-full flex-col overflow-hidden rounded-none border-0 bg-lessDarkBg shadow-2xl shadow-black/60 md:h-[min(92dvh,1000px)] md:rounded-2xl md:border md:border-zinc-800">
+						<div className="relative z-20 flex shrink-0 items-center justify-between gap-3 border-b border-zinc-800 bg-lessDarkBg px-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] pt-[max(0.625rem,env(safe-area-inset-top))] pb-2.5 md:px-5 md:py-3">
+							<div className="flex min-w-0 items-center gap-2.5 md:gap-3">
 								<span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-zinc-800 bg-darkBg/80 text-purpleContrast">
 									<FaGamepad className="h-4 w-4" aria-hidden="true" />
 								</span>
@@ -698,7 +692,7 @@ const Playground: React.FC = () => {
 									<div className="flex items-center gap-2">
 										<h2
 											id="game-title"
-											className="truncate font-somerton text-xl uppercase tracking-[0.06em] text-wheat"
+											className="truncate font-somerton text-lg uppercase tracking-[0.06em] text-wheat sm:text-xl"
 											title={selectedGameText?.name}
 										>
 											{selectedGameText?.name}
@@ -730,68 +724,43 @@ const Playground: React.FC = () => {
 								onClick={closeGame}
 								autoFocus
 								aria-label={messages.playgroundPage.closeGame}
-								className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-zinc-800 bg-darkBg/80 text-zinc-300 transition-colors hover:border-zinc-600 hover:bg-greyBg hover:text-wheat"
+								className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-zinc-800 bg-darkBg/80 text-zinc-300 transition-colors hover:border-zinc-600 hover:bg-greyBg hover:text-wheat pointer-coarse:h-11 pointer-coarse:w-11 md:h-9 md:w-9"
 							>
 								<FaXmark className="h-4 w-4" aria-hidden="true" />
 							</button>
 						</div>
 
-						{isMobileViewport ? (
-							<div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-								<div className="flex min-h-full flex-col">
-									<div className="border-b border-amber-300/20 bg-amber-400/10 px-4 py-3 text-sm text-amber-100 md:px-5">
-										<p className="font-semibold uppercase tracking-[0.16em] text-amber-200/90">
-											{messages.playgroundPage.mobileNoticeTitle}
-										</p>
-										<p className="mt-1 max-w-4xl text-amber-100/90">
-											{messages.playgroundPage.mobileNoticeBody}
-										</p>
-									</div>
+						{isMobileViewport && selectedGame.mobileSupport !== "playable" ? (
+							<div className="shrink-0 border-b border-amber-300/20 bg-amber-400/10 px-3 py-2 text-xs text-amber-100">
+								<p className="font-semibold uppercase tracking-[0.14em] text-amber-200/90">
+									{messages.playgroundPage.mobileNoticeTitle}
+								</p>
+								<p className="mt-0.5 leading-4 text-amber-100/90">
+									{messages.playgroundPage.mobileNoticeBody}
+								</p>
+							</div>
+						) : null}
 
-									<div
-										ref={gameViewportRef}
-										className="min-h-0 flex-1 overflow-hidden"
-										style={{
-											contain: "strict",
-											isolation: "isolate",
-										}}
-									>
-										{loadError ? (
-											<p role="alert" className="p-6 text-sm text-red-300">
-												Unable to load this project. Please try again.
-											</p>
-										) : SelectedComponent && isGameMountReady ? (
-											<SelectedComponent key={gameComponentKey} />
-										) : (
-											<p className="p-6 text-zinc-200">
-												{messages.playgroundPage.loading}
-											</p>
-										)}
-									</div>
-								</div>
-							</div>
-						) : (
-							<div
-								ref={gameViewportRef}
-								className="min-h-0 flex-1 overflow-hidden"
-								style={{
-									contain: "strict",
-									isolation: "isolate",
-								}}
-							>
-								{loadError ? (
-									<p role="alert" className="p-6 text-sm text-red-300">
-										Unable to load this project. Please try again.
-									</p>
-								) : SelectedComponent && isGameMountReady ? (
-									<SelectedComponent key={gameComponentKey} />
-								) : (
-									<p className="p-6 text-zinc-200">
-										{messages.playgroundPage.loading}
-									</p>
-								)}
-							</div>
-						)}
+						<div
+							ref={gameViewportRef}
+							className="min-h-0 flex-1 overflow-hidden"
+							style={{
+								contain: "layout paint style",
+								isolation: "isolate",
+							}}
+						>
+							{loadError ? (
+								<p role="alert" className="p-6 text-sm text-red-300">
+									Unable to load this project. Please try again.
+								</p>
+							) : SelectedComponent && isGameMountReady ? (
+								<SelectedComponent key={gameComponentKey} />
+							) : (
+								<p className="p-6 text-zinc-200">
+									{messages.playgroundPage.loading}
+								</p>
+							)}
+						</div>
 					</div>
 				) : null}
 			</ModalDialog>
