@@ -62,6 +62,7 @@ const games: Game[] = [
 		id: "snakeGame",
 		img: "playground/snake.png",
 		mode: "play",
+		mobileSupport: "playable",
 		importer: () => import("./snake-game/SnakePhaser"),
 	},
 	{

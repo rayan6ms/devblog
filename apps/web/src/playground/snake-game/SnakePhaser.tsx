@@ -3,6 +3,7 @@ import {
 	type RefObject,
 	type SetStateAction,
 	useEffect,
+	useLayoutEffect,
 	useRef,
 	useState,
 } from "react";
@@ -98,6 +99,8 @@ type MountOptions = UiBridge & {
 	lastUiSync: MutableRef<number>;
 	themeRef: MutableRef<SnakeTheme>;
 	boardThemeRef: MutableRef<BoardTheme>;
+	setAutoPlay: Dispatch<SetStateAction<boolean>>;
+	steerRef: MutableRef<((dir: Dir) => void) | null>;
 };
 
 type EngineOptions = UiBridge & {
@@ -745,6 +748,8 @@ function mountSnakeGame(
 		setSteps,
 		setGameOver,
 		setWin,
+		setAutoPlay,
+		steerRef,
 	}: MountOptions,
 ): () => void {
 	const boardInset = getBoardInset(cellPx);
@@ -780,7 +785,7 @@ function mountSnakeGame(
 	const renderScale =
 		typeof window === "undefined"
 			? 1
-			: Math.max(1, window.devicePixelRatio || 1);
+			: Math.min(2, Math.max(1, window.devicePixelRatio || 1));
 	let activeTheme = themeRef.current;
 	let activeBoardTheme = boardThemeRef.current;
 	let boardLayer = createBoardLayer(boardSize, cellPx, activeBoardTheme);
@@ -1088,11 +1093,30 @@ function mountSnakeGame(
 		syncUi(now);
 	}
 
+	function steerSnake(nextDir: Dir) {
+		if (overRef.current || pausedRef.current) return;
+		if (autoRef.current) {
+			autoRef.current = false;
+			setAutoPlay(false);
+		}
+		engine.queueDir(nextDir);
+	}
+
+	steerRef.current = steerSnake;
+
 	function onKeyDown(event: KeyboardEvent) {
+		const target = event.target;
+		if (
+			target instanceof HTMLElement &&
+			(target.isContentEditable || target.closest("input, textarea, select"))
+		) {
+			return;
+		}
+
 		const key = event.key.toLowerCase();
 		const controlsKey =
 			key === " " ||
-			key === "escape" ||
+			key === "p" ||
 			key === "enter" ||
 			key === "w" ||
 			key === "a" ||
@@ -1119,7 +1143,7 @@ function mountSnakeGame(
 
 		if (overRef.current) return;
 
-		if (key === " " || key === "escape") {
+		if (key === " " || key === "p") {
 			const nextPaused = !pausedRef.current;
 			pausedRef.current = nextPaused;
 			setPaused(nextPaused);
@@ -1136,9 +1160,19 @@ function mountSnakeGame(
 		else if (key === "d" || event.key === "ArrowRight") nextDir = DIRS.RIGHT;
 
 		if (nextDir) {
-			engine.queueDir(nextDir);
+			steerSnake(nextDir);
 		}
 	}
+
+	const applyCanvasStyle = (canvas: HTMLCanvasElement | null | undefined) => {
+		if (!canvas) return;
+		canvas.width = Math.round(width * renderScale);
+		canvas.height = Math.round(height * renderScale);
+		canvas.style.width = "100%";
+		canvas.style.height = "100%";
+		canvas.style.display = "block";
+		canvas.style.touchAction = "none";
+	};
 
 	class SnakeScene extends PhaserLib.Scene {
 		constructor() {
@@ -1148,12 +1182,7 @@ function mountSnakeGame(
 		create(): void {
 			renderer = this.sys.game.renderer as PhaserCanvasRenderer;
 			renderer.gameContext.imageSmoothingEnabled = false;
-			this.game.canvas.width = Math.round(width * renderScale);
-			this.game.canvas.height = Math.round(height * renderScale);
-			this.game.canvas.style.width = `${width}px`;
-			this.game.canvas.style.height = `${height}px`;
-			this.game.canvas.style.display = "block";
-			this.game.canvas.style.imageRendering = "pixelated";
+			applyCanvasStyle(this.game.canvas);
 			lastFrameAt = performance.now();
 			engine.reset();
 			this.game.events.on(PhaserLib.Core.Events.POST_RENDER, drawFrame);
@@ -1178,12 +1207,20 @@ function mountSnakeGame(
 		backgroundColor: activeBoardTheme.boardBg,
 	});
 
+	const onGameReady = () => {
+		applyCanvasStyle(game?.canvas);
+	};
+	applyCanvasStyle(game.canvas);
+	game.events.on(PhaserLib.Core.Events.READY, onGameReady);
+
 	window.addEventListener("keydown", onKeyDown);
 
 	return () => {
+		steerRef.current = null;
 		window.removeEventListener("keydown", onKeyDown);
 
 		if (game) {
+			game.events.off(PhaserLib.Core.Events.READY, onGameReady);
 			game.events.off(PhaserLib.Core.Events.POST_RENDER, drawFrame);
 			game.destroy(true);
 			game = null;
@@ -2018,6 +2055,7 @@ export default function SnakePhaser({
 	const [boardTheme, setBoardTheme] = useState<BoardTheme>(BOARD_THEMES[0]);
 	const [theme, setTheme] = useState<SnakeTheme>(SNAKE_THEMES[0]);
 	const [stageSize, setStageSize] = useState({ width: 0, height: 0 });
+	const [mobileOptionsOpen, setMobileOptionsOpen] = useState(false);
 
 	const speedRef = useRef(speed);
 	const pausedRef = useRef(paused);
@@ -2033,34 +2071,21 @@ export default function SnakePhaser({
 	const scoreR = useRef(0);
 	const stepsR = useRef(0);
 	const lastUiSync = useRef(0);
+	const steerRef = useRef<((dir: Dir) => void) | null>(null);
+	const swipeRef = useRef<{ id: number; x: number; y: number; swiped: boolean } | null>(null);
 	const speedHoldTimeoutRef = useRef<number | null>(null);
 	const speedHoldIntervalRef = useRef<number | null>(null);
 
-	const safeBoardWidth = Math.max(
-		0,
-		stageSize.width - STAGE_PADDING,
-	);
-	const safeBoardHeight = Math.max(
-		0,
-		stageSize.height - STAGE_PADDING,
-	);
-	const resolvedCellPx =
+	const safeBoardWidth = Math.max(0, stageSize.width - STAGE_PADDING);
+	const safeBoardHeight = Math.max(0, stageSize.height - STAGE_PADDING);
+	const boardDisplaySize =
 		safeBoardWidth > 0 && safeBoardHeight > 0
-			? Math.max(
-				4,
-				Math.min(
-					cellPx,
-					Math.floor(
-						Math.min(
-							safeBoardWidth / boardDimension,
-							safeBoardHeight / boardDimension,
-						),
-					),
-				),
-			)
+			? Math.max(120, Math.floor(Math.min(safeBoardWidth, safeBoardHeight)))
 			: 0;
-	const boardInsetPx = getBoardInset(resolvedCellPx);
-	const boardPixelSize = resolvedCellPx * boardDimension + boardInsetPx * 2;
+	const internalCellPx = Math.max(
+		18,
+		Math.min(cellPx, Math.floor(640 / boardDimension)),
+	);
 	const length = score + 1;
 	const statusLabel =
 		status === "loading" ? "Loading" : status === "error" ? "Error" : "Ready";
@@ -2112,14 +2137,15 @@ export default function SnakePhaser({
 		setBoardDimension(boardSize);
 	}, [boardSize]);
 
-	useEffect(() => {
+	useLayoutEffect(() => {
 		const node = stageViewportRef.current;
 		if (!node) return;
 
-		const syncSize = (width: number, height: number) => {
+		const syncSize = () => {
+			const rect = node.getBoundingClientRect();
 			const next = {
-				width: Math.max(0, Math.floor(width)),
-				height: Math.max(0, Math.floor(height)),
+				width: Math.max(0, Math.floor(node.clientWidth || rect.width)),
+				height: Math.max(0, Math.floor(node.clientHeight || rect.height)),
 			};
 			setStageSize((current) =>
 				current.width === next.width && current.height === next.height
@@ -2128,23 +2154,32 @@ export default function SnakePhaser({
 			);
 		};
 
-		const rect = node.getBoundingClientRect();
-		syncSize(rect.width, rect.height);
+		syncSize();
+		const rafId = window.requestAnimationFrame(syncSize);
+		const timer1 = window.setTimeout(syncSize, 100);
+		const timer2 = window.setTimeout(syncSize, 260);
 
-		const observer = new ResizeObserver((entries) => {
-			const entry = entries[0];
-			if (!entry) return;
-			syncSize(entry.contentRect.width, entry.contentRect.height);
+		const observer = new ResizeObserver(() => {
+			syncSize();
 		});
 		observer.observe(node);
+		window.addEventListener("resize", syncSize);
+		window.addEventListener("orientationchange", syncSize);
+		window.visualViewport?.addEventListener("resize", syncSize);
 
 		return () => {
+			window.cancelAnimationFrame(rafId);
+			window.clearTimeout(timer1);
+			window.clearTimeout(timer2);
 			observer.disconnect();
+			window.removeEventListener("resize", syncSize);
+			window.removeEventListener("orientationchange", syncSize);
+			window.visualViewport?.removeEventListener("resize", syncSize);
 		};
 	}, []);
 
 	useEffect(() => {
-		if (!hostRef.current || resolvedCellPx < 4) return;
+		if (!hostRef.current) return;
 
 		let cleanup: (() => void) | null = null;
 		let cancelled = false;
@@ -2163,7 +2198,7 @@ export default function SnakePhaser({
 
 				cleanup = mountSnakeGame(hostRef.current, PhaserLib, {
 					boardSize: boardDimension,
-					cellPx: resolvedCellPx,
+					cellPx: internalCellPx,
 					seed,
 					speedRef,
 					pausedRef,
@@ -2184,6 +2219,8 @@ export default function SnakePhaser({
 					setSteps,
 					setGameOver,
 					setWin,
+					setAutoPlay,
+					steerRef,
 				});
 				setStatus("ready");
 			} catch {
@@ -2197,7 +2234,7 @@ export default function SnakePhaser({
 			cancelled = true;
 			cleanup?.();
 		};
-	}, [boardDimension, resolvedCellPx, seed]);
+	}, [boardDimension, internalCellPx, seed]);
 
 	function stepSpeed(direction: 1 | -1, clicks = 1) {
 		setSpeed((currentSpeed) => {
@@ -2251,9 +2288,63 @@ export default function SnakePhaser({
 		setWin(false);
 	}
 
+	function handleStagePointerDown(event: React.PointerEvent<HTMLDivElement>) {
+		if (event.pointerType === "mouse" && event.button !== 0) return;
+		swipeRef.current = {
+			id: event.pointerId,
+			x: event.clientX,
+			y: event.clientY,
+			swiped: false,
+		};
+	}
+
+	function handleStagePointerMove(event: React.PointerEvent<HTMLDivElement>) {
+		const swipe = swipeRef.current;
+		if (!swipe || swipe.id !== event.pointerId) return;
+		const dx = event.clientX - swipe.x;
+		const dy = event.clientY - swipe.y;
+		const absX = Math.abs(dx);
+		const absY = Math.abs(dy);
+		if (Math.max(absX, absY) < 24) return;
+
+		if (absX > absY) {
+			steerRef.current?.(dx < 0 ? DIRS.LEFT : DIRS.RIGHT);
+		} else {
+			steerRef.current?.(dy < 0 ? DIRS.UP : DIRS.DOWN);
+		}
+		swipe.x = event.clientX;
+		swipe.y = event.clientY;
+		swipe.swiped = true;
+	}
+
+	function handleStagePointerUp(event: React.PointerEvent<HTMLDivElement>) {
+		const swipe = swipeRef.current;
+		if (!swipe || swipe.id !== event.pointerId) return;
+		swipeRef.current = null;
+		if (swipe.swiped) return;
+
+		const dx = event.clientX - swipe.x;
+		const dy = event.clientY - swipe.y;
+		const absX = Math.abs(dx);
+		const absY = Math.abs(dy);
+		if (Math.max(absX, absY) < 16) return;
+
+		if (absX > absY) {
+			steerRef.current?.(dx < 0 ? DIRS.LEFT : DIRS.RIGHT);
+		} else {
+			steerRef.current?.(dy < 0 ? DIRS.UP : DIRS.DOWN);
+		}
+	}
+
+	function handleStagePointerCancel(event: React.PointerEvent<HTMLDivElement>) {
+		if (swipeRef.current?.id === event.pointerId) {
+			swipeRef.current = null;
+		}
+	}
+
 	return (
 		<div
-			className={`snake-root flex h-full min-h-0 w-full select-none flex-col overflow-hidden bg-[radial-gradient(circle_at_top,#173150_0%,#0b1422_35%,#050810_100%)] text-slate-100 ${className}`}
+			className={`@container snake-root relative flex h-full min-h-0 w-full select-none flex-col overflow-hidden bg-[radial-gradient(circle_at_top,#173150_0%,#0b1422_35%,#050810_100%)] text-slate-100 ${className}`}
 		>
 			<style>{`
 				.snake-root,
@@ -2262,34 +2353,114 @@ export default function SnakePhaser({
 					user-select: none !important;
 				}
 			`}</style>
-			<div className="border-b border-[#233247] bg-[#07111d]/92 backdrop-blur">
-				<div className="flex flex-wrap items-center gap-3 px-4 py-4 sm:px-5">
-					<div className="mr-auto font-mono text-xs text-slate-400">
+
+			{/* Top HUD: compact on mobile, full bar on wide screens */}
+			<div className="shrink-0 border-b border-[#233247] bg-[#07111d]/92 backdrop-blur">
+				<div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 @[1024px]:gap-3 @[1024px]:px-5 @[1024px]:py-3.5">
+					<div className="hidden font-mono text-xs text-slate-400 @[1200px]:block">
 						Classic snake, plenty of snake palettes, and a responsive square stage.
 					</div>
-					<div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-[11px] uppercase tracking-[0.2em] text-slate-400">
-						<span>Score <span className="text-slate-100">{score}</span></span>
-						<span>Length <span className="text-slate-100">{length}</span></span>
-						<span>Steps <span className="text-slate-100">{steps}</span></span>
-						<span>Mode <span className="text-slate-100">{autoPlay ? "Auto" : "Manual"}</span></span>
-						<span>Theme <span className="text-slate-100">{boardTheme.label}</span></span>
-						<span>Snake <span className="text-slate-100">{theme.label}</span></span>
+					<div className="flex flex-1 flex-wrap items-center justify-between gap-x-3 gap-y-1 font-mono text-[11px] uppercase tracking-[0.14em] text-slate-400 @[1024px]:flex-none @[1024px]:gap-x-4 @[1024px]:tracking-[0.2em]">
+						<span className="tabular-nums">
+							Score <strong className="text-slate-100">{score}</strong>
+						</span>
+						<span className="tabular-nums">
+							Len <strong className="text-slate-100">{length}</strong>
+						</span>
+						<span className="hidden tabular-nums @[1024px]:inline">
+							Steps <strong className="text-slate-100">{steps}</strong>
+						</span>
+						<span>
+							Mode <strong className="text-slate-100">{autoPlay ? "Auto" : "Play"}</strong>
+						</span>
+						<span className="hidden @[1024px]:inline">
+							Theme <strong className="text-slate-100">{boardTheme.label}</strong>
+						</span>
+						<span className="hidden @[1024px]:inline">
+							Snake <strong className="text-slate-100">{theme.label}</strong>
+						</span>
 						<span className="text-slate-200">{sessionLabel}</span>
 					</div>
 				</div>
 
-				<div className="flex flex-wrap gap-2 px-4 pb-4 sm:px-5">
+				{/* Mobile single-row quick action bar */}
+				<div className="grid grid-cols-4 gap-1.5 px-3 pb-2 @[1024px]:hidden">
+					<button
+						type="button"
+						className="inline-flex min-h-9 items-center justify-center rounded-xl border border-slate-100 bg-slate-100 px-2 py-1 font-mono text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-950 transition hover:bg-white pointer-coarse:min-h-10"
+						onClick={(event) => {
+							event.currentTarget.blur();
+							restartGame();
+						}}
+					>
+						Restart
+					</button>
+					<button
+						type="button"
+						className={`inline-flex min-h-9 items-center justify-center rounded-xl border px-2 py-1 font-mono text-[11px] font-semibold uppercase tracking-[0.12em] transition pointer-coarse:min-h-10 ${
+							paused
+								? "border-amber-300/70 bg-amber-300/20 text-amber-100"
+								: "border-[#223048] bg-[#0b1320] text-slate-100"
+						}`}
+						onClick={(event) => {
+							event.currentTarget.blur();
+							const nextPaused = !pausedRef.current;
+							pausedRef.current = nextPaused;
+							setPaused(nextPaused);
+						}}
+					>
+						{paused ? "Resume" : "Pause"}
+					</button>
+					<button
+						type="button"
+						className={`inline-flex min-h-9 items-center justify-center rounded-xl border px-2 py-1 font-mono text-[11px] font-semibold uppercase tracking-[0.12em] transition pointer-coarse:min-h-10 ${
+							autoPlay
+								? "border-emerald-400/50 bg-emerald-400/15 text-emerald-200"
+								: "border-[#223048] bg-[#0b1320] text-slate-100"
+						}`}
+						onClick={(event) => {
+							event.currentTarget.blur();
+							const nextAutoPlay = !autoRef.current;
+							autoRef.current = nextAutoPlay;
+							setAutoPlay(nextAutoPlay);
+						}}
+					>
+						{autoPlay ? "Auto On" : "Manual"}
+					</button>
+					<button
+						type="button"
+						aria-expanded={mobileOptionsOpen}
+						className={`inline-flex min-h-9 items-center justify-center rounded-xl border px-2 py-1 font-mono text-[11px] font-semibold uppercase tracking-[0.12em] transition pointer-coarse:min-h-10 ${
+							mobileOptionsOpen
+								? "border-purpleContrast/70 bg-purpleContrast/20 text-wheat"
+								: "border-[#223048] bg-[#0b1320] text-slate-100"
+						}`}
+						onClick={(event) => {
+							event.currentTarget.blur();
+							setMobileOptionsOpen((open) => !open);
+						}}
+					>
+						{mobileOptionsOpen ? "Close" : "Options"}
+					</button>
+				</div>
+
+				{/* Desktop action bar */}
+				<div className="hidden flex-wrap gap-2 px-5 pb-3.5 @[1024px]:flex">
 					<button
 						type="button"
 						className="select-none rounded-xl border border-slate-100 bg-slate-100 px-4 py-2 font-mono text-xs font-semibold uppercase tracking-[0.2em] text-slate-950 transition hover:bg-white"
-						onClick={restartGame}
+						onClick={(event) => {
+							event.currentTarget.blur();
+							restartGame();
+						}}
 					>
 						Restart
 					</button>
 					<button
 						type="button"
 						className="select-none rounded-xl border border-[#223048] bg-[#0b1320] px-4 py-2 font-mono text-xs font-semibold uppercase tracking-[0.2em] text-slate-100 transition hover:border-[#2d4262] hover:bg-[#10192a]"
-						onClick={() => {
+						onClick={(event) => {
+							event.currentTarget.blur();
 							const nextPaused = !pausedRef.current;
 							pausedRef.current = nextPaused;
 							setPaused(nextPaused);
@@ -2300,7 +2471,8 @@ export default function SnakePhaser({
 					<button
 						type="button"
 						className="select-none rounded-xl border border-[#223048] bg-[#0b1320] px-4 py-2 font-mono text-xs font-semibold uppercase tracking-[0.2em] text-slate-100 transition hover:border-[#2d4262] hover:bg-[#10192a]"
-						onClick={() => {
+						onClick={(event) => {
+							event.currentTarget.blur();
 							const nextAutoPlay = !autoRef.current;
 							autoRef.current = nextAutoPlay;
 							setAutoPlay(nextAutoPlay);
@@ -2311,7 +2483,8 @@ export default function SnakePhaser({
 					<button
 						type="button"
 						className="select-none rounded-xl border border-[#223048] bg-[#0b1320] px-4 py-2 font-mono text-xs font-semibold uppercase tracking-[0.2em] text-slate-100 transition hover:border-[#2d4262] hover:bg-[#10192a]"
-						onClick={() => {
+						onClick={(event) => {
+							event.currentTarget.blur();
 							const nextShowArrows = !arrowsRef.current;
 							arrowsRef.current = nextShowArrows;
 							setShowArrows(nextShowArrows);
@@ -2322,33 +2495,83 @@ export default function SnakePhaser({
 					<button
 						type="button"
 						className="select-none rounded-xl border border-[#223048] bg-[#0b1320] px-4 py-2 font-mono text-xs font-semibold uppercase tracking-[0.2em] text-slate-100 transition hover:border-[#2d4262] hover:bg-[#10192a]"
-						onClick={() =>
-							setBoardTheme((current) => cycleOption(BOARD_THEMES, current))
-						}
+						onClick={(event) => {
+							event.currentTarget.blur();
+							setBoardTheme((current) => cycleOption(BOARD_THEMES, current));
+						}}
 					>
 						Theme {boardTheme.label}
 					</button>
 					<button
 						type="button"
 						className="select-none rounded-xl border border-[#223048] bg-[#0b1320] px-4 py-2 font-mono text-xs font-semibold uppercase tracking-[0.2em] text-slate-100 transition hover:border-[#2d4262] hover:bg-[#10192a]"
-						onClick={() =>
-							setTheme((current) => cycleOption(SNAKE_THEMES, current))
-						}
+						onClick={(event) => {
+							event.currentTarget.blur();
+							setTheme((current) => cycleOption(SNAKE_THEMES, current));
+						}}
 					>
 						Snake Colors {theme.label}
 					</button>
 				</div>
 			</div>
 
-			<div className="grid min-h-0 flex-1 gap-3 px-4 pb-2 pt-2 sm:px-5 sm:pb-3 sm:pt-3 xl:grid-cols-[320px_minmax(0,1fr)]">
-				<div className="flex min-h-0 flex-col gap-4">
+			{/* Main workspace: stacked mobile stage + D-pad, side-by-side on desktop */}
+			<div className="relative flex min-h-0 flex-1 flex-col @[1024px]:grid @[1024px]:grid-cols-[310px_minmax(0,1fr)] @[1024px]:gap-3 @[1024px]:px-5 @[1024px]:py-3">
+				{/* Options panel: overlay drawer on mobile, persistent sidebar on desktop */}
+				<div
+					className={`${
+						mobileOptionsOpen
+							? "absolute inset-x-0 top-0 z-20 flex max-h-full flex-col gap-4 overflow-y-auto overscroll-contain border-b border-[#233247] bg-[#07111d]/96 px-4 py-4 shadow-2xl backdrop-blur-md"
+							: "hidden"
+					} @[1024px]:static @[1024px]:flex @[1024px]:min-h-0 @[1024px]:flex-col @[1024px]:gap-4 @[1024px]:overflow-y-auto @[1024px]:border-b-0 @[1024px]:bg-transparent @[1024px]:p-0 @[1024px]:shadow-none`}
+				>
+					{/* Mobile-only theme & path toggles inside Options */}
+					<div className="grid grid-cols-2 gap-2 border-b border-[#223048] pb-4 @[1024px]:hidden">
+						<button
+							type="button"
+							className="min-h-10 rounded-xl border border-[#223048] bg-[#0b1320] px-3 py-2 font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-100"
+							onClick={() =>
+								setBoardTheme((current) => cycleOption(BOARD_THEMES, current))
+							}
+						>
+							Theme: {boardTheme.label}
+						</button>
+						<button
+							type="button"
+							className="min-h-10 rounded-xl border border-[#223048] bg-[#0b1320] px-3 py-2 font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-100"
+							onClick={() =>
+								setTheme((current) => cycleOption(SNAKE_THEMES, current))
+							}
+						>
+							Snake: {theme.label}
+						</button>
+						<button
+							type="button"
+							className="min-h-10 rounded-xl border border-[#223048] bg-[#0b1320] px-3 py-2 font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-100"
+							onClick={() => {
+								const nextShowArrows = !arrowsRef.current;
+								arrowsRef.current = nextShowArrows;
+								setShowArrows(nextShowArrows);
+							}}
+						>
+							Hints: {showArrows ? "On" : "Off"}
+						</button>
+						<button
+							type="button"
+							className="min-h-10 rounded-xl border border-[#223048] bg-[#0b1320] px-3 py-2 font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-100"
+							onClick={() => setShowBodyGap((current) => !current)}
+						>
+							Gap: {showBodyGap ? "On" : "Off"}
+						</button>
+					</div>
+
 					<div className="border-b border-[#223048] pb-4">
 						<div className="flex items-start justify-between gap-3">
 							<div>
 								<p className="font-mono text-[11px] uppercase tracking-[0.22em] text-slate-400">
 									Speed
 								</p>
-								<p className="mt-2 font-mono text-3xl font-semibold text-slate-100">
+								<p className="mt-1 font-mono text-2xl font-semibold tabular-nums text-slate-100 @[1024px]:mt-2 @[1024px]:text-3xl">
 									{speed.toFixed(1)}
 								</p>
 							</div>
@@ -2357,10 +2580,10 @@ export default function SnakePhaser({
 							</div>
 						</div>
 
-						<div className="mt-4 flex items-center gap-3">
+						<div className="mt-3 flex items-center gap-3 @[1024px]:mt-4">
 							<button
 								type="button"
-								className="flex h-11 w-11 items-center justify-center rounded-lg border border-[#223048] bg-[#0b1320] text-xl text-slate-100 transition hover:border-[#2d4262] hover:bg-[#10192a]"
+								className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-[#223048] bg-[#0b1320] text-xl text-slate-100 transition hover:border-[#2d4262] hover:bg-[#10192a]"
 								onPointerDown={(event) => {
 									event.preventDefault();
 									event.currentTarget.setPointerCapture(event.pointerId);
@@ -2387,7 +2610,7 @@ export default function SnakePhaser({
 							/>
 							<button
 								type="button"
-								className="flex h-11 w-11 items-center justify-center rounded-lg border border-[#223048] bg-[#0b1320] text-xl text-slate-100 transition hover:border-[#2d4262] hover:bg-[#10192a]"
+								className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-[#223048] bg-[#0b1320] text-xl text-slate-100 transition hover:border-[#2d4262] hover:bg-[#10192a]"
 								onPointerDown={(event) => {
 									event.preventDefault();
 									event.currentTarget.setPointerCapture(event.pointerId);
@@ -2402,19 +2625,16 @@ export default function SnakePhaser({
 							</button>
 						</div>
 
-						<div className="mt-3 flex items-center justify-between font-mono text-[11px] uppercase tracking-[0.18em] text-slate-500">
+						<div className="mt-2.5 flex items-center justify-between font-mono text-[11px] uppercase tracking-[0.18em] text-slate-500">
 							<span>Precision {SPEED_STEP.toFixed(1)}</span>
 							<span>
 								Range {SPEED_MIN.toFixed(0)}-{SPEED_MAX.toFixed(0)}
 							</span>
 						</div>
-						<p className="mt-3 font-mono text-xs leading-6 text-slate-400">
-							Tap for exact half-step changes or hold either side to sweep the slider.
-						</p>
 					</div>
 
-					<div className="border-b border-[#223048] pb-4">
-						<div className="flex items-center gap-3">
+					<div className="pb-2 @[1024px]:border-b @[1024px]:border-[#223048] @[1024px]:pb-4">
+						<div className="hidden items-center gap-3 @[1024px]:flex">
 							<span
 								className="h-3 w-3 rounded-full"
 								style={{ backgroundColor: theme.accent }}
@@ -2428,10 +2648,10 @@ export default function SnakePhaser({
 								</p>
 							</div>
 						</div>
-						<p className="mt-3 font-mono text-xs leading-6 text-slate-400">
+						<p className="mt-3 hidden font-mono text-xs leading-6 text-slate-400 @[1024px]:block">
 							{theme.description}
 						</p>
-						<div className="mt-4 grid grid-cols-2 gap-2 font-mono text-[11px] uppercase tracking-[0.18em] text-slate-300">
+						<div className="mt-4 hidden grid-cols-2 gap-2 font-mono text-[11px] uppercase tracking-[0.18em] text-slate-300 @[1024px]:grid">
 							<div className="border-b border-[#223048] px-0 py-2 text-slate-400">
 								Theme {boardTheme.label}
 							</div>
@@ -2449,19 +2669,19 @@ export default function SnakePhaser({
 							</div>
 						</div>
 
-						<div className="mt-4 border-t border-[#223048] pt-4">
+						<div className="@[1024px]:mt-4 @[1024px]:border-t @[1024px]:border-[#223048] @[1024px]:pt-4">
 							<div className="flex items-start justify-between gap-3">
 								<div>
 									<p className="font-mono text-[11px] uppercase tracking-[0.22em] text-slate-400">
 										Board Size
 									</p>
-									<p className="mt-1 font-mono text-lg text-slate-100">
+									<p className="mt-1 font-mono text-lg tabular-nums text-slate-100">
 										{boardDimension} x {boardDimension}
 									</p>
 								</div>
 								<button
 									type="button"
-									className="rounded-lg border border-[#223048] bg-[#0b1320] px-3 py-1.5 font-mono text-[11px] uppercase tracking-[0.18em] text-slate-300"
+									className="hidden rounded-lg border border-[#223048] bg-[#0b1320] px-3 py-1.5 font-mono text-[11px] uppercase tracking-[0.18em] text-slate-300 @[1024px]:inline-block"
 									onClick={() => setShowBodyGap((current) => !current)}
 								>
 									Body Gap {showBodyGap ? "On" : "Off"}
@@ -2476,10 +2696,10 @@ export default function SnakePhaser({
 								onChange={(event) => {
 									setBoardDimension(Number(event.target.value));
 								}}
-								className="mt-4 h-2 w-full cursor-pointer appearance-none rounded-full bg-[#162234] accent-slate-100"
+								className="mt-3 h-2 w-full cursor-pointer appearance-none rounded-full bg-[#162234] accent-slate-100"
 								aria-label="Board size"
 							/>
-							<div className="mt-3 flex items-center justify-between font-mono text-[11px] uppercase tracking-[0.18em] text-slate-500">
+							<div className="mt-2.5 flex items-center justify-between font-mono text-[11px] uppercase tracking-[0.18em] text-slate-500">
 								<span>10 x 10</span>
 								<span>Default 20 x 20</span>
 								<span>30 x 30</span>
@@ -2488,9 +2708,14 @@ export default function SnakePhaser({
 					</div>
 				</div>
 
+				{/* Square Stage (swipeable) */}
 				<div
 					ref={stageViewportRef}
-					className="relative min-h-[380px] overflow-hidden bg-[#07111d]/70"
+					onPointerDown={handleStagePointerDown}
+					onPointerMove={handleStagePointerMove}
+					onPointerUp={handleStagePointerUp}
+					onPointerCancel={handleStagePointerCancel}
+					className="relative min-h-0 flex-1 touch-none overflow-hidden bg-[#07111d]/70"
 				>
 					<div
 						className="pointer-events-none absolute inset-0"
@@ -2498,21 +2723,38 @@ export default function SnakePhaser({
 							backgroundImage: `radial-gradient(circle at top, ${boardTheme.stageGlow}, transparent 55%), linear-gradient(135deg, ${boardTheme.stageGrid} 0, transparent 32%, transparent 68%, ${boardTheme.stageGrid} 100%)`,
 						}}
 					/>
-					<div className="absolute inset-0 grid place-items-center overflow-hidden p-0">
-						{boardPixelSize > 0 && (
-							<div
-								ref={hostRef}
-								className="overflow-hidden bg-[#050810]"
-								style={{
-									width: boardPixelSize,
-									height: boardPixelSize,
-									maxWidth: "100%",
-									maxHeight: "100%",
-									imageRendering: "pixelated",
-								}}
-							/>
-						)}
+					<div className="absolute inset-0 grid place-items-center overflow-hidden p-1">
+						<div
+							ref={hostRef}
+							className="overflow-hidden rounded-lg bg-[#050810] shadow-lg shadow-black/40"
+							style={
+								boardDisplaySize > 0
+									? {
+											width: boardDisplaySize,
+											height: boardDisplaySize,
+											maxWidth: "100%",
+											maxHeight: "100%",
+										}
+									: {
+											width: "100%",
+											height: "100%",
+											aspectRatio: "1 / 1",
+										}
+							}
+						/>
 					</div>
+
+					{gameOver && status === "ready" ? (
+						<div className="pointer-events-none absolute inset-x-0 bottom-3 flex justify-center">
+							<button
+								type="button"
+								onClick={restartGame}
+								className="pointer-events-auto rounded-full bg-slate-100 px-5 py-2.5 font-mono text-xs font-semibold uppercase tracking-[0.18em] text-slate-950 shadow-lg shadow-black/50 transition active:scale-95"
+							>
+								{win ? "Play again" : "Tap to restart"}
+							</button>
+						</div>
+					) : null}
 
 					{status === "loading" && (
 						<div className="absolute inset-0 grid place-items-center bg-[#050810]/72 px-6 text-center font-mono text-sm text-slate-300">
@@ -2525,6 +2767,60 @@ export default function SnakePhaser({
 							Unable to load the snake scene.
 						</div>
 					)}
+				</div>
+
+				{/* Compact mobile thumb D-pad (hidden on desktop and short landscape screens) */}
+				<div className="shrink-0 @[1024px]:hidden">
+					<div className="hidden flex-col items-center gap-1.5 border-t border-[#233247] bg-[#07111d]/92 px-3 pt-2 pb-[max(0.625rem,env(safe-area-inset-bottom))] [@media(min-height:540px)]:flex">
+						<div className="grid w-full max-w-[230px] grid-cols-3 gap-1.5">
+							<div />
+							<button
+								type="button"
+								aria-label="Move up"
+								onPointerDown={(event) => {
+									event.preventDefault();
+									steerRef.current?.(DIRS.UP);
+								}}
+								className="flex min-h-11 items-center justify-center rounded-xl border border-[#2a3d5a] bg-[#0d192a] text-base font-bold text-slate-100 active:bg-[#1a2e4a] touch-manipulation"
+							>
+								▲
+							</button>
+							<div />
+							<button
+								type="button"
+								aria-label="Move left"
+								onPointerDown={(event) => {
+									event.preventDefault();
+									steerRef.current?.(DIRS.LEFT);
+								}}
+								className="flex min-h-11 items-center justify-center rounded-xl border border-[#2a3d5a] bg-[#0d192a] text-base font-bold text-slate-100 active:bg-[#1a2e4a] touch-manipulation"
+							>
+								◀
+							</button>
+							<button
+								type="button"
+								aria-label="Move down"
+								onPointerDown={(event) => {
+									event.preventDefault();
+									steerRef.current?.(DIRS.DOWN);
+								}}
+								className="flex min-h-11 items-center justify-center rounded-xl border border-[#2a3d5a] bg-[#0d192a] text-base font-bold text-slate-100 active:bg-[#1a2e4a] touch-manipulation"
+							>
+								▼
+							</button>
+							<button
+								type="button"
+								aria-label="Move right"
+								onPointerDown={(event) => {
+									event.preventDefault();
+									steerRef.current?.(DIRS.RIGHT);
+								}}
+								className="flex min-h-11 items-center justify-center rounded-xl border border-[#2a3d5a] bg-[#0d192a] text-base font-bold text-slate-100 active:bg-[#1a2e4a] touch-manipulation"
+							>
+								▶
+							</button>
+						</div>
+					</div>
 				</div>
 			</div>
 		</div>
