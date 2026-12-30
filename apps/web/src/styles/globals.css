@@ -158,7 +158,7 @@ body:has([data-not-found-page]) [data-site-chrome] {
 @keyframes accordion-reveal {
 	from {
 		opacity: 0;
-		transform: translateY(10px);
+		transform: translateY(6px);
 	}
 
 	to {
@@ -169,7 +169,7 @@ body:has([data-not-found-page]) [data-site-chrome] {
 
 .animate-accordion-reveal {
 	@media (prefers-reduced-motion: no-preference) {
-		animation: accordion-reveal 0.28s cubic-bezier(0.16, 1, 0.3, 1) 0.1s both;
+		animation: accordion-reveal 0.2s cubic-bezier(0.22, 1, 0.36, 1) both;
 	}
 }
 
