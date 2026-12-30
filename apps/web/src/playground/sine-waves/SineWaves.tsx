@@ -1,30 +1,41 @@
-import { type MutableRefObject, useEffect, useRef, useState } from "react";
+import {
+	useCallback,
+	useEffect,
+	useLayoutEffect,
+	useRef,
+	useState,
+} from "react";
+import {
+	FaEye,
+	FaEyeSlash,
+	FaPause,
+	FaPlay,
+	FaRotateRight,
+	FaSliders,
+	FaVolumeHigh,
+	FaVolumeXmark,
+} from "react-icons/fa6";
 
-type PhaserModule = typeof import("phaser");
-type PhaserGame = import("phaser").Game;
-type PhaserScene = import("phaser").Scene;
-
-type WaveAxis = "horizontal" | "vertical";
-type WaveMode = "harmonic" | "odd" | "detuned";
-type PresetName = "classic" | "square-ish" | "bloom";
+type AxisSetting = "auto" | "horizontal" | "vertical";
+type WaveMode = "harmonic" | "square" | "sawtooth" | "triangle" | "detuned";
+type PresetId = "classic" | "square" | "sawtooth" | "triangle" | "bloom";
 
 type WaveSettings = {
 	numCircles: number;
-	baseRadius: number;
 	decay: number;
 	speed: number;
 	trailRatio: number;
-	showGuides: boolean;
 	strokeWeightPx: number;
-	waveAxis: WaveAxis;
+	showGuides: boolean;
+	axis: AxisSetting;
 	mode: WaveMode;
 	paused: boolean;
 };
 
-type MountBridge = {
-	settingsRef: MutableRefObject<WaveSettings>;
-	resetVersionRef: MutableRefObject<number>;
-	onReady: () => void;
+type PresetDef = {
+	id: PresetId;
+	label: string;
+	settings: Omit<WaveSettings, "paused">;
 };
 
 type Rect = {
@@ -34,650 +45,1041 @@ type Rect = {
 	h: number;
 };
 
+type HarmonicTerm = {
+	freq: number;
+	amp: number;
+	sign: 1 | -1;
+	color: string;
+};
+
+const TAU = Math.PI * 2;
+const MAX_DELTA = 0.05;
+const BASE_SYNTH_HZ = 146.83; // Warm D3 fundamental
+
+const PRESETS: readonly PresetDef[] = [
+	{
+		id: "classic",
+		label: "Classic",
+		settings: {
+			numCircles: 5,
+			decay: 0.65,
+			speed: 1.0,
+			trailRatio: 0.85,
+			strokeWeightPx: 2,
+			showGuides: true,
+			axis: "auto",
+			mode: "harmonic",
+		},
+	},
+	{
+		id: "square",
+		label: "Square",
+		settings: {
+			numCircles: 7,
+			decay: 0.72,
+			speed: 0.9,
+			trailRatio: 0.9,
+			strokeWeightPx: 2,
+			showGuides: true,
+			axis: "auto",
+			mode: "square",
+		},
+	},
+	{
+		id: "sawtooth",
+		label: "Sawtooth",
+		settings: {
+			numCircles: 8,
+			decay: 0.78,
+			speed: 0.85,
+			trailRatio: 0.9,
+			strokeWeightPx: 2,
+			showGuides: true,
+			axis: "auto",
+			mode: "sawtooth",
+		},
+	},
+	{
+		id: "triangle",
+		label: "Triangle",
+		settings: {
+			numCircles: 6,
+			decay: 0.62,
+			speed: 0.95,
+			trailRatio: 0.88,
+			strokeWeightPx: 2,
+			showGuides: true,
+			axis: "auto",
+			mode: "triangle",
+		},
+	},
+	{
+		id: "bloom",
+		label: "Bloom",
+		settings: {
+			numCircles: 9,
+			decay: 0.82,
+			speed: 0.65,
+			trailRatio: 0.95,
+			strokeWeightPx: 2,
+			showGuides: true,
+			axis: "auto",
+			mode: "detuned",
+		},
+	},
+];
+
 const DEFAULT_SETTINGS: WaveSettings = {
-	numCircles: 5,
-	baseRadius: 120,
-	decay: 0.65,
-	speed: 0.02,
-	trailRatio: 0.55,
-	showGuides: true,
-	strokeWeightPx: 2,
-	waveAxis: "horizontal",
-	mode: "harmonic",
+	...PRESETS[0].settings,
 	paused: false,
 };
 
-const PRESETS: Record<PresetName, WaveSettings> = {
-	classic: DEFAULT_SETTINGS,
-	"square-ish": {
-		numCircles: 7,
-		baseRadius: 148,
-		decay: 0.7,
-		speed: 0.016,
-		trailRatio: 0.72,
-		showGuides: true,
-		strokeWeightPx: 2,
-		waveAxis: "horizontal",
-		mode: "odd",
-		paused: false,
-	},
-	bloom: {
-		numCircles: 9,
-		baseRadius: 110,
-		decay: 0.82,
-		speed: 0.011,
-		trailRatio: 0.8,
-		showGuides: true,
-		strokeWeightPx: 2,
-		waveAxis: "vertical",
-		mode: "detuned",
-		paused: false,
-	},
-};
-
-function clamp(value: number, min: number, max: number) {
-	if (max < min) return min;
-	return Math.min(max, Math.max(min, value));
+function clamp(value: number, min: number, max: number): number {
+	return Math.max(min, Math.min(max, value));
 }
 
-function resolveHostSize(host: HTMLDivElement) {
-	const rect = host.getBoundingClientRect();
-	return {
-		width: Math.max(1, Math.floor(host.clientWidth || rect.width || 1)),
-		height: Math.max(1, Math.floor(host.clientHeight || rect.height || 1)),
-	};
+function harmonicColor(index: number, total: number): string {
+	const hue = Math.round((192 + (index / Math.max(total, 1)) * 115) % 360);
+	return `hsl(${hue} 88% 64%)`;
 }
 
-function getFrequency(mode: WaveMode, index: number) {
-	if (mode === "odd") return index * 2 + 1;
-	if (mode === "detuned") return 1 + index * 1.35 + (index % 2 === 0 ? 0.15 : -0.1);
-	return index + 1;
-}
+function computeHarmonics(settings: WaveSettings): HarmonicTerm[] {
+	const count = clamp(settings.numCircles, 1, 24);
+	const raw: Array<{ freq: number; amp: number; sign: 1 | -1 }> = [];
 
-function harmonicColor(PhaserLib: PhaserModule, index: number, total: number) {
-	const hue = (0.54 + (index / Math.max(total, 1)) * 0.22) % 1;
-	return PhaserLib.Display.Color.HSLToColor(hue, 0.84, 0.6).color;
-}
-
-function drawLine(
-	graphics: import("phaser").GameObjects.Graphics,
-	x1: number,
-	y1: number,
-	x2: number,
-	y2: number,
-) {
-	graphics.beginPath();
-	graphics.moveTo(x1, y1);
-	graphics.lineTo(x2, y2);
-	graphics.strokePath();
-}
-
-function mountSineWaves(
-	host: HTMLDivElement,
-	PhaserLib: PhaserModule,
-	bridge: MountBridge,
-) {
-	let game: PhaserGame | null = null;
-	let graphics: import("phaser").GameObjects.Graphics | null = null;
-	let observer: ResizeObserver | null = null;
-	let angles: number[] = [];
-	let trail: number[] = [];
-	let lastResetVersion = bridge.resetVersionRef.current;
-	let lastAxis = bridge.settingsRef.current.waveAxis;
-	let lastMode = bridge.settingsRef.current.mode;
-
-	const resetState = () => {
-		angles = Array.from(
-			{ length: bridge.settingsRef.current.numCircles },
-			() => -Math.PI / 2,
-		);
-		trail = [];
-	};
-
-	const ensureAngles = (count: number) => {
-		if (angles.length === count) return;
-		if (angles.length < count) {
-			for (let index = angles.length; index < count; index += 1) {
-				angles.push(-Math.PI / 2);
-			}
-			return;
-		}
-		angles.length = count;
-	};
-
-	const resizeGame = () => {
-		if (!game) return;
-		const nextSize = resolveHostSize(host);
-		game.scale.resize(nextSize.width, nextSize.height);
-	};
-
-	const drawFrame = (scene: PhaserScene, deltaSeconds: number) => {
-		if (!graphics) return;
-
-		const settings = bridge.settingsRef.current;
-		if (
-			lastResetVersion !== bridge.resetVersionRef.current ||
-			lastAxis !== settings.waveAxis ||
-			lastMode !== settings.mode
-		) {
-			lastResetVersion = bridge.resetVersionRef.current;
-			lastAxis = settings.waveAxis;
-			lastMode = settings.mode;
-			resetState();
-		}
-
-		ensureAngles(settings.numCircles);
-
-		const width = scene.scale.width;
-		const height = scene.scale.height;
-		const padding = 24;
-		const gap = 28;
-		const isHorizontal = settings.waveAxis === "horizontal";
-
-		const orbitArea: Rect = isHorizontal
-			? {
-					x: padding,
-					y: padding,
-					w: Math.max(
-						140,
-						clamp(width * 0.38, 180, width - 160) - padding - gap / 2,
-					),
-					h: Math.max(120, height - padding * 2),
-				}
-			: {
-					x: padding,
-					y: padding,
-					w: Math.max(120, width - padding * 2),
-					h: Math.max(
-						140,
-						clamp(height * 0.38, 180, height - 160) - padding - gap / 2,
-					),
-				};
-
-		const plotArea: Rect = isHorizontal
-			? {
-					x: orbitArea.x + orbitArea.w + gap,
-					y: padding,
-					w: Math.max(96, width - (orbitArea.x + orbitArea.w + gap) - padding),
-					h: Math.max(120, height - padding * 2),
-				}
-			: {
-					x: padding,
-					y: orbitArea.y + orbitArea.h + gap,
-					w: Math.max(120, width - padding * 2),
-					h: Math.max(96, height - (orbitArea.y + orbitArea.h + gap) - padding),
-				};
-
-		const totalReach = Array.from(
-			{ length: settings.numCircles },
-			(_, index) => settings.baseRadius * settings.decay ** index,
-		).reduce((sum, value) => sum + value, 0);
-		const fitRadius = Math.max(
-			24,
-			Math.min(orbitArea.w, orbitArea.h) * 0.5 - padding,
-		);
-		const radiusScale = totalReach > fitRadius ? fitRadius / totalReach : 1;
-
-		let x = orbitArea.x + orbitArea.w / 2;
-		let y = orbitArea.y + orbitArea.h / 2;
-		let radius = settings.baseRadius * radiusScale;
-
-		graphics.clear();
-		graphics.fillStyle(0x07111c, 1);
-		graphics.fillRect(0, 0, width, height);
-
-		graphics.fillStyle(0x0a1825, 0.9);
-		graphics.fillRect(plotArea.x, plotArea.y, plotArea.w, plotArea.h);
-		graphics.lineStyle(1, 0x224056, 0.55);
-		graphics.strokeRect(plotArea.x, plotArea.y, plotArea.w, plotArea.h);
-
-		graphics.lineStyle(1, 0x183246, 0.28);
-		const gridSize = clamp(
-			Math.round(Math.min(width, height) / 12),
-			28,
-			72,
-		);
-		for (let gridX = 0; gridX <= width; gridX += gridSize) {
-			drawLine(graphics, gridX, 0, gridX, height);
-		}
-		for (let gridY = 0; gridY <= height; gridY += gridSize) {
-			drawLine(graphics, 0, gridY, width, gridY);
-		}
-
-		if (settings.showGuides) {
-			graphics.lineStyle(1, 0x6b8296, 0.3);
-			if (isHorizontal) {
-				drawLine(
-					graphics,
-					plotArea.x,
-					orbitArea.y + orbitArea.h / 2,
-					plotArea.x + plotArea.w,
-					orbitArea.y + orbitArea.h / 2,
-				);
-			} else {
-				drawLine(
-					graphics,
-					orbitArea.x + orbitArea.w / 2,
-					plotArea.y,
-					orbitArea.x + orbitArea.w / 2,
-					plotArea.y + plotArea.h,
-				);
-			}
-		}
-
-		for (let index = 0; index < settings.numCircles; index += 1) {
-			const frequency = getFrequency(settings.mode, index);
-			const color = harmonicColor(PhaserLib, index, settings.numCircles);
-			const nextX = x + Math.cos(angles[index]) * radius;
-			const nextY = y + Math.sin(angles[index]) * radius;
-
-			if (settings.showGuides) {
-				graphics.lineStyle(1, color, 0.2);
-				graphics.strokeCircle(x, y, radius);
-			}
-
-			graphics.lineStyle(Math.max(1, settings.strokeWeightPx), color, 0.95);
-			drawLine(graphics, x, y, nextX, nextY);
-			graphics.fillStyle(color, 0.96);
-			graphics.fillCircle(nextX, nextY, Math.max(2.5, settings.strokeWeightPx * 1.25));
-
-			x = nextX;
-			y = nextY;
-			radius *= settings.decay;
-
-			if (!settings.paused) {
-				angles[index] += frequency * settings.speed * deltaSeconds * 60;
-			}
-		}
-
-		if (!settings.paused) {
-			trail.unshift(isHorizontal ? y : x);
-		}
-
-		const maxSamples = Math.max(
-			24,
-			Math.floor((isHorizontal ? plotArea.w : plotArea.h) * settings.trailRatio),
-		);
-		if (trail.length > maxSamples) {
-			trail.length = maxSamples;
-		}
-
-		const projectionX = isHorizontal ? plotArea.x : x;
-		const projectionY = isHorizontal ? y : plotArea.y;
-
-		if (settings.showGuides) {
-			graphics.lineStyle(1.5, 0xf59e0b, 0.65);
-			drawLine(graphics, x, y, projectionX, projectionY);
-		}
-
-		const spacing =
-			(isHorizontal ? plotArea.w : plotArea.h) / Math.max(maxSamples - 1, 1);
-		if (trail.length > 1) {
-			graphics.lineStyle(settings.strokeWeightPx * 3, 0x0ea5e9, 0.18);
-			graphics.beginPath();
-			for (let index = 0; index < trail.length; index += 1) {
-				const waveX = isHorizontal ? plotArea.x + index * spacing : trail[index];
-				const waveY = isHorizontal ? trail[index] : plotArea.y + index * spacing;
-				if (index === 0) graphics.moveTo(waveX, waveY);
-				else graphics.lineTo(waveX, waveY);
-			}
-			graphics.strokePath();
-
-			graphics.lineStyle(Math.max(1, settings.strokeWeightPx), 0x7dd3fc, 0.98);
-			graphics.beginPath();
-			for (let index = 0; index < trail.length; index += 1) {
-				const waveX = isHorizontal ? plotArea.x + index * spacing : trail[index];
-				const waveY = isHorizontal ? trail[index] : plotArea.y + index * spacing;
-				if (index === 0) graphics.moveTo(waveX, waveY);
-				else graphics.lineTo(waveX, waveY);
-			}
-			graphics.strokePath();
-		}
-
-		graphics.fillStyle(0xf8fafc, 1);
-		graphics.fillCircle(x, y, Math.max(4, settings.strokeWeightPx * 2.2));
-		graphics.fillStyle(0x38bdf8, 1);
-		graphics.fillCircle(
-			projectionX,
-			projectionY,
-			Math.max(4, settings.strokeWeightPx * 1.8),
-		);
-	};
-
-	class SineWaveScene extends PhaserLib.Scene {
-		constructor() {
-			super("sine-waves");
-		}
-
-		create() {
-			graphics = this.add.graphics();
-			this.cameras.main.setBackgroundColor("#07111c");
-			resetState();
-			bridge.onReady();
-		}
-
-		update(_time: number, delta: number) {
-			drawFrame(this, delta / 1000);
+	for (let i = 0; i < count; i += 1) {
+		if (settings.mode === "square") {
+			const n = i * 2 + 1;
+			raw.push({ freq: n, amp: (1 / n) * (0.45 + settings.decay * 0.75) ** i, sign: 1 });
+		} else if (settings.mode === "sawtooth") {
+			const n = i + 1;
+			raw.push({
+				freq: n,
+				amp: (1 / n) * (0.55 + settings.decay * 0.55) ** i,
+				sign: i % 2 === 0 ? 1 : -1,
+			});
+		} else if (settings.mode === "triangle") {
+			const n = i * 2 + 1;
+			raw.push({
+				freq: n,
+				amp: (1 / (n * n)) * (0.65 + settings.decay * 0.6) ** i,
+				sign: i % 2 === 0 ? 1 : -1,
+			});
+		} else if (settings.mode === "detuned") {
+			const freq = 1 + i * 1.35 + (i % 2 === 0 ? 0.15 : -0.1);
+			raw.push({ freq, amp: settings.decay ** i, sign: 1 });
+		} else {
+			// harmonic geometric decay
+			raw.push({ freq: i + 1, amp: settings.decay ** i, sign: 1 });
 		}
 	}
 
-	host.innerHTML = "";
-	const initialSize = resolveHostSize(host);
-
-	game = new PhaserLib.Game({
-		type: PhaserLib.CANVAS,
-		parent: host,
-		width: initialSize.width,
-		height: initialSize.height,
-		scene: new SineWaveScene() as PhaserScene,
-		banner: false,
-		disableContextMenu: true,
-		audio: { noAudio: true },
-		transparent: false,
-		antialias: true,
-		pixelArt: false,
-		backgroundColor: "#07111c",
-	});
-
-	observer = new ResizeObserver(() => {
-		resizeGame();
-	});
-	observer.observe(host);
-
-	return () => {
-		observer?.disconnect();
-		observer = null;
-
-		if (game) {
-			game.destroy(true);
-			game = null;
-		}
-
-		graphics = null;
-	};
+	const totalAmp = raw.reduce((sum, item) => sum + item.amp, 0) || 1;
+	return raw.map((item, i) => ({
+		freq: item.freq,
+		amp: item.amp / totalAmp,
+		sign: item.sign,
+		color: harmonicColor(i, count),
+	}));
 }
 
+type SynthEngine = {
+	ctx: AudioContext;
+	master: GainNode;
+	nodes: Array<{ osc: OscillatorNode; gain: GainNode }>;
+};
+
 export default function SineWaves() {
-	const hostRef = useRef<HTMLDivElement | null>(null);
-	const settingsRef = useRef(DEFAULT_SETTINGS);
-	const resetVersionRef = useRef(0);
-	const [settings, setSettings] = useState(DEFAULT_SETTINGS);
-	const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
-	const [activePreset, setActivePreset] = useState<PresetName | null>("classic");
+	const stageRef = useRef<HTMLDivElement | null>(null);
+	const canvasRef = useRef<HTMLCanvasElement | null>(null);
+	const synthRef = useRef<SynthEngine | null>(null);
 
-	useEffect(() => {
-		settingsRef.current = settings;
-	}, [settings]);
+	const [settings, setSettings] = useState<WaveSettings>(DEFAULT_SETTINGS);
+	const [activePreset, setActivePreset] = useState<PresetId | null>("classic");
+	const [controlsOpen, setControlsOpen] = useState(false);
+	const [soundOn, setSoundOn] = useState(false);
 
-	useEffect(() => {
-		const host = hostRef.current;
-		if (!host) return;
+	const settingsRef = useRef(settings);
+	settingsRef.current = settings;
 
-		let cancelled = false;
-		let cleanup: (() => void) | undefined;
+	const viewportRef = useRef({ width: 640, height: 420, dpr: 1 });
+	const simRef = useRef({
+		phase: 0,
+		// Normalized wave samples in [-1, 1] so resize/rotation never corrupts the waveform!
+		trail: [] as number[],
+		needsSeed: true,
+		scrubbing: false,
+		scrubPointerId: -1,
+		scrubLastX: 0,
+	});
 
-		setStatus("loading");
-
-		void (async () => {
-			try {
-				const PhaserLib = await import("phaser");
-				if (cancelled || !hostRef.current) return;
-
-				cleanup = mountSineWaves(hostRef.current, PhaserLib, {
-					settingsRef,
-					resetVersionRef,
-					onReady: () => {
-						if (!cancelled) setStatus("ready");
-					},
-				});
-			} catch (error) {
-				console.error("Unable to initialize Sine Waves:", error);
-				if (!cancelled) setStatus("error");
+	const stopSynth = useCallback(() => {
+		const engine = synthRef.current;
+		if (!engine) return;
+		const now = engine.ctx.currentTime;
+		engine.master.gain.cancelScheduledValues(now);
+		engine.master.gain.setTargetAtTime(0.0001, now, 0.04);
+		const oldEngine = engine;
+		synthRef.current = null;
+		window.setTimeout(() => {
+			for (const n of oldEngine.nodes) {
+				try {
+					n.osc.stop();
+					n.osc.disconnect();
+					n.gain.disconnect();
+				} catch {
+					// Ignore already stopped oscillators
+				}
 			}
-		})();
+			void oldEngine.ctx.close().catch(() => {});
+		}, 160);
+	}, []);
+
+	const syncSynth = useCallback(
+		(nextSettings: WaveSettings, enabled: boolean) => {
+			if (!enabled || nextSettings.paused) {
+				if (synthRef.current) {
+					const now = synthRef.current.ctx.currentTime;
+					synthRef.current.master.gain.setTargetAtTime(0.0001, now, 0.04);
+				}
+				return;
+			}
+
+			if (typeof window === "undefined") return;
+			if (!synthRef.current) {
+				const Ctor =
+					window.AudioContext ||
+					(window as unknown as { webkitAudioContext?: typeof AudioContext })
+						.webkitAudioContext;
+				if (!Ctor) return;
+				const ctx = new Ctor();
+				const master = ctx.createGain();
+				master.gain.setValueAtTime(0.0001, ctx.currentTime);
+				master.connect(ctx.destination);
+				synthRef.current = { ctx, master, nodes: [] };
+			}
+
+			const engine = synthRef.current;
+			if (engine.ctx.state === "suspended") {
+				void engine.ctx.resume().catch(() => {});
+			}
+
+			const terms = computeHarmonics(nextSettings).slice(0, 14);
+			const now = engine.ctx.currentTime;
+
+			// Grow oscillator bank as needed
+			while (engine.nodes.length < terms.length) {
+				const osc = engine.ctx.createOscillator();
+				const gain = engine.ctx.createGain();
+				osc.type = "sine";
+				gain.gain.setValueAtTime(0.0001, now);
+				osc.connect(gain);
+				gain.connect(engine.master);
+				osc.start(now);
+				engine.nodes.push({ osc, gain });
+			}
+
+			const pitchScale = 0.65 + clamp(nextSettings.speed, 0.15, 2.5) * 0.35;
+			for (let i = 0; i < engine.nodes.length; i += 1) {
+				const node = engine.nodes[i];
+				const term = terms[i];
+				if (term) {
+					const freq = clamp(BASE_SYNTH_HZ * term.freq * pitchScale, 55, 4200);
+					node.osc.frequency.setTargetAtTime(freq, now, 0.03);
+					node.gain.gain.setTargetAtTime(term.amp * 0.75, now, 0.03);
+				} else {
+					node.gain.gain.setTargetAtTime(0.0001, now, 0.03);
+				}
+			}
+
+			engine.master.gain.setTargetAtTime(0.14, now, 0.05);
+		},
+		[],
+	);
+
+	useEffect(() => {
+		syncSynth(settings, soundOn);
+	}, [settings, soundOn, syncSynth]);
+
+	useEffect(() => {
+		return () => {
+			stopSynth();
+		};
+	}, [stopSynth]);
+
+	const toggleSound = () => {
+		if (soundOn) {
+			setSoundOn(false);
+			stopSynth();
+		} else {
+			setSoundOn(true);
+		}
+	};
+
+	const updateSettings = useCallback((patch: Partial<WaveSettings>) => {
+		setActivePreset(null);
+		setSettings((cur) => ({ ...cur, ...patch }));
+	}, []);
+
+	const applyPreset = useCallback((preset: PresetDef) => {
+		setActivePreset(preset.id);
+		setSettings((cur) => ({
+			...preset.settings,
+			paused: cur.paused,
+		}));
+		simRef.current.trail = [];
+		simRef.current.needsSeed = true;
+	}, []);
+
+	const resetWave = useCallback(() => {
+		simRef.current.phase = 0;
+		simRef.current.trail = [];
+		simRef.current.needsSeed = true;
+	}, []);
+
+	// Sync high-DPI canvas buffer with ResizeObserver & orientation changes
+	useLayoutEffect(() => {
+		const stage = stageRef.current;
+		const canvas = canvasRef.current;
+		if (!stage || !canvas) return;
+
+		const syncSize = () => {
+			const rect = stage.getBoundingClientRect();
+			const cssW = Math.max(1, Math.floor(stage.clientWidth || rect.width));
+			const cssH = Math.max(1, Math.floor(stage.clientHeight || rect.height));
+			if (cssW < 2 || cssH < 2) return;
+
+			const dpr = Math.max(1, Math.min(window.devicePixelRatio || 1, 2));
+			const bufW = Math.round(cssW * dpr);
+			const bufH = Math.round(cssH * dpr);
+
+			if (canvas.width !== bufW || canvas.height !== bufH) {
+				canvas.width = bufW;
+				canvas.height = bufH;
+			}
+			canvas.style.width = "100%";
+			canvas.style.height = "100%";
+			viewportRef.current = { width: cssW, height: cssH, dpr };
+		};
+
+		syncSize();
+		const rafId = window.requestAnimationFrame(syncSize);
+		const t1 = window.setTimeout(syncSize, 90);
+		const t2 = window.setTimeout(syncSize, 260);
+
+		const observer = new ResizeObserver(syncSize);
+		observer.observe(stage);
+		window.addEventListener("resize", syncSize);
+		window.addEventListener("orientationchange", syncSize);
+		window.visualViewport?.addEventListener("resize", syncSize);
 
 		return () => {
-			cancelled = true;
-			cleanup?.();
+			window.cancelAnimationFrame(rafId);
+			window.clearTimeout(t1);
+			window.clearTimeout(t2);
+			observer.disconnect();
+			window.removeEventListener("resize", syncSize);
+			window.removeEventListener("orientationchange", syncSize);
+			window.visualViewport?.removeEventListener("resize", syncSize);
 		};
 	}, []);
 
-	const updateSettings = (patch: Partial<WaveSettings>) => {
-		setActivePreset(null);
-		setSettings((current) => ({ ...current, ...patch }));
+	// Keyboard shortcuts
+	useEffect(() => {
+		const onKeyDown = (event: KeyboardEvent) => {
+			const target = event.target;
+			if (
+				target instanceof HTMLElement &&
+				(target.isContentEditable ||
+					target.closest("input, textarea, select"))
+			) {
+				return;
+			}
+			if (event.code === "Space") {
+				event.preventDefault();
+				setSettings((cur) => ({ ...cur, paused: !cur.paused }));
+			} else if (event.key.toLowerCase() === "r") {
+				event.preventDefault();
+				resetWave();
+			}
+		};
+		window.addEventListener("keydown", onKeyDown);
+		return () => window.removeEventListener("keydown", onKeyDown);
+	}, [resetWave]);
+
+	// Main 60fps high-DPI render loop
+	useEffect(() => {
+		const canvas = canvasRef.current;
+		if (!canvas) return;
+		const ctx = canvas.getContext("2d");
+		if (!ctx) return;
+
+		let rafId = 0;
+		let lastNow = performance.now();
+
+		const render = (now: number) => {
+			const dt = Math.min(MAX_DELTA, Math.max(0.001, (now - lastNow) / 1000));
+			lastNow = now;
+
+			const cfg = settingsRef.current;
+			const sim = simRef.current;
+			const vp = viewportRef.current;
+			const width = vp.width;
+			const height = vp.height;
+
+			ctx.setTransform(vp.dpr, 0, 0, vp.dpr, 0, 0);
+
+			// Deep oscilloscope backdrop
+			const bg = ctx.createRadialGradient(
+				width * 0.35,
+				height * 0.38,
+				15,
+				width * 0.5,
+				height * 0.5,
+				Math.max(width, height) * 0.9,
+			);
+			bg.addColorStop(0, "#0b1a2e");
+			bg.addColorStop(0.6, "#06101d");
+			bg.addColorStop(1, "#030712");
+			ctx.fillStyle = bg;
+			ctx.fillRect(0, 0, width, height);
+
+			const pad = width < 420 || height < 260 ? 12 : 20;
+			const gap = width < 420 || height < 260 ? 14 : 24;
+			const isHorizontal =
+				cfg.axis === "horizontal" || (cfg.axis === "auto" && width >= height * 1.05);
+
+			const orbitArea: Rect = isHorizontal
+				? {
+						x: pad,
+						y: pad,
+						w: clamp(width * 0.37, 110, width * 0.45),
+						h: Math.max(80, height - pad * 2),
+					}
+				: {
+						x: pad,
+						y: pad,
+						w: Math.max(80, width - pad * 2),
+						h: clamp(height * 0.43, 120, height * 0.5),
+					};
+
+			const plotArea: Rect = isHorizontal
+				? {
+						x: orbitArea.x + orbitArea.w + gap,
+						y: pad,
+						w: Math.max(80, width - (orbitArea.x + orbitArea.w + gap) - pad),
+						h: Math.max(80, height - pad * 2),
+					}
+				: {
+						x: pad,
+						y: orbitArea.y + orbitArea.h + gap,
+						w: Math.max(80, width - pad * 2),
+						h: Math.max(80, height - (orbitArea.y + orbitArea.h + gap) - pad),
+					};
+
+			// Subtle oscilloscope grid
+			ctx.save();
+			ctx.strokeStyle = "rgba(56, 189, 248, 0.065)";
+			ctx.lineWidth = 1;
+			const gridStep = clamp(Math.round(Math.min(width, height) / 11), 24, 56);
+			ctx.beginPath();
+			for (let gx = gridStep; gx < width; gx += gridStep) {
+				ctx.moveTo(gx, 0);
+				ctx.lineTo(gx, height);
+			}
+			for (let gy = gridStep; gy < height; gy += gridStep) {
+				ctx.moveTo(0, gy);
+				ctx.lineTo(width, gy);
+			}
+			ctx.stroke();
+
+			// Waveform oscilloscope panel
+			ctx.fillStyle = "rgba(7, 18, 34, 0.72)";
+			ctx.strokeStyle = "rgba(56, 189, 248, 0.2)";
+			ctx.lineWidth = 1;
+			ctx.beginPath();
+			ctx.roundRect(plotArea.x, plotArea.y, plotArea.w, plotArea.h, 12);
+			ctx.fill();
+			ctx.stroke();
+			ctx.restore();
+
+			// Center of epicycle stack & max safe reach
+			const centerX = orbitArea.x + orbitArea.w * 0.5;
+			const centerY = orbitArea.y + orbitArea.h * 0.5;
+			const fitRadius = Math.max(
+				28,
+				Math.min(orbitArea.w, orbitArea.h) * 0.44,
+			);
+
+			// Zero-axis guide line inside oscilloscope plot
+			if (cfg.showGuides) {
+				ctx.save();
+				ctx.strokeStyle = "rgba(148, 163, 184, 0.2)";
+				ctx.lineWidth = 1;
+				ctx.setLineDash([4, 5]);
+				ctx.beginPath();
+				if (isHorizontal) {
+					ctx.moveTo(plotArea.x + 4, centerY);
+					ctx.lineTo(plotArea.x + plotArea.w - 4, centerY);
+				} else {
+					ctx.moveTo(centerX, plotArea.y + 4);
+					ctx.lineTo(centerX, plotArea.y + plotArea.h - 4);
+				}
+				ctx.stroke();
+				ctx.restore();
+			}
+
+			// Advance phase when playing (and not actively scrubbed by pointer)
+			if (!cfg.paused && !sim.scrubbing) {
+				sim.phase += cfg.speed * 1.45 * dt;
+			}
+
+			const terms = computeHarmonics(cfg);
+			const plotLength = isHorizontal ? plotArea.w - 12 : plotArea.h - 12;
+			const maxSamples = Math.max(
+				48,
+				Math.floor(plotLength * 0.85 * cfg.trailRatio),
+			);
+
+			// Align phase offset so both horizontal (sin) and vertical (cos) projections synthesize true sin(n*t) Fourier waves!
+			const phaseOffset = isHorizontal ? 0 : -Math.PI * 0.5;
+
+			// Pre-seed waveform history on mount / preset switch so the full Fourier wave appears immediately
+			if (sim.needsSeed) {
+				sim.needsSeed = false;
+				const stepPhase = cfg.speed * 1.45 * (1 / 60);
+				const seeded: number[] = [];
+				for (let s = 0; s < maxSamples; s += 1) {
+					const pastPhase = sim.phase - s * stepPhase;
+					let acc = 0;
+					for (let i = 0; i < terms.length; i += 1) {
+						const term = terms[i];
+						const a =
+							pastPhase * term.freq + phaseOffset + (term.sign < 0 ? Math.PI : 0);
+						acc += (isHorizontal ? Math.sin(a) : Math.cos(a)) * term.amp;
+					}
+					seeded.push(clamp(acc, -1.15, 1.15));
+				}
+				sim.trail = seeded;
+			}
+
+			let tipX = centerX;
+			let tipY = centerY;
+
+			// Draw epicycles
+			for (let i = 0; i < terms.length; i += 1) {
+				const term = terms[i];
+				const r = term.amp * fitRadius;
+				const angle =
+					sim.phase * term.freq + phaseOffset + (term.sign < 0 ? Math.PI : 0);
+				const nextX = tipX + Math.cos(angle) * r;
+				const nextY = tipY + Math.sin(angle) * r;
+
+				if (cfg.showGuides && r >= 1.5) {
+					ctx.save();
+					ctx.strokeStyle = term.color;
+					ctx.globalAlpha = 0.24;
+					ctx.lineWidth = 1;
+					ctx.beginPath();
+					ctx.arc(tipX, tipY, r, 0, TAU);
+					ctx.stroke();
+					ctx.restore();
+				}
+
+				ctx.save();
+				ctx.strokeStyle = term.color;
+				ctx.lineWidth = Math.max(1.2, cfg.strokeWeightPx * 0.9);
+				ctx.lineCap = "round";
+				ctx.beginPath();
+				ctx.moveTo(tipX, tipY);
+				ctx.lineTo(nextX, nextY);
+				ctx.stroke();
+
+				ctx.fillStyle = term.color;
+				ctx.beginPath();
+				ctx.arc(nextX, nextY, Math.max(2, cfg.strokeWeightPx * 1.15), 0, TAU);
+				ctx.fill();
+				ctx.restore();
+
+				tipX = nextX;
+				tipY = nextY;
+			}
+
+			// Normalized projection sample in [-1, 1]
+			const normSample = isHorizontal
+				? (tipY - centerY) / fitRadius
+				: (tipX - centerX) / fitRadius;
+
+			if (!cfg.paused || sim.scrubbing) {
+				sim.trail.unshift(clamp(normSample, -1.15, 1.15));
+			}
+
+			if (sim.trail.length > maxSamples) {
+				sim.trail.length = maxSamples;
+			}
+
+			const projX = isHorizontal ? plotArea.x + 6 : centerX + normSample * fitRadius;
+			const projY = isHorizontal ? centerY + normSample * fitRadius : plotArea.y + 6;
+
+			// Amber projection beam connecting epicycle tip to live waveform pen
+			if (cfg.showGuides) {
+				ctx.save();
+				ctx.strokeStyle = "rgba(251, 191, 36, 0.72)";
+				ctx.lineWidth = 1.4;
+				ctx.setLineDash([4, 4]);
+				ctx.beginPath();
+				ctx.moveTo(tipX, tipY);
+				ctx.lineTo(projX, projY);
+				ctx.stroke();
+				ctx.restore();
+			}
+
+			// Glowing waveform curve clipped cleanly to oscilloscope panel
+			if (sim.trail.length > 1) {
+				const spacing = plotLength / Math.max(maxSamples - 1, 1);
+				ctx.save();
+				ctx.beginPath();
+				ctx.roundRect(plotArea.x + 1, plotArea.y + 1, plotArea.w - 2, plotArea.h - 2, 11);
+				ctx.clip();
+
+				// Outer neon bloom pass
+				ctx.strokeStyle = "rgba(56, 189, 248, 0.28)";
+				ctx.lineWidth = cfg.strokeWeightPx * 3.4;
+				ctx.lineCap = "round";
+				ctx.lineJoin = "round";
+				ctx.beginPath();
+				for (let i = 0; i < sim.trail.length; i += 1) {
+					const val = sim.trail[i];
+					const wx = isHorizontal
+						? plotArea.x + 6 + i * spacing
+						: centerX + val * fitRadius;
+					const wy = isHorizontal
+						? centerY + val * fitRadius
+						: plotArea.y + 6 + i * spacing;
+					if (i === 0) ctx.moveTo(wx, wy);
+					else ctx.lineTo(wx, wy);
+				}
+				ctx.stroke();
+
+				// Crisp inner core pass
+				const waveGrad = isHorizontal
+					? ctx.createLinearGradient(plotArea.x, 0, plotArea.x + plotArea.w, 0)
+					: ctx.createLinearGradient(0, plotArea.y, 0, plotArea.y + plotArea.h);
+				waveGrad.addColorStop(0, "#e0f2fe");
+				waveGrad.addColorStop(0.25, "#38bdf8");
+				waveGrad.addColorStop(1, "rgba(129, 140, 248, 0.35)");
+				ctx.strokeStyle = waveGrad;
+				ctx.lineWidth = Math.max(1.4, cfg.strokeWeightPx);
+				ctx.stroke();
+				ctx.restore();
+			}
+
+			// Glowing pen tip dots
+			ctx.save();
+			ctx.fillStyle = "#ffffff";
+			ctx.shadowColor = "#38bdf8";
+			ctx.shadowBlur = 10;
+			ctx.beginPath();
+			ctx.arc(tipX, tipY, Math.max(3.5, cfg.strokeWeightPx * 1.8), 0, TAU);
+			ctx.fill();
+
+			ctx.fillStyle = "#38bdf8";
+			ctx.beginPath();
+			ctx.arc(projX, projY, Math.max(3.8, cfg.strokeWeightPx * 1.9), 0, TAU);
+			ctx.fill();
+			ctx.restore();
+
+			// Tiny harmonic spectrum bars in top-left corner of orbit area (shows live Fourier weights!)
+			if (cfg.showGuides && orbitArea.w >= 130 && orbitArea.h >= 120) {
+				const barCount = Math.min(terms.length, 12);
+				const barW = 4;
+				const barGap = 3;
+				const maxBarH = 22;
+				const sx = orbitArea.x + 6;
+				const sy = orbitArea.y + orbitArea.h - 6;
+				ctx.save();
+				for (let i = 0; i < barCount; i += 1) {
+					const h = Math.max(2, (terms[i].amp / (terms[0]?.amp || 1)) * maxBarH);
+					ctx.fillStyle = terms[i].color;
+					ctx.globalAlpha = 0.72;
+					ctx.beginPath();
+					ctx.roundRect(sx + i * (barW + barGap), sy - h, barW, h, 2);
+					ctx.fill();
+				}
+				ctx.restore();
+			}
+
+			rafId = window.requestAnimationFrame(render);
+		};
+
+		rafId = window.requestAnimationFrame(render);
+		return () => window.cancelAnimationFrame(rafId);
+	}, []);
+
+	// Drag horizontally on canvas to scrub phase manually!
+	const handlePointerDown = (event: React.PointerEvent<HTMLCanvasElement>) => {
+		if (event.pointerType === "mouse" && event.button !== 0) return;
+		if (controlsOpen) setControlsOpen(false);
+		event.currentTarget.setPointerCapture(event.pointerId);
+		simRef.current.scrubbing = true;
+		simRef.current.scrubPointerId = event.pointerId;
+		simRef.current.scrubLastX = event.clientX;
 	};
 
-	const applyPreset = (preset: PresetName) => {
-		setActivePreset(preset);
-		setSettings({ ...PRESETS[preset] });
-		resetVersionRef.current += 1;
+	const handlePointerMove = (event: React.PointerEvent<HTMLCanvasElement>) => {
+		const sim = simRef.current;
+		if (!sim.scrubbing || sim.scrubPointerId !== event.pointerId) return;
+		const dx = event.clientX - sim.scrubLastX;
+		sim.scrubLastX = event.clientX;
+		sim.phase += dx * 0.018;
+	};
+
+	const handlePointerEnd = (event: React.PointerEvent<HTMLCanvasElement>) => {
+		if (simRef.current.scrubPointerId === event.pointerId) {
+			simRef.current.scrubbing = false;
+			simRef.current.scrubPointerId = -1;
+		}
 	};
 
 	return (
-		<div className="flex h-full min-h-0 w-full flex-col bg-slate-950 text-slate-100">
-			<div className="border-b border-white/10 bg-slate-950/85 backdrop-blur">
-				<div className="mx-auto flex max-w-screen-2xl flex-wrap items-center gap-4 px-4 py-3">
-					<div className="text-xs text-slate-400">Epicycles feeding a live waveform.</div>
-
-					<div className="flex items-center gap-2">
-						{(["classic", "square-ish", "bloom"] as const).map((preset) => (
-							<button
-								key={preset}
-								type="button"
-								onClick={() => applyPreset(preset)}
-								className={`rounded-full border px-3 py-1 text-xs uppercase tracking-[0.2em] transition ${
-									activePreset === preset
-										? "border-sky-300 bg-sky-400/20 text-sky-100"
-										: "border-white/15 bg-white/5 text-slate-300 hover:border-white/30 hover:bg-white/10"
-								}`}
-							>
-								{preset}
-							</button>
-						))}
+		<div className="@container relative flex h-full min-h-0 w-full select-none flex-col overflow-hidden bg-[#030712] text-slate-100">
+			{/* Compact Top Bar: Presets + Playback + Fourier Synth Audio */}
+			<div className="shrink-0 border-b border-slate-800/80 bg-[#070f20]/95 px-2.5 py-2 backdrop-blur @[760px]:px-4">
+				<div className="flex items-center justify-between gap-2">
+					{/* Scrollable Preset Pills */}
+					<div className="flex min-w-0 items-center gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none]">
+						{PRESETS.map((preset) => {
+							const active = activePreset === preset.id;
+							return (
+								<button
+									key={preset.id}
+									type="button"
+									onClick={(e) => {
+										e.currentTarget.blur();
+										applyPreset(preset);
+									}}
+									className={`inline-flex h-8 shrink-0 items-center justify-center whitespace-nowrap rounded-full border px-3 font-mono text-[11px] font-semibold leading-none transition pointer-coarse:h-9 ${
+										active
+											? "border-sky-400/70 bg-sky-400/20 text-sky-100"
+											: "border-slate-700/70 bg-slate-900/80 text-slate-300 hover:border-slate-600 hover:text-white"
+									}`}
+								>
+									{preset.label}
+								</button>
+							);
+						})}
 					</div>
 
-					<div className="flex items-center gap-2">
-						<label className="text-xs text-slate-300">Circles</label>
-						<input
-							type="range"
-							min={1}
-							max={24}
-							value={settings.numCircles}
-							onChange={(event) =>
-								updateSettings({ numCircles: Number.parseInt(event.target.value, 10) })
-							}
-							className="w-28 accent-sky-300"
-						/>
-						<span className="w-7 text-center text-xs tabular-nums">
-							{settings.numCircles}
-						</span>
-					</div>
-
-					<div className="flex items-center gap-2">
-						<label className="text-xs text-slate-300">Radius</label>
-						<input
-							type="range"
-							min={40}
-							max={260}
-							value={settings.baseRadius}
-							onChange={(event) =>
-								updateSettings({
-									baseRadius: Number.parseInt(event.target.value, 10),
-								})
-							}
-							className="w-28 accent-sky-300"
-						/>
-						<span className="w-10 text-center text-xs tabular-nums">
-							{settings.baseRadius}
-						</span>
-					</div>
-
-					<div className="flex items-center gap-2">
-						<label className="text-xs text-slate-300">Decay</label>
-						<input
-							type="range"
-							min={0.35}
-							max={0.95}
-							step={0.01}
-							value={settings.decay}
-							onChange={(event) =>
-								updateSettings({
-									decay: Number.parseFloat(event.target.value),
-								})
-							}
-							className="w-28 accent-sky-300"
-						/>
-						<span className="w-10 text-center text-xs tabular-nums">
-							{settings.decay.toFixed(2)}
-						</span>
-					</div>
-
-					<div className="flex items-center gap-2">
-						<label className="text-xs text-slate-300">Speed</label>
-						<input
-							type="range"
-							min={0.002}
-							max={0.05}
-							step={0.001}
-							value={settings.speed}
-							onChange={(event) =>
-								updateSettings({
-									speed: Number.parseFloat(event.target.value),
-								})
-							}
-							className="w-28 accent-sky-300"
-						/>
-						<span className="w-12 text-center text-xs tabular-nums">
-							{settings.speed.toFixed(3)}
-						</span>
-					</div>
-
-					<div className="flex items-center gap-2">
-						<label className="text-xs text-slate-300">Trail</label>
-						<input
-							type="range"
-							min={0.15}
-							max={1}
-							step={0.01}
-							value={settings.trailRatio}
-							onChange={(event) =>
-								updateSettings({
-									trailRatio: Number.parseFloat(event.target.value),
-								})
-							}
-							className="w-24 accent-sky-300"
-						/>
-						<span className="w-10 text-center text-xs tabular-nums">
-							{Math.round(settings.trailRatio * 100)}%
-						</span>
-					</div>
-
-					<div className="flex items-center gap-2">
-						<label className="text-xs text-slate-300">Stroke</label>
-						<input
-							type="range"
-							min={1}
-							max={6}
-							value={settings.strokeWeightPx}
-							onChange={(event) =>
-								updateSettings({
-									strokeWeightPx: Number.parseInt(event.target.value, 10),
-								})
-							}
-							className="w-20 accent-sky-300"
-						/>
-						<span className="w-6 text-center text-xs tabular-nums">
-							{settings.strokeWeightPx}
-						</span>
-					</div>
-
-					<div className="flex items-center gap-2">
-						<label className="text-xs text-slate-300">Mode</label>
-						<select
-							value={settings.mode}
-							onChange={(event) =>
-								updateSettings({
-									mode: event.target.value as WaveMode,
-								})
-							}
-							className="rounded-md border border-white/15 bg-slate-900 px-2 py-1 text-xs text-slate-100"
-						>
-							<option value="harmonic">Harmonic</option>
-							<option value="odd">Odd Harmonics</option>
-							<option value="detuned">Detuned</option>
-						</select>
-					</div>
-
-					<div className="flex items-center gap-2">
-						<label className="text-xs text-slate-300">Axis</label>
-						<select
-							value={settings.waveAxis}
-							onChange={(event) =>
-								updateSettings({
-									waveAxis: event.target.value as WaveAxis,
-								})
-							}
-							className="rounded-md border border-white/15 bg-slate-900 px-2 py-1 text-xs text-slate-100"
-						>
-							<option value="horizontal">Horizontal</option>
-							<option value="vertical">Vertical</option>
-						</select>
-					</div>
-
-					<label className="ml-auto flex items-center gap-2 text-xs text-slate-300">
-						<input
-							type="checkbox"
-							checked={settings.showGuides}
-							onChange={(event) =>
-								updateSettings({
-									showGuides: event.target.checked,
-								})
-							}
-							className="accent-sky-300"
-						/>
-						Show guides
-					</label>
-
-					<div className="flex items-center gap-2">
+					{/* Action buttons */}
+					<div className="flex shrink-0 items-center gap-1.5">
 						<button
 							type="button"
-							onClick={() =>
-								updateSettings({
-									paused: !settings.paused,
-								})
-							}
-							className="rounded-md border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-medium text-slate-100 transition hover:border-white/30 hover:bg-white/10"
+							onClick={(e) => {
+								e.currentTarget.blur();
+								toggleSound();
+							}}
+							aria-label={soundOn ? "Mute Fourier synth" : "Play Fourier synth"}
+							title={soundOn ? "Mute live Fourier synth" : "Hear live Fourier synth"}
+							className={`inline-flex h-8 items-center justify-center gap-1.5 rounded-lg border px-2.5 font-mono text-[11px] font-semibold leading-none transition pointer-coarse:h-9 ${
+								soundOn
+									? "border-emerald-400/60 bg-emerald-500/20 text-emerald-200"
+									: "border-slate-700/70 bg-slate-900 text-slate-300 hover:bg-slate-800"
+							}`}
 						>
-							{settings.paused ? "Resume" : "Pause"}
+							{soundOn ? (
+								<FaVolumeHigh className="h-3.5 w-3.5" />
+							) : (
+								<FaVolumeXmark className="h-3.5 w-3.5 text-slate-400" />
+							)}
+							<span className="hidden @[480px]:inline">Synth</span>
 						</button>
 
 						<button
 							type="button"
-							onClick={() => {
-								resetVersionRef.current += 1;
+							onClick={(e) => {
+								e.currentTarget.blur();
+								setSettings((cur) => ({ ...cur, paused: !cur.paused }));
 							}}
-							className="rounded-md border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-medium text-slate-100 transition hover:border-white/30 hover:bg-white/10"
+							aria-label={settings.paused ? "Resume wave" : "Pause wave"}
+							className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-700/70 bg-slate-900 text-slate-200 transition hover:bg-slate-800 pointer-coarse:h-9 pointer-coarse:w-9"
 						>
-							Reset
+							{settings.paused ? (
+								<FaPlay className="h-3 w-3" />
+							) : (
+								<FaPause className="h-3 w-3" />
+							)}
+						</button>
+
+						<button
+							type="button"
+							onClick={(e) => {
+								e.currentTarget.blur();
+								resetWave();
+							}}
+							aria-label="Reset wave"
+							className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-700/70 bg-slate-900 text-slate-200 transition hover:bg-slate-800 pointer-coarse:h-9 pointer-coarse:w-9"
+						>
+							<FaRotateRight className="h-3.5 w-3.5" />
+						</button>
+
+						<button
+							type="button"
+							aria-expanded={controlsOpen}
+							aria-label="Wave settings"
+							onClick={(e) => {
+								e.currentTarget.blur();
+								setControlsOpen((v) => !v);
+							}}
+							className={`inline-flex h-8 w-8 items-center justify-center rounded-lg border transition pointer-coarse:h-9 pointer-coarse:w-9 @[900px]:hidden ${
+								controlsOpen
+									? "border-sky-400/70 bg-sky-400/20 text-sky-100"
+									: "border-slate-700/70 bg-slate-900 text-slate-200 hover:bg-slate-800"
+							}`}
+						>
+							<FaSliders className="h-3.5 w-3.5" />
 						</button>
 					</div>
 				</div>
 			</div>
 
-			<div className="relative min-h-0 flex-1">
-				<div ref={hostRef} className="absolute inset-0" />
+			{/* Mobile / Compact Settings Popover */}
+			{controlsOpen ? (
+				<div className="absolute inset-x-2.5 top-14 z-30 rounded-xl border border-slate-700/80 bg-[#070f22]/96 p-3.5 shadow-2xl backdrop-blur-md @[900px]:hidden">
+					<div className="grid grid-cols-1 gap-3 @[460px]:grid-cols-2">
+						<div className="flex items-center gap-2.5">
+							<span className="w-14 shrink-0 font-mono text-[11px] uppercase text-slate-400">
+								Decay
+							</span>
+							<input
+								type="range"
+								aria-label="Harmonic decay"
+								min={0.35}
+								max={0.95}
+								step={0.01}
+								value={settings.decay}
+								onChange={(e) =>
+									updateSettings({ decay: Number.parseFloat(e.target.value) })
+								}
+								className="h-2 min-w-0 flex-1 accent-sky-400"
+							/>
+							<span className="w-9 text-right font-mono text-xs tabular-nums text-sky-200">
+								{settings.decay.toFixed(2)}
+							</span>
+						</div>
 
-				{status === "loading" && (
-					<div className="absolute inset-0 grid place-items-center text-sm text-slate-300">
-						Initializing visualizer...
-					</div>
-				)}
+						<div className="flex items-center gap-2.5">
+							<span className="w-14 shrink-0 font-mono text-[11px] uppercase text-slate-400">
+								Trail
+							</span>
+							<input
+								type="range"
+								aria-label="Waveform trail length"
+								min={0.25}
+								max={1}
+								step={0.01}
+								value={settings.trailRatio}
+								onChange={(e) =>
+									updateSettings({
+										trailRatio: Number.parseFloat(e.target.value),
+									})
+								}
+								className="h-2 min-w-0 flex-1 accent-sky-400"
+							/>
+							<span className="w-9 text-right font-mono text-xs tabular-nums text-sky-200">
+								{Math.round(settings.trailRatio * 100)}%
+							</span>
+						</div>
 
-				{status === "error" && (
-					<div className="absolute inset-0 grid place-items-center px-6 text-center text-sm text-rose-300">
-						Unable to start the Phaser scene.
+						<div className="flex items-center gap-2">
+							<span className="w-14 shrink-0 font-mono text-[11px] uppercase text-slate-400">
+								Mode
+							</span>
+							<select
+								aria-label="Harmonic mode"
+								value={settings.mode}
+								onChange={(e) =>
+									updateSettings({ mode: e.target.value as WaveMode })
+								}
+								className="h-8 min-w-0 flex-1 rounded-lg border border-slate-700 bg-slate-900 px-2 font-mono text-xs text-slate-100"
+							>
+								<option value="harmonic">Harmonic</option>
+								<option value="square">Square (Odd)</option>
+								<option value="sawtooth">Sawtooth</option>
+								<option value="triangle">Triangle</option>
+								<option value="detuned">Detuned</option>
+							</select>
+						</div>
+
+						<div className="flex items-center gap-2">
+							<span className="w-14 shrink-0 font-mono text-[11px] uppercase text-slate-400">
+								Axis
+							</span>
+							<select
+								aria-label="Wave layout axis"
+								value={settings.axis}
+								onChange={(e) =>
+									updateSettings({ axis: e.target.value as AxisSetting })
+								}
+								className="h-8 min-w-0 flex-1 rounded-lg border border-slate-700 bg-slate-900 px-2 font-mono text-xs text-slate-100"
+							>
+								<option value="auto">Auto Fit</option>
+								<option value="horizontal">Horizontal</option>
+								<option value="vertical">Vertical</option>
+							</select>
+							<button
+								type="button"
+								onClick={() =>
+									updateSettings({ showGuides: !settings.showGuides })
+								}
+								className={`inline-flex h-8 items-center justify-center gap-1.5 rounded-lg border px-2.5 font-mono text-xs leading-none ${
+									settings.showGuides
+										? "border-sky-400/50 bg-sky-500/20 text-sky-200"
+										: "border-slate-700 bg-slate-900 text-slate-400"
+								}`}
+							>
+								{settings.showGuides ? (
+									<FaEye className="h-3 w-3" />
+								) : (
+									<FaEyeSlash className="h-3 w-3" />
+								)}
+								<span>Guides</span>
+							</button>
+						</div>
 					</div>
-				)}
+				</div>
+			) : null}
+
+			{/* Main Interactive Epicycle & Oscilloscope Canvas */}
+			<div ref={stageRef} className="relative min-h-0 flex-1 overflow-hidden">
+				<canvas
+					ref={canvasRef}
+					onPointerDown={handlePointerDown}
+					onPointerMove={handlePointerMove}
+					onPointerUp={handlePointerEnd}
+					onPointerCancel={handlePointerEnd}
+					className="block h-full w-full cursor-ew-resize touch-none"
+				/>
+			</div>
+
+			{/* Slim Bottom Controls Dock (always-ready Circles + Speed on mobile, full row on desktop) */}
+			<div className="shrink-0 border-t border-slate-800/80 bg-[#070f20]/95 px-3 pt-2 pb-[max(0.625rem,env(safe-area-inset-bottom))] backdrop-blur @[900px]:px-4 @[900px]:py-2.5">
+				<div className="mx-auto flex max-w-5xl flex-wrap items-center gap-x-4 gap-y-2">
+					{/* Circles slider (always visible) */}
+					<div className="flex min-w-[130px] flex-1 items-center gap-2">
+						<span className="shrink-0 font-mono text-[11px] leading-none uppercase tracking-wider text-slate-400">
+							Circles
+						</span>
+						<input
+							type="range"
+							aria-label="Number of epicycles"
+							min={1}
+							max={24}
+							value={settings.numCircles}
+							onChange={(e) =>
+								updateSettings({
+									numCircles: Number.parseInt(e.target.value, 10),
+								})
+							}
+							className="h-2 min-w-0 flex-1 cursor-pointer accent-sky-400"
+						/>
+						<span className="w-6 shrink-0 text-right font-mono text-xs font-semibold leading-none tabular-nums text-sky-200">
+							{settings.numCircles}
+						</span>
+					</div>
+
+					{/* Speed slider (always visible) */}
+					<div className="flex min-w-[130px] flex-1 items-center gap-2">
+						<span className="shrink-0 font-mono text-[11px] leading-none uppercase tracking-wider text-slate-400">
+							Speed
+						</span>
+						<input
+							type="range"
+							aria-label="Rotation speed"
+							min={0.15}
+							max={2.5}
+							step={0.05}
+							value={settings.speed}
+							onChange={(e) =>
+								updateSettings({ speed: Number.parseFloat(e.target.value) })
+							}
+							className="h-2 min-w-0 flex-1 cursor-pointer accent-amber-400"
+						/>
+						<span className="w-9 shrink-0 text-right font-mono text-xs font-semibold leading-none tabular-nums text-amber-200">
+							{settings.speed.toFixed(1)}×
+						</span>
+					</div>
+
+					{/* Desktop inline extra controls */}
+					<div className="hidden min-w-[130px] flex-1 items-center gap-2 @[900px]:flex">
+						<span className="shrink-0 font-mono text-[11px] leading-none uppercase tracking-wider text-slate-400">
+							Decay
+						</span>
+						<input
+							type="range"
+							aria-label="Harmonic decay"
+							min={0.35}
+							max={0.95}
+							step={0.01}
+							value={settings.decay}
+							onChange={(e) =>
+								updateSettings({ decay: Number.parseFloat(e.target.value) })
+							}
+							className="h-2 min-w-0 flex-1 cursor-pointer accent-sky-400"
+						/>
+						<span className="w-9 shrink-0 text-right font-mono text-xs font-semibold leading-none tabular-nums text-sky-200">
+							{settings.decay.toFixed(2)}
+						</span>
+					</div>
+
+					<div className="hidden items-center gap-2 @[900px]:flex">
+						<select
+							aria-label="Harmonic mode"
+							value={settings.mode}
+							onChange={(e) =>
+								updateSettings({ mode: e.target.value as WaveMode })
+							}
+							className="h-8 rounded-lg border border-slate-700/80 bg-slate-900 px-2.5 font-mono text-[11px] text-slate-100"
+						>
+							<option value="harmonic">Harmonic</option>
+							<option value="square">Square</option>
+							<option value="sawtooth">Sawtooth</option>
+							<option value="triangle">Triangle</option>
+							<option value="detuned">Detuned</option>
+						</select>
+
+						<select
+							aria-label="Wave layout axis"
+							value={settings.axis}
+							onChange={(e) =>
+								updateSettings({ axis: e.target.value as AxisSetting })
+							}
+							className="h-8 rounded-lg border border-slate-700/80 bg-slate-900 px-2.5 font-mono text-[11px] text-slate-100"
+						>
+							<option value="auto">Auto Axis</option>
+							<option value="horizontal">Horizontal</option>
+							<option value="vertical">Vertical</option>
+						</select>
+
+						<button
+							type="button"
+							onClick={() =>
+								updateSettings({ showGuides: !settings.showGuides })
+							}
+							className={`inline-flex h-8 items-center justify-center gap-1.5 rounded-lg border px-2.5 font-mono text-[11px] font-medium leading-none transition ${
+								settings.showGuides
+									? "border-sky-400/50 bg-sky-500/20 text-sky-200"
+									: "border-slate-700/80 bg-slate-900 text-slate-400 hover:text-slate-200"
+							}`}
+						>
+							{settings.showGuides ? (
+								<FaEye className="h-3 w-3" />
+							) : (
+								<FaEyeSlash className="h-3 w-3" />
+							)}
+							<span>Guides</span>
+						</button>
+					</div>
+				</div>
 			</div>
 		</div>
 	);

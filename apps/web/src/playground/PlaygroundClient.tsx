@@ -132,6 +132,7 @@ const games: Game[] = [
 		id: "sineWaves",
 		img: "playground/sine-waves.png",
 		mode: "play",
+		mobileSupport: "playable",
 		importer: () => import("./sine-waves/SineWaves"),
 	},
 	{
