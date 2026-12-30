@@ -23,9 +23,15 @@ function formatViews(views: number) {
 export default function Accordion({ posts }: AccordionProps) {
 	const { locale, messages } = useI18n();
 	const [activePanel, setActivePanel] = useState(0);
+	const [hasSwitchedPanel, setHasSwitchedPanel] = useState(false);
 	const [isHoverOrFocusPaused, setIsHoverOrFocusPaused] = useState(false);
 	const [isUserPaused, setIsUserPaused] = useState(false);
 	const [prefersReducedMotion, setPrefersReducedMotion] = useState(false);
+
+	const selectPanel = (index: number) => {
+		setHasSwitchedPanel(true);
+		setActivePanel(index);
+	};
 
 	useEffect(() => {
 		const mediaQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -53,6 +59,7 @@ export default function Accordion({ posts }: AccordionProps) {
 		}
 
 		const intervalId = window.setInterval(() => {
+			setHasSwitchedPanel(true);
 			setActivePanel((current) => (current + 1) % visiblePosts.length);
 		}, 6000);
 
@@ -65,14 +72,21 @@ export default function Accordion({ posts }: AccordionProps) {
 		return null;
 	}
 
-	const trackPattern = visiblePosts
+	const desktopCols = visiblePosts
 		.map((_, index) => (index === currentPanel ? "3.4fr" : "1fr"))
+		.join(" ");
+	const mobileRows = visiblePosts
+		.map((_, index) =>
+			index === currentPanel ? "var(--accordion-active-row)" : "5rem",
+		)
 		.join(" ");
 
 	const trackStyle = {
-		"--accordion-cols": trackPattern,
-		"--accordion-rows": trackPattern,
+		"--accordion-cols": desktopCols,
+		"--accordion-rows": mobileRows,
 	} as CSSProperties;
+
+	const revealClass = hasSwitchedPanel ? "animate-accordion-reveal" : "";
 
 	return (
 		<div
@@ -82,7 +96,7 @@ export default function Accordion({ posts }: AccordionProps) {
 			onBlurCapture={() => setIsHoverOrFocusPaused(false)}
 		>
 			<div
-				className="grid h-[720px] grid-cols-1 grid-rows-[var(--accordion-rows)] gap-4 transition-[grid-template-columns,grid-template-rows] duration-500 ease-out motion-reduce:transition-none lg:h-[520px] lg:grid-cols-[var(--accordion-cols)] lg:grid-rows-1"
+				className="grid grid-cols-1 grid-rows-[var(--accordion-rows)] gap-3 [--accordion-active-row:25rem] sm:gap-4 sm:[--accordion-active-row:27rem] transition-[grid-template-columns,grid-template-rows] duration-500 ease-out motion-reduce:transition-none lg:h-[520px] lg:grid-cols-[var(--accordion-cols)] lg:grid-rows-1"
 				style={trackStyle}
 			>
 				{visiblePosts.map((post, index) => {
@@ -92,7 +106,7 @@ export default function Accordion({ posts }: AccordionProps) {
 					return (
 						<article
 							key={`${post.id}-${index}`}
-							className={`group relative min-w-0 overflow-hidden rounded-[28px] border border-zinc-700/50 bg-greyBg shadow-lg shadow-zinc-950/20 transition-colors duration-300 ${
+							className={`group relative min-h-0 min-w-0 overflow-clip rounded-[28px] border border-zinc-700/50 bg-greyBg shadow-lg shadow-zinc-950/20 transition-colors duration-300 ${
 								isActive ? "shadow-zinc-950/30" : "hover:border-zinc-500/60"
 							}`}
 						>
@@ -107,7 +121,7 @@ export default function Accordion({ posts }: AccordionProps) {
 								}`}
 							/>
 							<div
-								className={`absolute inset-0 bg-gradient-to-t from-darkBg/95 via-darkBg/65 to-darkBg/5 transition-opacity duration-300 motion-reduce:transition-none ${
+								className={`absolute inset-0 bg-gradient-to-t from-darkBg/95 via-darkBg/65 to-darkBg/35 transition-opacity duration-300 motion-reduce:transition-none ${
 									isActive ? "opacity-100" : "opacity-0"
 								}`}
 							/>
@@ -117,94 +131,88 @@ export default function Accordion({ posts }: AccordionProps) {
 									type="button"
 									className="absolute inset-0 z-20 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-purpleContrast"
 									aria-label={messages.trending.focusPost(post.title)}
-									onClick={() => setActivePanel(index)}
+									onClick={() => selectPanel(index)}
 								/>
 							)}
 
-							<div className="relative z-10 h-full p-5">
+							<div
+								className={`relative z-10 flex h-full flex-col p-4 sm:p-5 ${
+									isActive
+										? "justify-between gap-4 sm:gap-6"
+										: "items-center justify-center lg:justify-start"
+								}`}
+							>
 								<div
-									className={`absolute top-5 z-20 flex items-center gap-3 ${
-										isActive ? "left-5" : "left-1/2 -translate-x-1/2"
+									className={`flex shrink-0 items-start gap-3 ${
+										isActive ? "w-full justify-between" : "justify-center"
 									}`}
 								>
-									<span className="inline-flex h-[50px] w-[50px] items-center justify-center rounded-[18px] border border-zinc-700/60 bg-darkBg/72 shadow-lg shadow-zinc-950/15 backdrop-blur-sm">
-										<span className="inline-flex h-[38px] w-[38px] items-center justify-center rounded-[14px] border border-purpleContrast/30 bg-purpleContrast/15 px-2 text-sm font-semibold tabular-nums text-zinc-100">
-											{index + 1}
+									<div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
+										<span className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-[16px] border border-zinc-700/60 bg-darkBg/72 shadow-lg shadow-zinc-950/15 backdrop-blur-sm sm:h-[50px] sm:w-[50px] sm:rounded-[18px]">
+											<span className="inline-flex h-[34px] w-[34px] items-center justify-center rounded-[12px] border border-purpleContrast/30 bg-purpleContrast/15 px-2 text-sm font-semibold tabular-nums text-zinc-100 sm:h-[38px] sm:w-[38px] sm:rounded-[14px]">
+												{index + 1}
+											</span>
 										</span>
-									</span>
+										{isActive ? (
+											<LocalizedLink
+												href={`/tag?selected=${normalizeValue(post.mainTag)}`}
+												className={`inline-flex max-w-full min-w-0 rounded-full border border-zinc-500/80 bg-black/35 px-3 py-1.5 text-xs uppercase tracking-[0.16em] text-zinc-100 transition-colors hover:border-zinc-300 hover:text-wheat sm:px-4 sm:py-2 ${revealClass}`}
+											>
+												<span className="truncate">{post.mainTag}</span>
+											</LocalizedLink>
+										) : null}
+									</div>
+
 									{isActive ? (
-										<LocalizedLink
-											href={`/tag?selected=${normalizeValue(post.mainTag)}`}
-											className="inline-flex w-fit rounded-full border border-zinc-500/80 bg-black/35 px-4 py-2 text-xs uppercase tracking-[0.16em] text-zinc-100 transition-colors hover:border-zinc-300 hover:text-wheat"
-										>
-											<span className="whitespace-nowrap">{post.mainTag}</span>
-										</LocalizedLink>
+										<div className={`shrink-0 text-right ${revealClass}`}>
+											<p className="text-[11px] uppercase tracking-[0.18em] text-zinc-300/90 sm:text-xs">
+												{messages.common.views}
+											</p>
+											<p className="mt-1 flex items-center justify-end gap-1 text-sm font-medium tabular-nums text-wheat drop-shadow-[0_3px_10px_rgba(0,0,0,0.7)]">
+												<FaEye className="text-xs" aria-hidden="true" />
+												{formatViews(post.views)}
+											</p>
+										</div>
 									) : null}
 								</div>
 
-								<div
-									aria-hidden={!isActive || undefined}
-									inert={!isActive || undefined}
-									className={`absolute right-5 top-5 z-20 text-right transition-[opacity,transform] duration-300 motion-reduce:transition-none ${
-										isActive
-											? "translate-y-0 opacity-100"
-											: "pointer-events-none -translate-y-2 opacity-0"
-									}`}
-								>
-									<p className="text-xs uppercase tracking-[0.18em] text-zinc-300/90">
-										{messages.common.views}
-									</p>
-									<p className="mt-1 flex items-center justify-end gap-1 text-sm font-medium tabular-nums text-wheat drop-shadow-[0_3px_10px_rgba(0,0,0,0.7)]">
-										<FaEye className="text-xs" aria-hidden="true" />
-										{formatViews(post.views)}
-									</p>
-								</div>
+								{isActive ? (
+									<div className={`min-w-0 ${revealClass}`}>
+										<h2 className="max-w-xl line-clamp-3 text-xl font-semibold leading-snug text-wheat drop-shadow-[0_6px_18px_rgba(0,0,0,0.8)] sm:text-2xl sm:leading-tight lg:text-3xl">
+											{post.title}
+										</h2>
+										<p className="mt-2.5 max-w-2xl line-clamp-4 text-sm leading-6 text-zinc-100/90 drop-shadow-[0_4px_14px_rgba(0,0,0,0.7)] sm:mt-3 sm:text-base sm:leading-7">
+											{post.description}
+										</p>
 
-								<div
-									aria-hidden={!isActive || undefined}
-									inert={!isActive || undefined}
-									className={`absolute inset-x-5 bottom-5 transition-[opacity,transform] duration-300 motion-reduce:transition-none ${
-										isActive
-											? "translate-y-0 opacity-100"
-											: "pointer-events-none translate-y-4 opacity-0"
-									}`}
-								>
-									<h2 className="max-w-xl text-2xl font-semibold leading-tight text-wheat drop-shadow-[0_6px_18px_rgba(0,0,0,0.8)] sm:text-3xl">
-										{post.title}
-									</h2>
-									<p className="mt-3 max-w-2xl line-clamp-4 text-sm leading-7 text-zinc-100/90 drop-shadow-[0_4px_14px_rgba(0,0,0,0.7)] sm:text-base">
-										{post.description}
-									</p>
+										<div className="mt-4 flex flex-wrap items-center gap-3 text-sm text-zinc-200/85 sm:mt-5">
+											<LocalizedLink
+												href={getAuthorHref(post)}
+												className="transition-colors hover:text-wheat"
+											>
+												{post.author}
+											</LocalizedLink>
+											<span
+												className="h-1 w-1 rounded-full bg-zinc-500/80"
+												aria-hidden="true"
+											/>
+											<time dateTime={post.date}>
+												{new Intl.DateTimeFormat(getIntlLocale(locale), {
+													month: "short",
+													day: "numeric",
+												}).format(new Date(post.date))}
+											</time>
+										</div>
 
-									<div className="mt-5 flex flex-wrap items-center gap-3 text-sm text-zinc-200/85">
 										<LocalizedLink
-											href={getAuthorHref(post)}
-											tabIndex={isActive ? undefined : -1}
-											className="transition-colors hover:text-wheat"
+											href={postHref}
+											className="mt-4 inline-flex items-center gap-2 rounded-full border border-zinc-400/80 bg-darkBg/80 px-4 py-2 text-sm font-semibold text-wheat transition-colors hover:border-zinc-200 hover:bg-black/40 sm:mt-6"
 										>
-											{post.author}
+											{messages.trending.readPost}
+											<FaArrowRight className="text-xs" aria-hidden="true" />
 										</LocalizedLink>
-										<span
-											className="h-1 w-1 rounded-full bg-zinc-500/80"
-											aria-hidden="true"
-										/>
-										<time dateTime={post.date}>
-											{new Intl.DateTimeFormat(getIntlLocale(locale), {
-												month: "short",
-												day: "numeric",
-											}).format(new Date(post.date))}
-										</time>
 									</div>
-
-									<LocalizedLink
-										href={postHref}
-										tabIndex={isActive ? undefined : -1}
-										className="mt-6 inline-flex items-center gap-2 rounded-full border border-zinc-400/80 bg-darkBg/80 px-4 py-2 text-sm font-semibold text-wheat transition-colors hover:border-zinc-200 hover:bg-black/40"
-									>
-										{messages.trending.readPost}
-										<FaArrowRight className="text-xs" aria-hidden="true" />
-									</LocalizedLink>
-								</div>
+								) : null}
 							</div>
 						</article>
 					);
@@ -220,7 +228,7 @@ export default function Accordion({ posts }: AccordionProps) {
 								<button
 									key={post.id}
 									type="button"
-									onClick={() => setActivePanel(index)}
+									onClick={() => selectPanel(index)}
 									aria-label={messages.trending.focusPost(post.title)}
 									aria-current={isActive ? "true" : undefined}
 									className={`h-2.5 rounded-full transition-[width,background-color] duration-200 motion-reduce:transition-none ${
