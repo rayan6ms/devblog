@@ -25,41 +25,17 @@ export function playLaunchSound(enabled: boolean, speedRatio: number) {
 	const osc = ctx.createOscillator();
 	const gain = ctx.createGain();
 	osc.type = "triangle";
-	const startFreq = 130 + speedRatio * 75;
+	const startFreq = 125 + speedRatio * 80;
 	osc.frequency.setValueAtTime(startFreq, now);
-	osc.frequency.exponentialRampToValueAtTime(42, now + 0.16);
+	osc.frequency.exponentialRampToValueAtTime(40, now + 0.17);
 
-	gain.gain.setValueAtTime(0.18, now);
+	gain.gain.setValueAtTime(0.16, now);
 	gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
 
 	osc.connect(gain);
 	gain.connect(ctx.destination);
 	osc.start(now);
 	osc.stop(now + 0.19);
-}
-
-export function playRingSound(enabled: boolean, comboIndex: number) {
-	if (!enabled) return;
-	const ctx = getCtx();
-	if (!ctx) return;
-
-	const notes = [523.25, 659.25, 783.99, 1046.5, 1174.66];
-	const freq = notes[comboIndex % notes.length];
-	const now = ctx.currentTime;
-
-	const osc = ctx.createOscillator();
-	const gain = ctx.createGain();
-	osc.type = "sine";
-	osc.frequency.setValueAtTime(freq, now);
-	osc.frequency.exponentialRampToValueAtTime(freq * 1.03, now + 0.22);
-
-	gain.gain.setValueAtTime(0.14, now);
-	gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
-
-	osc.connect(gain);
-	gain.connect(ctx.destination);
-	osc.start(now);
-	osc.stop(now + 0.25);
 }
 
 export function playImpactSound(enabled: boolean) {
@@ -71,10 +47,10 @@ export function playImpactSound(enabled: boolean) {
 	const osc = ctx.createOscillator();
 	const gain = ctx.createGain();
 	osc.type = "sawtooth";
-	osc.frequency.setValueAtTime(95, now);
-	osc.frequency.exponentialRampToValueAtTime(34, now + 0.2);
+	osc.frequency.setValueAtTime(88, now);
+	osc.frequency.exponentialRampToValueAtTime(30, now + 0.2);
 
-	gain.gain.setValueAtTime(0.12, now);
+	gain.gain.setValueAtTime(0.11, now);
 	gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
 
 	osc.connect(gain);
@@ -83,25 +59,43 @@ export function playImpactSound(enabled: boolean) {
 	osc.stop(now + 0.23);
 }
 
-export function playVictorySound(enabled: boolean) {
+export function playFlybySound(enabled: boolean) {
 	if (!enabled) return;
 	const ctx = getCtx();
 	if (!ctx) return;
 
-	const chord = [523.25, 659.25, 783.99, 1046.5];
-	const base = ctx.currentTime;
-
-	chord.forEach((freq, i) => {
+	const now = ctx.currentTime;
+	const notes = [587.33, 880];
+	notes.forEach((freq, index) => {
 		const osc = ctx.createOscillator();
 		const gain = ctx.createGain();
-		osc.type = "triangle";
-		const start = base + i * 0.065;
+		osc.type = "sine";
+		const start = now + index * 0.08;
 		osc.frequency.setValueAtTime(freq, start);
-		gain.gain.setValueAtTime(0.11, start);
-		gain.gain.exponentialRampToValueAtTime(0.001, start + 0.45);
+		gain.gain.setValueAtTime(0.09, start);
+		gain.gain.exponentialRampToValueAtTime(0.001, start + 0.35);
 		osc.connect(gain);
 		gain.connect(ctx.destination);
 		osc.start(start);
-		osc.stop(start + 0.47);
+		osc.stop(start + 0.36);
 	});
+}
+
+export function playOrbitSound(enabled: boolean) {
+	if (!enabled) return;
+	const ctx = getCtx();
+	if (!ctx) return;
+
+	const now = ctx.currentTime;
+	const osc = ctx.createOscillator();
+	const gain = ctx.createGain();
+	osc.type = "sine";
+	osc.frequency.setValueAtTime(659.25, now);
+	osc.frequency.exponentialRampToValueAtTime(987.77, now + 0.18);
+	gain.gain.setValueAtTime(0.08, now);
+	gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+	osc.connect(gain);
+	gain.connect(ctx.destination);
+	osc.start(now);
+	osc.stop(now + 0.25);
 }

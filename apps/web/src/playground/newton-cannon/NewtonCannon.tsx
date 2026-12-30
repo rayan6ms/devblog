@@ -1,76 +1,81 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-	FaArrowRight,
-	FaChevronLeft,
-	FaChevronRight,
-	FaCrosshairs,
+	useCallback,
+	useEffect,
+	useLayoutEffect,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
+import {
+	FaEraser,
 	FaFire,
+	FaMagnifyingGlassMinus,
+	FaMagnifyingGlassPlus,
 	FaPause,
 	FaPlay,
-	FaRotateRight,
-	FaStar,
+	FaSliders,
 	FaVolumeHigh,
 	FaVolumeXmark,
 } from "react-icons/fa6";
 import {
+	playFlybySound,
 	playImpactSound,
 	playLaunchSound,
-	playRingSound,
-	playVictorySound,
+	playOrbitSound,
 } from "./audio";
-import { MISSIONS, type MissionDef, SANDBOX_MOON } from "./levels";
 import {
 	ATMOSPHERE_HEIGHT,
-	aimDegFromRad,
 	aimRadFromDeg,
 	BARREL_LENGTH,
 	CANNON_PIVOT,
+	type CameraPreset,
 	clamp,
-	clampAimDeg,
-	DESPAWN_RADIUS,
 	dirFromAimDeg,
-	dist,
+	EARTH_MU,
+	EARTH_RADIUS,
+	ESCAPE_BOUNDARY,
 	FIXED_DT,
-	type GravityBody,
-	isMovingAway,
 	launchSpeedFromPct,
+	MAX_AIM_DEG,
 	MAX_SPEED_PCT,
+	MIN_AIM_DEG,
 	MIN_SPEED_PCT,
+	MOON_OMEGA,
+	MOON_ORBIT_RADIUS,
+	MOON_RADIUS,
+	MOON_SOI_RADIUS,
+	type MoonMode,
+	moonAngleAt,
+	moonPosAt,
 	muzzlePosition,
 	normalizeAngle,
-	orbitalEnergy,
-	PLANET_CENTER,
-	PLANET_RADIUS,
-	planetAngle,
-	planetBody,
+	PRESETS,
 	type PredictionResult,
+	type PresetDef,
 	predictTrajectory,
-	projectOntoBody,
 	rk4Step,
-	shotOrigin,
 	TAU,
 	type Vec2,
 } from "./physics";
 
-type GameMode = "missions" | "sandbox";
-type TimeScale = 1 | 2 | 4;
+type TimeScale = 1 | 2 | 4 | 8;
 
-type ActiveShot = {
+type ActiveProbe = {
 	id: number;
 	pos: Vec2;
 	vel: Vec2;
 	trail: Vec2[];
-	lastAngle: number;
-	traveled: number;
-	orbits: number;
-	hitRings: Set<string>;
-	hitTargets: Set<string>;
 	color: string;
+	lastAngle: number;
+	sweptAngle: number;
+	orbits: number;
+	visitedMoon: boolean;
 	inAtmo: boolean;
 	escaped: boolean;
+	age: number;
 };
 
-type Particle = {
+type Spark = {
 	pos: Vec2;
 	vel: Vec2;
 	life: number;
@@ -79,1509 +84,1850 @@ type Particle = {
 	color: string;
 };
 
-type CraterMark = {
-	pos: Vec2;
-	normal: Vec2;
-	size: number;
-};
-
 type Star = {
 	u: number;
 	v: number;
 	r: number;
 	a: number;
-	speed: number;
 	phase: number;
+	speed: number;
 	tint: string;
 };
 
-type ViewportTransform = {
+type CameraState = {
 	x: number;
 	y: number;
-	scale: number;
-	width: number;
-	height: number;
+	zoom: number;
+	targetX: number;
+	targetY: number;
+	targetZoom: number;
+	manual: boolean;
 };
 
-type MissionResult = {
-	missionId: string;
-	shotsUsed: number;
-	stars: 1 | 2 | 3;
-};
-
-const TIME_SCALES: readonly TimeScale[] = [1, 2, 4];
-const SHOT_PALETTE = ["#fbbf24", "#38bdf8", "#a78bfa", "#34d399", "#fb7185"];
-const WORLD_W = 1120;
-const WORLD_H = 760;
+const TIME_SCALES: readonly TimeScale[] = [1, 2, 4, 8];
+const PROBE_COLORS = [
+	"#38bdf8",
+	"#fbbf24",
+	"#c084fc",
+	"#34d399",
+	"#fb7185",
+	"#f97316",
+];
+const MAX_PROBES = 12;
+const MAX_TRAIL_POINTS = 640;
+const MIN_ZOOM = 0.14;
+const MAX_ZOOM = 2.4;
 
 function makeStars(): Star[] {
-	let seed = 918_273;
+	let seed = 482_711;
 	const rnd = () => {
 		seed = (seed * 1_664_525 + 1_013_904_223) >>> 0;
 		return seed / 4_294_967_296;
 	};
 	const tints = ["#f8fafc", "#bae6fd", "#fef3c7", "#ddd6fe"];
-	return Array.from({ length: 165 }, () => ({
+	return Array.from({ length: 180 }, () => ({
 		u: rnd(),
 		v: rnd(),
-		r: 0.65 + rnd() * 1.65,
-		a: 0.25 + rnd() * 0.75,
-		speed: 0.6 + rnd() * 1.8,
+		r: 0.6 + rnd() * 1.5,
+		a: 0.22 + rnd() * 0.72,
 		phase: rnd() * TAU,
+		speed: 0.5 + rnd() * 1.6,
 		tint: tints[Math.floor(rnd() * tints.length)],
 	}));
 }
 
-function makeRockPolygon(seedOffset: number, radius: number): Vec2[] {
-	const pts: Vec2[] = [];
-	const count = 9;
-	for (let i = 0; i < count; i += 1) {
-		const a = (i / count) * TAU;
-		const wobble = 0.78 + 0.34 * Math.abs(Math.sin(seedOffset * 3.1 + i * 2.17));
-		pts.push({ x: Math.cos(a) * radius * wobble, y: Math.sin(a) * radius * wobble });
+function presetCameraTarget(
+	preset: CameraPreset,
+	width: number,
+	height: number,
+	moonMode: MoonMode,
+	latestProbe: ActiveProbe | null,
+): { x: number; y: number; zoom: number } {
+	const minDim = Math.max(180, Math.min(width, height));
+	if (preset === "follow" && latestProbe) {
+		const distFromEarth = Math.hypot(latestProbe.pos.x, latestProbe.pos.y);
+		const desiredZoom = clamp(
+			minDim / Math.max(460, distFromEarth * 1.25),
+			0.26,
+			1.15,
+		);
+		return {
+			x: latestProbe.pos.x,
+			y: latestProbe.pos.y,
+			zoom: desiredZoom,
+		};
 	}
-	return pts;
-}
 
-function computeViewport(width: number, height: number): ViewportTransform {
-	const padX = 12;
-	const padTop = 36;
-	const padBottom = 12;
-	const availW = Math.max(200, width - padX * 2);
-	const availH = Math.max(200, height - padTop - padBottom);
-	const scale = Math.min(availW / WORLD_W, availH / WORLD_H);
+	if (preset === "system" && moonMode !== "off") {
+		// Frame Earth + full Moon orbit comfortably
+		const diameter = (MOON_ORBIT_RADIUS + MOON_SOI_RADIUS * 0.85) * 2;
+		return {
+			x: 0,
+			y: 0,
+			zoom: clamp(minDim / diameter, MIN_ZOOM, 0.9),
+		};
+	}
+
+	// Default "earth" view: crisp framing of Earth + cannon + low/medium orbit space
 	return {
-		x: (width - WORLD_W * scale) * 0.5,
-		y: padTop + (availH - WORLD_H * scale) * 0.5,
-		scale,
-		width,
-		height,
+		x: 0,
+		y: -14,
+		zoom: clamp(minDim / 450, 0.52, 1.45),
 	};
 }
 
-function worldToScreen(vp: ViewportTransform, p: Vec2): Vec2 {
-	return { x: vp.x + p.x * vp.scale, y: vp.y + p.y * vp.scale };
-}
-
-function screenToWorld(vp: ViewportTransform, x: number, y: number): Vec2 {
-	return { x: (x - vp.x) / vp.scale, y: (y - vp.y) / vp.scale };
-}
-
-function formatAimLabel(aimDeg: number): string {
-	const rounded = Math.round(aimDeg);
-	if (rounded > 90) {
-		return `${180 - rounded}° ←`;
+function trajectoryBadge(pred: PredictionResult): {
+	label: string;
+	tone: string;
+	stroke: string;
+} {
+	switch (pred.kind) {
+		case "lunar-flyby":
+			return {
+				label: pred.crossedBehindMoon ? "Figure-8 / Lunar Return" : "Lunar Flyby",
+				tone: "border-violet-400/50 bg-violet-500/20 text-violet-200",
+				stroke: "#c084fc",
+			};
+		case "earth-orbit":
+			return {
+				label: "Earth Orbit",
+				tone: "border-cyan-400/45 bg-cyan-500/18 text-cyan-200",
+				stroke: "#38bdf8",
+			};
+		case "escape":
+			return {
+				label:
+					pred.closestMoonDist < MOON_SOI_RADIUS
+						? "Lunar Slingshot Escape"
+						: "Escape Trajectory",
+				tone: "border-rose-400/50 bg-rose-500/20 text-rose-200",
+				stroke: "#fb7185",
+			};
+		case "impact-moon":
+			return {
+				label: "Lunar Impact",
+				tone: "border-amber-400/50 bg-amber-500/20 text-amber-200",
+				stroke: "#f59e0b",
+			};
+		default:
+			return {
+				label: "Suborbital",
+				tone: "border-amber-400/40 bg-amber-500/15 text-amber-200",
+				stroke: "#fbbf24",
+			};
 	}
-	return `${rounded}° →`;
 }
 
 export default function NewtonCannon() {
-	const containerRef = useRef<HTMLDivElement | null>(null);
+	const stageRef = useRef<HTMLDivElement | null>(null);
 	const canvasRef = useRef<HTMLCanvasElement | null>(null);
+	const starsRef = useRef<Star[] | null>(null);
+	if (!starsRef.current) {
+		starsRef.current = makeStars();
+	}
 
-	const [mode, setMode] = useState<GameMode>("missions");
-	const [missionIndex, setMissionIndex] = useState(0);
-	const [speedPct, setSpeedPct] = useState(MISSIONS[0].defaultSpeedPct);
-	const [aimDeg, setAimDeg] = useState(MISSIONS[0].defaultAimDeg);
+	const [speedPct, setSpeedPct] = useState(100);
+	const [aimDeg, setAimDeg] = useState(0);
+	const [moonMode, setMoonMode] = useState<MoonMode>("orbit");
+	const [atmosphere, setAtmosphere] = useState(false);
+	const [cameraMode, setCameraMode] = useState<CameraPreset>("earth");
 	const [timeScale, setTimeScale] = useState<TimeScale>(2);
 	const [paused, setPaused] = useState(false);
 	const [soundOn, setSoundOn] = useState(true);
-	const [sandboxMoon, setSandboxMoon] = useState(false);
-	const [sandboxAtmo, setSandboxAtmo] = useState(false);
-	const [shotsFired, setShotsFired] = useState(0);
-	const [clearedResult, setClearedResult] = useState<MissionResult | null>(null);
-	const [completedIds, setCompletedIds] = useState<Record<string, number>>({});
-	const [hudStats, setHudStats] = useState({
-		activeShots: 0,
-		bestOrbits: 0,
-		ringsHit: 0,
-		targetsHit: 0,
+	const [activePreset, setActivePreset] = useState<string | null>("circular");
+	const [simMenuOpen, setSimMenuOpen] = useState(false);
+	const [toast, setToast] = useState<string | null>(null);
+	const [probeCount, setProbeCount] = useState(0);
+	// Quantized moon angle (updated gently so live prediction tracks the orbiting Moon smoothly!)
+	const [moonPhaseTick, setMoonPhaseTick] = useState(-10 * (Math.PI / 180));
+
+	const viewportRef = useRef({ width: 800, height: 500, dpr: 1 });
+	const settingsRef = useRef({
+		speedPct,
+		aimDeg,
+		moonMode,
+		atmosphere,
+		cameraMode,
+		timeScale,
+		paused,
+		soundOn,
+	});
+	settingsRef.current = {
+		speedPct,
+		aimDeg,
+		moonMode,
+		atmosphere,
+		cameraMode,
+		timeScale,
+		paused,
+		soundOn,
+	};
+
+	const simRef = useRef({
+		simTime: 0,
+		moonTheta0: (-10 * Math.PI) / 180,
+		probes: [] as ActiveProbe[],
+		sparks: [] as Spark[],
+		nextId: 1,
+		recoil: 0,
+		muzzleFlash: 0,
+		accumulator: 0,
+		lastTickSyncAt: 0,
+		animClock: 0,
 	});
 
-	const mission: MissionDef = MISSIONS[missionIndex] ?? MISSIONS[0];
+	const camRef = useRef<CameraState>({
+		x: 0,
+		y: -14,
+		zoom: 1,
+		targetX: 0,
+		targetY: -14,
+		targetZoom: 1,
+		manual: false,
+	});
 
-	const activeBodies = useMemo<GravityBody[]>(() => {
-		const base = [planetBody()];
-		if (mode === "missions") {
-			return [...base, ...mission.moons];
+	const gestureRef = useRef({
+		pointers: new Map<number, Vec2>(),
+		mode: "none" as "none" | "pan" | "aim" | "moon" | "pinch",
+		primaryId: -1,
+		lastScreen: { x: 0, y: 0 },
+		pinchStartDist: 0,
+		pinchStartZoom: 1,
+		pinchWorldMid: { x: 0, y: 0 },
+	});
+
+	const toastTimerRef = useRef<number | null>(null);
+	const showToast = useCallback((message: string) => {
+		setToast(message);
+		if (toastTimerRef.current !== null) {
+			window.clearTimeout(toastTimerRef.current);
 		}
-		return sandboxMoon ? [...base, SANDBOX_MOON] : base;
-	}, [mode, mission.moons, sandboxMoon]);
+		toastTimerRef.current = window.setTimeout(() => {
+			setToast(null);
+		}, 2400);
+	}, []);
 
-	const atmosphereEnabled = mode === "missions" ? mission.atmosphere : sandboxAtmo;
-	const activeHazards = useMemo(
-		() => (mode === "missions" ? mission.hazards : []),
-		[mode, mission.hazards],
-	);
-	const activeRings = useMemo(
-		() => (mode === "missions" ? mission.rings : []),
-		[mode, mission.rings],
-	);
-	const activeTargets = useMemo(
-		() => (mode === "missions" ? mission.targets : []),
-		[mode, mission.targets],
-	);
+	useEffect(() => {
+		return () => {
+			if (toastTimerRef.current !== null) {
+				window.clearTimeout(toastTimerRef.current);
+			}
+		};
+	}, []);
 
-	const prediction: PredictionResult = useMemo(
+	const prediction = useMemo<PredictionResult>(
 		() =>
 			predictTrajectory(
 				speedPct,
 				aimDeg,
-				activeBodies,
-				atmosphereEnabled,
-				activeHazards,
+				moonPhaseTick,
+				moonMode,
+				atmosphere,
 			),
-		[speedPct, aimDeg, activeBodies, atmosphereEnabled, activeHazards],
+		[speedPct, aimDeg, moonPhaseTick, moonMode, atmosphere],
 	);
+	const predictionRef = useRef(prediction);
+	predictionRef.current = prediction;
 
-	// Mutable simulation refs so RAF runs at 60-120fps without React churn
-	const simRef = useRef({
-		shots: [] as ActiveShot[],
-		ghostTrail: [] as Vec2[],
-		particles: [] as Particle[],
-		craters: [] as CraterMark[],
-		nextShotId: 1,
-		recoil: 0,
-		muzzleFlash: 0,
-		shake: 0,
-		time: 0,
-		accumulator: 0,
-		dragging: false,
-		dragPointerId: -1,
-		dragMoved: false,
-		dragStartScreen: { x: 0, y: 0 },
-		stars: makeStars(),
-		viewport: computeViewport(960, 640),
-	});
-
-	const stateRef = useRef({
-		mode,
-		mission,
-		speedPct,
-		aimDeg,
-		timeScale,
-		paused,
-		soundOn,
-		activeBodies,
-		atmosphereEnabled,
-		activeHazards,
-		activeRings,
-		activeTargets,
-		prediction,
-		shotsFired,
-		clearedResult,
-	});
-
-	stateRef.current = {
-		mode,
-		mission,
-		speedPct,
-		aimDeg,
-		timeScale,
-		paused,
-		soundOn,
-		activeBodies,
-		atmosphereEnabled,
-		activeHazards,
-		activeRings,
-		activeTargets,
-		prediction,
-		shotsFired,
-		clearedResult,
-	};
-
-	const spawnBurst = useCallback(
-		(pos: Vec2, color: string, count: number, speed = 135, life = 0.65) => {
-			const sim = simRef.current;
-			for (let i = 0; i < count; i += 1) {
-				const a = (i / count) * TAU + (Math.random() - 0.5) * 0.4;
-				const spd = speed * (0.35 + Math.random() * 0.85);
-				sim.particles.push({
-					pos: { ...pos },
-					vel: { x: Math.cos(a) * spd, y: Math.sin(a) * spd },
-					life,
-					maxLife: life,
-					size: 1.8 + Math.random() * 2.8,
-					color,
-				});
-			}
-			if (sim.particles.length > 260) {
-				sim.particles.splice(0, sim.particles.length - 260);
-			}
+	const snapCamera = useCallback(
+		(nextMode: CameraPreset, overrideMoonMode?: MoonMode) => {
+			setCameraMode(nextMode);
+			const vp = viewportRef.current;
+			const probes = simRef.current.probes;
+			const latest = probes.length > 0 ? probes[probes.length - 1] : null;
+			const target = presetCameraTarget(
+				nextMode,
+				vp.width,
+				vp.height,
+				overrideMoonMode ?? settingsRef.current.moonMode,
+				latest,
+			);
+			camRef.current.targetX = target.x;
+			camRef.current.targetY = target.y;
+			camRef.current.targetZoom = target.zoom;
+			camRef.current.manual = false;
 		},
 		[],
 	);
 
-	const resetSimulation = useCallback((clearGhost = false) => {
-		const sim = simRef.current;
-		sim.shots = [];
-		sim.particles = [];
-		sim.craters = [];
-		if (clearGhost) sim.ghostTrail = [];
-		sim.accumulator = 0;
-		sim.recoil = 0;
-		sim.muzzleFlash = 0;
-		sim.shake = 0;
-		setPaused(false);
-		setShotsFired(0);
-		setClearedResult(null);
-		setHudStats({ activeShots: 0, bestOrbits: 0, ringsHit: 0, targetsHit: 0 });
+	const zoomBy = useCallback((factor: number, screenAnchor?: Vec2) => {
+		const cam = camRef.current;
+		const vp = viewportRef.current;
+		const anchor = screenAnchor ?? { x: vp.width / 2, y: vp.height / 2 };
+		const worldBefore = {
+			x: cam.targetX + (anchor.x - vp.width / 2) / cam.targetZoom,
+			y: cam.targetY + (anchor.y - vp.height / 2) / cam.targetZoom,
+		};
+		const nextZoom = clamp(cam.targetZoom * factor, MIN_ZOOM, MAX_ZOOM);
+		cam.targetZoom = nextZoom;
+		cam.targetX = worldBefore.x - (anchor.x - vp.width / 2) / nextZoom;
+		cam.targetY = worldBefore.y - (anchor.y - vp.height / 2) / nextZoom;
+		cam.manual = true;
 	}, []);
 
-	const loadMission = useCallback(
-		(index: number) => {
-			const safeIdx = ((index % MISSIONS.length) + MISSIONS.length) % MISSIONS.length;
-			const target = MISSIONS[safeIdx];
-			setMissionIndex(safeIdx);
-			setSpeedPct(target.defaultSpeedPct);
-			setAimDeg(target.defaultAimDeg);
-			resetSimulation(true);
-		},
-		[resetSimulation],
-	);
-
 	const fireCannon = useCallback(() => {
-		const s = stateRef.current;
-		if (s.clearedResult) return;
-
 		const sim = simRef.current;
-		const origin = shotOrigin();
-		const dir = dirFromAimDeg(s.aimDeg);
-		const spd = launchSpeedFromPct(s.speedPct);
-		const color =
-			s.mode === "sandbox"
-				? SHOT_PALETTE[(sim.nextShotId - 1) % SHOT_PALETTE.length]
-				: "#fbbf24";
+		const cfg = settingsRef.current;
+		const dir = dirFromAimDeg(cfg.aimDeg);
+		const speed = launchSpeedFromPct(cfg.speedPct);
+		const color = PROBE_COLORS[(sim.nextId - 1) % PROBE_COLORS.length];
 
-		// In missions, keep the previous shot's trail as a subtle aiming ghost and fire a clean single shot
-		if (s.mode === "missions" && sim.shots.length > 0) {
-			sim.ghostTrail = [...sim.shots[sim.shots.length - 1].trail];
-			sim.shots = [];
-		}
-
-		const shot: ActiveShot = {
-			id: sim.nextShotId,
-			pos: origin,
-			vel: { x: dir.x * spd, y: dir.y * spd },
-			trail: [{ ...origin }],
-			lastAngle: planetAngle(origin),
-			traveled: 0,
-			orbits: 0,
-			hitRings: new Set(),
-			hitTargets: new Set(),
+		const probe: ActiveProbe = {
+			id: sim.nextId,
+			pos: { x: CANNON_PIVOT.x, y: CANNON_PIVOT.y },
+			vel: { x: dir.x * speed, y: dir.y * speed },
+			trail: [{ x: CANNON_PIVOT.x, y: CANNON_PIVOT.y }],
 			color,
+			lastAngle: Math.atan2(CANNON_PIVOT.y, CANNON_PIVOT.x),
+			sweptAngle: 0,
+			orbits: 0,
+			visitedMoon: false,
 			inAtmo: false,
 			escaped: false,
+			age: 0,
 		};
-		sim.nextShotId += 1;
-		sim.shots.push(shot);
-		const maxShots = s.mode === "sandbox" ? 10 : 1;
-		if (sim.shots.length > maxShots) {
-			sim.shots.shift();
-		}
+		sim.nextId += 1;
 
+		if (sim.probes.length >= MAX_PROBES) {
+			sim.probes.shift();
+		}
+		sim.probes.push(probe);
 		sim.recoil = 1;
 		sim.muzzleFlash = 1;
-		sim.shake = 4.5;
-		const muzzle = muzzlePosition(s.aimDeg);
-		spawnBurst(muzzle, "#fde68a", 12, 95, 0.35);
-		playLaunchSound(s.soundOn, (s.speedPct - MIN_SPEED_PCT) / (MAX_SPEED_PCT - MIN_SPEED_PCT));
-		setPaused(false);
-		setShotsFired((n) => n + 1);
-	}, [spawnBurst]);
+		setProbeCount(sim.probes.length);
+
+		// Muzzle sparks
+		const muzzle = muzzlePosition(cfg.aimDeg);
+		const baseRad = aimRadFromDeg(cfg.aimDeg);
+		for (let i = 0; i < 14; i += 1) {
+			const spread = (Math.random() - 0.5) * 0.7;
+			const spd = 35 + Math.random() * 85;
+			sim.sparks.push({
+				pos: { x: muzzle.x, y: muzzle.y },
+				vel: {
+					x: Math.cos(baseRad + spread) * spd,
+					y: Math.sin(baseRad + spread) * spd,
+				},
+				life: 0.3 + Math.random() * 0.25,
+				maxLife: 0.55,
+				size: 1.8 + Math.random() * 2.2,
+				color: i % 2 === 0 ? "#fde68a" : "#fb923c",
+			});
+		}
+
+		if (cfg.paused) {
+			setPaused(false);
+		}
+		playLaunchSound(
+			cfg.soundOn,
+			(cfg.speedPct - MIN_SPEED_PCT) / (MAX_SPEED_PCT - MIN_SPEED_PCT),
+		);
+	}, []);
+
+	const clearProbes = useCallback(() => {
+		simRef.current.probes = [];
+		simRef.current.sparks = [];
+		setProbeCount(0);
+	}, []);
+
+	const applyPreset = useCallback(
+		(preset: PresetDef) => {
+			setActivePreset(preset.id);
+			setSpeedPct(preset.speedPct);
+			setAimDeg(preset.aimDeg);
+			const nextMoonMode = preset.moonMode ?? settingsRef.current.moonMode;
+			if (preset.moonMode !== undefined) {
+				setMoonMode(preset.moonMode);
+			}
+			if (preset.atmosphere !== undefined) {
+				setAtmosphere(preset.atmosphere);
+			}
+			if (preset.moonPhaseDeg !== undefined) {
+				const targetRad = (preset.moonPhaseDeg * Math.PI) / 180;
+				const sim = simRef.current;
+				// Align current Moon angle (at simTime) to targetRad seamlessly
+				sim.moonTheta0 =
+					nextMoonMode === "orbit"
+						? targetRad - MOON_OMEGA * sim.simTime
+						: targetRad;
+				setMoonPhaseTick(targetRad);
+			}
+			snapCamera(preset.camera, nextMoonMode);
+			showToast(`${preset.label}: ${preset.shortDesc}`);
+		},
+		[showToast, snapCamera],
+	);
+
+	// Keep canvas backing buffer permanently synced to container size & Retina DPR
+	useLayoutEffect(() => {
+		const stage = stageRef.current;
+		const canvas = canvasRef.current;
+		if (!stage || !canvas) return;
+
+		let initialized = false;
+
+		const syncCanvasSize = () => {
+			const rect = stage.getBoundingClientRect();
+			const cssW = Math.max(1, Math.floor(stage.clientWidth || rect.width));
+			const cssH = Math.max(1, Math.floor(stage.clientHeight || rect.height));
+			if (cssW < 2 || cssH < 2) return;
+
+			const dpr = Math.max(1, Math.min(window.devicePixelRatio || 1, 2));
+			const bufW = Math.round(cssW * dpr);
+			const bufH = Math.round(cssH * dpr);
+
+			if (canvas.width !== bufW || canvas.height !== bufH) {
+				canvas.width = bufW;
+				canvas.height = bufH;
+			}
+			canvas.style.width = "100%";
+			canvas.style.height = "100%";
+
+			viewportRef.current = { width: cssW, height: cssH, dpr };
+
+			if (!camRef.current.manual) {
+				const probes = simRef.current.probes;
+				const latest = probes.length > 0 ? probes[probes.length - 1] : null;
+				const target = presetCameraTarget(
+					settingsRef.current.cameraMode,
+					cssW,
+					cssH,
+					settingsRef.current.moonMode,
+					latest,
+				);
+				camRef.current.targetX = target.x;
+				camRef.current.targetY = target.y;
+				camRef.current.targetZoom = target.zoom;
+				if (!initialized) {
+					camRef.current.x = target.x;
+					camRef.current.y = target.y;
+					camRef.current.zoom = target.zoom;
+					initialized = true;
+				}
+			}
+		};
+
+		syncCanvasSize();
+		const rafId = window.requestAnimationFrame(syncCanvasSize);
+		const t1 = window.setTimeout(syncCanvasSize, 90);
+		const t2 = window.setTimeout(syncCanvasSize, 260);
+
+		const observer = new ResizeObserver(syncCanvasSize);
+		observer.observe(stage);
+		window.addEventListener("resize", syncCanvasSize);
+		window.addEventListener("orientationchange", syncCanvasSize);
+		window.visualViewport?.addEventListener("resize", syncCanvasSize);
+
+		return () => {
+			window.cancelAnimationFrame(rafId);
+			window.clearTimeout(t1);
+			window.clearTimeout(t2);
+			observer.disconnect();
+			window.removeEventListener("resize", syncCanvasSize);
+			window.removeEventListener("orientationchange", syncCanvasSize);
+			window.visualViewport?.removeEventListener("resize", syncCanvasSize);
+		};
+	}, []);
 
 	// Keyboard shortcuts
 	useEffect(() => {
 		const onKeyDown = (event: KeyboardEvent) => {
+			const target = event.target;
 			if (
-				event.target instanceof HTMLElement &&
-				(event.target.tagName === "INPUT" ||
-					event.target.tagName === "TEXTAREA" ||
-					event.target.isContentEditable)
+				target instanceof HTMLElement &&
+				(target.isContentEditable ||
+					target.closest("input, textarea, select"))
 			) {
 				return;
 			}
-
 			if (event.code === "Space") {
 				event.preventDefault();
 				fireCannon();
-			} else if (event.code === "KeyR") {
+			} else if (event.key.toLowerCase() === "p") {
 				event.preventDefault();
-				resetSimulation(false);
-			} else if (event.code === "KeyP") {
+				setPaused((v) => !v);
+			} else if (event.key.toLowerCase() === "c") {
 				event.preventDefault();
-				setPaused((p) => !p);
-			} else if (event.code === "ArrowRight") {
-				event.preventDefault();
-				setSpeedPct((v) => clamp(v + 2, MIN_SPEED_PCT, MAX_SPEED_PCT));
-			} else if (event.code === "ArrowLeft") {
-				event.preventDefault();
-				setSpeedPct((v) => clamp(v - 2, MIN_SPEED_PCT, MAX_SPEED_PCT));
-			} else if (event.code === "ArrowUp") {
-				event.preventDefault();
-				setAimDeg((v) => clampAimDeg(v + 2));
-			} else if (event.code === "ArrowDown") {
-				event.preventDefault();
-				setAimDeg((v) => clampAimDeg(v - 2));
+				clearProbes();
+			} else if (event.key === "1") {
+				snapCamera("earth");
+			} else if (event.key === "2") {
+				snapCamera("system");
+			} else if (event.key === "3") {
+				snapCamera("follow");
+			} else if (event.key === "+" || event.key === "=") {
+				zoomBy(1.22);
+			} else if (event.key === "-") {
+				zoomBy(1 / 1.22);
 			}
 		};
 
 		window.addEventListener("keydown", onKeyDown);
 		return () => window.removeEventListener("keydown", onKeyDown);
-	}, [fireCannon, resetSimulation]);
+	}, [clearProbes, fireCannon, snapCamera, zoomBy]);
 
-	// Main Canvas ResizeObserver + Animation & Physics Loop
+	// Main simulation + high-DPI canvas render loop
 	useEffect(() => {
-		const container = containerRef.current;
 		const canvas = canvasRef.current;
-		if (!container || !canvas) return;
+		if (!canvas) return;
 		const ctx = canvas.getContext("2d");
 		if (!ctx) return;
 
-		const resize = () => {
-			const rect = container.getBoundingClientRect();
-			const w = Math.max(320, Math.floor(rect.width));
-			const h = Math.max(320, Math.floor(rect.height));
-			const dpr = Math.min(window.devicePixelRatio || 1, 2);
-			canvas.width = Math.floor(w * dpr);
-			canvas.height = Math.floor(h * dpr);
-			canvas.style.width = `${w}px`;
-			canvas.style.height = `${h}px`;
-			ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-			simRef.current.viewport = computeViewport(w, h);
+		let rafId = 0;
+		let lastNow = performance.now();
+
+		const screenOf = (world: Vec2, cam: CameraState, vp: { width: number; height: number }): Vec2 => ({
+			x: vp.width * 0.5 + (world.x - cam.x) * cam.zoom,
+			y: vp.height * 0.5 + (world.y - cam.y) * cam.zoom,
+		});
+
+		const spawnImpactSparks = (pos: Vec2, normal: Vec2, color: string) => {
+			const sim = simRef.current;
+			for (let i = 0; i < 16; i += 1) {
+				const spread = (Math.random() - 0.5) * 1.9;
+				const baseAngle = Math.atan2(normal.y, normal.x) + spread;
+				const spd = 25 + Math.random() * 80;
+				sim.sparks.push({
+					pos: { x: pos.x, y: pos.y },
+					vel: {
+						x: Math.cos(baseAngle) * spd,
+						y: Math.sin(baseAngle) * spd,
+					},
+					life: 0.35 + Math.random() * 0.35,
+					maxLife: 0.7,
+					size: 1.8 + Math.random() * 2.4,
+					color: i % 3 === 0 ? "#fef08a" : color,
+				});
+			}
 		};
 
-		resize();
-		const ro = new ResizeObserver(resize);
-		ro.observe(container);
-
-		let rafId = 0;
-		let lastFrameTime = performance.now();
-		let lastHudSync = 0;
-
-		const stepPhysics = () => {
-			const s = stateRef.current;
+		const stepPhysics = (dt: number) => {
 			const sim = simRef.current;
+			const cfg = settingsRef.current;
 
-			for (let idx = sim.shots.length - 1; idx >= 0; idx -= 1) {
-				const shot = sim.shots[idx];
+			sim.simTime += dt;
+			const moonPos = moonPosAt(sim.moonTheta0, cfg.moonMode, sim.simTime);
+
+			const survivors: ActiveProbe[] = [];
+			let removedAny = false;
+
+			for (const probe of sim.probes) {
+				probe.age += dt;
 				const next = rk4Step(
-					shot.pos,
-					shot.vel,
-					FIXED_DT,
-					s.activeBodies,
-					s.atmosphereEnabled,
+					probe.pos,
+					probe.vel,
+					dt,
+					sim.moonTheta0,
+					cfg.moonMode,
+					sim.simTime - dt,
+					cfg.atmosphere,
 				);
-				shot.pos = next.pos;
-				shot.vel = next.vel;
+				probe.pos = next.pos;
+				probe.vel = next.vel;
 
-				const rPlanet = dist(shot.pos, PLANET_CENTER);
-				shot.inAtmo =
-					s.atmosphereEnabled && rPlanet - PLANET_RADIUS < ATMOSPHERE_HEIGHT;
+				const rE = Math.hypot(probe.pos.x, probe.pos.y);
 
-				if (shot.inAtmo && Math.random() < 0.35) {
-					sim.particles.push({
-						pos: { ...shot.pos },
+				// Earth collision
+				if (rE <= EARTH_RADIUS) {
+					const nx = probe.pos.x / (rE || 1);
+					const ny = probe.pos.y / (rE || 1);
+					spawnImpactSparks(
+						{ x: nx * EARTH_RADIUS, y: ny * EARTH_RADIUS },
+						{ x: nx, y: ny },
+						probe.color,
+					);
+					playImpactSound(cfg.soundOn);
+					removedAny = true;
+					continue;
+				}
+
+				// Moon collision & flyby detection
+				if (moonPos) {
+					const dx = probe.pos.x - moonPos.x;
+					const dy = probe.pos.y - moonPos.y;
+					const rM = Math.hypot(dx, dy);
+					if (rM <= MOON_RADIUS) {
+						const nx = dx / (rM || 1);
+						const ny = dy / (rM || 1);
+						spawnImpactSparks(
+							{
+								x: moonPos.x + nx * MOON_RADIUS,
+								y: moonPos.y + ny * MOON_RADIUS,
+							},
+							{ x: nx, y: ny },
+							"#e2e8f0",
+						);
+						playImpactSound(cfg.soundOn);
+						removedAny = true;
+						continue;
+					}
+					if (!probe.visitedMoon && rM < MOON_SOI_RADIUS * 0.72) {
+						probe.visitedMoon = true;
+						playFlybySound(cfg.soundOn);
+						showToast("Lunar flyby!");
+					}
+				}
+
+				// Atmospheric glow & reentry sparks
+				probe.inAtmo =
+					cfg.atmosphere && rE < EARTH_RADIUS + ATMOSPHERE_HEIGHT;
+				if (probe.inAtmo && Math.random() < 0.25) {
+					sim.sparks.push({
+						pos: { x: probe.pos.x, y: probe.pos.y },
 						vel: {
-							x: -shot.vel.x * 0.14 + (Math.random() - 0.5) * 28,
-							y: -shot.vel.y * 0.14 + (Math.random() - 0.5) * 28,
+							x: -probe.vel.x * 0.12 + (Math.random() - 0.5) * 18,
+							y: -probe.vel.y * 0.12 + (Math.random() - 0.5) * 18,
 						},
-						life: 0.32,
-						maxLife: 0.32,
-						size: 2.2,
+						life: 0.22,
+						maxLife: 0.22,
+						size: 1.5,
 						color: "#fb923c",
 					});
 				}
 
-				const lastTrail = shot.trail[shot.trail.length - 1];
-				if (!lastTrail || dist(shot.pos, lastTrail) >= 5.5) {
-					shot.trail.push({ ...shot.pos });
-					if (shot.trail.length > 360) shot.trail.shift();
+				// Orbit completion counter
+				const angle = Math.atan2(probe.pos.y, probe.pos.x);
+				probe.sweptAngle += normalizeAngle(angle - probe.lastAngle);
+				probe.lastAngle = angle;
+				const completedOrbits = Math.floor(Math.abs(probe.sweptAngle) / TAU);
+				if (completedOrbits > probe.orbits) {
+					probe.orbits = completedOrbits;
+					if (completedOrbits === 1) {
+						playOrbitSound(cfg.soundOn);
+						showToast(
+							probe.visitedMoon ? "Earth–Moon return orbit!" : "Orbit achieved!",
+						);
+					}
 				}
 
-				const ang = planetAngle(shot.pos);
-				shot.traveled += normalizeAngle(ang - shot.lastAngle);
-				shot.lastAngle = ang;
-				const nextOrbits = Math.floor(Math.abs(shot.traveled) / TAU);
-				if (nextOrbits > shot.orbits) {
-					shot.orbits = nextOrbits;
-					playRingSound(s.soundOn, 4);
-				}
-
-				// Mission objective checks
-				if (s.mode === "missions" && !s.clearedResult) {
-					for (const ring of s.activeRings) {
-						if (!shot.hitRings.has(ring.id) && dist(shot.pos, ring.pos) <= ring.radius + 7) {
-							shot.hitRings.add(ring.id);
-							playRingSound(s.soundOn, shot.hitRings.size - 1);
-							spawnBurst(ring.pos, "#34d399", 18, 125, 0.55);
+				// Escape despawn
+				if (rE > ESCAPE_BOUNDARY * 1.45) {
+					const speed2 = probe.vel.x ** 2 + probe.vel.y ** 2;
+					const energy = 0.5 * speed2 - EARTH_MU / rE;
+					if (energy > 0 && probe.pos.x * probe.vel.x + probe.pos.y * probe.vel.y > 0) {
+						if (!probe.escaped) {
+							probe.escaped = true;
+							showToast("Probe escaped Earth's gravity!");
 						}
-					}
-
-					for (const target of s.activeTargets) {
-						if (
-							!shot.hitTargets.has(target.id) &&
-							dist(shot.pos, target.pos) <= target.radius + 7
-						) {
-							shot.hitTargets.add(target.id);
-							playRingSound(s.soundOn, 3);
-							spawnBurst(target.pos, "#fbbf24", 26, 165, 0.7);
-							sim.shake = 7;
-						}
-					}
-
-					const allRings = shot.hitRings.size === s.activeRings.length;
-					const allTargets = shot.hitTargets.size === s.activeTargets.length;
-					const orbitsOk = shot.orbits >= s.mission.requireOrbits;
-					const escapeOk = !s.mission.requireEscape || shot.escaped;
-
-					if (allRings && allTargets && orbitsOk && escapeOk) {
-						const used = Math.max(1, s.shotsFired);
-						const stars: 1 | 2 | 3 =
-							used <= s.mission.parShots
-								? 3
-								: used <= s.mission.parShots + 2
-									? 2
-									: 1;
-						playVictorySound(s.soundOn);
-						spawnBurst(shot.pos, "#fde68a", 34, 185, 0.9);
-						const result: MissionResult = {
-							missionId: s.mission.id,
-							shotsUsed: used,
-							stars,
-						};
-						stateRef.current.clearedResult = result;
-						setClearedResult(result);
-						setCompletedIds((prev) => ({
-							...prev,
-							[s.mission.id]: Math.max(prev[s.mission.id] ?? 0, stars),
-						}));
+						removedAny = true;
 						continue;
 					}
 				}
 
-				// Asteroid hazard collision
-				let crashedHazard = false;
-				for (const rock of s.activeHazards) {
-					if (dist(shot.pos, rock.pos) <= rock.radius + 4) {
-						crashedHazard = true;
-						break;
+				// Trail sampling (distance-based so trails stay smooth at any time warp)
+				const prevTrail = probe.trail[probe.trail.length - 1];
+				const segDist = prevTrail
+					? Math.hypot(probe.pos.x - prevTrail.x, probe.pos.y - prevTrail.y)
+					: 999;
+				if (segDist >= 4) {
+					probe.trail.push({ x: probe.pos.x, y: probe.pos.y });
+					if (probe.trail.length > MAX_TRAIL_POINTS) {
+						probe.trail.shift();
 					}
-				}
-				if (crashedHazard) {
-					sim.ghostTrail = [...shot.trail];
-					spawnBurst(shot.pos, "#fb7185", 20, 145, 0.6);
-					playImpactSound(s.soundOn);
-					sim.shake = 6;
-					sim.shots.splice(idx, 1);
-					continue;
 				}
 
-				// Gravity body collision (planet or moon)
-				let hitBody: GravityBody | null = null;
-				for (const body of s.activeBodies) {
-					if (dist(shot.pos, body.pos) <= body.radius) {
-						hitBody = body;
-						break;
-					}
-				}
-				if (hitBody) {
-					const surface = projectOntoBody(shot.pos, hitBody);
-					const normal = {
-						x: (surface.x - hitBody.pos.x) / hitBody.radius,
-						y: (surface.y - hitBody.pos.y) / hitBody.radius,
-					};
-					sim.craters.push({ pos: surface, normal, size: 5 + Math.random() * 3 });
-					if (sim.craters.length > 18) sim.craters.shift();
-					sim.ghostTrail = [...shot.trail, surface];
-					spawnBurst(surface, "#fb923c", 18, 130, 0.55);
-					playImpactSound(s.soundOn);
-					sim.shake = 5;
-					sim.shots.splice(idx, 1);
-					continue;
-				}
+				survivors.push(probe);
+			}
 
-				// Escape check
-				if (rPlanet >= DESPAWN_RADIUS && isMovingAway(shot.pos, shot.vel)) {
-					if (orbitalEnergy(shot.pos, shot.vel) > 0) {
-						shot.escaped = true;
-						if (
-							s.mode === "missions" &&
-							!s.clearedResult &&
-							s.mission.requireEscape &&
-							shot.hitRings.size === s.activeRings.length &&
-							shot.hitTargets.size === s.activeTargets.length
-						) {
-							const used = Math.max(1, s.shotsFired);
-							const stars: 1 | 2 | 3 =
-								used <= s.mission.parShots
-									? 3
-									: used <= s.mission.parShots + 2
-										? 2
-										: 1;
-							playVictorySound(s.soundOn);
-							const result: MissionResult = {
-								missionId: s.mission.id,
-								shotsUsed: used,
-								stars,
-							};
-							stateRef.current.clearedResult = result;
-							setClearedResult(result);
-							setCompletedIds((prev) => ({
-								...prev,
-								[s.mission.id]: Math.max(prev[s.mission.id] ?? 0, stars),
-							}));
-						}
-					}
-					sim.ghostTrail = [...shot.trail];
-					sim.shots.splice(idx, 1);
-				}
+			if (removedAny) {
+				sim.probes = survivors;
+				setProbeCount(survivors.length);
 			}
 		};
 
 		const render = (now: number) => {
-			const dt = Math.min((now - lastFrameTime) / 1000, 1 / 24);
-			lastFrameTime = now;
+			const rawDt = Math.min(0.05, Math.max(0.001, (now - lastNow) / 1000));
+			lastNow = now;
 
-			const s = stateRef.current;
 			const sim = simRef.current;
-			sim.time += dt;
-			sim.recoil = Math.max(0, sim.recoil - dt * 5.2);
-			sim.muzzleFlash = Math.max(0, sim.muzzleFlash - dt * 6.5);
-			sim.shake = Math.max(0, sim.shake - dt * 22);
+			const cfg = settingsRef.current;
+			const cam = camRef.current;
+			const vp = viewportRef.current;
 
-			// Update particles
-			for (let i = sim.particles.length - 1; i >= 0; i -= 1) {
-				const p = sim.particles[i];
-				p.pos.x += p.vel.x * dt;
-				p.pos.y += p.vel.y * dt;
-				p.vel.x *= 0.96;
-				p.vel.y *= 0.96;
-				p.life -= dt;
-				if (p.life <= 0) sim.particles.splice(i, 1);
-			}
+			sim.animClock += rawDt;
+			sim.recoil = Math.max(0, sim.recoil - rawDt * 4.5);
+			sim.muzzleFlash = Math.max(0, sim.muzzleFlash - rawDt * 8);
 
-			// Step orbital simulation
-			if (!s.paused && sim.shots.length > 0 && !s.clearedResult) {
-				sim.accumulator += dt * s.timeScale * 2.1;
-				while (sim.accumulator >= FIXED_DT) {
-					stepPhysics();
-					sim.accumulator -= FIXED_DT;
-					if (sim.shots.length === 0 || stateRef.current.clearedResult) {
-						sim.accumulator = 0;
-						break;
-					}
+			// Update sparks
+			for (let i = sim.sparks.length - 1; i >= 0; i -= 1) {
+				const s = sim.sparks[i];
+				s.pos.x += s.vel.x * rawDt;
+				s.pos.y += s.vel.y * rawDt;
+				s.life -= rawDt;
+				if (s.life <= 0) {
+					sim.sparks.splice(i, 1);
 				}
-			} else {
-				sim.accumulator = 0;
 			}
 
-			// Throttled HUD sync
-			if (now - lastHudSync > 90) {
-				lastHudSync = now;
-				const tracked = sim.shots[sim.shots.length - 1];
-				setHudStats({
-					activeShots: sim.shots.length,
-					bestOrbits: tracked?.orbits ?? 0,
-					ringsHit: tracked?.hitRings.size ?? 0,
-					targetsHit: tracked?.hitTargets.size ?? 0,
-				});
+			// Fixed-step RK4 physics
+			if (!cfg.paused) {
+				sim.accumulator = Math.min(
+					0.16,
+					sim.accumulator + rawDt * cfg.timeScale,
+				);
+				while (sim.accumulator >= FIXED_DT) {
+					stepPhysics(FIXED_DT);
+					sim.accumulator -= FIXED_DT;
+				}
 			}
 
-			// --- DRAW FRAME ---
-			const vp = sim.viewport;
-			const shakeX = sim.shake > 0 ? (Math.random() - 0.5) * sim.shake : 0;
-			const shakeY = sim.shake > 0 ? (Math.random() - 0.5) * sim.shake : 0;
+			// Sync Moon angle to prediction state ~6x/sec when Moon is orbiting
+			if (
+				cfg.moonMode === "orbit" &&
+				!cfg.paused &&
+				now - sim.lastTickSyncAt > 160
+			) {
+				sim.lastTickSyncAt = now;
+				const currentMoonAngle = moonAngleAt(
+					sim.moonTheta0,
+					cfg.moonMode,
+					sim.simTime,
+				);
+				setMoonPhaseTick(currentMoonAngle);
+			}
 
-			// Cosmic backdrop
+			// Update follow camera target smoothly
+			if (cfg.cameraMode === "follow" && !cam.manual && sim.probes.length > 0) {
+				const latest = sim.probes[sim.probes.length - 1];
+				const target = presetCameraTarget(
+					"follow",
+					vp.width,
+					vp.height,
+					cfg.moonMode,
+					latest,
+				);
+				cam.targetX = target.x;
+				cam.targetY = target.y;
+				cam.targetZoom = target.zoom;
+			}
+
+			// Smooth camera interpolation
+			const smooth = 1 - Math.exp(-rawDt * 9);
+			cam.x += (cam.targetX - cam.x) * smooth;
+			cam.y += (cam.targetY - cam.y) * smooth;
+			cam.zoom += (cam.targetZoom - cam.zoom) * smooth;
+
+			// --- DRAW ---
+			ctx.setTransform(vp.dpr, 0, 0, vp.dpr, 0, 0);
+
+			// Deep cosmos gradient
 			const bg = ctx.createRadialGradient(
-				vp.width * 0.32,
-				vp.height * 0.24,
+				vp.width * 0.5,
+				vp.height * 0.45,
 				10,
 				vp.width * 0.5,
 				vp.height * 0.5,
 				Math.max(vp.width, vp.height) * 0.85,
 			);
-			bg.addColorStop(0, "#131c31");
-			bg.addColorStop(0.45, "#0b111e");
-			bg.addColorStop(1, "#060910");
+			bg.addColorStop(0, "#0b1426");
+			bg.addColorStop(0.55, "#060b16");
+			bg.addColorStop(1, "#03050a");
 			ctx.fillStyle = bg;
 			ctx.fillRect(0, 0, vp.width, vp.height);
 
-			// Subtle indigo nebula glow matching DevBlog theme
-			const neb = ctx.createRadialGradient(
-				vp.width * 0.78,
-				vp.height * 0.22,
-				0,
-				vp.width * 0.78,
-				vp.height * 0.22,
-				vp.width * 0.38,
-			);
-			neb.addColorStop(0, "rgba(103, 79, 248, 0.12)");
-			neb.addColorStop(1, "rgba(103, 79, 248, 0)");
-			ctx.fillStyle = neb;
-			ctx.fillRect(0, 0, vp.width, vp.height);
-
-			// Twinkling starfield
-			for (const star of sim.stars) {
-				const tw = 0.55 + 0.45 * Math.sin(sim.time * star.speed + star.phase);
-				ctx.globalAlpha = star.a * tw;
+			// Twinkling starfield with subtle parallax
+			const stars = starsRef.current ?? [];
+			for (const star of stars) {
+				const sx =
+					(((star.u * vp.width - cam.x * 0.04) % vp.width) + vp.width) %
+					vp.width;
+				const sy =
+					(((star.v * vp.height - cam.y * 0.04) % vp.height) + vp.height) %
+					vp.height;
+				const twinkle =
+					0.55 + 0.45 * Math.sin(sim.animClock * star.speed + star.phase);
+				ctx.globalAlpha = star.a * twinkle;
 				ctx.fillStyle = star.tint;
 				ctx.beginPath();
-				ctx.arc(star.u * vp.width, star.v * vp.height, star.r, 0, TAU);
+				ctx.arc(sx, sy, star.r, 0, TAU);
 				ctx.fill();
 			}
 			ctx.globalAlpha = 1;
 
-			ctx.save();
-			ctx.translate(shakeX, shakeY);
+			const earthCenter = screenOf({ x: 0, y: 0 }, cam, vp);
+			const earthScreenR = EARTH_RADIUS * cam.zoom;
+			const currentMoonPos = moonPosAt(sim.moonTheta0, cfg.moonMode, sim.simTime);
 
-			const pCenter = worldToScreen(vp, PLANET_CENTER);
-			const pRad = PLANET_RADIUS * vp.scale;
-
-			// Faint orbital reference rings
-			ctx.strokeStyle = "rgba(148, 163, 184, 0.06)";
-			ctx.lineWidth = 1;
-			for (const mult of [1.22, 1.65, 2.2]) {
-				ctx.beginPath();
-				ctx.arc(pCenter.x, pCenter.y, pRad * mult, 0, TAU);
-				ctx.stroke();
-			}
-
-			// Previous shot ghost trail
-			if (sim.ghostTrail.length >= 2) {
+			// Moon's orbital track around Earth
+			if (cfg.moonMode !== "off") {
+				const orbitScreenR = MOON_ORBIT_RADIUS * cam.zoom;
 				ctx.save();
-				ctx.strokeStyle = "rgba(237, 231, 218, 0.16)";
-				ctx.lineWidth = Math.max(1.2, 1.5 * vp.scale);
-				ctx.setLineDash([4, 6]);
+				ctx.strokeStyle = "rgba(148, 163, 184, 0.16)";
+				ctx.lineWidth = 1.25;
+				ctx.setLineDash([5, 7]);
 				ctx.beginPath();
-				const g0 = worldToScreen(vp, sim.ghostTrail[0]);
-				ctx.moveTo(g0.x, g0.y);
-				for (let i = 1; i < sim.ghostTrail.length; i += 1) {
-					const gp = worldToScreen(vp, sim.ghostTrail[i]);
-					ctx.lineTo(gp.x, gp.y);
-				}
+				ctx.arc(earthCenter.x, earthCenter.y, orbitScreenR, 0, TAU);
 				ctx.stroke();
 				ctx.restore();
 			}
 
-			// Live trajectory prediction arc
-			if (s.prediction.points.length >= 2) {
-				const predColor =
-					s.prediction.kind === "orbit"
-						? "56, 189, 248"
-						: s.prediction.kind === "escape"
-							? "251, 191, 36"
-							: "251, 113, 133";
-				const dimFactor = sim.shots.length > 0 ? 0.32 : 0.85;
-				const pts = s.prediction.points;
-
-				for (let i = 1; i < pts.length; i += 1) {
-					const t = 1 - i / pts.length;
-					const alpha = (0.12 + 0.65 * t * t) * dimFactor;
-					const a = worldToScreen(vp, pts[i - 1]);
-					const b = worldToScreen(vp, pts[i]);
-					ctx.strokeStyle = `rgba(${predColor}, ${alpha.toFixed(3)})`;
-					ctx.lineWidth = Math.max(1.4, (2.2 - (1 - t) * 0.9) * vp.scale);
-					ctx.beginPath();
-					ctx.moveTo(a.x, a.y);
-					ctx.lineTo(b.x, b.y);
-					ctx.stroke();
+			// Predicted trajectory
+			const pred = predictionRef.current;
+			const badge = trajectoryBadge(pred);
+			if (pred.points.length > 1) {
+				ctx.save();
+				ctx.strokeStyle = badge.stroke;
+				ctx.globalAlpha = 0.72;
+				ctx.lineWidth = 2;
+				ctx.setLineDash([6, 6]);
+				ctx.lineDashOffset = -sim.animClock * 24;
+				ctx.beginPath();
+				const first = screenOf(pred.points[0], cam, vp);
+				ctx.moveTo(first.x, first.y);
+				for (let i = 1; i < pred.points.length; i += 1) {
+					const pt = screenOf(pred.points[i], cam, vp);
+					ctx.lineTo(pt.x, pt.y);
 				}
+				ctx.stroke();
+				ctx.restore();
 
-				// Impact crosshatch marker on predicted impact
-				if (s.prediction.impactPoint && sim.shots.length === 0) {
-					const imp = worldToScreen(vp, s.prediction.impactPoint);
-					const sz = 6 * vp.scale;
-					ctx.strokeStyle = "rgba(251, 113, 133, 0.85)";
+				// Impact marker
+				if (pred.impactPoint) {
+					const imp = screenOf(pred.impactPoint, cam, vp);
+					ctx.save();
+					ctx.strokeStyle = "#f87171";
 					ctx.lineWidth = 2;
 					ctx.beginPath();
-					ctx.moveTo(imp.x - sz, imp.y - sz);
-					ctx.lineTo(imp.x + sz, imp.y + sz);
-					ctx.moveTo(imp.x + sz, imp.y - sz);
-					ctx.lineTo(imp.x - sz, imp.y + sz);
+					ctx.moveTo(imp.x - 5, imp.y - 5);
+					ctx.lineTo(imp.x + 5, imp.y + 5);
+					ctx.moveTo(imp.x + 5, imp.y - 5);
+					ctx.lineTo(imp.x - 5, imp.y + 5);
 					ctx.stroke();
+					ctx.restore();
+				}
+
+				// Ghost Moon at closest lunar approach (so player can aim Figure-8 / slingshots by eye!)
+				if (
+					cfg.moonMode !== "off" &&
+					pred.closestMoonPos &&
+					pred.closestProbePos &&
+					pred.closestMoonDist < MOON_SOI_RADIUS * 1.45
+				) {
+					const gm = screenOf(pred.closestMoonPos, cam, vp);
+					const gp = screenOf(pred.closestProbePos, cam, vp);
+					const gmR = Math.max(6, MOON_RADIUS * cam.zoom);
+
+					ctx.save();
+					ctx.strokeStyle = "rgba(192, 132, 252, 0.55)";
+					ctx.lineWidth = 1.5;
+					ctx.setLineDash([3, 4]);
+					ctx.beginPath();
+					ctx.arc(gm.x, gm.y, gmR, 0, TAU);
+					ctx.stroke();
+
+					ctx.beginPath();
+					ctx.moveTo(gm.x, gm.y);
+					ctx.lineTo(gp.x, gp.y);
+					ctx.stroke();
+
+					ctx.setLineDash([]);
+					ctx.fillStyle = "#e9d5ff";
+					ctx.font = "600 10px ui-monospace, SFMono-Regular, monospace";
+					ctx.textAlign = "center";
+					ctx.fillText(
+						`Moon +${pred.closestMoonTime.toFixed(0)}s`,
+						gm.x,
+						gm.y - gmR - 7,
+					);
+					ctx.restore();
 				}
 			}
 
-			// Draw Moons (gravity well + shaded lunar body)
-			for (const body of s.activeBodies) {
-				if (body.id === "planet") continue;
-				const mc = worldToScreen(vp, body.pos);
-				const mr = body.radius * vp.scale;
+			// Draw Moon + SOI
+			if (currentMoonPos) {
+				const ms = screenOf(currentMoonPos, cam, vp);
+				const mR = Math.max(5, MOON_RADIUS * cam.zoom);
+				const soiR = MOON_SOI_RADIUS * cam.zoom;
 
-				// Gravity sphere of influence indicator
-				const wellR = mr * 3.4;
-				const wellGrad = ctx.createRadialGradient(mc.x, mc.y, mr, mc.x, mc.y, wellR);
-				wellGrad.addColorStop(0, "rgba(167, 139, 250, 0.14)");
-				wellGrad.addColorStop(1, "rgba(167, 139, 250, 0)");
-				ctx.fillStyle = wellGrad;
+				// Translucent Sphere of Influence
+				ctx.save();
+				const soiGrad = ctx.createRadialGradient(
+					ms.x,
+					ms.y,
+					mR,
+					ms.x,
+					ms.y,
+					soiR,
+				);
+				soiGrad.addColorStop(0, "rgba(167, 139, 250, 0.12)");
+				soiGrad.addColorStop(1, "rgba(167, 139, 250, 0)");
+				ctx.fillStyle = soiGrad;
 				ctx.beginPath();
-				ctx.arc(mc.x, mc.y, wellR, 0, TAU);
+				ctx.arc(ms.x, ms.y, soiR, 0, TAU);
 				ctx.fill();
 
-				ctx.save();
-				ctx.strokeStyle = "rgba(167, 139, 250, 0.25)";
-				ctx.setLineDash([5, 6]);
-				ctx.lineWidth = 1.2;
+				ctx.strokeStyle = "rgba(167, 139, 250, 0.24)";
+				ctx.lineWidth = 1;
+				ctx.setLineDash([4, 6]);
 				ctx.beginPath();
-				ctx.arc(mc.x, mc.y, mr * 2.5, 0, TAU);
+				ctx.arc(ms.x, ms.y, soiR, 0, TAU);
 				ctx.stroke();
 				ctx.restore();
 
 				// Moon body
-				const mGrad = ctx.createRadialGradient(
-					mc.x - mr * 0.35,
-					mc.y - mr * 0.35,
-					mr * 0.12,
-					mc.x,
-					mc.y,
-					mr,
-				);
-				mGrad.addColorStop(0, "#e2e8f0");
-				mGrad.addColorStop(0.55, "#94a3b8");
-				mGrad.addColorStop(1, "#334155");
-				ctx.fillStyle = mGrad;
-				ctx.beginPath();
-				ctx.arc(mc.x, mc.y, mr, 0, TAU);
-				ctx.fill();
-
-				// Subtle lunar craters
-				ctx.fillStyle = "rgba(30, 41, 59, 0.28)";
-				ctx.beginPath();
-				ctx.arc(mc.x - mr * 0.22, mc.y - mr * 0.12, mr * 0.2, 0, TAU);
-				ctx.arc(mc.x + mr * 0.26, mc.y + mr * 0.18, mr * 0.16, 0, TAU);
-				ctx.arc(mc.x - mr * 0.05, mc.y + mr * 0.32, mr * 0.11, 0, TAU);
-				ctx.fill();
-			}
-
-			// Draw Asteroid Hazards
-			for (let i = 0; i < s.activeHazards.length; i += 1) {
-				const rock = s.activeHazards[i];
-				const rc = worldToScreen(vp, rock.pos);
-				const rr = rock.radius * vp.scale;
-				const poly = makeRockPolygon(i + 1, rr);
-
 				ctx.save();
-				ctx.translate(rc.x, rc.y);
-				ctx.rotate(sim.time * (i % 2 === 0 ? 0.18 : -0.14));
-				ctx.fillStyle = "#3f3f46";
-				ctx.strokeStyle = "rgba(251, 113, 133, 0.55)";
-				ctx.lineWidth = 1.6;
+				const moonGrad = ctx.createRadialGradient(
+					ms.x - mR * 0.35,
+					ms.y - mR * 0.35,
+					mR * 0.1,
+					ms.x,
+					ms.y,
+					mR,
+				);
+				moonGrad.addColorStop(0, "#f1f5f9");
+				moonGrad.addColorStop(0.55, "#94a3b8");
+				moonGrad.addColorStop(1, "#334155");
+				ctx.fillStyle = moonGrad;
 				ctx.beginPath();
-				ctx.moveTo(poly[0].x, poly[0].y);
-				for (let k = 1; k < poly.length; k += 1) {
-					ctx.lineTo(poly[k].x, poly[k].y);
-				}
-				ctx.closePath();
+				ctx.arc(ms.x, ms.y, mR, 0, TAU);
 				ctx.fill();
-				ctx.stroke();
+
+				// Subtle craters
+				if (mR >= 8) {
+					ctx.fillStyle = "rgba(30, 41, 59, 0.28)";
+					const craters = [
+						{ x: -0.32, y: -0.18, r: 0.22 },
+						{ x: 0.24, y: 0.16, r: 0.16 },
+						{ x: -0.05, y: 0.36, r: 0.13 },
+						{ x: 0.34, y: -0.28, r: 0.1 },
+					];
+					for (const c of craters) {
+						ctx.beginPath();
+						ctx.arc(ms.x + c.x * mR, ms.y + c.y * mR, c.r * mR, 0, TAU);
+						ctx.fill();
+					}
+				}
+
+				ctx.fillStyle = "rgba(226, 232, 240, 0.85)";
+				ctx.font = "600 10px ui-monospace, SFMono-Regular, monospace";
+				ctx.textAlign = "center";
+				ctx.fillText("MOON", ms.x, ms.y + mR + 13);
 				ctx.restore();
 			}
 
-			// Draw Planet Atmosphere Glow
-			const atmoOuter = pRad + (s.atmosphereEnabled ? ATMOSPHERE_HEIGHT : 22) * vp.scale;
-			const atmoGrad = ctx.createRadialGradient(pCenter.x, pCenter.y, pRad * 0.92, pCenter.x, pCenter.y, atmoOuter);
-			atmoGrad.addColorStop(0, s.atmosphereEnabled ? "rgba(56, 189, 248, 0.36)" : "rgba(56, 189, 248, 0.2)");
-			atmoGrad.addColorStop(0.55, s.atmosphereEnabled ? "rgba(56, 189, 248, 0.14)" : "rgba(56, 189, 248, 0.06)");
+			// Atmosphere halo around Earth
+			const atmoOuterR = (EARTH_RADIUS + ATMOSPHERE_HEIGHT) * cam.zoom;
+			const atmoGrad = ctx.createRadialGradient(
+				earthCenter.x,
+				earthCenter.y,
+				earthScreenR * 0.94,
+				earthCenter.x,
+				earthCenter.y,
+				atmoOuterR * (cfg.atmosphere ? 1.12 : 1.04),
+			);
+			atmoGrad.addColorStop(
+				0,
+				cfg.atmosphere
+					? "rgba(56, 189, 248, 0.42)"
+					: "rgba(56, 189, 248, 0.22)",
+			);
 			atmoGrad.addColorStop(1, "rgba(56, 189, 248, 0)");
 			ctx.fillStyle = atmoGrad;
 			ctx.beginPath();
-			ctx.arc(pCenter.x, pCenter.y, atmoOuter, 0, TAU);
+			ctx.arc(
+				earthCenter.x,
+				earthCenter.y,
+				atmoOuterR * (cfg.atmosphere ? 1.12 : 1.04),
+				0,
+				TAU,
+			);
 			ctx.fill();
 
-			if (s.atmosphereEnabled) {
+			if (cfg.atmosphere) {
 				ctx.save();
-				ctx.strokeStyle = "rgba(125, 211, 252, 0.28)";
-				ctx.setLineDash([6, 6]);
+				ctx.strokeStyle = "rgba(125, 211, 252, 0.45)";
 				ctx.lineWidth = 1.2;
+				ctx.setLineDash([4, 5]);
 				ctx.beginPath();
-				ctx.arc(pCenter.x, pCenter.y, pRad + ATMOSPHERE_HEIGHT * vp.scale, 0, TAU);
+				ctx.arc(earthCenter.x, earthCenter.y, atmoOuterR, 0, TAU);
 				ctx.stroke();
 				ctx.restore();
 			}
 
-			// Draw Shaded Planet Sphere
+			// Earth body + stylized continents
 			ctx.save();
 			ctx.beginPath();
-			ctx.arc(pCenter.x, pCenter.y, pRad, 0, TAU);
+			ctx.arc(earthCenter.x, earthCenter.y, earthScreenR, 0, TAU);
 			ctx.clip();
 
 			const ocean = ctx.createRadialGradient(
-				pCenter.x - pRad * 0.36,
-				pCenter.y - pRad * 0.38,
-				pRad * 0.12,
-				pCenter.x,
-				pCenter.y,
-				pRad * 1.05,
+				earthCenter.x - earthScreenR * 0.35,
+				earthCenter.y - earthScreenR * 0.35,
+				earthScreenR * 0.1,
+				earthCenter.x,
+				earthCenter.y,
+				earthScreenR * 1.1,
 			);
-			ocean.addColorStop(0, "#2b82b8");
-			ocean.addColorStop(0.55, "#164972");
-			ocean.addColorStop(1, "#0b223a");
+			ocean.addColorStop(0, "#1d6fb8");
+			ocean.addColorStop(0.55, "#0f3d75");
+			ocean.addColorStop(1, "#071a38");
 			ctx.fillStyle = ocean;
-			ctx.fillRect(pCenter.x - pRad, pCenter.y - pRad, pRad * 2, pRad * 2);
-
-			// Stylized landmasses
-			ctx.fillStyle = "rgba(67, 146, 98, 0.72)";
-			ctx.beginPath();
-			ctx.ellipse(pCenter.x - pRad * 0.38, pCenter.y + pRad * 0.05, pRad * 0.42, pRad * 0.22, -0.3, 0, TAU);
-			ctx.ellipse(pCenter.x + pRad * 0.34, pCenter.y - pRad * 0.16, pRad * 0.34, pRad * 0.18, 0.25, 0, TAU);
-			ctx.ellipse(pCenter.x + pRad * 0.12, pCenter.y + pRad * 0.56, pRad * 0.38, pRad * 0.16, 0.1, 0, TAU);
-			ctx.fill();
-
-			// Cloud wisps
-			ctx.fillStyle = "rgba(224, 242, 254, 0.15)";
-			ctx.beginPath();
-			ctx.ellipse(pCenter.x - pRad * 0.12, pCenter.y - pRad * 0.42, pRad * 0.34, pRad * 0.06, -0.15, 0, TAU);
-			ctx.ellipse(pCenter.x + pRad * 0.22, pCenter.y + pRad * 0.24, pRad * 0.32, pRad * 0.055, 0.2, 0, TAU);
-			ctx.fill();
-
-			// Day/night terminator shadow
-			const shade = ctx.createRadialGradient(
-				pCenter.x - pRad * 0.42,
-				pCenter.y - pRad * 0.42,
-				pRad * 0.4,
-				pCenter.x + pRad * 0.15,
-				pCenter.y + pRad * 0.2,
-				pRad * 1.15,
+			ctx.fillRect(
+				earthCenter.x - earthScreenR,
+				earthCenter.y - earthScreenR,
+				earthScreenR * 2,
+				earthScreenR * 2,
 			);
-			shade.addColorStop(0, "rgba(0,0,0,0)");
-			shade.addColorStop(0.65, "rgba(6, 12, 24, 0.22)");
-			shade.addColorStop(1, "rgba(4, 8, 18, 0.72)");
-			ctx.fillStyle = shade;
-			ctx.fillRect(pCenter.x - pRad, pCenter.y - pRad, pRad * 2, pRad * 2);
 
+			// Stylized organic continents + subtle polar caps
+			ctx.fillStyle = "rgba(34, 158, 108, 0.54)";
+			const lobes = [
+				{ x: -0.44, y: -0.26, rx: 0.24, ry: 0.16, rot: -0.4 },
+				{ x: -0.28, y: -0.14, rx: 0.2, ry: 0.15, rot: 0.2 },
+				{ x: -0.36, y: 0.12, rx: 0.15, ry: 0.22, rot: 0.35 },
+				{ x: 0.22, y: -0.22, rx: 0.28, ry: 0.17, rot: 0.18 },
+				{ x: 0.38, y: -0.02, rx: 0.22, ry: 0.19, rot: -0.25 },
+				{ x: 0.24, y: 0.22, rx: 0.16, ry: 0.24, rot: 0.15 },
+				{ x: 0.52, y: 0.32, rx: 0.15, ry: 0.11, rot: -0.35 },
+			];
+			for (const b of lobes) {
+				ctx.beginPath();
+				ctx.ellipse(
+					earthCenter.x + b.x * earthScreenR,
+					earthCenter.y + b.y * earthScreenR,
+					b.rx * earthScreenR,
+					b.ry * earthScreenR,
+					b.rot,
+					0,
+					TAU,
+				);
+				ctx.fill();
+			}
+
+			// Polar ice caps
+			ctx.fillStyle = "rgba(224, 242, 254, 0.42)";
+			ctx.beginPath();
+			ctx.ellipse(
+				earthCenter.x,
+				earthCenter.y - earthScreenR * 0.94,
+				earthScreenR * 0.42,
+				earthScreenR * 0.14,
+				0,
+				0,
+				TAU,
+			);
+			ctx.ellipse(
+				earthCenter.x,
+				earthCenter.y + earthScreenR * 0.95,
+				earthScreenR * 0.48,
+				earthScreenR * 0.14,
+				0,
+				0,
+				TAU,
+			);
+			ctx.fill();
+
+			// Night-side terminator shading
+			const shade = ctx.createRadialGradient(
+				earthCenter.x - earthScreenR * 0.45,
+				earthCenter.y - earthScreenR * 0.4,
+				earthScreenR * 0.2,
+				earthCenter.x + earthScreenR * 0.15,
+				earthCenter.y + earthScreenR * 0.15,
+				earthScreenR * 1.15,
+			);
+			shade.addColorStop(0, "rgba(255,255,255,0.08)");
+			shade.addColorStop(0.6, "rgba(2,6,23,0)");
+			shade.addColorStop(1, "rgba(2,6,23,0.62)");
+			ctx.fillStyle = shade;
+			ctx.fillRect(
+				earthCenter.x - earthScreenR,
+				earthCenter.y - earthScreenR,
+				earthScreenR * 2,
+				earthScreenR * 2,
+			);
 			ctx.restore();
 
-			// Crisp planetary rim
-			ctx.strokeStyle = "rgba(186, 230, 253, 0.32)";
-			ctx.lineWidth = 1.6;
+			// Crisp Earth rim
+			ctx.strokeStyle = "rgba(125, 211, 252, 0.38)";
+			ctx.lineWidth = 1.4;
 			ctx.beginPath();
-			ctx.arc(pCenter.x, pCenter.y, pRad, 0, TAU);
+			ctx.arc(earthCenter.x, earthCenter.y, earthScreenR, 0, TAU);
 			ctx.stroke();
 
-			// Craters from previous impacts
-			for (const c of sim.craters) {
-				const cp = worldToScreen(vp, c.pos);
-				ctx.fillStyle = "rgba(251, 146, 60, 0.42)";
-				ctx.beginPath();
-				ctx.arc(cp.x, cp.y, c.size * vp.scale * 0.7, 0, TAU);
-				ctx.fill();
-			}
-
-			// Draw Mission Orbital Rings (Gates)
-			const currentTracked = sim.shots[sim.shots.length - 1];
-			for (const ring of s.activeRings) {
-				const rc = worldToScreen(vp, ring.pos);
-				const rr = ring.radius * vp.scale;
-				const collected = Boolean(currentTracked?.hitRings.has(ring.id));
-				const pulse = 1 + 0.07 * Math.sin(sim.time * 4.2);
-
-				ctx.save();
-				ctx.translate(rc.x, rc.y);
-				ctx.strokeStyle = collected
-					? "rgba(52, 211, 153, 0.9)"
-					: "rgba(251, 191, 36, 0.9)";
-				ctx.lineWidth = Math.max(2, 2.5 * vp.scale);
-				ctx.beginPath();
-				ctx.arc(0, 0, rr * (collected ? 1.05 : pulse), 0, TAU);
-				ctx.stroke();
-
-				ctx.strokeStyle = collected
-					? "rgba(52, 211, 153, 0.32)"
-					: "rgba(251, 191, 36, 0.25)";
-				ctx.setLineDash([4, 4]);
-				ctx.rotate(sim.time * 0.9);
-				ctx.beginPath();
-				ctx.arc(0, 0, rr * 0.68, 0, TAU);
-				ctx.stroke();
-				ctx.restore();
-			}
-
-			// Draw Mission Targets (Beacons)
-			for (const target of s.activeTargets) {
-				const tc = worldToScreen(vp, target.pos);
-				const tr = target.radius * vp.scale;
-				const hit = Boolean(currentTracked?.hitTargets.has(target.id));
-				const pulse = 0.85 + 0.25 * Math.sin(sim.time * 5);
-
-				ctx.save();
-				ctx.translate(tc.x, tc.y);
-				const glow = ctx.createRadialGradient(0, 0, 2, 0, 0, tr * 1.9);
-				glow.addColorStop(0, hit ? "rgba(52, 211, 153, 0.55)" : "rgba(251, 113, 133, 0.55)");
-				glow.addColorStop(1, "rgba(0,0,0,0)");
-				ctx.fillStyle = glow;
-				ctx.beginPath();
-				ctx.arc(0, 0, tr * 1.9, 0, TAU);
-				ctx.fill();
-
-				ctx.fillStyle = hit ? "#34d399" : "#fb7185";
-				ctx.beginPath();
-				ctx.arc(0, 0, tr * 0.48, 0, TAU);
-				ctx.fill();
-
-				ctx.strokeStyle = hit ? "#6ee7b7" : "#fda4af";
-				ctx.lineWidth = 2;
-				ctx.rotate(sim.time * 1.2);
-				ctx.setLineDash([tr * 0.7, tr * 0.5]);
-				ctx.beginPath();
-				ctx.arc(0, 0, tr * pulse, 0, TAU);
-				ctx.stroke();
-				ctx.restore();
-			}
-
-			// Draw Summit Mountain + Articulated Newton's Cannon
-			const pivot = worldToScreen(vp, CANNON_PIVOT);
-			const peakBaseY = pCenter.y - pRad + 12 * vp.scale;
-			ctx.fillStyle = "#3b2f2f";
-			ctx.beginPath();
-			ctx.moveTo(pivot.x - 36 * vp.scale, peakBaseY);
-			ctx.lineTo(pivot.x - 12 * vp.scale, pivot.y + 8 * vp.scale);
-			ctx.lineTo(pivot.x + 12 * vp.scale, pivot.y + 8 * vp.scale);
-			ctx.lineTo(pivot.x + 36 * vp.scale, peakBaseY);
-			ctx.closePath();
-			ctx.fill();
-
-			ctx.fillStyle = "#524344";
-			ctx.beginPath();
-			ctx.moveTo(pivot.x - 36 * vp.scale, peakBaseY);
-			ctx.lineTo(pivot.x - 12 * vp.scale, pivot.y + 8 * vp.scale);
-			ctx.lineTo(pivot.x, pivot.y + 10 * vp.scale);
-			ctx.lineTo(pivot.x - 6 * vp.scale, peakBaseY);
-			ctx.closePath();
-			ctx.fill();
-
-			// Barrel (with recoil!)
-			const aimRad = aimRadFromDeg(s.aimDeg);
-			const recoilOffset = sim.recoil * 7 * vp.scale;
-			const bLen = BARREL_LENGTH * vp.scale;
-			ctx.save();
-			ctx.translate(pivot.x, pivot.y);
-			ctx.rotate(aimRad);
-			ctx.translate(-recoilOffset, 0);
-
-			// Tapered steel barrel
-			const barrelGrad = ctx.createLinearGradient(0, -8 * vp.scale, 0, 8 * vp.scale);
-			barrelGrad.addColorStop(0, "#cbd5e1");
-			barrelGrad.addColorStop(0.45, "#64748b");
-			barrelGrad.addColorStop(1, "#334155");
-			ctx.fillStyle = barrelGrad;
-			ctx.beginPath();
-			ctx.moveTo(-10 * vp.scale, -7.5 * vp.scale);
-			ctx.lineTo(bLen, -5 * vp.scale);
-			ctx.lineTo(bLen, 5 * vp.scale);
-			ctx.lineTo(-10 * vp.scale, 7.5 * vp.scale);
-			ctx.closePath();
-			ctx.fill();
-
-			// Brass rings
-			ctx.fillStyle = "#d97706";
-			ctx.fillRect(-5 * vp.scale, -7.8 * vp.scale, 4 * vp.scale, 15.6 * vp.scale);
-			ctx.fillRect(bLen - 6 * vp.scale, -5.6 * vp.scale, 3.5 * vp.scale, 11.2 * vp.scale);
-
-			// Breech knob
+			// Newton's Mountain peak at North Pole
+			const peakScreen = screenOf(CANNON_PIVOT, cam, vp);
+			const baseLeft = screenOf(
+				{ x: -24, y: -EARTH_RADIUS + 4 },
+				cam,
+				vp,
+			);
+			const baseRight = screenOf(
+				{ x: 24, y: -EARTH_RADIUS + 4 },
+				cam,
+				vp,
+			);
 			ctx.fillStyle = "#475569";
 			ctx.beginPath();
-			ctx.arc(-11 * vp.scale, 0, 6.5 * vp.scale, 0, TAU);
+			ctx.moveTo(baseLeft.x, baseLeft.y);
+			ctx.lineTo(peakScreen.x, peakScreen.y + 3 * cam.zoom);
+			ctx.lineTo(baseRight.x, baseRight.y);
+			ctx.closePath();
 			ctx.fill();
 
-			// Muzzle flash
-			if (sim.muzzleFlash > 0) {
-				const fr = (14 + sim.muzzleFlash * 18) * vp.scale;
-				const fGrad = ctx.createRadialGradient(bLen + 4 * vp.scale, 0, 1, bLen + 4 * vp.scale, 0, fr);
-				fGrad.addColorStop(0, `rgba(255, 251, 235, ${sim.muzzleFlash})`);
-				fGrad.addColorStop(0.5, `rgba(251, 146, 60, ${sim.muzzleFlash * 0.7})`);
-				fGrad.addColorStop(1, "rgba(251, 146, 60, 0)");
-				ctx.fillStyle = fGrad;
+			// Cannon barrel & pivot
+			const aimRad = aimRadFromDeg(cfg.aimDeg);
+			const recoilOffset = sim.recoil * 6 * cam.zoom;
+			const barrelLen = Math.max(12, BARREL_LENGTH * cam.zoom);
+			ctx.save();
+			ctx.translate(peakScreen.x, peakScreen.y);
+			ctx.rotate(aimRad);
+			ctx.fillStyle = "#cbd5e1";
+			ctx.strokeStyle = "#0f172a";
+			ctx.lineWidth = 1.5;
+			const barrelH = Math.max(5, 9 * cam.zoom);
+			ctx.beginPath();
+			ctx.roundRect(
+				-4 * cam.zoom - recoilOffset,
+				-barrelH / 2,
+				barrelLen,
+				barrelH,
+				3,
+			);
+			ctx.fill();
+			ctx.stroke();
+
+			// Brass tip
+			ctx.fillStyle = "#f59e0b";
+			ctx.fillRect(
+				barrelLen - 7 * cam.zoom - recoilOffset,
+				-barrelH * 0.55,
+				3.5 * cam.zoom,
+				barrelH * 1.1,
+			);
+
+			if (sim.muzzleFlash > 0.05) {
+				ctx.fillStyle = `rgba(253, 224, 71, ${sim.muzzleFlash * 0.9})`;
 				ctx.beginPath();
-				ctx.arc(bLen + 4 * vp.scale, 0, fr, 0, TAU);
+				ctx.arc(
+					barrelLen - recoilOffset,
+					0,
+					(8 + sim.muzzleFlash * 10) * Math.max(0.6, cam.zoom),
+					0,
+					TAU,
+				);
 				ctx.fill();
 			}
 			ctx.restore();
 
-			// Cannon wheel & mount
-			ctx.fillStyle = "#78350f";
+			// Cannon mount wheel
+			ctx.fillStyle = "#f59e0b";
 			ctx.beginPath();
-			ctx.arc(pivot.x, pivot.y + 8 * vp.scale, 8 * vp.scale, 0, TAU);
+			ctx.arc(
+				peakScreen.x,
+				peakScreen.y,
+				Math.max(4, 6.5 * cam.zoom),
+				0,
+				TAU,
+			);
 			ctx.fill();
-			ctx.strokeStyle = "#b45309";
-			ctx.lineWidth = 2 * vp.scale;
+			ctx.strokeStyle = "#0f172a";
+			ctx.lineWidth = 1.5;
 			ctx.stroke();
-			ctx.fillStyle = "#e2e8f0";
+
+			// Aim drag handle (shows users they can drag to aim!)
+			const handleLen =
+				Math.max(38, (46 + ((cfg.speedPct - MIN_SPEED_PCT) / (MAX_SPEED_PCT - MIN_SPEED_PCT)) * 52) * Math.max(0.55, Math.min(1.15, cam.zoom)));
+			const handlePos = {
+				x: peakScreen.x + Math.cos(aimRad) * handleLen,
+				y: peakScreen.y + Math.sin(aimRad) * handleLen,
+			};
+			ctx.save();
+			ctx.strokeStyle = "rgba(251, 191, 36, 0.55)";
+			ctx.lineWidth = 1.5;
 			ctx.beginPath();
-			ctx.arc(pivot.x, pivot.y + 8 * vp.scale, 2.5 * vp.scale, 0, TAU);
+			ctx.moveTo(peakScreen.x, peakScreen.y);
+			ctx.lineTo(handlePos.x, handlePos.y);
+			ctx.stroke();
+			ctx.fillStyle = "rgba(251, 191, 36, 0.22)";
+			ctx.strokeStyle = "#fbbf24";
+			ctx.lineWidth = 1.6;
+			ctx.beginPath();
+			ctx.arc(handlePos.x, handlePos.y, 7, 0, TAU);
 			ctx.fill();
+			ctx.stroke();
+			ctx.restore();
 
-			// Drag aim indicator vector
-			if (sim.dragging) {
-				const dir = dirFromAimDeg(s.aimDeg);
-				const len = (44 + ((s.speedPct - MIN_SPEED_PCT) / (MAX_SPEED_PCT - MIN_SPEED_PCT)) * 88) * vp.scale;
-				const tip = { x: pivot.x + dir.x * len, y: pivot.y + dir.y * len };
-				ctx.strokeStyle = "rgba(237, 231, 218, 0.55)";
-				ctx.lineWidth = 2;
-				ctx.beginPath();
-				ctx.moveTo(pivot.x, pivot.y);
-				ctx.lineTo(tip.x, tip.y);
-				ctx.stroke();
-
-				ctx.fillStyle = "#ede7da";
-				ctx.beginPath();
-				ctx.arc(tip.x, tip.y, 4.5, 0, TAU);
-				ctx.fill();
-			}
-
-			// Active shots & tapered plasma trails
-			for (const shot of sim.shots) {
-				if (shot.trail.length >= 2) {
-					for (let i = 1; i < shot.trail.length; i += 1) {
-						const frac = i / shot.trail.length;
-						const a = worldToScreen(vp, shot.trail[i - 1]);
-						const b = worldToScreen(vp, shot.trail[i]);
-						ctx.strokeStyle = shot.color;
-						ctx.globalAlpha = frac * 0.78;
-						ctx.lineWidth = Math.max(1.2, (0.8 + frac * 2.4) * vp.scale);
-						ctx.beginPath();
-						ctx.moveTo(a.x, a.y);
-						ctx.lineTo(b.x, b.y);
-						ctx.stroke();
+			// Active probes & trails
+			for (const probe of sim.probes) {
+				if (probe.trail.length > 1) {
+					ctx.save();
+					ctx.strokeStyle = probe.color;
+					ctx.lineWidth = 2.2;
+					ctx.lineCap = "round";
+					ctx.lineJoin = "round";
+					ctx.globalAlpha = 0.78;
+					ctx.beginPath();
+					const p0 = screenOf(probe.trail[0], cam, vp);
+					ctx.moveTo(p0.x, p0.y);
+					for (let i = 1; i < probe.trail.length; i += 1) {
+						const pt = screenOf(probe.trail[i], cam, vp);
+						ctx.lineTo(pt.x, pt.y);
 					}
-					ctx.globalAlpha = 1;
+					ctx.stroke();
+					ctx.restore();
 				}
 
-				const sp = worldToScreen(vp, shot.pos);
-				const glowR = (shot.inAtmo ? 16 : 12) * vp.scale;
-				const glow = ctx.createRadialGradient(sp.x, sp.y, 1, sp.x, sp.y, glowR);
-				glow.addColorStop(0, shot.inAtmo ? "rgba(251, 146, 60, 0.9)" : "rgba(254, 243, 199, 0.75)");
+				const ps = screenOf(probe.pos, cam, vp);
+				ctx.save();
+				// Outer glow
+				const glow = ctx.createRadialGradient(ps.x, ps.y, 1, ps.x, ps.y, 13);
+				glow.addColorStop(0, probe.inAtmo ? "#fb923c" : probe.color);
 				glow.addColorStop(1, "rgba(0,0,0,0)");
 				ctx.fillStyle = glow;
 				ctx.beginPath();
-				ctx.arc(sp.x, sp.y, glowR, 0, TAU);
+				ctx.arc(ps.x, ps.y, 13, 0, TAU);
 				ctx.fill();
 
-				ctx.fillStyle = "#fffbeb";
+				ctx.fillStyle = "#ffffff";
 				ctx.beginPath();
-				ctx.arc(sp.x, sp.y, Math.max(3, 4.2 * vp.scale), 0, TAU);
+				ctx.arc(ps.x, ps.y, 3.6, 0, TAU);
 				ctx.fill();
+				ctx.restore();
 			}
 
-			// Particles
-			for (const p of sim.particles) {
-				const pp = worldToScreen(vp, p.pos);
-				ctx.globalAlpha = clamp(p.life / p.maxLife, 0, 1);
-				ctx.fillStyle = p.color;
+			// Sparks
+			for (const spark of sim.sparks) {
+				const ss = screenOf(spark.pos, cam, vp);
+				ctx.globalAlpha = clamp(spark.life / spark.maxLife, 0, 1);
+				ctx.fillStyle = spark.color;
 				ctx.beginPath();
-				ctx.arc(pp.x, pp.y, p.size * vp.scale, 0, TAU);
+				ctx.arc(ss.x, ss.y, spark.size, 0, TAU);
 				ctx.fill();
 			}
 			ctx.globalAlpha = 1;
 
-			ctx.restore();
+			// Offscreen Moon indicator arrow when Moon is enabled but out of view
+			if (currentMoonPos) {
+				const ms = screenOf(currentMoonPos, cam, vp);
+				const outOfView =
+					ms.x < 16 ||
+					ms.x > vp.width - 16 ||
+					ms.y < 16 ||
+					ms.y > vp.height - 16;
+				if (outOfView) {
+					const angle = Math.atan2(
+						ms.y - vp.height * 0.5,
+						ms.x - vp.width * 0.5,
+					);
+					const edgeX = clamp(
+						vp.width * 0.5 + Math.cos(angle) * (vp.width * 0.44),
+						28,
+						vp.width - 28,
+					);
+					const edgeY = clamp(
+						vp.height * 0.5 + Math.sin(angle) * (vp.height * 0.42),
+						44,
+						vp.height - 28,
+					);
+					ctx.save();
+					ctx.translate(edgeX, edgeY);
+					ctx.rotate(angle);
+					ctx.fillStyle = "rgba(192, 132, 252, 0.85)";
+					ctx.beginPath();
+					ctx.moveTo(8, 0);
+					ctx.lineTo(-5, -5);
+					ctx.lineTo(-5, 5);
+					ctx.closePath();
+					ctx.fill();
+					ctx.restore();
+				}
+			}
 
-			rafId = requestAnimationFrame(render);
+			rafId = window.requestAnimationFrame(render);
 		};
 
-		rafId = requestAnimationFrame(render);
-		return () => {
-			cancelAnimationFrame(rafId);
-			ro.disconnect();
+		rafId = window.requestAnimationFrame(render);
+		return () => window.cancelAnimationFrame(rafId);
+	}, [showToast]);
+
+	// Interactive pointer handlers: aim handle, Moon drag, 1-finger pan, 2-finger pinch zoom
+	const toScreenLocal = (event: React.PointerEvent<HTMLCanvasElement>): Vec2 => {
+		const rect = event.currentTarget.getBoundingClientRect();
+		return { x: event.clientX - rect.left, y: event.clientY - rect.top };
+	};
+
+	const toWorldFromScreen = (screen: Vec2): Vec2 => {
+		const cam = camRef.current;
+		const vp = viewportRef.current;
+		return {
+			x: cam.x + (screen.x - vp.width * 0.5) / cam.zoom,
+			y: cam.y + (screen.y - vp.height * 0.5) / cam.zoom,
 		};
-	}, [spawnBurst]);
+	};
 
-	// Pointer drag-to-aim & wheel speed adjust on canvas
-	const aimFromPointer = (clientX: number, clientY: number, updateSpeed: boolean) => {
-		const canvas = canvasRef.current;
-		if (!canvas) return;
-		const rect = canvas.getBoundingClientRect();
-		const worldPt = screenToWorld(
-			simRef.current.viewport,
-			clientX - rect.left,
-			clientY - rect.top,
-		);
-		const dx = worldPt.x - CANNON_PIVOT.x;
-		const dy = worldPt.y - CANNON_PIVOT.y;
-		if (Math.hypot(dx, dy) < 12) return;
+	const toScreenFromWorld = (world: Vec2): Vec2 => {
+		const cam = camRef.current;
+		const vp = viewportRef.current;
+		return {
+			x: vp.width * 0.5 + (world.x - cam.x) * cam.zoom,
+			y: vp.height * 0.5 + (world.y - cam.y) * cam.zoom,
+		};
+	};
 
-		const deg = clampAimDeg(aimDegFromRad(Math.atan2(dy, dx)));
-		setAimDeg(Math.round(deg));
+	const handlePointerDown = (event: React.PointerEvent<HTMLCanvasElement>) => {
+		if (event.pointerType === "mouse" && event.button !== 0) return;
+		event.currentTarget.setPointerCapture(event.pointerId);
+		const local = toScreenLocal(event);
+		const g = gestureRef.current;
+		g.pointers.set(event.pointerId, local);
 
-		if (updateSpeed) {
-			const dragDist = Math.hypot(dx, dy);
-			const pct = clamp(
-				Math.round(MIN_SPEED_PCT + ((dragDist - 35) / 290) * (MAX_SPEED_PCT - MIN_SPEED_PCT)),
-				MIN_SPEED_PCT,
-				MAX_SPEED_PCT,
+		if (g.pointers.size === 2) {
+			const pts = Array.from(g.pointers.values());
+			const mid = {
+				x: (pts[0].x + pts[1].x) * 0.5,
+				y: (pts[0].y + pts[1].y) * 0.5,
+			};
+			g.mode = "pinch";
+			g.pinchStartDist = Math.max(
+				10,
+				Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y),
 			);
-			setSpeedPct(pct);
-		}
-	};
-
-	const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
-		if (clearedResult) return;
-		e.currentTarget.setPointerCapture(e.pointerId);
-		simRef.current.dragging = true;
-		simRef.current.dragPointerId = e.pointerId;
-		simRef.current.dragMoved = false;
-		simRef.current.dragStartScreen = { x: e.clientX, y: e.clientY };
-		aimFromPointer(e.clientX, e.clientY, true);
-	};
-
-	const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
-		if (!simRef.current.dragging || simRef.current.dragPointerId !== e.pointerId) {
+			g.pinchStartZoom = camRef.current.zoom;
+			g.pinchWorldMid = toWorldFromScreen(mid);
+			camRef.current.manual = true;
 			return;
 		}
-		const moved = Math.hypot(
-			e.clientX - simRef.current.dragStartScreen.x,
-			e.clientY - simRef.current.dragStartScreen.y,
+
+		if (g.pointers.size === 1) {
+			g.primaryId = event.pointerId;
+			g.lastScreen = local;
+
+			// 1. Check if grabbing the cannon / aim handle
+			const cfg = settingsRef.current;
+			const cam = camRef.current;
+			const peakScreen = toScreenFromWorld(CANNON_PIVOT);
+			const aimRad = aimRadFromDeg(cfg.aimDeg);
+			const handleLen = Math.max(
+				38,
+				(46 +
+					((cfg.speedPct - MIN_SPEED_PCT) /
+						(MAX_SPEED_PCT - MIN_SPEED_PCT)) *
+						52) *
+					Math.max(0.55, Math.min(1.15, cam.zoom)),
+			);
+			const handleScreen = {
+				x: peakScreen.x + Math.cos(aimRad) * handleLen,
+				y: peakScreen.y + Math.sin(aimRad) * handleLen,
+			};
+			const distToHandle = Math.hypot(
+				local.x - handleScreen.x,
+				local.y - handleScreen.y,
+			);
+			const distToCannon = Math.hypot(
+				local.x - peakScreen.x,
+				local.y - peakScreen.y,
+			);
+
+			if (distToHandle <= 28 || distToCannon <= 26) {
+				g.mode = "aim";
+				setActivePreset(null);
+				return;
+			}
+
+			// 2. Check if grabbing the Moon to reposition it along its orbit!
+			const moonPos = moonPosAt(
+				simRef.current.moonTheta0,
+				cfg.moonMode,
+				simRef.current.simTime,
+			);
+			if (moonPos) {
+				const moonScreen = toScreenFromWorld(moonPos);
+				const moonHitR = Math.max(28, MOON_RADIUS * cam.zoom + 14);
+				if (
+					Math.hypot(local.x - moonScreen.x, local.y - moonScreen.y) <= moonHitR
+				) {
+					g.mode = "moon";
+					setActivePreset(null);
+					return;
+				}
+			}
+
+			// 3. Otherwise pan camera smoothly
+			g.mode = "pan";
+		}
+	};
+
+	const handlePointerMove = (event: React.PointerEvent<HTMLCanvasElement>) => {
+		const g = gestureRef.current;
+		if (!g.pointers.has(event.pointerId)) return;
+		const local = toScreenLocal(event);
+		g.pointers.set(event.pointerId, local);
+
+		if (g.mode === "pinch" && g.pointers.size >= 2) {
+			const pts = Array.from(g.pointers.values());
+			const curDist = Math.max(
+				10,
+				Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y),
+			);
+			const mid = {
+				x: (pts[0].x + pts[1].x) * 0.5,
+				y: (pts[0].y + pts[1].y) * 0.5,
+			};
+			const nextZoom = clamp(
+				g.pinchStartZoom * (curDist / g.pinchStartDist),
+				MIN_ZOOM,
+				MAX_ZOOM,
+			);
+			const vp = viewportRef.current;
+			camRef.current.targetZoom = nextZoom;
+			camRef.current.zoom = nextZoom;
+			camRef.current.targetX =
+				g.pinchWorldMid.x - (mid.x - vp.width * 0.5) / nextZoom;
+			camRef.current.targetY =
+				g.pinchWorldMid.y - (mid.y - vp.height * 0.5) / nextZoom;
+			camRef.current.x = camRef.current.targetX;
+			camRef.current.y = camRef.current.targetY;
+			return;
+		}
+
+		if (event.pointerId !== g.primaryId) return;
+
+		if (g.mode === "aim") {
+			const peakScreen = toScreenFromWorld(CANNON_PIVOT);
+			const dx = local.x - peakScreen.x;
+			const dy = local.y - peakScreen.y;
+			const distPx = Math.hypot(dx, dy);
+			if (distPx > 8) {
+				const deg = clamp((-Math.atan2(dy, dx) * 180) / Math.PI, MIN_AIM_DEG, MAX_AIM_DEG);
+				setAimDeg(Math.round(deg));
+				const zoomScale = Math.max(0.55, Math.min(1.15, camRef.current.zoom));
+				const normPower = clamp(
+					(distPx - 36 * zoomScale) / (76 * zoomScale),
+					0,
+					1,
+				);
+				const nextSpeed =
+					Math.round(
+						(MIN_SPEED_PCT + normPower * (MAX_SPEED_PCT - MIN_SPEED_PCT)) * 2,
+					) / 2;
+				setSpeedPct(clamp(nextSpeed, MIN_SPEED_PCT, MAX_SPEED_PCT));
+			}
+			return;
+		}
+
+		if (g.mode === "moon") {
+			const world = toWorldFromScreen(local);
+			const angle = Math.atan2(world.y, world.x);
+			const sim = simRef.current;
+			sim.moonTheta0 =
+				settingsRef.current.moonMode === "orbit"
+					? angle - MOON_OMEGA * sim.simTime
+					: angle;
+			setMoonPhaseTick(angle);
+			return;
+		}
+
+		if (g.mode === "pan") {
+			const dx = local.x - g.lastScreen.x;
+			const dy = local.y - g.lastScreen.y;
+			g.lastScreen = local;
+			camRef.current.manual = true;
+			camRef.current.targetX -= dx / camRef.current.zoom;
+			camRef.current.targetY -= dy / camRef.current.zoom;
+			camRef.current.x = camRef.current.targetX;
+			camRef.current.y = camRef.current.targetY;
+		}
+	};
+
+	const handlePointerEnd = (event: React.PointerEvent<HTMLCanvasElement>) => {
+		const g = gestureRef.current;
+		g.pointers.delete(event.pointerId);
+		if (g.pointers.size < 2 && g.mode === "pinch") {
+			g.mode = "none";
+		}
+		if (g.pointers.size === 0) {
+			g.mode = "none";
+			g.primaryId = -1;
+		}
+	};
+
+	const handleWheel = (event: React.WheelEvent<HTMLCanvasElement>) => {
+		event.preventDefault();
+		const rect = event.currentTarget.getBoundingClientRect();
+		const anchor = {
+			x: event.clientX - rect.left,
+			y: event.clientY - rect.top,
+		};
+		const factor = event.deltaY < 0 ? 1.15 : 1 / 1.15;
+		zoomBy(factor, anchor);
+	};
+
+	const cycleMoonMode = () => {
+		setMoonMode((current) =>
+			current === "orbit" ? "static" : current === "static" ? "off" : "orbit",
 		);
-		if (moved > 8) simRef.current.dragMoved = true;
-		aimFromPointer(e.clientX, e.clientY, true);
 	};
 
-	const handlePointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
-		if (!simRef.current.dragging || simRef.current.dragPointerId !== e.pointerId) {
-			return;
-		}
-		if (e.currentTarget.hasPointerCapture(e.pointerId)) {
-			e.currentTarget.releasePointerCapture(e.pointerId);
-		}
-		simRef.current.dragging = false;
-		simRef.current.dragPointerId = -1;
+	const cycleTimeScale = () => {
+		setTimeScale((current) => {
+			const idx = TIME_SCALES.indexOf(current);
+			return TIME_SCALES[(idx + 1) % TIME_SCALES.length];
+		});
 	};
 
-	const handleWheel = (e: React.WheelEvent<HTMLCanvasElement>) => {
-		const delta = Math.sign(e.deltaY);
-		if (delta !== 0) {
-			setSpeedPct((v) => clamp(v + (delta > 0 ? -2 : 2), MIN_SPEED_PCT, MAX_SPEED_PCT));
-		}
-	};
-
-	const predPill =
-		prediction.kind === "orbit"
-			? { label: "Stable Orbit", cls: "border-sky-400/40 bg-sky-500/15 text-sky-200" }
-			: prediction.kind === "escape"
-				? { label: "Escape", cls: "border-amber-400/40 bg-amber-500/15 text-amber-200" }
-				: { label: "Impact", cls: "border-rose-400/40 bg-rose-500/15 text-rose-200" };
+	const badge = trajectoryBadge(prediction);
+	const moonDistAlt =
+		prediction.closestMoonDist < Infinity
+			? Math.max(0, Math.round(prediction.closestMoonDist - MOON_RADIUS))
+			: null;
 
 	return (
-		<div className="relative flex h-full min-h-[540px] w-full select-none flex-col overflow-hidden bg-[#060910] text-zinc-100">
-			{/* Top HUD Bar */}
-			<div className="z-10 flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-zinc-800/80 bg-[#0a0f1c]/95 px-2.5 py-2 sm:px-3">
-				<div className="flex flex-wrap items-center gap-2">
-					{/* Mode switch */}
-					<div className="inline-flex rounded-xl border border-zinc-800/90 bg-lessDarkBg/90 p-0.5">
-						{(["missions", "sandbox"] as const).map((m) => (
+		<div className="@container relative flex h-full min-h-0 w-full select-none flex-col overflow-hidden bg-[#050811] text-slate-100">
+			{/* Top bar: Camera views + Simulation controls */}
+			<div className="shrink-0 border-b border-slate-800/80 bg-[#080e1c]/95 px-2.5 py-2 backdrop-blur @[760px]:px-4">
+				<div className="flex flex-wrap items-center justify-between gap-2">
+					{/* Camera presets */}
+					<div className="inline-flex overflow-hidden rounded-lg border border-slate-700/70 bg-slate-900/80">
+						{(
+							[
+								["earth", "Earth"],
+								["system", "Earth + Moon"],
+								["follow", "Follow"],
+							] as [CameraPreset, string][]
+						).map(([id, label]) => (
 							<button
-								key={m}
+								key={id}
 								type="button"
-								onClick={() => {
-									setMode(m);
-									resetSimulation(true);
-									if (m === "missions") {
-										setSpeedPct(mission.defaultSpeedPct);
-										setAimDeg(mission.defaultAimDeg);
-									} else {
-										setSpeedPct(100);
-										setAimDeg(0);
-									}
+								onClick={(event) => {
+									event.currentTarget.blur();
+									snapCamera(id);
 								}}
-								className={`rounded-lg px-2.5 py-1 text-xs font-semibold capitalize transition-colors ${
-									mode === m
-										? "bg-purpleContrast/25 text-wheat ring-1 ring-inset ring-purpleContrast/50"
-										: "text-zinc-400 hover:text-wheat"
+								className={`min-h-8 px-2.5 py-1 font-mono text-[11px] font-semibold transition pointer-coarse:min-h-9 @[760px]:px-3 ${
+									cameraMode === id
+										? "bg-sky-400/20 text-sky-200"
+										: "text-slate-400 hover:bg-slate-800 hover:text-slate-200"
 								}`}
 							>
-								{m}
+								{label}
 							</button>
 						))}
 					</div>
 
-					{/* Mission selector & sandbox toggles */}
-					{mode === "missions" ? (
-						<div className="flex items-center gap-1 rounded-xl border border-zinc-800/90 bg-lessDarkBg/90 px-1.5 py-1">
-							<button
-								type="button"
-								aria-label="Previous mission"
-								onClick={() => loadMission(missionIndex - 1)}
-								className="rounded-lg p-1 text-zinc-400 transition-colors hover:bg-greyBg hover:text-wheat"
-							>
-								<FaChevronLeft className="h-3 w-3" />
-							</button>
-							<span className="px-1 text-xs font-semibold text-wheat">
-								{missionIndex + 1}/{MISSIONS.length} · {mission.name}
-							</span>
-							{completedIds[mission.id] ? (
-								<span className="inline-flex items-center gap-0.5 text-[11px] text-amber-300">
-									<FaStar className="h-2.5 w-2.5" />
-									{completedIds[mission.id]}
-								</span>
-							) : null}
-							<button
-								type="button"
-								aria-label="Next mission"
-								onClick={() => loadMission(missionIndex + 1)}
-								className="rounded-lg p-1 text-zinc-400 transition-colors hover:bg-greyBg hover:text-wheat"
-							>
-								<FaChevronRight className="h-3 w-3" />
-							</button>
-						</div>
-					) : (
-						<div className="flex items-center gap-1.5">
-							<button
-								type="button"
-								onClick={() => setSandboxMoon((v) => !v)}
-								className={`rounded-xl border px-2.5 py-1 text-xs font-semibold transition-colors ${
-									sandboxMoon
-										? "border-purpleContrast/50 bg-purpleContrast/20 text-wheat"
-										: "border-zinc-800/90 bg-lessDarkBg/90 text-zinc-400 hover:text-wheat"
-								}`}
-							>
-								Moon {sandboxMoon ? "ON" : "OFF"}
-							</button>
-							<button
-								type="button"
-								onClick={() => setSandboxAtmo((v) => !v)}
-								className={`rounded-xl border px-2.5 py-1 text-xs font-semibold transition-colors ${
-									sandboxAtmo
-										? "border-sky-400/50 bg-sky-500/20 text-sky-100"
-										: "border-zinc-800/90 bg-lessDarkBg/90 text-zinc-400 hover:text-wheat"
-								}`}
-							>
-								Air Drag {sandboxAtmo ? "ON" : "OFF"}
-							</button>
-						</div>
-					)}
+					{/* Desktop inline sim toggles + playback */}
+					<div className="flex items-center gap-1.5">
+						<button
+							type="button"
+							onClick={(event) => {
+								event.currentTarget.blur();
+								cycleMoonMode();
+							}}
+							className={`hidden min-h-8 items-center rounded-lg border px-2.5 py-1 font-mono text-[11px] font-medium transition @[760px]:inline-flex ${
+								moonMode === "off"
+									? "border-slate-700/60 bg-slate-900 text-slate-400"
+									: "border-violet-400/45 bg-violet-500/15 text-violet-200"
+							}`}
+						>
+							Moon: {moonMode === "orbit" ? "Orbit" : moonMode === "static" ? "Static" : "Off"}
+						</button>
+						<button
+							type="button"
+							onClick={(event) => {
+								event.currentTarget.blur();
+								setAtmosphere((v) => !v);
+							}}
+							className={`hidden min-h-8 items-center rounded-lg border px-2.5 py-1 font-mono text-[11px] font-medium transition @[760px]:inline-flex ${
+								atmosphere
+									? "border-sky-400/50 bg-sky-500/20 text-sky-200"
+									: "border-slate-700/60 bg-slate-900 text-slate-400"
+							}`}
+						>
+							Atmo {atmosphere ? "On" : "Off"}
+						</button>
+
+						<button
+							type="button"
+							onClick={(event) => {
+								event.currentTarget.blur();
+								cycleTimeScale();
+							}}
+							aria-label="Cycle time warp"
+							className="inline-flex min-h-8 items-center rounded-lg border border-slate-700/70 bg-slate-900 px-2.5 py-1 font-mono text-[11px] font-semibold tabular-nums text-amber-200 hover:bg-slate-800 pointer-coarse:min-h-9"
+						>
+							{timeScale}×
+						</button>
+						<button
+							type="button"
+							onClick={(event) => {
+								event.currentTarget.blur();
+								setPaused((v) => !v);
+							}}
+							aria-label={paused ? "Resume simulation" : "Pause simulation"}
+							className="inline-flex min-h-8 min-w-8 items-center justify-center rounded-lg border border-slate-700/70 bg-slate-900 px-2 py-1 text-xs text-slate-200 hover:bg-slate-800 pointer-coarse:min-h-9 pointer-coarse:min-w-9"
+						>
+							{paused ? <FaPlay className="h-3 w-3" /> : <FaPause className="h-3 w-3" />}
+						</button>
+						<button
+							type="button"
+							onClick={(event) => {
+								event.currentTarget.blur();
+								clearProbes();
+							}}
+							disabled={probeCount === 0}
+							aria-label="Clear probes"
+							title="Clear active probes"
+							className="inline-flex min-h-8 min-w-8 items-center justify-center rounded-lg border border-slate-700/70 bg-slate-900 px-2 py-1 text-xs text-slate-200 hover:bg-slate-800 disabled:opacity-40 pointer-coarse:min-h-9 pointer-coarse:min-w-9"
+						>
+							<FaEraser className="h-3.5 w-3.5" />
+						</button>
+						<button
+							type="button"
+							onClick={(event) => {
+								event.currentTarget.blur();
+								setSoundOn((v) => !v);
+							}}
+							aria-label={soundOn ? "Mute sound" : "Enable sound"}
+							className="hidden min-h-8 min-w-8 items-center justify-center rounded-lg border border-slate-700/70 bg-slate-900 px-2 py-1 text-xs text-slate-200 hover:bg-slate-800 @[560px]:inline-flex"
+						>
+							{soundOn ? (
+								<FaVolumeHigh className="h-3.5 w-3.5" />
+							) : (
+								<FaVolumeXmark className="h-3.5 w-3.5 text-slate-500" />
+							)}
+						</button>
+						<button
+							type="button"
+							aria-expanded={simMenuOpen}
+							aria-label="Simulation options"
+							onClick={(event) => {
+								event.currentTarget.blur();
+								setSimMenuOpen((v) => !v);
+							}}
+							className={`inline-flex min-h-8 min-w-8 items-center justify-center rounded-lg border px-2 py-1 text-xs pointer-coarse:min-h-9 pointer-coarse:min-w-9 @[760px]:hidden ${
+								simMenuOpen
+									? "border-purpleContrast/70 bg-purpleContrast/25 text-wheat"
+									: "border-slate-700/70 bg-slate-900 text-slate-200"
+							}`}
+						>
+							<FaSliders className="h-3.5 w-3.5" />
+						</button>
+					</div>
 				</div>
 
-				{/* Right top utilities */}
-				<div className="flex items-center gap-1.5">
-					<div className="inline-flex rounded-xl border border-zinc-800/90 bg-lessDarkBg/90 p-0.5">
-						{TIME_SCALES.map((scaleOpt) => (
+				{/* Curated trajectory presets strip */}
+				<div className="mt-2 flex items-center gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none]">
+					{PRESETS.map((preset) => {
+						const active = activePreset === preset.id;
+						return (
 							<button
-								key={scaleOpt}
+								key={preset.id}
 								type="button"
-								onClick={() => setTimeScale(scaleOpt)}
-								className={`rounded-lg px-2 py-1 text-xs font-semibold tabular-nums transition-colors ${
-									timeScale === scaleOpt
-										? "bg-wheat text-darkBg"
-										: "text-zinc-400 hover:text-wheat"
+								onClick={(event) => {
+									event.currentTarget.blur();
+									applyPreset(preset);
+								}}
+								className={`shrink-0 rounded-full border px-2.5 py-1 font-mono text-[11px] font-medium transition ${
+									active
+										? "border-amber-300/70 bg-amber-400/20 text-amber-100"
+										: "border-slate-700/70 bg-slate-900/70 text-slate-300 hover:border-slate-600 hover:text-white"
 								}`}
 							>
-								{scaleOpt}x
+								{preset.label}
 							</button>
-						))}
-					</div>
-
-					<button
-						type="button"
-						onClick={() => setSoundOn((v) => !v)}
-						aria-label={soundOn ? "Mute sound" : "Enable sound"}
-						className="inline-flex h-8 w-8 items-center justify-center rounded-xl border border-zinc-800/90 bg-lessDarkBg/90 text-zinc-300 transition-colors hover:border-zinc-600 hover:text-wheat"
-					>
-						{soundOn ? (
-							<FaVolumeHigh className="h-3.5 w-3.5" />
-						) : (
-							<FaVolumeXmark className="h-3.5 w-3.5 text-zinc-500" />
-						)}
-					</button>
-
-					<button
-						type="button"
-						onClick={() => resetSimulation(true)}
-						aria-label="Reset"
-						title="Reset (R)"
-						className="inline-flex h-8 w-8 items-center justify-center rounded-xl border border-zinc-800/90 bg-lessDarkBg/90 text-zinc-300 transition-colors hover:border-zinc-600 hover:text-wheat"
-					>
-						<FaRotateRight className="h-3.5 w-3.5" />
-					</button>
+						);
+					})}
 				</div>
 			</div>
 
-			{/* Main Orbital Playfield */}
-			<div ref={containerRef} className="relative min-h-0 flex-1 overflow-hidden">
+			{/* Mobile Sim Options overlay */}
+			{simMenuOpen ? (
+				<div className="absolute inset-x-2.5 top-[92px] z-30 flex flex-wrap items-center gap-2 rounded-xl border border-slate-700/80 bg-[#080f1f]/95 p-3 shadow-2xl backdrop-blur-md @[760px]:hidden">
+					<button
+						type="button"
+						onClick={cycleMoonMode}
+						className={`min-h-9 rounded-lg border px-3 py-1.5 font-mono text-xs font-medium ${
+							moonMode === "off"
+								? "border-slate-700 bg-slate-900 text-slate-400"
+								: "border-violet-400/50 bg-violet-500/20 text-violet-200"
+						}`}
+					>
+						Moon: {moonMode === "orbit" ? "Orbit" : moonMode === "static" ? "Static" : "Off"}
+					</button>
+					<button
+						type="button"
+						onClick={() => setAtmosphere((v) => !v)}
+						className={`min-h-9 rounded-lg border px-3 py-1.5 font-mono text-xs font-medium ${
+							atmosphere
+								? "border-sky-400/50 bg-sky-500/20 text-sky-200"
+								: "border-slate-700 bg-slate-900 text-slate-400"
+						}`}
+					>
+						Atmo {atmosphere ? "On" : "Off"}
+					</button>
+					<button
+						type="button"
+						onClick={() => setSoundOn((v) => !v)}
+						className="min-h-9 rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 font-mono text-xs font-medium text-slate-200"
+					>
+						Sound {soundOn ? "On" : "Off"}
+					</button>
+					<p className="w-full text-[11px] text-slate-400">
+						Drag the gold aim ring to aim, drag the Moon to line up transfers, or pinch/scroll to zoom.
+					</p>
+				</div>
+			) : null}
+
+			{/* Main interactive space canvas */}
+			<div ref={stageRef} className="relative min-h-0 flex-1 overflow-hidden">
 				<canvas
 					ref={canvasRef}
 					onPointerDown={handlePointerDown}
 					onPointerMove={handlePointerMove}
-					onPointerUp={handlePointerUp}
-					onPointerCancel={handlePointerUp}
+					onPointerUp={handlePointerEnd}
+					onPointerCancel={handlePointerEnd}
 					onWheel={handleWheel}
-					className="block h-full w-full cursor-crosshair touch-none"
+					className="block h-full w-full cursor-grab touch-none active:cursor-grabbing"
 				/>
 
-				{/* Mission Objective Pill */}
-				{mode === "missions" && !clearedResult ? (
-					<div className="pointer-events-none absolute inset-x-0 top-2.5 z-10 flex justify-center px-3">
-						<div className="flex flex-wrap items-center justify-center gap-2 rounded-full border border-zinc-800/80 bg-[#0b111d]/85 px-3 py-1 text-center text-xs text-zinc-300 backdrop-blur-md">
-							<FaCrosshairs className="hidden h-3 w-3 shrink-0 text-purpleContrast sm:block" />
-							<span>{mission.objective}</span>
-							{mission.rings.length > 0 ? (
-								<span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-amber-200">
-									Gates {hudStats.ringsHit}/{mission.rings.length}
-								</span>
-							) : null}
-							{mission.requireOrbits > 0 ? (
-								<span className="rounded-full bg-sky-500/15 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-sky-200">
-									Orbits {hudStats.bestOrbits}/{mission.requireOrbits}
-								</span>
-							) : null}
+				{/* Live orbital telemetry pill */}
+				<div className="pointer-events-none absolute left-2.5 top-2.5 flex flex-wrap items-center gap-1.5">
+					<span
+						className={`rounded-full border px-2.5 py-0.5 font-mono text-[11px] font-semibold backdrop-blur-sm ${badge.tone}`}
+					>
+						{badge.label}
+					</span>
+					<span className="hidden rounded-full border border-slate-700/60 bg-slate-950/70 px-2.5 py-0.5 font-mono text-[11px] tabular-nums text-slate-300 backdrop-blur-sm @[520px]:inline-block">
+						Ap {prediction.apoapsisAlt} • Pe {prediction.periapsisAlt}
+					</span>
+					{moonDistAlt !== null && prediction.closestMoonDist < MOON_SOI_RADIUS * 1.45 ? (
+						<span className="rounded-full border border-violet-400/40 bg-violet-950/75 px-2.5 py-0.5 font-mono text-[11px] tabular-nums text-violet-200 backdrop-blur-sm">
+							Moon CA {moonDistAlt}
+						</span>
+					) : null}
+				</div>
+
+				{/* Toast notification */}
+				{toast ? (
+					<div className="pointer-events-none absolute inset-x-14 bottom-3 flex justify-center">
+						<div className="max-w-full rounded-xl border border-slate-700/80 bg-slate-950/88 px-3 py-1 text-center font-mono text-[11px] leading-4 text-slate-100 shadow-lg backdrop-blur">
+							{toast}
 						</div>
 					</div>
 				) : null}
 
-				{/* Mission Cleared Overlay */}
-				{clearedResult ? (
-					<div className="absolute inset-0 z-20 flex items-center justify-center bg-black/55 p-4 backdrop-blur-xs">
-						<div className="w-full max-w-sm rounded-2xl border border-zinc-700/80 bg-lessDarkBg/95 p-6 text-center shadow-2xl shadow-black/60">
-							<div className="flex justify-center gap-2 text-2xl">
-								{[1, 2, 3].map((n) => (
-									<FaStar
-										key={n}
-										className={
-											n <= clearedResult.stars
-												? "text-amber-300 drop-shadow-[0_0_10px_rgba(251,191,36,0.5)]"
-												: "text-zinc-700"
-										}
-									/>
-								))}
-							</div>
-							<h3 className="mt-3 font-somerton text-3xl uppercase text-wheat">
-								Mission Complete
-							</h3>
-							<p className="mt-1.5 text-sm text-zinc-400">
-								{mission.name} cleared in{" "}
-								<span className="font-semibold text-wheat">
-									{clearedResult.shotsUsed}{" "}
-									{clearedResult.shotsUsed === 1 ? "shot" : "shots"}
-								</span>
-								.
-							</p>
-							<div className="mt-5 flex items-center justify-center gap-2.5">
-								<button
-									type="button"
-									onClick={() => resetSimulation(true)}
-									className="rounded-xl border border-zinc-700 bg-greyBg px-4 py-2 text-xs font-semibold text-zinc-200 transition-colors hover:border-zinc-500 hover:text-wheat"
-								>
-									Replay
-								</button>
-								<button
-									type="button"
-									onClick={() => loadMission(missionIndex + 1)}
-									className="inline-flex items-center gap-2 rounded-xl bg-purpleContrast px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-purpleContrast/90"
-								>
-									<span>
-										{missionIndex + 1 < MISSIONS.length
-											? "Next Mission"
-											: "Play Again"}
-									</span>
-									<FaArrowRight className="h-3 w-3" />
-								</button>
-							</div>
-						</div>
-					</div>
-				) : null}
+				{/* 1-thumb zoom controls */}
+				<div className="absolute right-2.5 bottom-2.5 flex flex-col gap-1.5">
+					<button
+						type="button"
+						aria-label="Zoom in"
+						onClick={() => zoomBy(1.3)}
+						className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-700/80 bg-slate-950/80 text-slate-200 backdrop-blur hover:bg-slate-800 pointer-coarse:h-10 pointer-coarse:w-10"
+					>
+						<FaMagnifyingGlassPlus className="h-3.5 w-3.5" />
+					</button>
+					<button
+						type="button"
+						aria-label="Zoom out"
+						onClick={() => zoomBy(1 / 1.3)}
+						className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-700/80 bg-slate-950/80 text-slate-200 backdrop-blur hover:bg-slate-800 pointer-coarse:h-10 pointer-coarse:w-10"
+					>
+						<FaMagnifyingGlassMinus className="h-3.5 w-3.5" />
+					</button>
+				</div>
 			</div>
 
-			{/* Bottom Control Dock */}
-			<div className="z-10 shrink-0 border-t border-zinc-800/80 bg-[#0a0f1c]/95 px-3 py-2.5">
-				<div className="mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-2.5 sm:gap-3">
-					{/* Live trajectory badge */}
-					<div className="flex items-center gap-2">
-						<span
-							className={`rounded-lg border px-2.5 py-1 text-xs font-semibold ${predPill.cls}`}
-						>
-							{predPill.label}
-						</span>
-						{mode === "sandbox" ? (
-							<div className="hidden items-center gap-1 sm:flex">
-								{[
-									{ label: "Sub", pct: 72, ang: 0 },
-									{ label: "Orbit", pct: 100, ang: 0 },
-									{ label: "Ellipse", pct: 118, ang: 0 },
-									{ label: "Escape", pct: 145, ang: 8 },
-								].map((preset) => (
-									<button
-										key={preset.label}
-										type="button"
-										onClick={() => {
-											setSpeedPct(preset.pct);
-											setAimDeg(preset.ang);
-										}}
-										className="rounded-lg border border-zinc-800 bg-darkBg/80 px-2 py-1 text-[11px] font-medium text-zinc-300 transition-colors hover:border-zinc-600 hover:text-wheat"
-									>
-										{preset.label}
-									</button>
-								))}
-							</div>
-						) : (
-							<span className="hidden text-xs text-zinc-500 md:inline">
-								Drag canvas to aim
+			{/* Bottom launch dock */}
+			<div className="shrink-0 border-t border-slate-800/80 bg-[#080e1c]/95 px-3 pt-2 pb-[max(0.625rem,env(safe-area-inset-bottom))] backdrop-blur @[760px]:px-4 @[760px]:py-2.5">
+				<div className="mx-auto flex max-w-4xl flex-col gap-2 @[640px]:flex-row @[640px]:items-center @[640px]:gap-4">
+					<div className="grid flex-1 grid-cols-1 gap-2 @[440px]:grid-cols-2 @[640px]:gap-4">
+						{/* Power control with 0.5% fine nudge */}
+						<div className="flex items-center gap-2">
+							<span className="w-11 shrink-0 font-mono text-[11px] uppercase tracking-wider text-slate-400">
+								Power
 							</span>
-						)}
-					</div>
-
-					{/* Sliders */}
-					<div className="flex min-w-[200px] flex-1 flex-wrap items-center justify-center gap-3 sm:gap-4">
-						<label className="flex min-w-[110px] flex-1 flex-col gap-1">
-							<div className="flex items-center justify-between text-[11px] font-medium text-zinc-400">
-								<span>Speed</span>
-								<span className="tabular-nums text-wheat">{speedPct}%</span>
-							</div>
-							<input
-								type="range"
-								min={MIN_SPEED_PCT}
-								max={MAX_SPEED_PCT}
-								step={1}
-								value={speedPct}
-								onChange={(e) => setSpeedPct(Number(e.target.value))}
-								className="h-1.5 w-full cursor-pointer appearance-none rounded-full bg-zinc-800 accent-purpleContrast"
-							/>
-						</label>
-
-						<label className="flex min-w-[100px] flex-1 flex-col gap-1">
-							<div className="flex items-center justify-between text-[11px] font-medium text-zinc-400">
-								<span>Angle</span>
-								<span className="tabular-nums text-wheat">
-									{formatAimLabel(aimDeg)}
-								</span>
-							</div>
-							<input
-								type="range"
-								min={-18}
-								max={198}
-								step={1}
-								value={aimDeg}
-								onChange={(e) => setAimDeg(Number(e.target.value))}
-								className="h-1.5 w-full cursor-pointer appearance-none rounded-full bg-zinc-800 accent-amber-400"
-							/>
-						</label>
-					</div>
-
-					{/* Fire & Pause */}
-					<div className="flex items-center gap-2">
-						{hudStats.activeShots > 0 ? (
 							<button
 								type="button"
-								onClick={() => setPaused((p) => !p)}
-								aria-label={paused ? "Resume" : "Pause"}
-								className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-zinc-700 bg-greyBg text-zinc-200 transition-colors hover:border-zinc-500 hover:text-wheat"
+								aria-label="Decrease power"
+								onClick={() => {
+									setActivePreset(null);
+									setSpeedPct((v) =>
+										clamp(Math.round((v - 0.5) * 2) / 2, MIN_SPEED_PCT, MAX_SPEED_PCT),
+									);
+								}}
+								className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-700/70 bg-slate-900 font-mono text-sm text-slate-200 hover:bg-slate-800 pointer-coarse:h-9 pointer-coarse:w-9"
 							>
-								{paused ? (
-									<FaPlay className="ml-0.5 h-3.5 w-3.5" />
-								) : (
-									<FaPause className="h-3.5 w-3.5" />
-								)}
+								−
 							</button>
-						) : null}
+							<input
+								type="range"
+								aria-label="Launch power percentage"
+								min={MIN_SPEED_PCT}
+								max={MAX_SPEED_PCT}
+								step={0.5}
+								value={speedPct}
+								onChange={(event) => {
+									setActivePreset(null);
+									setSpeedPct(Number(event.target.value));
+								}}
+								className="h-2 min-w-0 flex-1 cursor-pointer accent-amber-400"
+							/>
+							<button
+								type="button"
+								aria-label="Increase power"
+								onClick={() => {
+									setActivePreset(null);
+									setSpeedPct((v) =>
+										clamp(Math.round((v + 0.5) * 2) / 2, MIN_SPEED_PCT, MAX_SPEED_PCT),
+									);
+								}}
+								className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-700/70 bg-slate-900 font-mono text-sm text-slate-200 hover:bg-slate-800 pointer-coarse:h-9 pointer-coarse:w-9"
+							>
+								+
+							</button>
+							<span className="w-13 shrink-0 text-right font-mono text-xs font-semibold tabular-nums text-amber-200">
+								{speedPct.toFixed(1)}%
+							</span>
+						</div>
 
-						<button
-							type="button"
-							onClick={fireCannon}
-							className="inline-flex h-9 items-center gap-2 rounded-xl bg-purpleContrast px-4 text-xs font-bold uppercase tracking-[0.12em] text-white shadow-lg shadow-purpleContrast/30 transition-all hover:bg-purpleContrast/90 active:scale-95"
-						>
-							<FaFire className="h-3.5 w-3.5" />
-							<span>Fire</span>
-						</button>
+						{/* Angle control */}
+						<div className="flex items-center gap-2">
+							<span className="w-11 shrink-0 font-mono text-[11px] uppercase tracking-wider text-slate-400">
+								Angle
+							</span>
+							<input
+								type="range"
+								aria-label="Launch angle degrees"
+								min={MIN_AIM_DEG}
+								max={MAX_AIM_DEG}
+								step={1}
+								value={aimDeg}
+								onChange={(event) => {
+									setActivePreset(null);
+									setAimDeg(Number(event.target.value));
+								}}
+								className="h-2 min-w-0 flex-1 cursor-pointer accent-sky-400"
+							/>
+							<button
+								type="button"
+								title="Reset angle to 0°"
+								onClick={() => {
+									setActivePreset(null);
+									setAimDeg(0);
+								}}
+								className="w-11 shrink-0 rounded-md border border-slate-700/60 bg-slate-900/80 py-1 text-center font-mono text-xs font-semibold tabular-nums text-sky-200 hover:bg-slate-800"
+							>
+								{aimDeg > 0 ? `+${aimDeg}°` : `${aimDeg}°`}
+							</button>
+						</div>
 					</div>
+
+					{/* Primary FIRE button */}
+					<button
+						type="button"
+						onClick={(event) => {
+							event.currentTarget.blur();
+							fireCannon();
+						}}
+						className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-amber-400 px-5 py-2 font-mono text-xs font-bold uppercase tracking-[0.18em] text-slate-950 shadow-lg shadow-amber-500/20 transition hover:bg-amber-300 active:scale-[0.98] @[640px]:min-w-[126px]"
+					>
+						<FaFire className="h-3.5 w-3.5" aria-hidden="true" />
+						<span>Fire</span>
+						{probeCount > 0 ? (
+							<span className="rounded-md bg-slate-950/20 px-1.5 py-0.5 text-[10px] tabular-nums">
+								{probeCount}
+							</span>
+						) : null}
+					</button>
 				</div>
 			</div>
 		</div>

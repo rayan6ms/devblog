@@ -157,6 +157,7 @@ const games: Game[] = [
 		id: "newtonCannon",
 		img: "playground/newton-cannon.png",
 		mode: "play",
+		mobileSupport: "playable",
 		importer: () => import("./newton-cannon/NewtonCannon"),
 	},
 	{

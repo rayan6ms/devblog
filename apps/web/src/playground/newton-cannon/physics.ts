@@ -3,78 +3,142 @@ export type Vec2 = {
 	y: number;
 };
 
-export type GravityBody = {
-	id: string;
-	pos: Vec2;
-	radius: number;
-	mu: number;
-	atmosphereHeight?: number;
-};
+export type MoonMode = "orbit" | "static" | "off";
 
-export type RingObjective = {
-	id: string;
-	pos: Vec2;
-	radius: number;
-};
-
-export type TargetObjective = {
-	id: string;
-	pos: Vec2;
-	radius: number;
-	/** Optional angular velocity around planet center (rad/s) for orbiting targets */
-	orbitSpeed?: number;
-};
-
-export type HazardRock = {
-	id: string;
-	pos: Vec2;
-	radius: number;
-};
-
-export type TrajectoryKind = "impact" | "orbit" | "escape";
+export type TrajectoryKind =
+	| "impact-earth"
+	| "impact-moon"
+	| "earth-orbit"
+	| "lunar-flyby"
+	| "escape";
 
 export type PredictionResult = {
 	kind: TrajectoryKind;
 	points: Vec2[];
-	apoapsis: number;
-	periapsis: number;
+	apoapsisAlt: number;
+	periapsisAlt: number;
 	impactPoint: Vec2 | null;
-	hitMoon: boolean;
+	closestMoonDist: number;
+	closestMoonTime: number;
+	closestMoonPos: Vec2 | null;
+	closestProbePos: Vec2 | null;
+	crossedBehindMoon: boolean;
 };
 
-export const WORLD_WIDTH = 1120;
-export const WORLD_HEIGHT = 760;
-export const PLANET_CENTER: Vec2 = { x: WORLD_WIDTH * 0.5, y: WORLD_HEIGHT * 0.5 };
-export const PLANET_RADIUS = 132;
-export const MOUNTAIN_HEIGHT = 28;
-export const CANNON_PIVOT: Vec2 = {
-	x: PLANET_CENTER.x,
-	y: PLANET_CENTER.y - PLANET_RADIUS - MOUNTAIN_HEIGHT,
-};
-export const BARREL_LENGTH = 38;
-export const PLANET_MU = 440_000;
-export const ATMOSPHERE_HEIGHT = 34;
-export const ATMOSPHERE_DRAG = 0.00018;
+export type PresetId =
+	| "suborbital"
+	| "circular"
+	| "elliptical"
+	| "figure8"
+	| "slingshot"
+	| "escape";
 
-export const LAUNCH_RADIUS = PLANET_RADIUS + MOUNTAIN_HEIGHT;
-export const CIRCULAR_SPEED = Math.sqrt(PLANET_MU / LAUNCH_RADIUS);
-export const ESCAPE_SPEED = Math.sqrt((2 * PLANET_MU) / LAUNCH_RADIUS);
+export type CameraPreset = "earth" | "system" | "follow";
+
+export type PresetDef = {
+	id: PresetId;
+	label: string;
+	shortDesc: string;
+	speedPct: number;
+	aimDeg: number;
+	moonMode?: MoonMode;
+	moonPhaseDeg?: number;
+	atmosphere?: boolean;
+	camera: CameraPreset;
+};
+
+export const TAU = Math.PI * 2;
+
+// Earth sits at world origin (0, 0). Screen +Y is downward, so North Pole is (0, -EARTH_RADIUS).
+export const EARTH_RADIUS = 105;
+export const MOUNTAIN_HEIGHT = 25;
+export const LAUNCH_RADIUS = EARTH_RADIUS + MOUNTAIN_HEIGHT;
+export const CANNON_PIVOT: Vec2 = { x: 0, y: -LAUNCH_RADIUS };
+export const BARREL_LENGTH = 30;
+
+export const EARTH_MU = 480_000;
+export const ATMOSPHERE_HEIGHT = 28;
+export const ATMOSPHERE_DRAG = 0.0002;
+
+export const MOON_ORBIT_RADIUS = 660;
+export const MOON_RADIUS = 30;
+export const MOON_MU = 68_000;
+export const MOON_SOI_RADIUS = 188;
+// Prograde (clockwise on screen, matching horizontal-right launch from North Pole)
+export const MOON_OMEGA = Math.sqrt(
+	(EARTH_MU + MOON_MU) / MOON_ORBIT_RADIUS ** 3,
+);
+
+export const CIRCULAR_SPEED = Math.sqrt(EARTH_MU / LAUNCH_RADIUS);
+export const ESCAPE_SPEED = Math.sqrt((2 * EARTH_MU) / LAUNCH_RADIUS);
 
 export const MIN_SPEED_PCT = 35;
 export const MAX_SPEED_PCT = 165;
-export const MIN_ANGLE_DEG = -65;
-export const MAX_ANGLE_DEG = 65;
+export const MIN_AIM_DEG = -25;
+export const MAX_AIM_DEG = 85;
 
 export const FIXED_DT = 1 / 120;
-export const DESPAWN_RADIUS = 920;
-export const TAU = Math.PI * 2;
+export const ESCAPE_BOUNDARY = 2_400;
+
+export const PRESETS: readonly PresetDef[] = [
+	{
+		id: "suborbital",
+		label: "Suborbital",
+		shortDesc: "Classic arc falling back to Earth",
+		speedPct: 72,
+		aimDeg: 4,
+		camera: "earth",
+	},
+	{
+		id: "circular",
+		label: "Orbit",
+		shortDesc: "Newton's circular low-Earth orbit",
+		speedPct: 100,
+		aimDeg: 0,
+		camera: "earth",
+	},
+	{
+		id: "elliptical",
+		label: "Elliptical",
+		shortDesc: "High-eccentricity oval swing",
+		speedPct: 118,
+		aimDeg: 0,
+		camera: "system",
+	},
+	{
+		id: "figure8",
+		label: "Figure-8",
+		shortDesc: "Apollo-style free-return around the Moon",
+		speedPct: 132,
+		aimDeg: 0,
+		moonMode: "orbit",
+		moonPhaseDeg: -10,
+		atmosphere: false,
+		camera: "system",
+	},
+	{
+		id: "slingshot",
+		label: "Slingshot",
+		shortDesc: "Lunar gravity assist to escape velocity",
+		speedPct: 131,
+		aimDeg: 0,
+		moonMode: "orbit",
+		moonPhaseDeg: 20,
+		atmosphere: false,
+		camera: "system",
+	},
+	{
+		id: "escape",
+		label: "Escape",
+		shortDesc: "Hyperbolic exit past escape velocity",
+		speedPct: 146,
+		aimDeg: 0,
+		camera: "system",
+	},
+];
 
 export function clamp(value: number, min: number, max: number): number {
 	return Math.max(min, Math.min(max, value));
-}
-
-export function dist(a: Vec2, b: Vec2): number {
-	return Math.hypot(a.x - b.x, a.y - b.y);
 }
 
 export function normalizeAngle(angle: number): number {
@@ -84,37 +148,9 @@ export function normalizeAngle(angle: number): number {
 	return a;
 }
 
-/**
- * Aim angle convention:
- * 0 deg = horizontal right (classic Newton's Cannon horizontal firing from north pole)
- * +deg = tilted upward (away from planet), -deg = tilted downward slightly,
- * or full horizontal-right + mirror? Actually:
- * 0 deg = horizontal right (east). Positive = pitched up (+1°..+65°). Negative = pitched down (-1°..-35°) or left?
- * Keeping -65° (pitched down/left? Wait: if 0° is east, +65° is pitched up-right, -25° is pitched down-right;
- * OR 0° = horizontal right, +deg = up-right, and allow firing left OR right with a clean flip?
- * Actually: classic Newton's Cannon fires clockwise (0° = right, +angle = pitched up, -angle = pitched down)
- * AND letting angle go -25° to +65° OR allowing left/right via dragging makes aiming super natural!
- * Let's support full -180°..+180° restricted to the upper hemisphere above the mountain horizon:
- * angleDeg = 0° means horizontal RIGHT (0 rad), +90° means straight UP (-PI/2 rad), +180° means horizontal LEFT (PI rad)!
- * Let's use elevationDeg where 0° = East (right), +45° = Up-East, 90° = Straight Up, 180° = West (left)!
- * Wait: even simpler for humans:
- *   aimDeg in [-15, 195]:
- *     0° = horizontal right (clockwise orbit!)
- *     90° = straight up
- *     180° = horizontal left (counter-clockwise orbit!)
- *   Displayed cleanly as e.g. `0° →` (right) or `180° ←` (left) or elevation `-15°..+75°`!
- */
 export function aimRadFromDeg(aimDeg: number): number {
-	// Screen Y grows downward, so positive elevation tilts UP (negative screen radians)
+	// 0° = horizontal right, positive pitches upward (negative screen Y)
 	return (-aimDeg * Math.PI) / 180;
-}
-
-export function aimDegFromRad(rad: number): number {
-	return (-rad * 180) / Math.PI;
-}
-
-export function clampAimDeg(deg: number): number {
-	return clamp(deg, -18, 198);
 }
 
 export function dirFromAimDeg(aimDeg: number): Vec2 {
@@ -122,8 +158,10 @@ export function dirFromAimDeg(aimDeg: number): Vec2 {
 	return { x: Math.cos(rad), y: Math.sin(rad) };
 }
 
-export function shotOrigin(): Vec2 {
-	return { x: CANNON_PIVOT.x, y: CANNON_PIVOT.y };
+export function launchSpeedFromPct(speedPct: number): number {
+	return (
+		CIRCULAR_SPEED * (clamp(speedPct, MIN_SPEED_PCT, MAX_SPEED_PCT) / 100)
+	);
 }
 
 export function muzzlePosition(aimDeg: number): Vec2 {
@@ -134,78 +172,100 @@ export function muzzlePosition(aimDeg: number): Vec2 {
 	};
 }
 
-export function launchSpeedFromPct(speedPct: number): number {
-	return CIRCULAR_SPEED * (clamp(speedPct, MIN_SPEED_PCT, MAX_SPEED_PCT) / 100);
+export function moonAngleAt(
+	moonTheta0: number,
+	moonMode: MoonMode,
+	elapsedSec: number,
+): number {
+	if (moonMode === "orbit") {
+		return moonTheta0 + MOON_OMEGA * elapsedSec;
+	}
+	return moonTheta0;
 }
 
-export function polarPos(radiusFromCenter: number, angleDegFromEast: number): Vec2 {
-	const rad = (angleDegFromEast * Math.PI) / 180;
+export function moonPosFromAngle(angle: number): Vec2 {
 	return {
-		x: PLANET_CENTER.x + Math.cos(rad) * radiusFromCenter,
-		y: PLANET_CENTER.y + Math.sin(rad) * radiusFromCenter,
+		x: Math.cos(angle) * MOON_ORBIT_RADIUS,
+		y: Math.sin(angle) * MOON_ORBIT_RADIUS,
 	};
 }
 
-export function surfacePoint(angleDegFromEast: number, offset = 0): Vec2 {
-	return polarPos(PLANET_RADIUS + offset, angleDegFromEast);
+export function moonPosAt(
+	moonTheta0: number,
+	moonMode: MoonMode,
+	elapsedSec: number,
+): Vec2 | null {
+	if (moonMode === "off") return null;
+	return moonPosFromAngle(moonAngleAt(moonTheta0, moonMode, elapsedSec));
 }
 
 export function accelerationAt(
 	pos: Vec2,
 	vel: Vec2,
-	bodies: readonly GravityBody[],
+	moonPos: Vec2 | null,
 	enableAtmosphere: boolean,
 ): Vec2 {
-	let ax = 0;
-	let ay = 0;
+	const re2 = Math.max(400, pos.x * pos.x + pos.y * pos.y);
+	const re = Math.sqrt(re2);
+	const accelE = EARTH_MU / re2;
+	let ax = (-pos.x / re) * accelE;
+	let ay = (-pos.y / re) * accelE;
 
-	for (const body of bodies) {
-		const dx = body.pos.x - pos.x;
-		const dy = body.pos.y - pos.y;
-		const r2 = Math.max(400, dx * dx + dy * dy);
-		const r = Math.sqrt(r2);
-		const accel = body.mu / r2;
-		ax += (dx / r) * accel;
-		ay += (dy / r) * accel;
-
-		if (enableAtmosphere && body.atmosphereHeight && body.atmosphereHeight > 0) {
-			const alt = r - body.radius;
-			if (alt < body.atmosphereHeight) {
-				const depth = 1 - Math.max(0, alt) / body.atmosphereHeight;
-				const density = depth * depth;
-				const speed = Math.hypot(vel.x, vel.y);
-				if (speed > 1e-5) {
-					const drag = -ATMOSPHERE_DRAG * density * speed;
-					ax += vel.x * drag;
-					ay += vel.y * drag;
-				}
+	if (enableAtmosphere) {
+		const alt = re - EARTH_RADIUS;
+		if (alt < ATMOSPHERE_HEIGHT) {
+			const depth = 1 - Math.max(0, alt) / ATMOSPHERE_HEIGHT;
+			const density = depth * depth;
+			const speed = Math.hypot(vel.x, vel.y);
+			if (speed > 1e-4) {
+				const drag = -ATMOSPHERE_DRAG * density * speed;
+				ax += vel.x * drag;
+				ay += vel.y * drag;
 			}
 		}
+	}
+
+	if (moonPos) {
+		const dx = moonPos.x - pos.x;
+		const dy = moonPos.y - pos.y;
+		const rm2 = Math.max(250, dx * dx + dy * dy);
+		const rm = Math.sqrt(rm2);
+		const accelM = MOON_MU / rm2;
+		ax += (dx / rm) * accelM;
+		ay += (dy / rm) * accelM;
 	}
 
 	return { x: ax, y: ay };
 }
 
+/**
+ * 4th-order Runge-Kutta step with time-accurate moving Moon position.
+ */
 export function rk4Step(
 	pos: Vec2,
 	vel: Vec2,
 	dt: number,
-	bodies: readonly GravityBody[],
+	moonTheta0: number,
+	moonMode: MoonMode,
+	simTime: number,
 	enableAtmosphere: boolean,
 ): { pos: Vec2; vel: Vec2 } {
-	const a1 = accelerationAt(pos, vel, bodies, enableAtmosphere);
+	const mp0 = moonPosAt(moonTheta0, moonMode, simTime);
+	const a1 = accelerationAt(pos, vel, mp0, enableAtmosphere);
 
+	const mpMid = moonPosAt(moonTheta0, moonMode, simTime + dt * 0.5);
 	const p2 = { x: pos.x + vel.x * (dt * 0.5), y: pos.y + vel.y * (dt * 0.5) };
 	const v2 = { x: vel.x + a1.x * (dt * 0.5), y: vel.y + a1.y * (dt * 0.5) };
-	const a2 = accelerationAt(p2, v2, bodies, enableAtmosphere);
+	const a2 = accelerationAt(p2, v2, mpMid, enableAtmosphere);
 
 	const p3 = { x: pos.x + v2.x * (dt * 0.5), y: pos.y + v2.y * (dt * 0.5) };
 	const v3 = { x: vel.x + a2.x * (dt * 0.5), y: vel.y + a2.y * (dt * 0.5) };
-	const a3 = accelerationAt(p3, v3, bodies, enableAtmosphere);
+	const a3 = accelerationAt(p3, v3, mpMid, enableAtmosphere);
 
+	const mpEnd = moonPosAt(moonTheta0, moonMode, simTime + dt);
 	const p4 = { x: pos.x + v3.x * dt, y: pos.y + v3.y * dt };
 	const v4 = { x: vel.x + a3.x * dt, y: vel.y + a3.y * dt };
-	const a4 = accelerationAt(p4, v4, bodies, enableAtmosphere);
+	const a4 = accelerationAt(p4, v4, mpEnd, enableAtmosphere);
 
 	return {
 		pos: {
@@ -219,135 +279,155 @@ export function rk4Step(
 	};
 }
 
-export function planetAngle(pos: Vec2): number {
-	return Math.atan2(pos.y - PLANET_CENTER.y, pos.x - PLANET_CENTER.x);
-}
-
-export function projectOntoBody(pos: Vec2, body: GravityBody): Vec2 {
-	const dx = pos.x - body.pos.x;
-	const dy = pos.y - body.pos.y;
-	const r = Math.hypot(dx, dy) || 1;
-	return {
-		x: body.pos.x + (dx / r) * body.radius,
-		y: body.pos.y + (dy / r) * body.radius,
-	};
-}
-
-export function orbitalEnergy(pos: Vec2, vel: Vec2): number {
-	const speed2 = vel.x * vel.x + vel.y * vel.y;
-	return 0.5 * speed2 - PLANET_MU / Math.max(1, dist(pos, PLANET_CENTER));
-}
-
-export function isMovingAway(pos: Vec2, vel: Vec2): boolean {
-	return (
-		(pos.x - PLANET_CENTER.x) * vel.x + (pos.y - PLANET_CENTER.y) * vel.y > 0
-	);
-}
-
 export function predictTrajectory(
 	speedPct: number,
 	aimDeg: number,
-	bodies: readonly GravityBody[],
+	moonTheta0: number,
+	moonMode: MoonMode,
 	enableAtmosphere: boolean,
-	hazards: readonly HazardRock[] = [],
-	maxSteps = 1800,
 ): PredictionResult {
-	let pos = shotOrigin();
 	const dir = dirFromAimDeg(aimDeg);
 	const speed = launchSpeedFromPct(speedPct);
-	let vel = { x: dir.x * speed, y: dir.y * speed };
+	let pos: Vec2 = { x: CANNON_PIVOT.x, y: CANNON_PIVOT.y };
+	let vel: Vec2 = { x: dir.x * speed, y: dir.y * speed };
 
-	const points: Vec2[] = [{ ...pos }];
-	let lastStored = pos;
-	let lastAng = planetAngle(pos);
-	let traveled = 0;
-	let apoapsis = dist(pos, PLANET_CENTER);
-	let periapsis = apoapsis;
-	let kind: TrajectoryKind = "orbit";
+	const points: Vec2[] = [pos];
+	const baseDt = 0.035;
+	const maxSteps = 2_400; // up to ~84s of predicted flight (plenty for Figure-8 Moon loops)
+
+	let simTime = 0;
+	let maxR = LAUNCH_RADIUS;
+	let minR = LAUNCH_RADIUS;
+	let lastAngle = Math.atan2(pos.y, pos.x);
+	let sweptAngle = 0;
 	let impactPoint: Vec2 | null = null;
-	let hitMoon = false;
+	let kind: TrajectoryKind = "earth-orbit";
+
+	let closestMoonDist = Infinity;
+	let closestMoonTime = 0;
+	let closestMoonPos: Vec2 | null = null;
+	let closestProbePos: Vec2 | null = null;
+	let enteredMoonSoi = false;
+	let crossedBehindMoon = false;
 
 	for (let step = 0; step < maxSteps; step += 1) {
-		const next = rk4Step(pos, vel, FIXED_DT * 2, bodies, enableAtmosphere);
+		const curMoon = moonPosAt(moonTheta0, moonMode, simTime);
+		const distToMoon = curMoon
+			? Math.hypot(pos.x - curMoon.x, pos.y - curMoon.y)
+			: Infinity;
+		const distToEarth = Math.hypot(pos.x, pos.y);
+		// Adaptive smaller dt near either body for accurate gravity assists
+		const dt =
+			distToMoon < MOON_SOI_RADIUS * 0.7 || distToEarth < EARTH_RADIUS + 60
+				? 0.018
+				: baseDt;
+
+		const next = rk4Step(
+			pos,
+			vel,
+			dt,
+			moonTheta0,
+			moonMode,
+			simTime,
+			enableAtmosphere,
+		);
 		pos = next.pos;
 		vel = next.vel;
+		simTime += dt;
 
-		const rPlanet = dist(pos, PLANET_CENTER);
-		apoapsis = Math.max(apoapsis, rPlanet);
-		periapsis = Math.min(periapsis, rPlanet);
+		const rE = Math.hypot(pos.x, pos.y);
+		if (rE > maxR) maxR = rE;
+		if (rE < minR) minR = rE;
 
-		const ang = planetAngle(pos);
-		traveled += normalizeAngle(ang - lastAng);
-		lastAng = ang;
-
-		if (dist(pos, lastStored) >= 9) {
-			points.push({ ...pos });
-			lastStored = pos;
-		}
-
-		// Collision with planet or moon
-		let collidedBody: GravityBody | null = null;
-		for (const body of bodies) {
-			if (dist(pos, body.pos) <= body.radius) {
-				collidedBody = body;
+		const mp = moonPosAt(moonTheta0, moonMode, simTime);
+		if (mp) {
+			const rM = Math.hypot(pos.x - mp.x, pos.y - mp.y);
+			if (rM < closestMoonDist) {
+				closestMoonDist = rM;
+				closestMoonTime = simTime;
+				closestMoonPos = mp;
+				closestProbePos = pos;
+			}
+			if (rM < MOON_SOI_RADIUS) {
+				enteredMoonSoi = true;
+			}
+			if (enteredMoonSoi && rE > MOON_ORBIT_RADIUS + 10) {
+				crossedBehindMoon = true;
+			}
+			if (rM <= MOON_RADIUS) {
+				const dx = pos.x - mp.x;
+				const dy = pos.y - mp.y;
+				const l = Math.hypot(dx, dy) || 1;
+				impactPoint = {
+					x: mp.x + (dx / l) * MOON_RADIUS,
+					y: mp.y + (dy / l) * MOON_RADIUS,
+				};
+				points.push(impactPoint);
+				kind = "impact-moon";
 				break;
 			}
 		}
-		if (collidedBody) {
-			kind = "impact";
-			hitMoon = collidedBody.id !== "planet";
-			impactPoint = projectOntoBody(pos, collidedBody);
+
+		if (rE <= EARTH_RADIUS) {
+			const l = rE || 1;
+			impactPoint = {
+				x: (pos.x / l) * EARTH_RADIUS,
+				y: (pos.y / l) * EARTH_RADIUS,
+			};
 			points.push(impactPoint);
+			kind = "impact-earth";
 			break;
 		}
 
-		// Collision with asteroid hazard
-		let hitHazard = false;
-		for (const rock of hazards) {
-			if (dist(pos, rock.pos) <= rock.radius + 4) {
-				hitHazard = true;
+		if (step % 2 === 0 || distToMoon < MOON_SOI_RADIUS) {
+			points.push(pos);
+		}
+
+		const angle = Math.atan2(pos.y, pos.x);
+		sweptAngle += normalizeAngle(angle - lastAngle);
+		lastAngle = angle;
+
+		if (rE > ESCAPE_BOUNDARY) {
+			const speed2 = vel.x * vel.x + vel.y * vel.y;
+			const energy = 0.5 * speed2 - EARTH_MU / rE;
+			const radialOut = pos.x * vel.x + pos.y * vel.y > 0;
+			if (energy >= 0 && radialOut) {
+				kind = "escape";
 				break;
 			}
 		}
-		if (hitHazard) {
-			kind = "impact";
-			impactPoint = { ...pos };
-			points.push(impactPoint);
+
+		// Stop pure Earth orbits cleanly after ~1.15 full revolutions when not interacting with the Moon
+		if (!enteredMoonSoi && Math.abs(sweptAngle) > TAU * 1.12 && !enableAtmosphere) {
+			kind = "earth-orbit";
 			break;
 		}
 
-		if (rPlanet > DESPAWN_RADIUS && isMovingAway(pos, vel)) {
-			kind = orbitalEnergy(pos, vel) > 0 ? "escape" : "orbit";
-			points.push({ ...pos });
-			break;
-		}
-
-		if (Math.abs(traveled) >= TAU * 0.96) {
-			kind = "orbit";
+		// Stop lunar return loops after swinging back around Earth cleanly
+		if (
+			enteredMoonSoi &&
+			simTime > closestMoonTime + 10 &&
+			Math.abs(sweptAngle) > TAU * 1.25
+		) {
+			kind = "lunar-flyby";
 			break;
 		}
 	}
 
-	if (kind !== "impact" && orbitalEnergy(pos, vel) > 0 && isMovingAway(pos, vel)) {
-		kind = "escape";
+	if (kind === "earth-orbit" && enteredMoonSoi) {
+		kind = "lunar-flyby";
 	}
 
 	return {
 		kind,
 		points,
-		apoapsis: Math.max(0, apoapsis - PLANET_RADIUS),
-		periapsis: Math.max(0, periapsis - PLANET_RADIUS),
+		apoapsisAlt: Math.max(0, Math.round(maxR - EARTH_RADIUS)),
+		periapsisAlt: Math.max(0, Math.round(minR - EARTH_RADIUS)),
 		impactPoint,
-		hitMoon,
-	};
-}
-
-export function planetBody(): GravityBody {
-	return {
-		id: "planet",
-		pos: PLANET_CENTER,
-		radius: PLANET_RADIUS,
-		mu: PLANET_MU,
-		atmosphereHeight: ATMOSPHERE_HEIGHT,
+		closestMoonDist,
+		closestMoonTime,
+		closestMoonPos,
+		closestProbePos,
+		crossedBehindMoon,
 	};
 }
