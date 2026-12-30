@@ -1,5 +1,3 @@
-"use client";
-
 import { FaArrowRight } from "react-icons/fa6";
 import type { IPost } from "@/lib/posts-client";
 import { useI18n } from "./LocaleProvider";

@@ -1,5 +1,3 @@
-"use client";
-
 import slugify from "slugify";
 import Image from "@/components/AppImage";
 import LocalizedLink from "@/components/LocalizedLink";
@@ -40,11 +38,9 @@ export default function TrendingItem({
 					src={image}
 					alt={imageAlt}
 					fill
-					quality={90}
 					className={`h-full w-full object-cover transition-transform duration-300 ease-out group-hover:scale-[1.04] motion-reduce:transition-none motion-reduce:group-hover:scale-100 ${
 						section ? "rounded-lg" : "rounded-l-[18px]"
 					}`}
-					sizes="320px"
 				/>
 			</div>
 			<div className="flex min-w-0 flex-1 flex-col justify-center py-2">

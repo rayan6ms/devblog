@@ -1,5 +1,3 @@
-"use client";
-
 import { type MutableRefObject, useEffect, useRef, useState } from "react";
 
 type PhaserModule = typeof import("phaser");

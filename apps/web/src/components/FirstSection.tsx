@@ -1,5 +1,3 @@
-"use client";
-
 import type { IPost } from "@/lib/posts-client";
 import { useI18n } from "./LocaleProvider";
 import TrendingItem from "./TrendingItem";

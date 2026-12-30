@@ -1,5 +1,3 @@
-"use client";
-
 import { FaArrowTrendUp } from "react-icons/fa6";
 import { useI18n } from "@/components/LocaleProvider";
 import LocalizedLink from "@/components/LocalizedLink";

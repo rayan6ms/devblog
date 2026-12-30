@@ -1,22 +1,12 @@
+import { useForm, useStore } from "@tanstack/react-form";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-	FieldController as Controller,
-	type FieldPath,
-	useTanStackZodForm,
-} from "@/lib/tanstack-form";
 import { FaArrowLeft, FaFileLines, FaGlobe, FaLanguage } from "react-icons/fa6";
 import type { z } from "zod";
+import { apiFetchJson } from "@/api/client";
 import { useI18n } from "@/components/LocaleProvider";
 import LocalizedLink from "@/components/LocalizedLink";
+import { usePendingContentImages } from "@/hooks/usePendingContentImages";
 import { getLocaleLabel, type Locale, localeOptions } from "@/lib/i18n-shared";
-import {
-	createPendingImageUrl,
-	deleteUploadedImageUrls,
-	type ImageUploadResponse,
-	PENDING_IMAGE_PREFIX,
-	uploadImageFile,
-	validateImageFile,
-} from "@/lib/image-upload";
 import {
 	buildPostTranslationSchema,
 	MAX_POST_CONTENT,
@@ -29,6 +19,7 @@ import MarkdownEditor from "@/new_post/MarkdownEditor";
 type TranslationFormData = z.input<
 	ReturnType<typeof buildPostTranslationSchema>
 >;
+type TranslationFieldKey = keyof TranslationFormData;
 
 type TranslationRecord = {
 	locale: Locale;
@@ -54,14 +45,6 @@ type Props = {
 type SubmitState = {
 	tone: "error" | "success" | null;
 	message: string;
-};
-
-type PendingContentImage = {
-	file: File;
-	name: string;
-	placeholderUrl: string;
-	previewUrl: string;
-	uploadedUrl?: string;
 };
 
 function getLocaleOptions(originalLocale: Locale) {
@@ -94,38 +77,20 @@ export default function PostTranslationForm({
 		tone: null,
 		message: "",
 	});
+	const [fieldErrors, setFieldErrors] = useState<
+		Partial<Record<TranslationFieldKey, string>>
+	>({});
+	const [isSubmitting, setIsSubmitting] = useState(false);
 	const [isResolvingUploads, setIsResolvingUploads] = useState(false);
-	const [pendingContentImages, setPendingContentImages] = useState<
-		Record<string, PendingContentImage>
-	>({});
-	const pendingContentImagesRef = useRef<Record<string, PendingContentImage>>(
-		{},
-	);
-	const unsavedContentImageUrlsRef = useRef<Set<string>>(new Set());
 	const submitInFlightRef = useRef(false);
-	const previousPendingContentImagesRef = useRef<
-		Record<string, PendingContentImage>
-	>({});
 
-	const {
-		control,
-		getValues,
-		handleSubmit,
-		register,
-		reset,
-		setError,
-		clearErrors,
-		setValue,
-		watch,
-		formState: { errors, isSubmitting },
-	} = useTanStackZodForm<TranslationFormData>({
-		schema: schema as unknown as z.ZodType<TranslationFormData>,
+	const form = useForm({
 		defaultValues: {
 			title: "",
 			description: "",
 			thumbnailAlt: "",
 			content: "",
-		},
+		} as TranslationFormData,
 	});
 
 	const translationsByLocale = useMemo(
@@ -139,242 +104,50 @@ export default function PostTranslationForm({
 		[localTranslations],
 	);
 	const activeTranslation = translationsByLocale.get(selectedLocale);
-	const content = watch("content") || "";
+	const content = useStore(form.store, (s) => s.values.content || "");
+
+	const translateError = useCallback(
+		(message: string) => translateTranslationFieldError(message, messages),
+		[messages],
+	);
+
+	const {
+		queueInlineImages,
+		resolveEditorImageSrc,
+		resolvePendingContentUploads,
+		markUploadsSaved,
+	} = usePendingContentImages({
+		content,
+		translateError,
+		fallbackUploadError: messages.newPost.imageUploadError,
+	});
 
 	useEffect(() => {
 		if (previousSelectedLocaleRef.current === selectedLocale) {
 			return;
 		}
-
 		previousSelectedLocaleRef.current = selectedLocale;
 		setSubmitState({ tone: null, message: "" });
 	}, [selectedLocale]);
 
-	// biome-ignore lint/correctness/useExhaustiveDependencies: selectedLocale must reset the form when switching between languages without existing translations.
 	useEffect(() => {
-		reset({
+		form.reset({
 			title: activeTranslation?.title || "",
 			description: activeTranslation?.description || "",
 			thumbnailAlt: activeTranslation?.thumbnailAlt || "",
 			content: activeTranslation?.content || "",
 		});
-		clearErrors();
-	}, [activeTranslation, clearErrors, reset, selectedLocale]);
-
-	useEffect(() => {
-		const previous = previousPendingContentImagesRef.current;
-		for (const [placeholderUrl, upload] of Object.entries(previous)) {
-			if (!pendingContentImages[placeholderUrl]) {
-				URL.revokeObjectURL(upload.previewUrl);
-			}
-		}
-
-		previousPendingContentImagesRef.current = pendingContentImages;
-	}, [pendingContentImages]);
-
-	useEffect(
-		() => () => {
-			for (const upload of Object.values(
-				previousPendingContentImagesRef.current,
-			)) {
-				URL.revokeObjectURL(upload.previewUrl);
-			}
-
-			void deleteUploadedImageUrls([...unsavedContentImageUrlsRef.current]);
-		},
-		[],
-	);
-
-	const updatePendingContentImages = useCallback(
-		(
-			updater: (
-				current: Record<string, PendingContentImage>,
-			) => Record<string, PendingContentImage>,
-		) => {
-			const next = updater(pendingContentImagesRef.current);
-			pendingContentImagesRef.current = next;
-			setPendingContentImages(next);
-		},
-		[],
-	);
-
-	useEffect(() => {
-		updatePendingContentImages((current) => {
-			let changed = false;
-			const next = { ...current };
-
-			for (const placeholderUrl of Object.keys(current)) {
-				if (content.includes(placeholderUrl)) {
-					continue;
-				}
-
-				delete next[placeholderUrl];
-				changed = true;
-			}
-
-			return changed ? next : current;
-		});
-
-		const unusedUploadedUrls = Array.from(
-			unsavedContentImageUrlsRef.current,
-		).filter(
-			(url) =>
-				!content.includes(url) &&
-				!Object.values(pendingContentImagesRef.current).some(
-					(upload) => upload.uploadedUrl === url,
-				),
-		);
-		if (unusedUploadedUrls.length > 0) {
-			for (const url of unusedUploadedUrls) {
-				unsavedContentImageUrlsRef.current.delete(url);
-			}
-			void deleteUploadedImageUrls(unusedUploadedUrls);
-		}
-	}, [content, updatePendingContentImages]);
-
-	async function uploadImage(file: File): Promise<ImageUploadResponse> {
-		try {
-			return await uploadImageFile(file);
-		} catch (error) {
-			throw new Error(
-				error instanceof Error
-					? translateTranslationFieldError(error.message, messages)
-					: messages.newPost.imageUploadError,
-			);
-		}
-	}
-
-	function queueInlineImages(files: File[]) {
-		for (const file of files) {
-			const validationError = validateImageFile(file);
-			if (validationError) {
-				throw new Error(
-					translateTranslationFieldError(validationError, messages),
-				);
-			}
-		}
-
-		const queuedUploads = files.map((file) => {
-			const placeholderUrl = createPendingImageUrl(crypto.randomUUID());
-			return {
-				file,
-				name: file.name,
-				placeholderUrl,
-				previewUrl: URL.createObjectURL(file),
-			};
-		});
-
-		updatePendingContentImages((current) => {
-			const next = { ...current };
-			for (const upload of queuedUploads) {
-				next[upload.placeholderUrl] = upload;
-			}
-			return next;
-		});
-
-		return queuedUploads.map((upload) => ({
-			name: upload.name,
-			url: upload.placeholderUrl,
-		}));
-	}
-
-	function resolveEditorImageSrc(src: string) {
-		return pendingContentImagesRef.current[src]?.previewUrl || src;
-	}
-
-	async function resolvePendingContentUploads() {
-		let nextContent = getValues("content") || "";
-		const activeUploads = Object.values(pendingContentImagesRef.current).filter(
-			(upload) => nextContent.includes(upload.placeholderUrl),
-		);
-
-		const resolvedUploads: Array<{
-			placeholderUrl: string;
-			url: string;
-		}> = [];
-		for (const upload of activeUploads) {
-			if (upload.uploadedUrl) {
-				resolvedUploads.push({
-					placeholderUrl: upload.placeholderUrl,
-					url: upload.uploadedUrl,
-				});
-				continue;
-			}
-
-			const resolved = await uploadImage(upload.file);
-			unsavedContentImageUrlsRef.current.add(resolved.url);
-			updatePendingContentImages((current) => ({
-				...current,
-				[upload.placeholderUrl]: {
-					...upload,
-					uploadedUrl: resolved.url,
-				},
-			}));
-			resolvedUploads.push({
-				placeholderUrl: upload.placeholderUrl,
-				url: resolved.url,
-			});
-		}
-
-		for (const upload of resolvedUploads) {
-			nextContent = nextContent.split(upload.placeholderUrl).join(upload.url);
-		}
-
-		if (nextContent.includes(PENDING_IMAGE_PREFIX)) {
-			throw new Error(messages.newPost.imageUploadError);
-		}
-
-		if (resolvedUploads.length > 0) {
-			setValue("content", nextContent, { shouldValidate: true });
-			updatePendingContentImages((current) => {
-				const next = { ...current };
-				for (const upload of resolvedUploads) {
-					delete next[upload.placeholderUrl];
-				}
-				return next;
-			});
-		}
-	}
-
-	function applyServerFieldErrors(
-		fields:
-			| Partial<
-					Record<keyof TranslationFormData | "locale", string[] | undefined>
-			  >
-			| undefined,
-	) {
-		if (!fields) {
-			return;
-		}
-
-		for (const [fieldName, fieldMessages] of Object.entries(fields)) {
-			if (!fieldMessages?.length) {
-				continue;
-			}
-
-			if (fieldName === "locale") {
-				setSubmitState({
-					tone: "error",
-					message: translateTranslationFieldError(fieldMessages[0], messages),
-				});
-				continue;
-			}
-
-			setError(fieldName as FieldPath<TranslationFormData>, {
-				type: "server",
-				message: translateTranslationFieldError(fieldMessages[0], messages),
-			});
-		}
-	}
+		setFieldErrors({});
+	}, [activeTranslation, form, selectedLocale]);
 
 	function fillFromOriginal() {
-		reset({
+		form.reset({
 			title: originalPost.title,
 			description: originalPost.description,
 			thumbnailAlt: originalPost.thumbnailAlt,
 			content: originalPost.content,
 		});
-		clearErrors();
+		setFieldErrors({});
 		setSubmitState({
 			tone: "success",
 			message: messages.newPost.translationCopiedFromOriginal,
@@ -387,13 +160,20 @@ export default function PostTranslationForm({
 		}
 
 		submitInFlightRef.current = true;
+		setIsSubmitting(true);
 		setSubmitState({ tone: null, message: "" });
-		clearErrors();
+		setFieldErrors({});
 
 		try {
+			let nextContent = form.state.values.content || "";
 			try {
 				setIsResolvingUploads(true);
-				await resolvePendingContentUploads();
+				const resolvedContent =
+					await resolvePendingContentUploads(nextContent);
+				if (resolvedContent !== nextContent) {
+					nextContent = resolvedContent;
+					form.setFieldValue("content", resolvedContent);
+				}
 			} catch (error) {
 				setSubmitState({
 					tone: "error",
@@ -407,65 +187,74 @@ export default function PostTranslationForm({
 				setIsResolvingUploads(false);
 			}
 
-			await handleSubmit(async (data) => {
-				const response = await fetch(`/api/post/${postSlug}/translations`, {
+			const payloadToValidate: TranslationFormData = {
+				...form.state.values,
+				content: nextContent,
+			};
+			const parsed = schema.safeParse(payloadToValidate);
+			if (!parsed.success) {
+				const errs: Partial<Record<TranslationFieldKey, string>> = {};
+				for (const issue of parsed.error.issues) {
+					const key = issue.path[0] as TranslationFieldKey | undefined;
+					if (key && !errs[key]) {
+						errs[key] = issue.message;
+					}
+				}
+				setFieldErrors(errs);
+				return;
+			}
+
+			const res = await apiFetchJson<{ locale: string; updatedAt: string }>(
+				`/api/post/${encodeURIComponent(postSlug)}/translations`,
+				{
 					method: "POST",
-					headers: { "Content-Type": "application/json" },
 					body: JSON.stringify({
 						locale: selectedLocale,
-						...data,
-						content: getValues("content") || data.content,
+						...parsed.data,
 					}),
-				});
+				},
+			);
 
-				const result = (await response.json().catch(() => null)) as {
-					error?: string;
-					fields?: Partial<
-						Record<keyof TranslationFormData | "locale", string[] | undefined>
-					>;
-				} | null;
-
-				if (!response.ok) {
-					applyServerFieldErrors(result?.fields);
-					setSubmitState({
-						tone: "error",
-						message: translateTranslationFieldError(
-							result?.error || messages.newPost.translationSaveError,
-							messages,
-						),
-					});
-					return;
-				}
-
+			if (!res.ok) {
 				setSubmitState({
-					tone: "success",
-					message: messages.newPost.translationSaveSuccess,
+					tone: "error",
+					message: translateTranslationFieldError(
+						res.error || messages.newPost.translationSaveError,
+						messages,
+					),
 				});
-				unsavedContentImageUrlsRef.current.clear();
-				setLocalTranslations((current) => {
-					const next = current.filter(
-						(translation) => translation.locale !== selectedLocale,
-					);
+				return;
+			}
 
-					return [
-						...next,
-						{
-							locale: selectedLocale,
-							title: data.title.trim(),
-							description: data.description?.trim() || "",
-							thumbnailAlt: data.thumbnailAlt?.trim() || "",
-							content: (getValues("content") || data.content).trim(),
-							updatedAt: new Date().toISOString(),
-						},
-					].sort((left, right) => left.locale.localeCompare(right.locale));
-				});
-			})();
+			setSubmitState({
+				tone: "success",
+				message: messages.newPost.translationSaveSuccess,
+			});
+			markUploadsSaved();
+			setLocalTranslations((current) => {
+				const next = current.filter(
+					(translation) => translation.locale !== selectedLocale,
+				);
+
+				return [
+					...next,
+					{
+						locale: selectedLocale,
+						title: parsed.data.title.trim(),
+						description: parsed.data.description?.trim() || "",
+						thumbnailAlt: parsed.data.thumbnailAlt?.trim() || "",
+						content: parsed.data.content.trim(),
+						updatedAt: new Date().toISOString(),
+					},
+				].sort((left, right) => left.locale.localeCompare(right.locale));
+			});
 		} catch {
 			setSubmitState({
 				tone: "error",
 				message: messages.newPost.translationSaveError,
 			});
 		} finally {
+			setIsSubmitting(false);
 			submitInFlightRef.current = false;
 		}
 	}
@@ -594,54 +383,81 @@ export default function PostTranslationForm({
 							</div>
 
 							<div className="mt-5 grid min-w-0 grid-cols-1 gap-5">
-								<label className="block">
-									<div className="flex items-center gap-2 text-sm font-semibold uppercase tracking-[0.12em] text-zinc-300">
-										<FaFileLines className="text-xs text-zinc-500" />
-										<span>{messages.newPost.title}</span>
-									</div>
-									<input
-										type="text"
-										{...register("title")}
-										maxLength={MAX_POST_TITLE}
-										className="mt-2 h-12 w-full rounded-2xl border border-zinc-700/50 bg-darkBg/55 px-4 text-zinc-100 outline-none transition-colors placeholder:text-zinc-500 focus:border-purpleContrast/45"
-										placeholder={messages.newPost.titlePlaceholder}
-									/>
-									<p className="mt-2 text-sm text-red-400">
-										{errors.title?.message}
-									</p>
-								</label>
+								<form.Field name="title">
+									{(field) => (
+										<label className="block">
+											<div className="flex items-center gap-2 text-sm font-semibold uppercase tracking-[0.12em] text-zinc-300">
+												<FaFileLines className="text-xs text-zinc-500" />
+												<span>{messages.newPost.title}</span>
+											</div>
+											<input
+												type="text"
+												name={field.name}
+												value={field.state.value || ""}
+												onBlur={field.handleBlur}
+												onChange={(e) => field.handleChange(e.target.value)}
+												maxLength={MAX_POST_TITLE}
+												className="mt-2 h-12 w-full rounded-2xl border border-zinc-700/50 bg-darkBg/55 px-4 text-zinc-100 outline-none transition-colors placeholder:text-zinc-500 focus:border-purpleContrast/45"
+												placeholder={messages.newPost.titlePlaceholder}
+											/>
+											{fieldErrors.title ? (
+												<p role="alert" className="mt-2 text-sm text-red-400">
+													{fieldErrors.title}
+												</p>
+											) : null}
+										</label>
+									)}
+								</form.Field>
 
-								<label className="block">
-									<span className="text-sm font-semibold uppercase tracking-[0.12em] text-zinc-300">
-										{messages.newPost.description}
-									</span>
-									<textarea
-										{...register("description")}
-										maxLength={MAX_POST_DESCRIPTION}
-										rows={3}
-										className="mt-2 w-full rounded-[24px] border border-zinc-700/50 bg-darkBg/55 px-4 py-3 text-zinc-100 outline-none transition-colors placeholder:text-zinc-500 focus:border-purpleContrast/45"
-										placeholder={messages.newPost.descriptionPlaceholder}
-									/>
-									<p className="mt-2 text-sm text-red-400">
-										{errors.description?.message}
-									</p>
-								</label>
+								<form.Field name="description">
+									{(field) => (
+										<label className="block">
+											<span className="text-sm font-semibold uppercase tracking-[0.12em] text-zinc-300">
+												{messages.newPost.description}
+											</span>
+											<textarea
+												name={field.name}
+												value={field.state.value || ""}
+												onBlur={field.handleBlur}
+												onChange={(e) => field.handleChange(e.target.value)}
+												maxLength={MAX_POST_DESCRIPTION}
+												rows={3}
+												className="mt-2 w-full rounded-[24px] border border-zinc-700/50 bg-darkBg/55 px-4 py-3 text-zinc-100 outline-none transition-colors placeholder:text-zinc-500 focus:border-purpleContrast/45"
+												placeholder={messages.newPost.descriptionPlaceholder}
+											/>
+											{fieldErrors.description ? (
+												<p role="alert" className="mt-2 text-sm text-red-400">
+													{fieldErrors.description}
+												</p>
+											) : null}
+										</label>
+									)}
+								</form.Field>
 
-								<label className="block">
-									<span className="text-sm font-semibold uppercase tracking-[0.12em] text-zinc-300">
-										{messages.newPost.thumbnailAlt}
-									</span>
-									<textarea
-										{...register("thumbnailAlt")}
-										maxLength={MAX_POST_THUMBNAIL_ALT}
-										rows={3}
-										className="mt-2 w-full rounded-[24px] border border-zinc-700/50 bg-darkBg/55 px-4 py-3 text-zinc-100 outline-none transition-colors placeholder:text-zinc-500 focus:border-purpleContrast/45"
-										placeholder={messages.newPost.thumbnailAltPlaceholder}
-									/>
-									<p className="mt-2 text-sm text-red-400">
-										{errors.thumbnailAlt?.message}
-									</p>
-								</label>
+								<form.Field name="thumbnailAlt">
+									{(field) => (
+										<label className="block">
+											<span className="text-sm font-semibold uppercase tracking-[0.12em] text-zinc-300">
+												{messages.newPost.thumbnailAlt}
+											</span>
+											<textarea
+												name={field.name}
+												value={field.state.value || ""}
+												onBlur={field.handleBlur}
+												onChange={(e) => field.handleChange(e.target.value)}
+												maxLength={MAX_POST_THUMBNAIL_ALT}
+												rows={3}
+												className="mt-2 w-full rounded-[24px] border border-zinc-700/50 bg-darkBg/55 px-4 py-3 text-zinc-100 outline-none transition-colors placeholder:text-zinc-500 focus:border-purpleContrast/45"
+												placeholder={messages.newPost.thumbnailAltPlaceholder}
+											/>
+											{fieldErrors.thumbnailAlt ? (
+												<p role="alert" className="mt-2 text-sm text-red-400">
+													{fieldErrors.thumbnailAlt}
+												</p>
+											) : null}
+										</label>
+									)}
+								</form.Field>
 
 								<div>
 									<div className="flex items-center gap-2 text-sm font-semibold uppercase tracking-[0.12em] text-zinc-300">
@@ -652,30 +468,31 @@ export default function PostTranslationForm({
 										{messages.newPost.translationBodyDescription}
 									</p>
 									<div className="mt-4">
-										<Controller
-											control={control}
-											name="content"
-											render={({ field }) => (
+										<form.Field name="content">
+											{(field) => (
 												<MarkdownEditor
-													value={field.value || ""}
-													onChange={field.onChange}
+													value={field.state.value || ""}
+													onChange={(next) => field.handleChange(next)}
 													maxLength={MAX_POST_CONTENT}
 													disabled={isSubmitting || isResolvingUploads}
 													onInsertImages={queueInlineImages}
 													resolveImageSrc={resolveEditorImageSrc}
 												/>
 											)}
-										/>
+										</form.Field>
 									</div>
-									<p className="mt-2 text-sm text-red-400">
-										{errors.content?.message}
-									</p>
+									{fieldErrors.content ? (
+										<p role="alert" className="mt-2 text-sm text-red-400">
+											{fieldErrors.content}
+										</p>
+									) : null}
 								</div>
 							</div>
 						</div>
 
 						{submitState.message ? (
 							<div
+								role={submitState.tone === "error" ? "alert" : "status"}
 								className={`rounded-[22px] border px-4 py-3 text-sm ${
 									submitState.tone === "error"
 										? "border-red-500/25 bg-red-500/10 text-red-200"

@@ -1,5 +1,3 @@
-import { client } from "@/api/generated/client.gen";
-
 const DEFAULT_SERVER_API_URL = "http://localhost:8080";
 
 export function getServerApiBaseUrl() {
@@ -16,23 +14,6 @@ export function getServerApiBaseUrl() {
 	}
 	return DEFAULT_SERVER_API_URL;
 }
-
-export function configureBrowserApiClient() {
-	if (typeof window !== "undefined") {
-		client.setConfig({
-			baseUrl: "",
-			credentials: "include",
-		});
-	} else {
-		client.setConfig({
-			baseUrl: getServerApiBaseUrl(),
-		});
-	}
-}
-
-configureBrowserApiClient();
-
-export { client };
 
 export async function apiFetchJson<T>(
 	path: string,

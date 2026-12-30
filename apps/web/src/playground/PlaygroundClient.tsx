@@ -1,5 +1,3 @@
-"use client";
-
 import type React from "react";
 import {
 	memo,
@@ -263,7 +261,6 @@ const GameCard = memo(function GameCard({
 						alt={gameText.name}
 						fill
 						loading="lazy"
-						unoptimized
 						className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
 						draggable={false}
 					/>

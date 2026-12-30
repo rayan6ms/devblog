@@ -44,11 +44,7 @@ export function useLocaleNavigation() {
 		void navigate({ href: localizeHref(href), replace: true });
 	}
 
-	function replaceWithLocale(
-		href: string,
-		nextLocale: Locale,
-		_options?: unknown,
-	) {
+	function replaceWithLocale(href: string, nextLocale: Locale) {
 		persistLocaleCookie(nextLocale);
 		void navigate({ href: localizeHref(href, nextLocale), replace: true }).then(
 			() => router.invalidate(),

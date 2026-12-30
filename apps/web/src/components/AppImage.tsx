@@ -6,8 +6,6 @@ export type AppImageProps = Omit<ImgHTMLAttributes<HTMLImageElement>, "src"> & {
 	fill?: boolean;
 	priority?: boolean;
 	preload?: boolean;
-	quality?: number;
-	unoptimized?: boolean;
 };
 
 export default function AppImage({
@@ -16,8 +14,6 @@ export default function AppImage({
 	fill,
 	priority,
 	preload,
-	quality: _quality,
-	unoptimized: _unoptimized,
 	className = "",
 	style,
 	loading,

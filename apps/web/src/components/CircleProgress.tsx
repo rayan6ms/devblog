@@ -1,5 +1,4 @@
 import { useI18n } from "./LocaleProvider";
-import ProgressRing from "./ProgressRing";
 
 interface CircleProgressProps {
 	radius: number;
@@ -13,11 +12,12 @@ export default function CircleProgress({
 	progress,
 }: CircleProgressProps) {
 	const { messages } = useI18n();
+	const clamped = Math.max(0, Math.min(100, Math.round(progress)));
 	const normalizedRadius = radius - stroke;
 	const circumference = normalizedRadius * 2 * Math.PI;
-	const strokeDashoffset = circumference - (progress / 100) * circumference;
+	const strokeDashoffset = circumference - (clamped / 100) * circumference;
 
-	const angle = (progress / 100) * 2 * Math.PI;
+	const angle = (clamped / 100) * 2 * Math.PI - Math.PI / 2;
 	const x = radius + normalizedRadius * Math.cos(angle);
 	const y = radius + normalizedRadius * Math.sin(angle);
 
@@ -26,14 +26,18 @@ export default function CircleProgress({
 			height={radius * 2}
 			width={radius * 2}
 			role="img"
-			aria-label={messages.common.percentComplete(progress)}
+			aria-label={messages.common.percentComplete(clamped)}
 		>
-			<ProgressRing
-				radius={radius}
-				stroke={stroke}
-				normalizedRadius={normalizedRadius}
-				circumference={circumference}
-				strokeDashoffset={strokeDashoffset}
+			<circle
+				stroke="#674FF8"
+				fill="rgba(20, 23, 26, 0.94)"
+				strokeWidth={stroke}
+				strokeDasharray={`${circumference} ${circumference}`}
+				style={{ strokeDashoffset }}
+				transform={`rotate(-90 ${radius} ${radius})`}
+				r={normalizedRadius}
+				cx={radius}
+				cy={radius}
 			/>
 			<text
 				className="font-bold"
@@ -43,7 +47,7 @@ export default function CircleProgress({
 				fill="white"
 				dy=".3em"
 			>
-				{progress}
+				{clamped}
 				<tspan className="text-xs">%</tspan>
 			</text>
 			<circle cx={x} cy={y} r={stroke} fill="#674FF8" />

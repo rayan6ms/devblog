@@ -1,5 +1,3 @@
-"use client";
-
 import { useId } from "react";
 import { FaXmark } from "react-icons/fa6";
 import { useI18n } from "@/components/LocaleProvider";
@@ -45,7 +43,6 @@ function LoginModal({ isOpen, onClose }: LoginModalProps) {
 					<button
 						type="button"
 						onClick={onClose}
-						// biome-ignore lint/a11y/noAutofocus: native modal dialog initial focus on dismiss control
 						autoFocus
 						aria-label={messages.common.close}
 						className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-zinc-700/60 bg-darkBg/60 text-zinc-300 transition-colors hover:border-zinc-500/80 hover:bg-greyBg hover:text-wheat"

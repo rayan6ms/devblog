@@ -106,10 +106,10 @@ export const Route = createRootRouteWithContext<RootRouterContext>()({
 				{ property: "og:url", content: siteUrl },
 				{ property: "og:title", content: SITE_NAME },
 				{ property: "og:description", content: SITE_DESCRIPTION },
-				{ property: "og:image", content: `${siteUrl}/opengraph-image` },
+				{ property: "og:image", content: `${siteUrl}/og-image.png` },
 				{ name: "twitter:card", content: "summary_large_image" },
 				{ name: "twitter:creator", content: "@rayan6ms" },
-				{ name: "twitter:image", content: `${siteUrl}/twitter-image` },
+				{ name: "twitter:image", content: `${siteUrl}/og-image.png` },
 			],
 			links: [
 				{ rel: "stylesheet", href: globalsCss },
@@ -157,7 +157,6 @@ function RootDocument() {
 				<HeadContent />
 				<script
 					type="application/ld+json"
-					// biome-ignore lint/security/noDangerouslySetInnerHtml: serialized JSON-LD with escaped angle brackets
 					dangerouslySetInnerHTML={{ __html: serializeJsonLd(websiteJsonLd) }}
 				/>
 			</head>

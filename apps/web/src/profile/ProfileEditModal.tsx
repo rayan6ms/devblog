@@ -1,5 +1,3 @@
-"use client";
-
 import { useCallback, useEffect, useId, useMemo, useState } from "react";
 import { useI18n } from "@/components/LocaleProvider";
 import ModalDialog from "@/components/ModalDialog";

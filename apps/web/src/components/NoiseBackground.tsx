@@ -1,5 +1,3 @@
-"use client";
-
 import { type ReactElement, useEffect, useRef } from "react";
 
 const CELL_SIZE = 20;
@@ -11,18 +9,8 @@ const PERLIN_ZWRAPB = 8;
 const PERLIN_ZWRAP = 1 << PERLIN_ZWRAPB;
 const PERLIN_SIZE = 4095;
 
-type RGBColor = {
-	r: number;
-	g: number;
-	b: number;
-};
-
-type Palette = {
-	baseColor: RGBColor;
-	secondColor: RGBColor;
-	thirdColor: RGBColor;
-	fourthColor: RGBColor;
-};
+type RGBTuple = readonly [number, number, number];
+type Palette = readonly [RGBTuple, RGBTuple, RGBTuple, RGBTuple];
 
 type GridSurface = {
 	canvas: HTMLCanvasElement;
@@ -38,10 +26,12 @@ type GridSurface = {
 };
 
 class PerlinNoise {
-	private perlin = Array.from({ length: PERLIN_SIZE + 1 }, () => Math.random());
+	private readonly perlin = Float32Array.from(
+		{ length: PERLIN_SIZE + 1 },
+		() => Math.random(),
+	);
 
 	private readonly octaves = 4;
-
 	private readonly ampFalloff = 0.5;
 
 	private scaledCosine(value: number): number {
@@ -109,81 +99,32 @@ class PerlinNoise {
 	}
 }
 
-// Curated dark editorial palettes anchored to devblog's darkBg / purpleContrast / wheat identity
-const CURATED_PALETTES: Palette[] = [
-	{
-		baseColor: { r: 20, g: 23, b: 28 },
-		secondColor: { r: 34, g: 37, b: 52 },
-		thirdColor: { r: 72, g: 58, b: 162 },
-		fourthColor: { r: 103, g: 79, b: 248 },
-	},
-	{
-		baseColor: { r: 18, g: 22, b: 28 },
-		secondColor: { r: 32, g: 40, b: 58 },
-		thirdColor: { r: 58, g: 74, b: 138 },
-		fourthColor: { r: 103, g: 79, b: 248 },
-	},
-	{
-		baseColor: { r: 22, g: 22, b: 28 },
-		secondColor: { r: 44, g: 38, b: 62 },
-		thirdColor: { r: 92, g: 64, b: 158 },
-		fourthColor: { r: 146, g: 112, b: 214 },
-	},
-	{
-		baseColor: { r: 20, g: 23, b: 26 },
-		secondColor: { r: 36, g: 44, b: 52 },
-		thirdColor: { r: 64, g: 72, b: 118 },
-		fourthColor: { r: 114, g: 98, b: 218 },
-	},
+const CURATED_PALETTES: readonly Palette[] = [
+	[
+		[20, 23, 28],
+		[34, 37, 52],
+		[72, 58, 162],
+		[103, 79, 248],
+	],
+	[
+		[18, 22, 28],
+		[32, 40, 58],
+		[58, 74, 138],
+		[103, 79, 248],
+	],
+	[
+		[22, 22, 28],
+		[44, 38, 62],
+		[92, 64, 158],
+		[146, 112, 214],
+	],
+	[
+		[20, 23, 26],
+		[36, 44, 52],
+		[64, 72, 118],
+		[114, 98, 218],
+	],
 ];
-
-function selectColors(): Palette {
-	return CURATED_PALETTES[
-		Math.floor(Math.random() * CURATED_PALETTES.length)
-	] ?? CURATED_PALETTES[0];
-}
-
-function mapValue(
-	value: number,
-	start1: number,
-	stop1: number,
-	start2: number,
-	stop2: number,
-): number {
-	return start2 + ((stop2 - start2) * (value - start1)) / (stop1 - start1);
-}
-
-function lerpColor(start: RGBColor, end: RGBColor, amount: number): RGBColor {
-	return {
-		r: start.r + (end.r - start.r) * amount,
-		g: start.g + (end.g - start.g) * amount,
-		b: start.b + (end.b - start.b) * amount,
-	};
-}
-
-function colorForNoiseValue(noiseValue: number, palette: Palette): RGBColor {
-	if (noiseValue < 0.33) {
-		return lerpColor(
-			palette.baseColor,
-			palette.secondColor,
-			mapValue(noiseValue, 0, 0.33, 0, 1),
-		);
-	}
-
-	if (noiseValue < 0.66) {
-		return lerpColor(
-			palette.secondColor,
-			palette.thirdColor,
-			mapValue(noiseValue, 0.33, 0.66, 0, 1),
-		);
-	}
-
-	return lerpColor(
-		palette.thirdColor,
-		palette.fourthColor,
-		mapValue(noiseValue, 0.66, 1, 0, 1),
-	);
-}
 
 function createGridSurface(size: {
 	width: number;
@@ -232,6 +173,7 @@ function drawGrid(
 	noise: PerlinNoise,
 ): void {
 	const { pixels, gridWidth, gridHeight, xNoise, yNoise } = surface;
+	const [c0, c1, c2, c3] = palette;
 
 	for (let y = 0; y < gridHeight; y++) {
 		const yOffset = y * gridWidth;
@@ -239,12 +181,28 @@ function drawGrid(
 
 		for (let x = 0; x < gridWidth; x++) {
 			const noiseValue = noise.noise(xNoise[x] + time, noiseY);
-			const color = colorForNoiseValue(noiseValue, palette);
-			const index = (yOffset + x) * 4;
+			let start: RGBTuple;
+			let end: RGBTuple;
+			let amount: number;
 
-			pixels[index] = color.r;
-			pixels[index + 1] = color.g;
-			pixels[index + 2] = color.b;
+			if (noiseValue < 0.33) {
+				start = c0;
+				end = c1;
+				amount = noiseValue / 0.33;
+			} else if (noiseValue < 0.66) {
+				start = c1;
+				end = c2;
+				amount = (noiseValue - 0.33) / 0.33;
+			} else {
+				start = c2;
+				end = c3;
+				amount = (noiseValue - 0.66) / 0.34;
+			}
+
+			const index = (yOffset + x) * 4;
+			pixels[index] = start[0] + (end[0] - start[0]) * amount;
+			pixels[index + 1] = start[1] + (end[1] - start[1]) * amount;
+			pixels[index + 2] = start[2] + (end[2] - start[2]) * amount;
 			pixels[index + 3] = 255;
 		}
 	}
@@ -259,8 +217,7 @@ function viewportSize(): { width: number; height: number } {
 	};
 }
 
-// Native Canvas 2D Perlin noise background (replaces Phaser 4 runtime on auth & 404 pages).
-export default function PhaserBackground(): ReactElement {
+export default function NoiseBackground(): ReactElement {
 	const canvasRef = useRef<HTMLCanvasElement>(null);
 
 	useEffect(() => {
@@ -269,12 +226,15 @@ export default function PhaserBackground(): ReactElement {
 		const context = canvas.getContext("2d", { alpha: false });
 		if (!context) return;
 
-		const palette = selectColors();
+		const palette =
+			CURATED_PALETTES[Math.floor(Math.random() * CURATED_PALETTES.length)] ??
+			CURATED_PALETTES[0];
 		const noise = new PerlinNoise();
 		let frameTime = 0;
 		let size = viewportSize();
 		let surface = createGridSurface(size);
 		let rafId = 0;
+		let resizeRafId = 0;
 		let lastDraw = 0;
 
 		const reducedMotionQuery = window.matchMedia(
@@ -323,8 +283,12 @@ export default function PhaserBackground(): ReactElement {
 		};
 
 		const handleResize = () => {
-			syncCanvasSize();
-			renderFrame();
+			if (resizeRafId) return;
+			resizeRafId = requestAnimationFrame(() => {
+				resizeRafId = 0;
+				syncCanvasSize();
+				renderFrame();
+			});
 		};
 
 		const handleVisibility = () => {
@@ -353,6 +317,7 @@ export default function PhaserBackground(): ReactElement {
 
 		return () => {
 			stopLoop();
+			if (resizeRafId) cancelAnimationFrame(resizeRafId);
 			window.removeEventListener("resize", handleResize);
 			document.removeEventListener("visibilitychange", handleVisibility);
 			reducedMotionQuery.removeEventListener("change", handleMotionChange);

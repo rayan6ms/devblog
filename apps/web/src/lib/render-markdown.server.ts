@@ -6,6 +6,7 @@ import remarkParse from "remark-parse";
 import remarkRehype from "remark-rehype";
 import { unified } from "unified";
 import { visit } from "unist-util-visit";
+import { isExternalHref } from "@/lib/i18n-shared";
 import { PENDING_IMAGE_PREFIX } from "@/lib/image-upload";
 
 const COPY_ICON_SVG: Element = {
@@ -85,7 +86,7 @@ function isImageContentNode(node: ElementContent): boolean {
 
 function isSafeHref(url: string) {
 	const trimmed = url.trim();
-	return !/^(?:javascript|vbscript):/i.test(trimmed);
+	return !/^(?:javascript|vbscript|data):/i.test(trimmed);
 }
 
 function buildImageFigure(
@@ -250,7 +251,7 @@ function buildImageFigure(
 	};
 }
 
-function rehypeDevblogArticle(openImageLabel: string) {
+function rehypeDevblogArticle(openImageLabel: string, copyCodeLabel: string) {
 	return (tree: Root) => {
 		// 1. Mark images inside <a>
 		const markLinks = (node: Root | RootContent, insideLink: boolean) => {
@@ -271,12 +272,13 @@ function rehypeDevblogArticle(openImageLabel: string) {
 				const href = typeof node.properties?.href === "string" ? node.properties.href : "";
 				if (!isSafeHref(href)) {
 					node.properties = { ...node.properties, href: "#" };
+				} else if (isExternalHref(href)) {
+					node.properties = {
+						...node.properties,
+						target: "_blank",
+						rel: "noreferrer",
+					};
 				}
-				node.properties = {
-					...node.properties,
-					target: "_blank",
-					rel: "noreferrer",
-				};
 				return;
 			}
 
@@ -327,7 +329,7 @@ function rehypeDevblogArticle(openImageLabel: string) {
 										type: "button",
 										className: ["code-block__copy"],
 										"data-code-copy": "true",
-										"aria-label": "Copy code",
+										"aria-label": copyCodeLabel,
 									},
 									children: [
 										COPY_ICON_SVG,
@@ -335,7 +337,7 @@ function rehypeDevblogArticle(openImageLabel: string) {
 											type: "element",
 											tagName: "span",
 											properties: { "data-code-copy-label": "true" },
-											children: [{ type: "text", value: "Copy" }],
+											children: [{ type: "text", value: copyCodeLabel }],
 										},
 									],
 								},
@@ -389,13 +391,14 @@ function rehypeDevblogArticle(openImageLabel: string) {
 export async function renderArticleMarkdownHtml(
 	markdown: string,
 	openImageLabel = "Open image in gallery",
+	copyCodeLabel = "Copy",
 ): Promise<string> {
 	const file = await unified()
 		.use(remarkParse)
 		.use(remarkGfm)
 		.use(remarkRehype)
 		.use(rehypeHighlight, { detect: true })
-		.use(() => rehypeDevblogArticle(openImageLabel))
+		.use(() => rehypeDevblogArticle(openImageLabel, copyCodeLabel))
 		.use(rehypeStringify)
 		.process(markdown);
 

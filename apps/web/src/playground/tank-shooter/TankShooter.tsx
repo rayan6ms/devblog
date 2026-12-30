@@ -1,5 +1,3 @@
-"use client";
-
 import { useEffect, useRef } from "react";
 
 const mountGame = (host: HTMLDivElement, PhaserLib: any) => {

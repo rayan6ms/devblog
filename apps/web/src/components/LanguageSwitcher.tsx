@@ -1,5 +1,3 @@
-"use client";
-
 import { type HTMLAttributes, useEffect, useId, useRef, useState } from "react";
 import { FaCheck, FaGlobe } from "react-icons/fa6";
 import { useLocaleNavigation } from "@/hooks/useLocaleNavigation";
@@ -79,6 +77,10 @@ export default function LanguageSwitcher({
 	}, [isOpen]);
 
 	useEffect(() => {
+		if (!isOpen) {
+			return;
+		}
+
 		const handlePointerDown = (event: MouseEvent) => {
 			if (ref.current && !ref.current.contains(event.target as Node)) {
 				setIsOpen(false);
@@ -98,7 +100,7 @@ export default function LanguageSwitcher({
 			document.removeEventListener("mousedown", handlePointerDown);
 			document.removeEventListener("keydown", handleEscape);
 		};
-	}, []);
+	}, [isOpen]);
 
 	return (
 		<div className={className} ref={ref} {...props}>
@@ -157,7 +159,6 @@ export default function LanguageSwitcher({
 											replaceWithLocale(
 												currentQuery ? `?${currentQuery}` : "?",
 												option.value,
-												{ scroll: false },
 											);
 										}}
 										className={`flex w-full items-center justify-between gap-3 rounded-2xl border px-3 py-2.5 text-left transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purpleContrast/70 ${

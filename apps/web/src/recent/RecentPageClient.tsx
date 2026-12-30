@@ -260,9 +260,7 @@ export default function RecentPageClient({
 									fill
 									src={spotlightPost.image}
 									alt={spotlightPost.imageAlt}
-									quality={90}
 									className="object-cover transition-transform duration-300 ease-out group-hover:scale-[1.03] motion-reduce:transition-none motion-reduce:group-hover:scale-100"
-									sizes="(max-width: 1024px) 100vw, 60vw"
 								/>
 							</LocalizedLink>
 

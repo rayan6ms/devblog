@@ -1,5 +1,3 @@
-"use client";
-
 import { Chess, type Color, type PieceSymbol, type Square } from "chess.js";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 

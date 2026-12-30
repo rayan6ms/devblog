@@ -1,5 +1,3 @@
-"use client";
-
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { IconType } from "react-icons";
 import {
@@ -57,8 +55,6 @@ function SliderItem({
 					src={thumbnail}
 					alt={thumbnailAlt}
 					fill
-					sizes="320px"
-					quality={90}
 					className="h-full w-full object-cover transition-transform duration-300 ease-out group-hover:scale-[1.03] motion-reduce:transition-none motion-reduce:group-hover:scale-100"
 				/>
 			</div>

@@ -1,5 +1,3 @@
-"use client";
-
 import slugify from "slugify";
 import Image from "@/components/AppImage";
 import LocalizedLink from "@/components/LocalizedLink";
@@ -53,8 +51,6 @@ export default function RecommendedItem({
 					src={image}
 					alt={imageAlt}
 					fill
-					sizes="320px"
-					quality={90}
 					className="h-full w-full rounded-lg object-cover transition-transform duration-300 ease-out group-hover:scale-[1.04] motion-reduce:transition-none motion-reduce:group-hover:scale-100"
 				/>
 			</div>

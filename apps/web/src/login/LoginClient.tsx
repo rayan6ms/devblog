@@ -1,13 +1,6 @@
 import { useForm } from "@tanstack/react-form";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
-import {
-	FaArrowRight,
-	FaEye,
-	FaEyeSlash,
-	FaGithub,
-	FaGoogle,
-	FaSpinner,
-} from "react-icons/fa6";
+import { FaArrowRight, FaEye, FaEyeSlash, FaSpinner } from "react-icons/fa6";
 import { apiFetchJson } from "@/api/client";
 import { useI18n } from "@/components/LocaleProvider";
 import LocalizedLink from "@/components/LocalizedLink";
@@ -19,40 +12,15 @@ import {
 } from "@/lib/auth-client";
 import type { MessageDictionary } from "@/lib/messages/en";
 import { createLoginSchema } from "@/lib/validation/auth";
+import { firstErrorMessage, SOCIAL_AUTH_OPTIONS } from "./auth-shared";
 import SocialAuthButton from "./SocialAuthButton";
 
-const PhaserBackground = lazy(() => import("@/components/PhaserBackground"));
-
-const SOCIAL_AUTH_OPTIONS = [
-	{
-		provider: "google",
-		icon: FaGoogle,
-		bgColor: "bg-slate-700",
-		hoverBgColor: "hover:bg-slate-800/60 border border-gray-600/60",
-	},
-	{
-		provider: "github",
-		icon: FaGithub,
-		bgColor: "bg-gray-800",
-		hoverBgColor: "hover:bg-gray-900 border border-gray-700",
-	},
-] as const;
+const NoiseBackground = lazy(() => import("@/components/NoiseBackground"));
 
 type LoginFormProps = {
 	oauthError?: string;
 	returnTo?: string;
 };
-
-function firstErrorMessage(errors: unknown[]): string | null {
-	for (const err of errors) {
-		if (typeof err === "string" && err) return err;
-		if (err && typeof err === "object" && "message" in err) {
-			const msg = (err as { message?: unknown }).message;
-			if (typeof msg === "string" && msg) return msg;
-		}
-	}
-	return null;
-}
 
 function resolveOAuthErrorMessage(
 	code: string | undefined,
@@ -166,7 +134,7 @@ export default function LoginForm({ oauthError, returnTo }: LoginFormProps) {
 			<div className="absolute inset-0">
 				{mounted ? (
 					<Suspense fallback={null}>
-						<PhaserBackground />
+						<NoiseBackground />
 					</Suspense>
 				) : null}
 			</div>
@@ -214,7 +182,7 @@ export default function LoginForm({ oauthError, returnTo }: LoginFormProps) {
 											aria-invalid={errorMessage ? "true" : "false"}
 										/>
 										{errorMessage ? (
-											<p className="mt-2 text-sm text-red-400">
+											<p role="alert" className="mt-2 text-sm text-red-400">
 												{errorMessage}
 											</p>
 										) : null}
@@ -262,7 +230,7 @@ export default function LoginForm({ oauthError, returnTo }: LoginFormProps) {
 											</button>
 										</div>
 										{errorMessage ? (
-											<p className="mt-2 text-sm text-red-400">
+											<p role="alert" className="mt-2 text-sm text-red-400">
 												{errorMessage}
 											</p>
 										) : null}

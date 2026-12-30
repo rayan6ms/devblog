@@ -1,8 +1,6 @@
-"use client";
-
 import { useEffect, useRef } from "react";
 import { useI18n } from "@/components/LocaleProvider";
-import { MARKDOWN_ARTICLE_CLASS } from "@/lib/markdown";
+import { MARKDOWN_ARTICLE_CLASS } from "@/lib/markdown-styles";
 import PostImageGallery from "@/post/[slug]/PostImageGallery";
 
 export default function PostBody({ html }: { html: string }) {
@@ -12,18 +10,6 @@ export default function PostBody({ html }: { html: string }) {
 	useEffect(() => {
 		const article = articleRef.current;
 		if (!article) return;
-
-		// Localize server-rendered copy button labels
-		const copyButtons = article.querySelectorAll<HTMLButtonElement>(
-			"[data-code-copy='true']",
-		);
-		for (const button of copyButtons) {
-			const label = button.querySelector<HTMLElement>("[data-code-copy-label]");
-			if (label && button.dataset.copied !== "true") {
-				label.textContent = messages.common.copyCode;
-			}
-			button.setAttribute("aria-label", messages.common.copyCode);
-		}
 
 		const timers = new Map<HTMLButtonElement, number>();
 
@@ -80,7 +66,6 @@ export default function PostBody({ html }: { html: string }) {
 				ref={articleRef}
 				className={MARKDOWN_ARTICLE_CLASS}
 				data-reading-progress-root="true"
-				// biome-ignore lint/security/noDangerouslySetInnerHtml: server-rendered markdown HTML with syntax highlighting
 				dangerouslySetInnerHTML={{ __html: html }}
 			/>
 		</PostImageGallery>

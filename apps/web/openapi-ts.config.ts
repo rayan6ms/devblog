@@ -5,13 +5,5 @@ export default defineConfig({
 	output: {
 		path: "./src/api/generated",
 	},
-	plugins: [
-		"@hey-api/typescript",
-		"@hey-api/sdk",
-		{
-			name: "@tanstack/react-query",
-			queryOptions: true,
-			mutationOptions: true,
-		},
-	],
+	plugins: ["@hey-api/typescript"],
 });

@@ -22,6 +22,5 @@ export const Route = createFileRoute("/about")({
 });
 
 function AboutPage() {
-	const { locale } = Route.useLoaderData();
-	return <AboutView locale={locale} />;
+	return <AboutView />;
 }

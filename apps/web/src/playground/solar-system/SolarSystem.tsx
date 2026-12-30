@@ -1,5 +1,3 @@
-"use client";
-
 import { OrbitControls, Stars, useTexture } from "@react-three/drei";
 import { Canvas, useFrame } from "@react-three/fiber";
 import { type CSSProperties, Suspense, useEffect, useRef, useState } from "react";

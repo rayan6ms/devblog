@@ -1,10 +1,8 @@
 import { useLocation } from "@tanstack/react-router";
-import { useStore } from "@tanstack/react-store";
 import { useEffect, useRef, useState } from "react";
 import {
 	FaArrowRightFromBracket,
 	FaGamepad,
-	FaLightbulb,
 	FaPlus,
 	FaRightToBracket,
 	FaShieldHalved,
@@ -15,14 +13,12 @@ import { useLocaleNavigation } from "@/hooks/useLocaleNavigation";
 import { canManageUsers } from "@/lib/admin";
 import { useClientAuth } from "@/lib/auth-client";
 import { normalizeAppPathname } from "@/lib/i18n-shared";
-import { setMobileMenuOpen, uiStore } from "@/lib/ui-store";
 import HamburgerMenu from "./HamburgerMenu";
 import LanguageSwitcher from "./LanguageSwitcher";
 import { useI18n } from "./LocaleProvider";
 import LocalizedLink from "./LocalizedLink";
 import MobileNavDrawer, { SITE_NAV_DRAWER_ID } from "./MobileNavDrawer";
 import SearchBar from "./SearchBar";
-import SuggestModal from "./SuggestModal";
 
 const NAV_LINKS = [
 	{ href: "/", key: "home" },
@@ -76,18 +72,12 @@ export default function NavBar() {
 		pathname === "/login" ||
 		pathname === "/register" ||
 		pathname === "/not-found";
-	const inPost = pathname.includes("/post/");
+	const inPost = /^\/post\/[^/]+$/.test(pathname);
 	const { activeUser, canWrite, isAuthed, logout, role } = useClientAuth();
 	const { locale, messages } = useI18n();
 	const { push } = useLocaleNavigation();
-	const isMenuOpen = useStore(uiStore, (state) => state.mobileMenuOpen);
-	const setIsMenuOpen = (next: boolean | ((prev: boolean) => boolean)) => {
-		const resolved =
-			typeof next === "function" ? next(uiStore.state.mobileMenuOpen) : next;
-		setMobileMenuOpen(resolved);
-	};
+	const [isMenuOpen, setIsMenuOpen] = useState(false);
 	const progressBarRef = useRef<HTMLDivElement>(null);
-	const [isSuggestOpen, setIsSuggestOpen] = useState(false);
 	const canManageRoles = canManageUsers(role);
 	const adminCopy = getAdminCopy(locale);
 
@@ -214,21 +204,7 @@ export default function NavBar() {
 									<FaPlus className="h-3 w-3" aria-hidden="true" />
 									<span>{messages.common.create}</span>
 								</LocalizedLink>
-							) : (
-								<button
-									type="button"
-									onClick={() => setIsSuggestOpen(true)}
-									className={accountButtonClass}
-									aria-label={messages.common.suggest}
-									title={messages.header.suggestTitle}
-								>
-									<FaLightbulb
-										className="h-3 w-3 text-zinc-400"
-										aria-hidden="true"
-									/>
-									<span>{messages.common.suggest}</span>
-								</button>
-							)
+							) : null
 						) : (
 							<LocalizedLink
 								href="/login"
@@ -286,13 +262,6 @@ export default function NavBar() {
 				onLogout={() => {
 					void logout().then(() => push("/"));
 				}}
-				onOpenSuggest={() => setIsSuggestOpen(true)}
-			/>
-
-			<SuggestModal
-				isOpen={isSuggestOpen}
-				onClose={() => setIsSuggestOpen(false)}
-				authorId={activeUser || "me"}
 			/>
 		</>
 	);

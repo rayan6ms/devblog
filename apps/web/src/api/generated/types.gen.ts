@@ -58,16 +58,6 @@ export type CreateCommentPayload = {
     text: string;
 };
 
-export type CreateFeedbackPayload = {
-    /**
-     * A URL to the JSON Schema for this object.
-     */
-    readonly $schema?: string;
-    postId: string;
-    score: number;
-    userId?: string;
-};
-
 export type DeleteUploadOutputBody = {
     /**
      * A URL to the JSON Schema for this object.
@@ -128,16 +118,6 @@ export type ErrorModel = {
      * A URI reference to human-readable documentation for the error.
      */
     type?: string;
-};
-
-export type FeedbackOutputBody = {
-    /**
-     * A URL to the JSON Schema for this object.
-     */
-    readonly $schema?: string;
-    postId: string;
-    score: number;
-    userId: string;
 };
 
 export type GetProgressOutputBody = {
@@ -589,12 +569,6 @@ export type CreateCommentPayloadWritable = {
     text: string;
 };
 
-export type CreateFeedbackPayloadWritable = {
-    postId: string;
-    score: number;
-    userId?: string;
-};
-
 export type DeleteUploadOutputBodyWritable = {
     deleted: number;
 };
@@ -628,12 +602,6 @@ export type ErrorModelWritable = {
      * A URI reference to human-readable documentation for the error.
      */
     type?: string;
-};
-
-export type FeedbackOutputBodyWritable = {
-    postId: string;
-    score: number;
-    userId: string;
 };
 
 export type GetProgressOutputBodyWritable = {
@@ -1046,31 +1014,6 @@ export type CreateCommentResponses = {
 };
 
 export type CreateCommentResponse = CreateCommentResponses[keyof CreateCommentResponses];
-
-export type SubmitFeedbackData = {
-    body: CreateFeedbackPayloadWritable;
-    path?: never;
-    query?: never;
-    url: '/api/feedback';
-};
-
-export type SubmitFeedbackErrors = {
-    /**
-     * Error
-     */
-    default: ErrorModel;
-};
-
-export type SubmitFeedbackError = SubmitFeedbackErrors[keyof SubmitFeedbackErrors];
-
-export type SubmitFeedbackResponses = {
-    /**
-     * OK
-     */
-    200: FeedbackOutputBody;
-};
-
-export type SubmitFeedbackResponse = SubmitFeedbackResponses[keyof SubmitFeedbackResponses];
 
 export type ListPostsData = {
     body?: never;

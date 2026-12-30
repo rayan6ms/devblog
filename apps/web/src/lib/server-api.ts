@@ -204,6 +204,7 @@ export const getPostBundleServerFn = createServerFn({ method: "GET" })
 		const renderedHtml = await renderArticleMarkdownHtml(
 			res.data.post.content,
 			messages.post.galleryOpenImage,
+			messages.common.copyCode,
 		);
 		return {
 			...res.data,

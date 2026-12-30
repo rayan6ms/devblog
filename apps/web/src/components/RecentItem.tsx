@@ -1,5 +1,3 @@
-"use client";
-
 import slugify from "slugify";
 import Image from "@/components/AppImage";
 import { useI18n } from "@/components/LocaleProvider";
@@ -101,15 +99,9 @@ export default function RecentItem({
 						src={image}
 						alt={imageAlt}
 						fill
-						quality={90}
 						preload={preload}
 						loading={preload ? "eager" : undefined}
 						className="h-full w-full object-cover transition-transform duration-300 ease-out group-hover:scale-[1.03] motion-reduce:transition-none motion-reduce:group-hover:scale-100"
-						sizes={
-							isBig
-								? "(max-width: 768px) 100vw, 960px"
-								: "(max-width: 768px) 100vw, 520px"
-						}
 					/>
 					{hasStartedReading && (
 						<div className="pointer-events-none absolute inset-0 flex items-center justify-center">

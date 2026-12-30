@@ -18,7 +18,6 @@
 	--font-sans: "IBM Plex Sans Variable", "IBM Plex Sans", system-ui, sans-serif;
 	--font-somerton: "Somerton Dense", sans-serif;
 	--font-europa: "IBM Plex Sans Variable", "IBM Plex Sans", system-ui, sans-serif;
-	--font-roboto: "IBM Plex Sans Variable", "IBM Plex Sans", system-ui, sans-serif;
 
 	--breakpoint-xxs: 400px;
 	--breakpoint-xs: 480px;
@@ -32,9 +31,6 @@
 
 :root {
 	--foreground-rgb: 237, 231, 218;
-	--background-base-rgb: 20, 23, 26;
-	--background-accent-rgb: 34, 37, 44;
-	--font-ibm-plex-sans: "IBM Plex Sans Variable", "IBM Plex Sans", system-ui, sans-serif;
 	--font-somerton: "Somerton Dense", sans-serif;
 	color-scheme: dark;
 }

@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useState } from "react";
 import { useI18n } from "@/components/LocaleProvider";
 import LocalizedLink from "@/components/LocalizedLink";
 
-const PhaserBackground = lazy(() => import("@/components/PhaserBackground"));
+const NoiseBackground = lazy(() => import("@/components/NoiseBackground"));
 
 export default function NotFound() {
 	const { messages } = useI18n();
@@ -21,7 +21,7 @@ export default function NotFound() {
 			<div className="pointer-events-none fixed inset-0 z-0 overflow-hidden bg-darkBg">
 				{mounted ? (
 					<Suspense fallback={null}>
-						<PhaserBackground />
+						<NoiseBackground />
 					</Suspense>
 				) : null}
 				<div className="absolute inset-0 bg-darkBg/35" />

@@ -1,5 +1,3 @@
-"use client";
-
 import { useI18n } from "./LocaleProvider";
 
 interface HamburgerMenuProps {

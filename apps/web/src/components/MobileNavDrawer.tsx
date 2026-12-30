@@ -18,7 +18,6 @@ import {
 	FaGithub,
 	FaGlobe,
 	FaHouse,
-	FaLightbulb,
 	FaLinkedin,
 	FaPlus,
 	FaRightToBracket,
@@ -55,7 +54,6 @@ type MobileNavDrawerProps = {
 	canWrite: boolean;
 	canManageRoles: boolean;
 	onLogout: () => void;
-	onOpenSuggest: () => void;
 };
 
 const NAV_ICONS: Record<string, typeof FaHouse> = {
@@ -88,7 +86,6 @@ export default function MobileNavDrawer({
 	canWrite,
 	canManageRoles,
 	onLogout,
-	onOpenSuggest,
 }: MobileNavDrawerProps) {
 	const { locale, messages } = useI18n();
 	const { replaceWithLocale } = useLocaleNavigation();
@@ -401,19 +398,7 @@ export default function MobileNavDrawer({
 											<FaPlus className="h-3.5 w-3.5 text-purpleContrast" aria-hidden="true" />
 											<span>{messages.common.create}</span>
 										</LocalizedLink>
-									) : (
-										<button
-											type="button"
-											onClick={() => {
-												closeImmediately();
-												onOpenSuggest();
-											}}
-											className="flex w-full items-center gap-3.5 rounded-xl px-3.5 py-2.5 text-left text-sm font-medium text-zinc-200 transition-colors hover:bg-greyBg/85 hover:text-wheat"
-										>
-											<FaLightbulb className="h-3.5 w-3.5 text-zinc-400" aria-hidden="true" />
-											<span>{messages.common.suggest}</span>
-										</button>
-									)}
+									) : null}
 
 									<button
 										type="button"
@@ -480,7 +465,6 @@ export default function MobileNavDrawer({
 														replaceWithLocale(
 															currentQuery ? `?${currentQuery}` : "?",
 															option.value,
-															{ scroll: false },
 														);
 													}}
 													className={`drawer-lang-tray__item flex items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-xs font-medium ${

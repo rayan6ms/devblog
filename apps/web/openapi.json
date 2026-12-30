@@ -200,36 +200,6 @@
         ],
         "type": "object"
       },
-      "CreateFeedbackPayload": {
-        "additionalProperties": false,
-        "properties": {
-          "$schema": {
-            "description": "A URL to the JSON Schema for this object.",
-            "examples": [
-              "https://devblog-omega-six.vercel.app/schemas/CreateFeedbackPayload.json"
-            ],
-            "format": "uri",
-            "readOnly": true,
-            "type": "string"
-          },
-          "postId": {
-            "minLength": 1,
-            "type": "string"
-          },
-          "score": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "userId": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "postId",
-          "score"
-        ],
-        "type": "object"
-      },
       "DeleteUploadOutputBody": {
         "additionalProperties": false,
         "properties": {
@@ -358,36 +328,6 @@
             "type": "string"
           }
         },
-        "type": "object"
-      },
-      "FeedbackOutputBody": {
-        "additionalProperties": false,
-        "properties": {
-          "$schema": {
-            "description": "A URL to the JSON Schema for this object.",
-            "examples": [
-              "https://devblog-omega-six.vercel.app/schemas/FeedbackOutputBody.json"
-            ],
-            "format": "uri",
-            "readOnly": true,
-            "type": "string"
-          },
-          "postId": {
-            "type": "string"
-          },
-          "score": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "userId": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "userId",
-          "postId",
-          "score"
-        ],
         "type": "object"
       },
       "GetProgressOutputBody": {
@@ -2299,47 +2239,6 @@
         ]
       }
     },
-    "/api/feedback": {
-      "post": {
-        "operationId": "submitFeedback",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CreateFeedbackPayload"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/FeedbackOutputBody"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "summary": "Record feedback score for a post",
-        "tags": [
-          "Engagement"
-        ]
-      }
-    },
     "/api/post": {
       "get": {
         "operationId": "listPosts",
@@ -2497,6 +2396,11 @@
             "description": "OK",
             "headers": {
               "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Vary": {
                 "schema": {
                   "type": "string"
                 }

@@ -557,7 +557,6 @@ export default function PostImageGallery({
 									<button
 										type="button"
 										onClick={closeViewer}
-										// biome-ignore lint/a11y/noAutofocus: native modal dialog initial focus on primary dismiss control
 										autoFocus
 										title={messages.common.close}
 										className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-zinc-700/70 bg-darkBg/60 text-zinc-200 transition-colors hover:border-purpleContrast/70 hover:text-wheat sm:h-10 sm:w-10"
