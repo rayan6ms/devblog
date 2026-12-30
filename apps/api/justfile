@@ -33,9 +33,8 @@ cover:
   go test -race -covermode=atomic -coverprofile=coverage.out ./...
   go tool cover -func=coverage.out
 
-# Adjust ./cmd/ohmygo to the actual main package path.
 build:
-  go build -trimpath -o dist/ohmygo ./cmd/ohmygo
+  go build -trimpath -o bin/devblog-api ./cmd/api
 
 # Everything CI runs, in order. Read-only: nothing is rewritten here.
 gate: fmt-check vet lint test vuln tidy-check build

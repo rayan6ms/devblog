@@ -18,9 +18,9 @@ ENV HOST=0.0.0.0
 ENV PORT=3000
 
 COPY --from=builder /app/apps/web/.output ./apps/web/.output
-COPY --from=builder /app/apps/web/public ./apps/web/public
 
 WORKDIR /app/apps/web
+USER bun
 EXPOSE 3000
 
 CMD ["bun", "run", ".output/server/index.mjs"]
