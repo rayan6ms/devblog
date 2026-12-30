@@ -158,6 +158,7 @@ const games: Game[] = [
 		id: "flappyBird",
 		img: "playground/flappy-bird.png",
 		mode: "play",
+		mobileSupport: "playable",
 		importer: () => import("./flappy-bird/FlappyBird"),
 	},
 	{

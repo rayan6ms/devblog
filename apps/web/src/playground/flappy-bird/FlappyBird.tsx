@@ -31,6 +31,7 @@ type RuntimeState = {
 	spawnTimer: number;
 	lastGapY: number;
 	flashAlpha: number;
+	gameOverCooldown: number;
 	pipes: PipeState[];
 };
 
@@ -129,10 +130,33 @@ function isEditableTarget(target: EventTarget | null): boolean {
 	);
 }
 
-function resolveHostSize(host: HTMLDivElement): { width: number; height: number } {
+const GAME_OVER_RETRY_COOLDOWN = 0.35;
+
+function getDevicePixelRatio(): number {
+	if (typeof window === "undefined") return 1;
+	return Math.min(window.devicePixelRatio || 1, 2);
+}
+
+function resolveHostSize(host: HTMLDivElement): {
+	cssWidth: number;
+	cssHeight: number;
+	width: number;
+	height: number;
+	dpr: number;
+} {
+	const rect = host.getBoundingClientRect();
+	const cssWidth = Math.max(1, Math.floor(host.clientWidth || rect.width || 1));
+	const cssHeight = Math.max(
+		1,
+		Math.floor(host.clientHeight || rect.height || 1),
+	);
+	const dpr = getDevicePixelRatio();
 	return {
-		width: Math.max(320, Math.floor(host.clientWidth || 0)),
-		height: Math.max(480, Math.floor(host.clientHeight || 0)),
+		cssWidth,
+		cssHeight,
+		width: Math.max(1, Math.round(cssWidth * dpr)),
+		height: Math.max(1, Math.round(cssHeight * dpr)),
+		dpr,
 	};
 }
 
@@ -194,6 +218,7 @@ function createRuntimeState(best: number): RuntimeState {
 		spawnTimer: 0.92,
 		lastGapY: PLAY_HEIGHT * 0.48,
 		flashAlpha: 0,
+		gameOverCooldown: 0,
 		pipes: [],
 	};
 }
@@ -287,6 +312,7 @@ function triggerGameOver(state: RuntimeState): void {
 	state.phase = "gameOver";
 	state.paused = false;
 	state.flashAlpha = 0.72;
+	state.gameOverCooldown = GAME_OVER_RETRY_COOLDOWN;
 	state.birdVelocity = Math.max(state.birdVelocity, 120);
 	state.birdRotation = 1.18;
 	updateBestScore(state);
@@ -372,6 +398,7 @@ function stepGameOver(state: RuntimeState, dt: number): void {
 		GROUND_PATTERN,
 	);
 	state.flashAlpha = Math.max(0, state.flashAlpha - dt * 1.75);
+	state.gameOverCooldown = Math.max(0, state.gameOverCooldown - dt);
 
 	for (const pipe of state.pipes) {
 		pipe.x -= pipeSpeed * dt;
@@ -507,11 +534,12 @@ function drawGround(
 	graphics: PhaserGraphics,
 	groundOffset: number,
 	viewWidth: number,
+	extraBottomHeight = 0,
 ): void {
 	graphics.fillStyle(0x84cc16, 1);
 	graphics.fillRect(0, PLAY_HEIGHT - 8, viewWidth, 12);
 	graphics.fillStyle(0xd4a94a, 1);
-	graphics.fillRect(0, PLAY_HEIGHT, viewWidth, GROUND_HEIGHT);
+	graphics.fillRect(0, PLAY_HEIGHT, viewWidth, GROUND_HEIGHT + extraBottomHeight);
 	graphics.fillStyle(0xbd8b2d, 0.85);
 
 	for (
@@ -608,7 +636,11 @@ function drawWorld(
 		drawPipe(worldGraphics, pipe, layout.gameplayOffsetX);
 	}
 
-	drawGround(worldGraphics, state.groundOffset, layout.viewWidth);
+	const extraBottomHeight = Math.max(
+		0,
+		(scene.scale.height - (layout.y + layout.height)) / layout.scale + 2,
+	);
+	drawGround(worldGraphics, state.groundOffset, layout.viewWidth, extraBottomHeight);
 
 	if (state.flashAlpha > 0) {
 		worldGraphics.fillStyle(0xffffff, state.flashAlpha * 0.26);
@@ -659,6 +691,7 @@ function mountFlappyBird(
 			return;
 		}
 
+		if (state.gameOverCooldown > 0) return;
 		state = restartRound(state, true);
 		sync();
 	};
@@ -680,25 +713,32 @@ function mountFlappyBird(
 			return;
 		}
 
+		const dpr = getDevicePixelRatio();
 		const layout = resolveLayout(scene);
 		syncViewportPadding(state, layout);
 		drawWorld(backdropGraphics, worldGraphics, birdGraphics, scene, layout, state);
 
+		const wrapWidth = Math.max(160 * dpr, scene.scale.width - 32 * dpr);
+		detailText.setWordWrapWidth(wrapWidth, true);
+
 		scoreText
 			.setText(String(state.score))
 			.setPosition(scene.scale.width / 2, layout.y + 18 * layout.scale)
-			.setFontSize(Math.max(34, Math.floor(layout.scale * 36)));
+			.setFontSize(Math.max(28 * dpr, Math.floor(layout.scale * 38)))
+			.setStroke("#172033", Math.max(4, Math.round(6 * dpr)));
 
 		if (state.paused) {
 			promptText
 				.setText("PAUSED")
 				.setPosition(scene.scale.width / 2, layout.y + layout.height * 0.34)
-				.setFontSize(Math.max(18, Math.floor(layout.scale * 28)))
+				.setFontSize(Math.max(18 * dpr, Math.floor(layout.scale * 28)))
+				.setStroke("#172033", Math.max(5, Math.round(8 * dpr)))
 				.setVisible(true);
 			detailText
-				.setText("Press P or use the pause button to resume")
-				.setPosition(scene.scale.width / 2, layout.y + layout.height * 0.41)
-				.setFontSize(Math.max(11, Math.floor(layout.scale * 13)))
+				.setText("Tap Resume or press P to continue")
+				.setPosition(scene.scale.width / 2, layout.y + layout.height * 0.42)
+				.setFontSize(Math.max(11 * dpr, Math.floor(layout.scale * 13)))
+				.setStroke("#172033", Math.max(3, Math.round(5 * dpr)))
 				.setVisible(true);
 			return;
 		}
@@ -707,12 +747,14 @@ function mountFlappyBird(
 			promptText
 				.setText("FLAPPY BIRD")
 				.setPosition(scene.scale.width / 2, layout.y + layout.height * 0.24)
-				.setFontSize(Math.max(22, Math.floor(layout.scale * 34)))
+				.setFontSize(Math.max(20 * dpr, Math.floor(layout.scale * 34)))
+				.setStroke("#172033", Math.max(5, Math.round(8 * dpr)))
 				.setVisible(true);
 			detailText
-				.setText("Click, tap, or press Space to start")
-				.setPosition(scene.scale.width / 2, layout.y + layout.height * 0.31)
-				.setFontSize(Math.max(11, Math.floor(layout.scale * 13)))
+				.setText("Tap, click, or press Space to flap")
+				.setPosition(scene.scale.width / 2, layout.y + layout.height * 0.32)
+				.setFontSize(Math.max(11 * dpr, Math.floor(layout.scale * 13)))
+				.setStroke("#172033", Math.max(3, Math.round(5 * dpr)))
 				.setVisible(true);
 			return;
 		}
@@ -721,12 +763,14 @@ function mountFlappyBird(
 			promptText
 				.setText("CRASH")
 				.setPosition(scene.scale.width / 2, layout.y + layout.height * 0.26)
-				.setFontSize(Math.max(22, Math.floor(layout.scale * 34)))
+				.setFontSize(Math.max(20 * dpr, Math.floor(layout.scale * 34)))
+				.setStroke("#172033", Math.max(5, Math.round(8 * dpr)))
 				.setVisible(true);
 			detailText
 				.setText("Tap to retry or press R to reset")
-				.setPosition(scene.scale.width / 2, layout.y + layout.height * 0.33)
-				.setFontSize(Math.max(11, Math.floor(layout.scale * 13)))
+				.setPosition(scene.scale.width / 2, layout.y + layout.height * 0.34)
+				.setFontSize(Math.max(11 * dpr, Math.floor(layout.scale * 13)))
+				.setStroke("#172033", Math.max(3, Math.round(5 * dpr)))
 				.setVisible(true);
 			return;
 		}
@@ -741,6 +785,13 @@ function mountFlappyBird(
 		}
 
 		create() {
+			const canvas = this.game.canvas;
+			canvas.style.display = "block";
+			canvas.style.width = "100%";
+			canvas.style.height = "100%";
+			canvas.style.touchAction = "none";
+			canvas.style.userSelect = "none";
+
 			backdropGraphics = this.add.graphics().setDepth(0);
 			worldGraphics = this.add.graphics().setDepth(1);
 			birdGraphics = this.add.graphics().setDepth(2);
@@ -868,7 +919,11 @@ function mountFlappyBird(
 	observer = new ResizeObserver(() => {
 		if (!game) return;
 		const size = resolveHostSize(host);
-		game.scale.resize(size.width, size.height);
+		if (game.scale.width !== size.width || game.scale.height !== size.height) {
+			game.scale.resize(size.width, size.height);
+		}
+		game.canvas.style.width = "100%";
+		game.canvas.style.height = "100%";
 	});
 	observer.observe(host);
 
@@ -950,49 +1005,69 @@ export default function FlappyBird(): React.JSX.Element {
 	}, []);
 
 	return (
-		<div className="relative flex h-full min-h-0 w-full flex-col overflow-hidden bg-[radial-gradient(circle_at_top,#1f5f8b_0%,#13324f_34%,#08101b_100%)] text-slate-100">
-			<div className="border-b border-[#2a4e68] bg-[#08131f]/72 backdrop-blur">
-				<div className="flex flex-wrap items-center gap-3 px-4 py-4 sm:px-5">
-					<div className="mr-auto font-mono text-xs text-slate-300">
+		<div className="@container relative flex h-full min-h-0 w-full select-none flex-col overflow-hidden bg-[radial-gradient(circle_at_top,#1f5f8b_0%,#13324f_34%,#08101b_100%)] text-slate-100">
+			<div className="shrink-0 border-b border-[#2a4e68] bg-[#08131f]/80 backdrop-blur">
+				<div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 @[640px]:px-5 @[640px]:py-3">
+					<div className="hidden font-mono text-xs text-slate-300 @[760px]:block">
 						Space, click, or tap to flap. P pauses. R resets the round.
 					</div>
-					<div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-[11px] uppercase tracking-[0.2em] text-slate-300">
-						<span>Score <span className="text-[#fef3c7]">{uiState.score}</span></span>
-						<span>Best <span className="text-[#fef3c7]">{uiState.best}</span></span>
-						<span className="text-slate-100">{statusLabel(uiState, status)}</span>
-					</div>
-				</div>
 
-				<div className="flex flex-wrap gap-2 px-4 pb-4 sm:px-5">
-					<button
-						type="button"
-						onClick={() => controlsRef.current?.primaryAction()}
-						disabled={status !== "ready"}
-						className="rounded-full bg-[#fff3b0] px-4 py-2 font-mono text-xs font-semibold uppercase tracking-[0.2em] text-[#122133] transition hover:bg-[#fff7cb] disabled:cursor-not-allowed disabled:opacity-45"
-					>
-						{primaryLabel(uiState)}
-					</button>
-					<button
-						type="button"
-						onClick={() => controlsRef.current?.togglePause()}
-						disabled={status !== "ready" || uiState.phase !== "running"}
-						className="rounded-full border border-[#355168] bg-[#0b1825] px-4 py-2 font-mono text-xs font-semibold uppercase tracking-[0.2em] text-slate-100 transition hover:border-[#4c6f8f] hover:bg-[#102133] disabled:cursor-not-allowed disabled:opacity-45"
-					>
-						{uiState.paused ? "Resume" : "Pause"}
-					</button>
-					<button
-						type="button"
-						onClick={() => controlsRef.current?.restart()}
-						disabled={status !== "ready"}
-						className="rounded-full border border-[#355168] bg-[#0b1825] px-4 py-2 font-mono text-xs font-semibold uppercase tracking-[0.2em] text-slate-100 transition hover:border-[#4c6f8f] hover:bg-[#102133] disabled:cursor-not-allowed disabled:opacity-45"
-					>
-						Restart
-					</button>
+					<div className="flex items-center gap-3 font-mono text-[11px] uppercase tracking-[0.16em] text-slate-300 @[640px]:gap-4">
+						<span className="tabular-nums">
+							Score <strong className="text-[#fef3c7]">{uiState.score}</strong>
+						</span>
+						<span className="tabular-nums">
+							Best <strong className="text-[#fef3c7]">{uiState.best}</strong>
+						</span>
+						<span className="hidden text-slate-100 @[480px]:inline">
+							{statusLabel(uiState, status)}
+						</span>
+					</div>
+
+					<div className="flex items-center gap-1.5 @[640px]:gap-2">
+						<button
+							type="button"
+							onClick={(event) => {
+								event.currentTarget.blur();
+								controlsRef.current?.primaryAction();
+							}}
+							disabled={status !== "ready"}
+							className="hidden min-h-9 rounded-full bg-[#fff3b0] px-4 py-1.5 font-mono text-xs font-semibold uppercase tracking-[0.16em] text-[#122133] transition hover:bg-[#fff7cb] disabled:cursor-not-allowed disabled:opacity-45 @[640px]:inline-flex @[640px]:items-center"
+						>
+							{primaryLabel(uiState)}
+						</button>
+						<button
+							type="button"
+							onClick={(event) => {
+								event.currentTarget.blur();
+								controlsRef.current?.togglePause();
+							}}
+							disabled={status !== "ready" || uiState.phase !== "running"}
+							className={`inline-flex min-h-9 items-center rounded-full border px-3 py-1.5 font-mono text-[11px] font-semibold uppercase tracking-[0.14em] transition disabled:cursor-not-allowed disabled:opacity-45 pointer-coarse:min-h-10 @[640px]:px-4 @[640px]:text-xs ${
+								uiState.paused
+									? "border-[#fff3b0] bg-[#fff3b0] text-[#122133]"
+									: "border-[#355168] bg-[#0b1825] text-slate-100 hover:border-[#4c6f8f] hover:bg-[#102133]"
+							}`}
+						>
+							{uiState.paused ? "Resume" : "Pause"}
+						</button>
+						<button
+							type="button"
+							onClick={(event) => {
+								event.currentTarget.blur();
+								controlsRef.current?.restart();
+							}}
+							disabled={status !== "ready"}
+							className="inline-flex min-h-9 items-center rounded-full border border-[#355168] bg-[#0b1825] px-3 py-1.5 font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-100 transition hover:border-[#4c6f8f] hover:bg-[#102133] disabled:cursor-not-allowed disabled:opacity-45 pointer-coarse:min-h-10 @[640px]:px-4 @[640px]:text-xs"
+						>
+							Restart
+						</button>
+					</div>
 				</div>
 			</div>
 
-			<div className="min-h-[560px] flex-1 bg-[linear-gradient(180deg,rgba(12,23,36,0.68),rgba(7,15,24,0.9))]">
-				<div ref={hostRef} className="h-full w-full" />
+			<div className="min-h-0 flex-1 overflow-hidden bg-[linear-gradient(180deg,rgba(12,23,36,0.68),rgba(7,15,24,0.9))] pb-[env(safe-area-inset-bottom)]">
+				<div ref={hostRef} className="h-full w-full touch-none" />
 			</div>
 
 			{status === "loading" ? (
