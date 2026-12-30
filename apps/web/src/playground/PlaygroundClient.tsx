@@ -88,6 +88,7 @@ const games: Game[] = [
 		id: "terminal",
 		img: "playground/terminal.png",
 		mode: "play",
+		mobileSupport: "playable",
 		importer: () => import("./terminal/Terminal"),
 	},
 	{
