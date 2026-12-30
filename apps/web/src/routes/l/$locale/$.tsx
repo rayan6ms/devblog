@@ -1,4 +1,5 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
+import { sanitizeReturnTo } from "@/lib/auth-client";
 import {
 	DEFAULT_LOCALE,
 	resolveLocale,
@@ -8,9 +9,10 @@ import {
 export const Route = createFileRoute("/l/$locale/$")({
 	beforeLoad: ({ params }) => {
 		const locale = resolveLocale(params.locale) || DEFAULT_LOCALE;
-		const rest = params._splat ? `/${params._splat}` : "/";
+		const stripped = (params._splat ?? "").replace(/^\/+/, "");
+		const safePath = sanitizeReturnTo(stripped ? `/${stripped}` : "/", "/");
 		throw redirect({
-			href: withLocaleQuery(rest, locale),
+			href: withLocaleQuery(safePath, locale),
 			statusCode: 301,
 		});
 	},

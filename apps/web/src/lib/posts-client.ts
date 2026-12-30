@@ -1,3 +1,5 @@
+import { apiFetchJson } from "@/api/client";
+import type { Locale } from "@/lib/i18n-shared";
 import {
 	FALLBACK_POST_IMAGE,
 	getAuthorHref,
@@ -9,19 +11,9 @@ import {
 } from "@/lib/post-catalog";
 
 export type IPost = PostListItem;
-export type GetRecentPostsResponse = PostCatalogResponse;
 export type TagCatalog = PostTagCatalogResponse;
 
 export { FALLBACK_POST_IMAGE, getAuthorHref, getPostHref, getPostSlug };
-
-async function fetchJson<T>(input: string, init?: RequestInit): Promise<T> {
-	const response = await fetch(input, { cache: "no-store", ...init });
-	if (!response.ok) {
-		throw new Error(`Request failed: ${response.status}`);
-	}
-
-	return response.json() as Promise<T>;
-}
 
 function normalizePost(post: IPost): IPost {
 	return {
@@ -44,119 +36,28 @@ function normalizePost(post: IPost): IPost {
 	};
 }
 
-async function fetchCatalog(params?: {
-	sort?: "recent" | "trending" | "recommended" | "popular";
-	page?: number;
-	limit?: number;
-	query?: string;
-	tags?: string[];
-	signal?: AbortSignal;
-}): Promise<PostCatalogResponse> {
-	const searchParams = new URLSearchParams();
-
-	if (params?.sort) {
-		searchParams.set("sort", params.sort);
-	}
-	if (params?.page) {
-		searchParams.set("page", String(params.page));
-	}
-	if (params?.limit) {
-		searchParams.set("limit", String(params.limit));
-	}
-	if (params?.query?.trim()) {
-		searchParams.set("q", params.query.trim());
-	}
-	if (params?.tags?.length) {
-		searchParams.set("tags", params.tags.join(","));
-	}
-
-	const suffix = searchParams.size > 0 ? `?${searchParams.toString()}` : "";
-	try {
-		const data = await fetchJson<PostCatalogResponse>(`/api/post${suffix}`, {
-			signal: params?.signal,
-		});
-
-		return {
-			...data,
-			posts: data.posts.map(normalizePost),
-		};
-	} catch {
-		return { posts: [], total: 0 };
-	}
-}
-
 export async function getSearchSuggestions(
 	query: string,
+	locale?: Locale,
 	signal?: AbortSignal,
-) {
-	if (!query.trim()) {
+): Promise<IPost[]> {
+	const trimmed = query.trim();
+	if (!trimmed) {
 		return [];
 	}
 
-	const result = await fetchCatalog({ query, limit: 5, signal });
-	return result.posts;
-}
+	const params = new URLSearchParams({ q: trimmed, limit: "5" });
+	if (locale) {
+		params.set("lang", locale);
+	}
 
-export async function getPostsByQuery(query: string) {
-	if (!query.trim()) {
+	const res = await apiFetchJson<PostCatalogResponse>(
+		`/api/post?${params.toString()}`,
+		{ cache: "no-store", signal },
+	);
+	if (!res.ok || !res.data?.posts) {
 		return [];
 	}
 
-	const result = await fetchCatalog({ query });
-	return result.posts;
-}
-
-export async function getPostsByQueryPaginated(
-	query: string,
-	page = 1,
-	limit = 10,
-): Promise<GetRecentPostsResponse> {
-	if (!query.trim()) {
-		return { posts: [], total: 0 };
-	}
-
-	return fetchCatalog({ query, page, limit });
-}
-
-export async function getRecentPosts(
-	page = 1,
-	limit?: number,
-): Promise<GetRecentPostsResponse> {
-	return fetchCatalog({ sort: "recent", page, limit });
-}
-
-export async function getTrendingPosts(limit?: number) {
-	const result = await fetchCatalog({ sort: "trending", limit });
-	return result.posts;
-}
-
-export async function getPopularPosts(limit?: number) {
-	const result = await fetchCatalog({ sort: "popular", limit });
-	return result.posts;
-}
-
-export async function getRecommendedPosts(limit?: number) {
-	const result = await fetchCatalog({ sort: "recommended", limit });
-	return result.posts;
-}
-
-export async function getAllPosts(): Promise<IPost[]> {
-	const result = await fetchCatalog({ sort: "recent" });
-	return result.posts;
-}
-
-export async function getFilteredPosts(tagsArray: string[]): Promise<IPost[]> {
-	const result = await fetchCatalog({ tags: tagsArray });
-	return result.posts;
-}
-
-export async function getPostTagCatalog(): Promise<TagCatalog> {
-	try {
-		return await fetchJson<TagCatalog>("/api/post/tags");
-	} catch {
-		return {
-			mainTags: [],
-			otherTags: [],
-		};
-	}
+	return res.data.posts.map(normalizePost);
 }

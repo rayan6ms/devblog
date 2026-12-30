@@ -1,6 +1,6 @@
 import { enMessages, type MessageDictionary } from "./en";
 
-export const jaMessages = {
+export const jaMessages: MessageDictionary = {
 	common: {
 		...enMessages.common,
 		home: "ホーム",
@@ -159,7 +159,7 @@ export const jaMessages = {
 			{
 				label: "どう作られているか",
 				title: "実用的なスタック",
-				text: "このサイトは Next.js、React、Tailwind CSS、Prisma、NextAuth、Phaser、そしていくつかの小さな補助ライブラリで組み立てています。保守しやすさを保ちつつ、見た目やインタラクションにも余白を残すのが狙いです。",
+				text: "このサイトは TanStack Start、React、Tailwind CSS、Go、PostgreSQL、そしていくつかの小さな補助ライブラリで組み立てています。高速で保守しやすく保ちつつ、見た目やインタラクションにも余白を残すのが狙いです。",
 			},
 			{
 				label: "ここにある他のもの",
@@ -342,6 +342,7 @@ export const jaMessages = {
 		noPostsFit: "この組み合わせに合う投稿はありません",
 		noPostsFitDescription:
 			"選択中のタグをひとつ外すか、もっと広いトピックに切り替えてみてください。",
+		viewsSuffix: (count: string) => `${count} 閲覧`,
 		filterPosts: "投稿を絞り込む",
 		findTopic: "トピックを探す",
 		filterDescription: (max: number) =>
@@ -742,4 +743,4 @@ export const jaMessages = {
 		newPasswordRequired: "新しいパスワードは必須です。",
 		confirmNewPasswordRequired: "新しいパスワードの確認を入力してください。",
 	},
-} as unknown as MessageDictionary;
+};

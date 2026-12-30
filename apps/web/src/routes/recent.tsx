@@ -6,13 +6,27 @@ import { getPostCatalogServerFn } from "@/lib/server-api";
 import RecentPageClient from "@/recent/RecentPageClient";
 
 export const Route = createFileRoute("/recent")({
+	validateSearch: (
+		search: Record<string, unknown>,
+	): { page?: number; lang?: string } => {
+		const rawPage = Number(search.page ?? 1);
+		const page =
+			Number.isFinite(rawPage) && rawPage > 0 ? Math.floor(rawPage) : 1;
+		const lang = typeof search.lang === "string" ? search.lang : undefined;
+		return {
+			...(page > 1 ? { page } : {}),
+			...(lang ? { lang } : {}),
+		};
+	},
+	loaderDeps: ({ search }) => ({
+		lang: search.lang,
+	}),
 	loader: async ({ context }) => {
 		const locale = context.locale ?? DEFAULT_LOCALE;
 		const catalog = await getPostCatalogServerFn({
 			data: { lang: locale, sort: "recent" },
 		});
 		const posts = catalog.posts;
-		const totalViews = posts.reduce((sum, post) => sum + post.views, 0);
 		const topicCounts = new Map<string, number>();
 
 		for (const post of posts.slice(0, 18)) {
@@ -24,7 +38,7 @@ export const Route = createFileRoute("/recent")({
 			.sort((a, b) => b.count - a.count || a.label.localeCompare(b.label))
 			.slice(0, 6);
 
-		return { locale, posts, recentTopics, totalViews };
+		return { locale, posts, recentTopics };
 	},
 	head: ({ loaderData }) => {
 		const locale = loaderData?.locale ?? DEFAULT_LOCALE;
@@ -40,12 +54,13 @@ export const Route = createFileRoute("/recent")({
 });
 
 function RecentPage() {
-	const { posts, recentTopics, totalViews } = Route.useLoaderData();
+	const { posts, recentTopics } = Route.useLoaderData();
+	const { page } = Route.useSearch();
 	return (
 		<RecentPageClient
 			allPosts={posts}
 			recentTopics={recentTopics}
-			totalViews={totalViews}
+			initialPage={page ?? 1}
 		/>
 	);
 }

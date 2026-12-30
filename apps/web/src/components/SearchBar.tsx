@@ -42,7 +42,7 @@ export default function SearchBar({
 	const searchInput = useRef<HTMLInputElement>(null);
 	const containerRef = useRef<HTMLFormElement>(null);
 	const listboxId = useId();
-	const { messages } = useI18n();
+	const { locale, messages } = useI18n();
 	const { push } = useLocaleNavigation();
 
 	const trimmedQuery = query.trim();
@@ -52,8 +52,8 @@ export default function SearchBar({
 	const shouldQuery = debouncedQuery.length >= 2 && !dismissedSuggestions;
 
 	const suggestionsQuery = useQuery({
-		queryKey: ["search-suggestions", debouncedQuery.toLowerCase()],
-		queryFn: ({ signal }) => getSearchSuggestions(debouncedQuery, signal),
+		queryKey: ["search-suggestions", locale, debouncedQuery.toLowerCase()],
+		queryFn: ({ signal }) => getSearchSuggestions(debouncedQuery, locale, signal),
 		enabled: shouldQuery,
 		staleTime: 60_000,
 	});

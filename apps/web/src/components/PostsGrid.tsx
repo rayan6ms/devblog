@@ -1,11 +1,9 @@
-"use client";
-
 import React from "react";
-import slugify from "slugify";
 import Image from "@/components/AppImage";
 import { useI18n } from "@/components/LocaleProvider";
 import LocalizedLink from "@/components/LocalizedLink";
 import { getIntlLocale } from "@/lib/i18n-shared";
+import { slugifyPostValue } from "@/lib/post-shared";
 import { getAuthorHref, getPostHref, type IPost } from "@/lib/posts-client";
 
 type Props = {
@@ -29,11 +27,11 @@ function highlight(text: string, term?: string) {
 	const parts = text.split(re);
 	let offset = 0;
 
-	return parts.map((part) => {
+	return parts.map((part, index) => {
 		const key = `${offset}-${part}`;
 		offset += part.length;
 
-		return re.test(part) ? (
+		return index % 2 === 1 ? (
 			<mark
 				key={key}
 				className="rounded-sm bg-purpleContrast/35 px-0.5 text-inherit"
@@ -54,6 +52,7 @@ export default function PostsGrid({ posts, heading, highlightTerm }: Props) {
 			day: "2-digit",
 			month: "short",
 			year: "numeric",
+			timeZone: "UTC",
 		});
 
 	const fullFormattedDate = (date: string) =>
@@ -62,6 +61,7 @@ export default function PostsGrid({ posts, heading, highlightTerm }: Props) {
 			day: "2-digit",
 			month: "long",
 			year: "numeric",
+			timeZone: "UTC",
 		});
 
 	return (
@@ -74,7 +74,7 @@ export default function PostsGrid({ posts, heading, highlightTerm }: Props) {
 
 			<div className="grid w-full grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
 				{posts.map((post) => {
-					const tagHref = `/tag?selected=${slugify(post.mainTag, { lower: true, strict: true })}`;
+					const tagHref = `/tag?selected=${slugifyPostValue(post.mainTag)}`;
 
 					return (
 						<article

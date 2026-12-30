@@ -24,6 +24,7 @@ export function sanitizeReturnTo(
 		!trimmed ||
 		!trimmed.startsWith("/") ||
 		trimmed.startsWith("//") ||
+		trimmed.includes("\\") ||
 		trimmed.includes("\r") ||
 		trimmed.includes("\n")
 	) {
@@ -134,7 +135,10 @@ export function useClientAuth(options?: {
 	}, [queryClient]);
 
 	const logout = useCallback(async () => {
-		await apiFetchJson("/api/auth/logout", { method: "POST" });
+		const res = await apiFetchJson("/api/auth/logout", { method: "POST" });
+		if (!res.ok) {
+			return;
+		}
 		queryClient.setQueryData<AuthSessionState>(
 			AUTH_SESSION_QUERY_KEY,
 			(prev) => ({
@@ -145,6 +149,7 @@ export function useClientAuth(options?: {
 			}),
 		);
 		queryClient.removeQueries({ queryKey: CURRENT_PROFILE_QUERY_KEY });
+		void queryClient.invalidateQueries({ queryKey: ["search-suggestions"] });
 	}, [queryClient]);
 
 	const sessionUser = sessionQuery.data?.user ?? null;

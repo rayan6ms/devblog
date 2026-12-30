@@ -1,6 +1,6 @@
 import { enMessages, type MessageDictionary } from "./en";
 
-export const deMessages = {
+export const deMessages: MessageDictionary = {
 	common: {
 		...enMessages.common,
 		home: "Startseite",
@@ -162,7 +162,7 @@ export const deMessages = {
 			{
 				label: "Wie er gebaut ist",
 				title: "Ein praktischer Stack",
-				text: "Die Seite ist mit Next.js, React, Tailwind CSS, Prisma, NextAuth, Phaser und einigen kleineren Hilfsbibliotheken gebaut. Sie soll einfach genug bleiben, um gut wartbar zu sein, und trotzdem Raum für visuelle und interaktive Arbeit lassen.",
+				text: "Die Seite ist mit TanStack Start, React, Tailwind CSS, Go, PostgreSQL und einigen kleineren Hilfsbibliotheken gebaut. Sie soll schnell und gut wartbar bleiben und trotzdem Raum für visuelle und interaktive Arbeit lassen.",
 			},
 			{
 				label: "Was es hier sonst gibt",
@@ -777,4 +777,4 @@ export const deMessages = {
 		newPasswordRequired: "Das neue Passwort ist erforderlich.",
 		confirmNewPasswordRequired: "Bitte bestätige dein neues Passwort.",
 	},
-} as unknown as MessageDictionary;
+};

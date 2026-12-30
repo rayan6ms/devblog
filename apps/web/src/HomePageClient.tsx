@@ -1,4 +1,3 @@
-import { useQuery } from "@tanstack/react-query";
 import { FaArrowRight } from "react-icons/fa6";
 import FirstSection from "@/components/FirstSection";
 import Footer from "@/components/Footer";
@@ -6,13 +5,12 @@ import { useI18n } from "@/components/LocaleProvider";
 import LocalizedLink from "@/components/LocalizedLink";
 import Main from "@/components/Main";
 import SecondSection from "@/components/SecondSection";
-import { useClientAuth } from "@/lib/auth-client";
 import type { IPost } from "@/lib/posts-client";
 
 export default function HomePageClient({
 	popularPosts,
-	recentPosts: initialRecentPosts,
-	recommendedPosts: initialRecommendedPosts,
+	recentPosts,
+	recommendedPosts,
 	trendingPosts,
 }: {
 	popularPosts: IPost[];
@@ -20,39 +18,7 @@ export default function HomePageClient({
 	recommendedPosts: IPost[];
 	trendingPosts: IPost[];
 }) {
-	const { locale, messages } = useI18n();
-	const { isAuthed } = useClientAuth();
-	const excludeIds = initialRecentPosts.map((post) => post.id).join(",");
-
-	const personalizedQuery = useQuery({
-		queryKey: ["home-personalized", locale, excludeIds],
-		queryFn: async () => {
-			const langQuery = encodeURIComponent(locale);
-			const [recentRes, recommendedRes] = await Promise.all([
-				fetch(`/api/post?sort=recent&page=1&limit=3&lang=${langQuery}`, {
-					credentials: "include",
-				}).then((res) =>
-					res.ok ? (res.json() as Promise<{ posts?: IPost[] }>) : null,
-				),
-				fetch(
-					`/api/post?sort=recommended&limit=5&lang=${langQuery}${excludeIds ? `&excludeIds=${encodeURIComponent(excludeIds)}` : ""}`,
-					{ credentials: "include" },
-				).then((res) =>
-					res.ok ? (res.json() as Promise<{ posts?: IPost[] }>) : null,
-				),
-			]);
-			return {
-				recent: recentRes?.posts ?? initialRecentPosts,
-				recommended: recommendedRes?.posts ?? initialRecommendedPosts,
-			};
-		},
-		enabled: isAuthed,
-		staleTime: 60_000,
-	});
-
-	const recentPosts = personalizedQuery.data?.recent ?? initialRecentPosts;
-	const recommendedPosts =
-		personalizedQuery.data?.recommended ?? initialRecommendedPosts;
+	const { messages } = useI18n();
 
 	return (
 		<>

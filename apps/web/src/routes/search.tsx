@@ -22,6 +22,7 @@ export const Route = createFileRoute("/search")({
 	loaderDeps: ({ search }) => ({
 		q: search.q,
 		page: search.page,
+		lang: search.lang,
 	}),
 	loader: async ({ context, deps }) => {
 		const locale = context.locale ?? DEFAULT_LOCALE;

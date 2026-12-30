@@ -1,27 +1,16 @@
-"use client";
-
-import { useEffect, useMemo, useState } from "react";
+import { useMemo } from "react";
 import { FaArrowLeft, FaArrowRight } from "react-icons/fa6";
-import slugify from "slugify";
 import Image from "@/components/AppImage";
 import Footer from "@/components/Footer";
 import { useI18n } from "@/components/LocaleProvider";
 import LocalizedLink from "@/components/LocalizedLink";
 import { useLocaleNavigation } from "@/hooks/useLocaleNavigation";
 import { getIntlLocale } from "@/lib/i18n-shared";
+import { slugifyPostValue } from "@/lib/post-shared";
 import { getAuthorHref, getPostHref, type IPost } from "@/lib/posts-client";
 
 const MAX_PAGE_BUTTONS = 5;
 const ITEMS_PER_PAGE = 12;
-
-function parsePageParam(value: string | null) {
-	const parsed = Number.parseInt(value || "1", 10);
-	return Number.isFinite(parsed) && parsed > 0 ? parsed : 1;
-}
-
-function normalizeValue(value: string) {
-	return slugify(value, { lower: true, strict: true });
-}
 
 function getPaginationRange(currentPage: number, totalPages: number) {
 	const half = Math.floor(MAX_PAGE_BUTTONS / 2);
@@ -101,6 +90,7 @@ function RecentPostCard({ post }: { post: IPost }) {
 				month: "short",
 				day: "numeric",
 				year: "numeric",
+				timeZone: "UTC",
 			}),
 		[locale],
 	);
@@ -115,16 +105,14 @@ function RecentPostCard({ post }: { post: IPost }) {
 					fill
 					src={post.image}
 					alt={post.imageAlt}
-					quality={90}
 					className="object-cover transition-transform duration-300 ease-out group-hover:scale-[1.03] motion-reduce:transition-none motion-reduce:group-hover:scale-100"
-					sizes="(max-width: 768px) 100vw, (max-width: 1280px) 50vw, 33vw"
 				/>
 			</LocalizedLink>
 
 			<div className="flex flex-1 flex-col p-4 sm:p-5">
 				<div className="flex items-center justify-between gap-2 text-xs text-zinc-500">
 					<LocalizedLink
-						href={`/tag?selected=${normalizeValue(post.mainTag)}`}
+						href={`/tag?selected=${slugifyPostValue(post.mainTag)}`}
 						className="font-semibold uppercase tracking-[0.14em] text-zinc-400 transition-colors hover:text-wheat"
 					>
 						{post.mainTag}
@@ -160,7 +148,7 @@ function RecentPostCard({ post }: { post: IPost }) {
 						{post.tags.slice(0, 4).map((tag) => (
 							<LocalizedLink
 								key={tag}
-								href={`/tag?selected=${normalizeValue(tag)}`}
+								href={`/tag?selected=${slugifyPostValue(tag)}`}
 								className="capitalize rounded-lg border border-zinc-800 bg-darkBg/80 px-2.5 py-0.5 text-[11px] text-zinc-400 transition-colors hover:border-zinc-600 hover:text-wheat"
 							>
 								{tag}
@@ -176,31 +164,17 @@ function RecentPostCard({ post }: { post: IPost }) {
 export default function RecentPageClient({
 	allPosts,
 	recentTopics,
+	initialPage = 1,
 }: {
 	allPosts: IPost[];
 	recentTopics: Array<{ count: number; label: string }>;
-	totalViews: number;
+	initialPage?: number;
 }) {
 	const { locale, messages } = useI18n();
-	const { localizeHref } = useLocaleNavigation();
+	const { push } = useLocaleNavigation();
 	const totalPosts = allPosts.length;
 	const totalPages = Math.max(1, Math.ceil(totalPosts / ITEMS_PER_PAGE));
-	const [currentPage, setCurrentPage] = useState(1);
-
-	useEffect(() => {
-		const syncFromUrl = () => {
-			const page = parsePageParam(
-				new URLSearchParams(window.location.search).get("page"),
-			);
-			setCurrentPage(Math.min(page, totalPages));
-		};
-
-		syncFromUrl();
-		window.addEventListener("popstate", syncFromUrl);
-		return () => window.removeEventListener("popstate", syncFromUrl);
-	}, [totalPages]);
-
-	const safeCurrentPage = Math.min(currentPage, totalPages);
+	const safeCurrentPage = Math.max(1, Math.min(initialPage, totalPages));
 	const startIndex = (safeCurrentPage - 1) * ITEMS_PER_PAGE;
 	const pagePosts = useMemo(
 		() => allPosts.slice(startIndex, startIndex + ITEMS_PER_PAGE),
@@ -217,6 +191,7 @@ export default function RecentPageClient({
 				month: "short",
 				day: "numeric",
 				year: "numeric",
+				timeZone: "UTC",
 			}),
 		[locale],
 	);
@@ -226,11 +201,7 @@ export default function RecentPageClient({
 			return;
 		}
 
-		setCurrentPage(page);
-		const nextHref = localizeHref(
-			page === 1 ? "/recent" : `/recent?page=${page}`,
-		);
-		window.history.pushState(null, "", nextHref);
+		push(page === 1 ? "/recent" : `/recent?page=${page}`);
 		window.scrollTo({ top: 0, behavior: "smooth" });
 	};
 
@@ -269,7 +240,7 @@ export default function RecentPageClient({
 							{recentTopics.map((topic) => (
 								<LocalizedLink
 									key={topic.label}
-									href={`/tag?selected=${normalizeValue(topic.label)}`}
+									href={`/tag?selected=${slugifyPostValue(topic.label)}`}
 									className="capitalize inline-flex items-center gap-1.5 rounded-xl border border-zinc-800 bg-lessDarkBg/90 px-3 py-1.5 text-xs font-medium text-zinc-300 transition-colors hover:border-zinc-600 hover:text-wheat"
 								>
 									<span>{topic.label}</span>
@@ -298,7 +269,7 @@ export default function RecentPageClient({
 							<div className="flex flex-col justify-center p-5 sm:p-7">
 								<div className="flex items-center gap-3 text-xs text-zinc-500">
 									<LocalizedLink
-										href={`/tag?selected=${normalizeValue(spotlightPost.mainTag)}`}
+										href={`/tag?selected=${slugifyPostValue(spotlightPost.mainTag)}`}
 										className="rounded-lg border border-purpleContrast/40 bg-purpleContrast/15 px-2.5 py-1 font-semibold uppercase tracking-[0.14em] text-wheat transition-colors hover:bg-purpleContrast/25"
 									>
 										{spotlightPost.mainTag}

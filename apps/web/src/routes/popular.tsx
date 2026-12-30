@@ -8,6 +8,9 @@ import { buildPageHead, SITE_DESCRIPTION } from "@/lib/seo";
 import { getPostCatalogServerFn } from "@/lib/server-api";
 
 export const Route = createFileRoute("/popular")({
+	loaderDeps: ({ search }) => ({
+		lang: typeof search.lang === "string" ? search.lang : undefined,
+	}),
 	loader: async ({ context }) => {
 		const locale = context.locale ?? DEFAULT_LOCALE;
 		const catalog = await getPostCatalogServerFn({

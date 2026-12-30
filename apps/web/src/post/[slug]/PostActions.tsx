@@ -1,8 +1,7 @@
-"use client";
-
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { FaBookmark, FaCheck, FaShareNodes } from "react-icons/fa6";
+import { apiFetchJson } from "@/api/client";
 import { useI18n } from "@/components/LocaleProvider";
 import {
 	CURRENT_PROFILE_QUERY_KEY,
@@ -30,9 +29,10 @@ export default function PostActions({
 	const queryClient = useQueryClient();
 	const [isLoginOpen, setIsLoginOpen] = useState(false);
 	const [copied, setCopied] = useState(false);
-	const [bookmarkOverride, setBookmarkOverride] = useState<boolean | null>(
-		null,
-	);
+	const [bookmarkState, setBookmarkState] = useState<{
+		bookmarked: boolean;
+		count: number;
+	} | null>(null);
 	const copyTimerRef = useRef<number | null>(null);
 
 	const profileBookmarked = Boolean(
@@ -41,12 +41,8 @@ export default function PostActions({
 				(item) => item.id === postId || item.slug === slug,
 			),
 	);
-	const isBookmarked = bookmarkOverride ?? profileBookmarked;
-	const bookmarkDelta =
-		bookmarkOverride === null
-			? 0
-			: Number(bookmarkOverride) - Number(profileBookmarked);
-	const bookmarkCount = Math.max(0, initialBookmarks + bookmarkDelta);
+	const isBookmarked = bookmarkState?.bookmarked ?? profileBookmarked;
+	const bookmarkCount = Math.max(0, bookmarkState?.count ?? initialBookmarks);
 
 	useEffect(() => {
 		return () => {
@@ -58,34 +54,44 @@ export default function PostActions({
 
 	const bookmarkMutation = useMutation({
 		mutationFn: async () => {
-			const response = await fetch(
-				`/api/post/${encodeURIComponent(slug)}/bookmark`,
-				{
-					method: "POST",
-					credentials: "include",
-				},
-			);
-			if (response.status === 401) {
+			const result = await apiFetchJson<{
+				bookmarked?: boolean;
+				bookmarks?: number;
+			}>(`/api/post/${encodeURIComponent(slug)}/bookmark`, {
+				method: "POST",
+			});
+			if (result.status === 401) {
 				throw new Error("UNAUTHORIZED");
 			}
-			if (!response.ok) {
-				throw new Error("FAILED");
+			if (!result.ok || !result.data) {
+				throw new Error(result.error || "FAILED");
 			}
-			return (await response.json()) as { bookmarked?: boolean };
+			return result.data;
 		},
 		onMutate: () => {
-			const previous = bookmarkOverride;
-			setBookmarkOverride(!isBookmarked);
+			const previous = bookmarkState;
+			const nextBookmarked = !isBookmarked;
+			const nextCount = Math.max(
+				0,
+				bookmarkCount + (nextBookmarked ? 1 : -1),
+			);
+			setBookmarkState({ bookmarked: nextBookmarked, count: nextCount });
 			return { previous };
 		},
 		onSuccess: (result) => {
-			setBookmarkOverride(Boolean(result.bookmarked));
+			setBookmarkState((prev) => ({
+				bookmarked: Boolean(result.bookmarked),
+				count:
+					typeof result.bookmarks === "number"
+						? result.bookmarks
+						: (prev?.count ?? initialBookmarks),
+			}));
 			void queryClient.invalidateQueries({
 				queryKey: CURRENT_PROFILE_QUERY_KEY,
 			});
 		},
 		onError: (err, _vars, ctx) => {
-			setBookmarkOverride(ctx?.previous ?? null);
+			setBookmarkState(ctx?.previous ?? null);
 			if (err instanceof Error && err.message === "UNAUTHORIZED") {
 				setIsLoginOpen(true);
 			}

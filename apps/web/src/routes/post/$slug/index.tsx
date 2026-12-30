@@ -20,6 +20,9 @@ import PostHeader from "@/post/[slug]/PostHeader";
 import ReadingProgressTracker from "@/post/[slug]/ReadingProgressTracker";
 
 export const Route = createFileRoute("/post/$slug/")({
+	loaderDeps: ({ search }) => ({
+		lang: typeof search.lang === "string" ? search.lang : undefined,
+	}),
 	loader: async ({ context, params }) => {
 		const locale = context.locale ?? DEFAULT_LOCALE;
 		const bundle = await getPostBundleServerFn({
@@ -59,6 +62,7 @@ function PostPage() {
 	const { locale, slug, bundle } = Route.useLoaderData();
 	const { messages } = useI18n();
 	const post = bundle.post as unknown as PostPageData;
+	const postTags = post.tags ?? [];
 	const relatedPosts = bundle.relatedPosts ?? [];
 	const comments = bundle.comments ?? [];
 
@@ -73,7 +77,7 @@ function PostPage() {
 		mainEntityOfPage: buildLocalizedUrl(`/post/${post.slug}`, locale),
 		url: buildLocalizedUrl(`/post/${post.slug}`, locale),
 		articleSection: post.mainTag,
-		keywords: [post.mainTag, ...post.tags],
+		keywords: [post.mainTag, ...postTags],
 		image: [resolveAbsoluteSeoImage(post.thumbnail)],
 		author: {
 			"@type": "Person",
@@ -91,7 +95,6 @@ function PostPage() {
 			<main id="main-content" className="min-h-screen overflow-x-clip bg-darkBg">
 				<script
 					type="application/ld+json"
-					// biome-ignore lint/security/noDangerouslySetInnerHtml: serialized JSON-LD with escaped angle brackets
 					dangerouslySetInnerHTML={{
 						__html: serializeJsonLd(articleJsonLd),
 					}}
@@ -99,6 +102,7 @@ function PostPage() {
 				<section className="mx-auto w-full max-w-[1440px] px-4 pb-10 pt-5 sm:px-6 sm:pt-6 lg:px-8">
 					<div className="grid grid-cols-1 gap-6">
 						<PostHeader
+							key={post.id}
 							post={post}
 							locale={locale as Locale}
 							editAction={
@@ -108,9 +112,17 @@ function PostPage() {
 
 						<div className="grid min-w-0 grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
 							<div className="min-w-0 w-full max-w-full rounded-[30px] border border-zinc-700/50 bg-lessDarkBg/90 px-4 py-6 shadow-xl shadow-zinc-950/20 sm:px-7 sm:py-7">
-								<ReadingProgressTracker postId={post.id} postSlug={post.slug} />
-								<PostBody html={bundle.renderedHtml} />
-								<CommentSection postId={post.id} initialComments={comments} />
+								<ReadingProgressTracker
+									key={`progress-${post.id}`}
+									postId={post.id}
+									postSlug={post.slug}
+								/>
+								<PostBody key={`body-${post.id}`} html={bundle.renderedHtml} />
+								<CommentSection
+									key={`comments-${post.id}`}
+									postId={post.id}
+									initialComments={comments}
+								/>
 							</div>
 
 							<aside className="grid min-w-0 grid-cols-1 gap-6 xl:self-start">

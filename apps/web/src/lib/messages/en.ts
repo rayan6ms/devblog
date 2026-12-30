@@ -150,7 +150,7 @@ export const enMessages = {
 			{
 				label: "How it is built",
 				title: "A practical stack",
-				text: "The site is built with Next.js, React, Tailwind CSS, Prisma, NextAuth, Phaser, and a few smaller supporting libraries. The goal is to keep it simple enough to maintain while still leaving room for visual and interactive work.",
+				text: "The site is built with TanStack Start, React, Tailwind CSS, Go, PostgreSQL, and a few smaller supporting libraries. The goal is to keep it fast and simple to maintain while still leaving room for visual and interactive work.",
 			},
 			{
 				label: "What else is here",
@@ -738,4 +738,14 @@ export const enMessages = {
 	},
 } as const;
 
-export type MessageDictionary = typeof enMessages;
+type WidenLiterals<T> = T extends string
+	? string
+	: T extends (...args: infer A) => infer R
+		? (...args: A) => R
+		: T extends readonly (infer U)[]
+			? readonly WidenLiterals<U>[]
+			: T extends object
+				? { readonly [K in keyof T]: WidenLiterals<T[K]> }
+				: T;
+
+export type MessageDictionary = WidenLiterals<typeof enMessages>;

@@ -1,14 +1,12 @@
-"use client";
-
-import { useCallback, useDeferredValue, useEffect, useMemo, useState } from "react";
+import { useDeferredValue, useMemo, useState } from "react";
 import { FaXmark } from "react-icons/fa6";
-import slugify from "slugify";
 import Image from "@/components/AppImage";
 import Footer from "@/components/Footer";
 import { useI18n } from "@/components/LocaleProvider";
 import LocalizedLink from "@/components/LocalizedLink";
 import { useLocaleNavigation } from "@/hooks/useLocaleNavigation";
 import { getIntlLocale } from "@/lib/i18n-shared";
+import { slugifyPostValue } from "@/lib/post-shared";
 import {
 	getAuthorHref,
 	getPostHref,
@@ -20,14 +18,10 @@ import Sidebar, { type TagOption } from "./Sidebar";
 
 const MAX_SELECTED_TAGS = 5;
 
-function normalizeTagValue(value: string) {
-	return slugify(value, { lower: true, strict: true });
-}
-
 function isValidTag(tag: string, allTags: string[]) {
-	const normalizedTag = normalizeTagValue(tag);
+	const normalizedTag = slugifyPostValue(tag);
 	return allTags.some(
-		(validTag) => normalizeTagValue(validTag) === normalizedTag,
+		(validTag) => slugifyPostValue(validTag) === normalizedTag,
 	);
 }
 
@@ -74,6 +68,7 @@ function TagPostCard({
 				month: "short",
 				day: "numeric",
 				year: "numeric",
+				timeZone: "UTC",
 			}),
 		[locale],
 	);
@@ -88,9 +83,7 @@ function TagPostCard({
 					fill
 					src={post.image}
 					alt={post.imageAlt}
-					quality={90}
 					className="object-cover transition-transform duration-300 ease-out group-hover:scale-[1.03] motion-reduce:transition-none motion-reduce:group-hover:scale-100"
-					sizes="(max-width: 768px) 100vw, (max-width: 1280px) 50vw, 33vw"
 				/>
 			</LocalizedLink>
 
@@ -151,14 +144,15 @@ function TagPostCard({
 export default function TagsPageClient({
 	allPosts,
 	tagCatalog,
+	selectedParam,
 }: {
 	allPosts: IPost[];
 	tagCatalog: TagCatalog;
+	selectedParam?: string;
 }) {
 	const { messages } = useI18n();
-	const { localizeHref } = useLocaleNavigation();
+	const { push } = useLocaleNavigation();
 	const [tagQuery, setTagQuery] = useState("");
-	const [selectedTags, setSelectedTags] = useState<string[]>([]);
 	const deferredTagQuery = useDeferredValue(tagQuery);
 	const mainTags = useMemo(
 		() => dedupeTagOptions(tagCatalog.mainTags),
@@ -174,35 +168,22 @@ export default function TagsPageClient({
 		[mainTags, otherTags],
 	);
 
-	const parseSelectedFromSearch = useCallback(
-		(search: string) => {
-			const selectedParam = new URLSearchParams(search).get("selected") || "";
-			const uniqueTags = new Set<string>();
-			return selectedParam
-				.split(",")
-				.map((tag) => normalizeTagValue(tag))
-				.filter((tag) => {
-					if (!tag || !isValidTag(tag, allTags) || uniqueTags.has(tag)) {
-						return false;
-					}
-
-					uniqueTags.add(tag);
-					return true;
-				})
-				.slice(0, MAX_SELECTED_TAGS);
-		},
-		[allTags],
-	);
-
-	useEffect(() => {
-		const syncFromUrl = () => {
-			setSelectedTags(parseSelectedFromSearch(window.location.search));
-		};
-
-		syncFromUrl();
-		window.addEventListener("popstate", syncFromUrl);
-		return () => window.removeEventListener("popstate", syncFromUrl);
-	}, [parseSelectedFromSearch]);
+	const selectedTags = useMemo(() => {
+		const raw = selectedParam || "";
+		if (!raw) return [];
+		const uniqueTags = new Set<string>();
+		return raw
+			.split(",")
+			.map((tag) => slugifyPostValue(tag))
+			.filter((tag) => {
+				if (!tag || !isValidTag(tag, allTags) || uniqueTags.has(tag)) {
+					return false;
+				}
+				uniqueTags.add(tag);
+				return true;
+			})
+			.slice(0, MAX_SELECTED_TAGS);
+	}, [allTags, selectedParam]);
 
 	const posts = useMemo(() => {
 		if (selectedTags.length === 0) {
@@ -210,8 +191,8 @@ export default function TagsPageClient({
 		}
 
 		return allPosts.filter((post) => {
-			const normalizedMainTag = normalizeTagValue(post.mainTag);
-			const normalizedPostTags = post.tags.map((tag) => normalizeTagValue(tag));
+			const normalizedMainTag = slugifyPostValue(post.mainTag);
+			const normalizedPostTags = post.tags.map((tag) => slugifyPostValue(tag));
 			return selectedTags.some(
 				(tagSlug) =>
 					tagSlug === normalizedMainTag || normalizedPostTags.includes(tagSlug),
@@ -220,15 +201,11 @@ export default function TagsPageClient({
 	}, [allPosts, selectedTags]);
 
 	const updateSelectedTags = (nextTags: string[]) => {
-		setSelectedTags(nextTags);
-		const nextHref = localizeHref(
-			nextTags.length > 0 ? `/tag?selected=${nextTags.join(",")}` : "/tag",
-		);
-		window.history.pushState(null, "", nextHref);
+		push(nextTags.length > 0 ? `/tag?selected=${nextTags.join(",")}` : "/tag");
 	};
 
 	const handleSelectTag = (tag: string) => {
-		const nextTag = normalizeTagValue(tag);
+		const nextTag = slugifyPostValue(tag);
 
 		if (!isValidTag(nextTag, allTags)) {
 			return;
@@ -251,7 +228,7 @@ export default function TagsPageClient({
 		updateSelectedTags(selectedTags.filter((tag) => tag !== tagToRemove));
 	};
 
-	const normalizedTagQuery = normalizeTagValue(deferredTagQuery);
+	const normalizedTagQuery = slugifyPostValue(deferredTagQuery);
 	const mainTagOptions = useMemo(
 		() => mainTags.filter((tag) => matchesTagSearch(tag, normalizedTagQuery)),
 		[mainTags, normalizedTagQuery],

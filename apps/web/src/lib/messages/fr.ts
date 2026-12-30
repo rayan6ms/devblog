@@ -1,6 +1,6 @@
 import { enMessages, type MessageDictionary } from "./en";
 
-export const frMessages = {
+export const frMessages: MessageDictionary = {
 	common: {
 		...enMessages.common,
 		home: "Accueil",
@@ -162,7 +162,7 @@ export const frMessages = {
 			{
 				label: "Comment il est construit",
 				title: "Une stack pratique",
-				text: "Le site est construit avec Next.js, React, Tailwind CSS, Prisma, NextAuth, Phaser et quelques petites bibliothèques d'appui. L'idée est de le garder assez simple à maintenir tout en laissant de la place au travail visuel et interactif.",
+				text: "Le site est construit avec TanStack Start, React, Tailwind CSS, Go, PostgreSQL et quelques petites bibliothèques d'appui. L'idée est de le garder rapide et simple à maintenir tout en laissant de la place au travail visuel et interactif.",
 			},
 			{
 				label: "Ce qu'on trouve aussi ici",
@@ -354,6 +354,7 @@ export const frMessages = {
 		noPostsFit: "Aucun article ne correspond à ces tags",
 		noPostsFitDescription:
 			"Essayez de retirer l'un des tags sélectionnés ou revenez à un sujet plus large.",
+		viewsSuffix: (count: string) => `${count} vues`,
 		filterPosts: "Filtrer les articles",
 		findTopic: "Trouver un sujet",
 		filterDescription: (max: number) =>
@@ -773,4 +774,4 @@ export const frMessages = {
 		confirmNewPasswordRequired:
 			"Veuillez confirmer votre nouveau mot de passe.",
 	},
-} as unknown as MessageDictionary;
+};

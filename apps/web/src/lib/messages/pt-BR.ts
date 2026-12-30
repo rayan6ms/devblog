@@ -1,6 +1,6 @@
 import type { MessageDictionary } from "./en";
 
-export const ptBrMessages = {
+export const ptBrMessages: MessageDictionary = {
 	common: {
 		home: "Início",
 		recent: "Recentes",
@@ -152,7 +152,7 @@ export const ptBrMessages = {
 			{
 				label: "Como ele é construído",
 				title: "Uma stack prática",
-				text: "O site é construído com Next.js, React, Tailwind CSS, Prisma, NextAuth, Phaser e algumas bibliotecas menores de apoio. A ideia é mantê-lo simples de cuidar, sem abrir mão do trabalho visual e interativo.",
+				text: "O site é construído com TanStack Start, React, Tailwind CSS, Go, PostgreSQL e algumas bibliotecas menores de apoio. A ideia é mantê-lo rápido e simples de cuidar, sem abrir mão do trabalho visual e interativo.",
 			},
 			{
 				label: "O que mais existe aqui",
@@ -751,4 +751,4 @@ export const ptBrMessages = {
 		newPasswordRequired: "A nova senha é obrigatória.",
 		confirmNewPasswordRequired: "Confirme sua nova senha.",
 	},
-} as unknown as MessageDictionary;
+};

@@ -1,6 +1,7 @@
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { FaSpinner } from "react-icons/fa6";
+import { apiFetchJson } from "@/api/client";
 import { useI18n } from "@/components/LocaleProvider";
 import { useClientAuth } from "@/lib/auth-client";
 import type { PostComment } from "@/lib/comments";
@@ -26,19 +27,17 @@ export default function CommentSection({
 
 	const commentMutation = useMutation({
 		mutationFn: async (text: string) => {
-			const response = await fetch("/api/comments", {
+			const result = await apiFetchJson<PostComment>("/api/comments", {
 				method: "POST",
-				headers: { "Content-Type": "application/json" },
-				credentials: "include",
 				body: JSON.stringify({ postId, text }),
 			});
-			if (response.status === 401) {
+			if (result.status === 401) {
 				throw new Error("UNAUTHORIZED");
 			}
-			if (!response.ok) {
-				throw new Error("FAILED");
+			if (!result.ok || !result.data) {
+				throw new Error(result.error || "FAILED");
 			}
-			return (await response.json()) as PostComment;
+			return result.data;
 		},
 		onSuccess: (comment) => {
 			setComments((current) => [comment, ...current]);
@@ -50,7 +49,11 @@ export default function CommentSection({
 				setIsLoginOpen(true);
 				return;
 			}
-			setSubmitError(messages.profile.loadError);
+			setSubmitError(
+				err instanceof Error && err.message !== "FAILED"
+					? err.message
+					: messages.profile.loadError,
+			);
 		},
 	});
 

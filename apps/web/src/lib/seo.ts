@@ -10,8 +10,7 @@ export const SITE_NAME = "DevBlog";
 export const SITE_DESCRIPTION =
 	"DevBlog is a personal software development blog with tutorials, opinions, frontend notes, and interactive side projects.";
 
-const DEFAULT_OG_IMAGE = "/opengraph-image";
-const DEFAULT_TWITTER_IMAGE = "/twitter-image";
+const DEFAULT_OG_IMAGE = "/og-image.png";
 
 function normalizeSiteUrl(value?: string | null) {
 	if (!value) {
@@ -39,7 +38,6 @@ export function getSiteUrl() {
 	}
 	return (
 		normalizeSiteUrl(process.env.SITE_URL) ||
-		normalizeSiteUrl(process.env.NEXT_PUBLIC_SITE_URL) ||
 		normalizeSiteUrl(process.env.VITE_SITE_URL) ||
 		normalizeSiteUrl(process.env.VERCEL_PROJECT_PRODUCTION_URL) ||
 		normalizeSiteUrl(process.env.VERCEL_URL) ||
@@ -108,9 +106,7 @@ export function buildPageHead({
 	keywords,
 }: PageHeadOptions) {
 	const fullTitle = title ? `${title} | ${SITE_NAME}` : SITE_NAME;
-	const absoluteImage = resolveAbsoluteSeoImage(
-		image || (type === "article" ? DEFAULT_TWITTER_IMAGE : DEFAULT_OG_IMAGE),
-	);
+	const absoluteImage = resolveAbsoluteSeoImage(image || DEFAULT_OG_IMAGE);
 	const canonicalUrl = buildLocalizedUrl(path, locale);
 
 	const meta = [
@@ -128,7 +124,7 @@ export function buildPageHead({
 		{ property: "og:title", content: title || SITE_NAME },
 		{ property: "og:description", content: description },
 		{ property: "og:url", content: canonicalUrl },
-		{ property: "og:locale", content: getIntlLocale(locale) },
+		{ property: "og:locale", content: getIntlLocale(locale).replace("-", "_") },
 		{ property: "og:image", content: absoluteImage },
 		{ name: "twitter:card", content: "summary_large_image" },
 		{ name: "twitter:title", content: title || SITE_NAME },

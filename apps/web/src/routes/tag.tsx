@@ -14,6 +14,9 @@ export const Route = createFileRoute("/tag")({
 			typeof search.selected === "string" ? search.selected : undefined,
 		lang: typeof search.lang === "string" ? search.lang : undefined,
 	}),
+	loaderDeps: ({ search }) => ({
+		lang: search.lang,
+	}),
 	loader: async ({ context }) => {
 		const locale = context.locale ?? DEFAULT_LOCALE;
 		const [catalog, tagCatalog] = await Promise.all([
@@ -37,5 +40,12 @@ export const Route = createFileRoute("/tag")({
 
 function TagsPage() {
 	const { posts, tagCatalog } = Route.useLoaderData();
-	return <TagsPageClient allPosts={posts} tagCatalog={tagCatalog} />;
+	const { selected } = Route.useSearch();
+	return (
+		<TagsPageClient
+			allPosts={posts}
+			tagCatalog={tagCatalog}
+			selectedParam={selected}
+		/>
+	);
 }

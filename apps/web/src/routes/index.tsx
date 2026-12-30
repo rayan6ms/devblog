@@ -6,6 +6,9 @@ import { buildPageHead, SITE_DESCRIPTION, SITE_NAME } from "@/lib/seo";
 import { getHomeCatalogsServerFn } from "@/lib/server-api";
 
 export const Route = createFileRoute("/")({
+	loaderDeps: ({ search }) => ({
+		lang: typeof search.lang === "string" ? search.lang : undefined,
+	}),
 	loader: async ({ context }) => {
 		const locale = context.locale ?? DEFAULT_LOCALE;
 		const catalogs = await getHomeCatalogsServerFn({ data: { lang: locale } });
