@@ -36,6 +36,8 @@ export const ruMessages = {
 		noDescriptionYet: "Описание профиля пока отсутствует.",
 		pauseAnimation: "Приостановить анимацию",
 		playAnimation: "Воспроизвести анимацию",
+		copyCode: "Копировать",
+		copied: "Скопировано",
 		percentComplete: (progress: number) => `${progress}% завершено`,
 	},
 	language: {

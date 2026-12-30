@@ -227,10 +227,40 @@ body:has([data-not-found-page]) [data-site-chrome] {
 	text-transform: uppercase;
 }
 
-.markdown-article .code-block__favicon {
-	height: 1.05rem;
-	width: 1.05rem;
-	border-radius: 0.3rem;
+.markdown-article .code-block__copy {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.4rem;
+	border: 1px solid rgba(248, 248, 242, 0.14);
+	border-radius: 0.65rem;
+	background: rgba(20, 23, 26, 0.65);
+	padding: 0.3rem 0.65rem;
+	color: #d4d4d8;
+	font-size: 0.72rem;
+	font-weight: 600;
+	line-height: 1;
+	cursor: pointer;
+	transition:
+		border-color 160ms ease,
+		background-color 160ms ease,
+		color 160ms ease;
+}
+
+.markdown-article .code-block__copy:hover {
+	border-color: rgba(161, 161, 170, 0.65);
+	background: rgba(34, 37, 44, 0.9);
+	color: #ede7da;
+}
+
+.markdown-article .code-block__copy[data-copied="true"] {
+	border-color: rgba(52, 211, 153, 0.5);
+	background: rgba(16, 185, 129, 0.14);
+	color: #a7f3d0;
+}
+
+.markdown-article .code-block__copy svg {
+	height: 0.8rem;
+	width: 0.8rem;
 	flex: none;
 }
 

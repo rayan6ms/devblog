@@ -36,6 +36,8 @@ export const esMessages = {
 		noDescriptionYet: "Todavía no hay descripción del perfil.",
 		pauseAnimation: "Pausar animación",
 		playAnimation: "Reproducir animación",
+		copyCode: "Copiar",
+		copied: "Copiado",
 		percentComplete: (progress: number) => `${progress}% completado`,
 	},
 	language: {

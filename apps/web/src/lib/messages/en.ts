@@ -34,6 +34,8 @@ export const enMessages = {
 		noDescriptionYet: "No profile description yet.",
 		pauseAnimation: "Pause animation",
 		playAnimation: "Play animation",
+		copyCode: "Copy",
+		copied: "Copied",
 		percentComplete: (progress: number) => `${progress}% complete`,
 	},
 	language: {

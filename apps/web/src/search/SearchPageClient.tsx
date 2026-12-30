@@ -3,6 +3,7 @@
 import { FaArrowLeft, FaArrowRight } from "react-icons/fa6";
 import Footer from "@/components/Footer";
 import { useI18n } from "@/components/LocaleProvider";
+import LocalizedLink from "@/components/LocalizedLink";
 import PostsGrid from "@/components/PostsGrid";
 import { useLocaleNavigation } from "@/hooks/useLocaleNavigation";
 import type { IPost } from "@/lib/posts-client";
@@ -79,13 +80,12 @@ export default function SearchPageClient({
 								<p className="mx-auto mt-3 max-w-xl text-sm leading-6 text-zinc-400">
 									{messages.search.noMatchDescription}
 								</p>
-								<button
-									type="button"
+								<LocalizedLink
+									href="/recent"
 									className="mt-5 inline-flex items-center justify-center rounded-xl border border-zinc-700 bg-greyBg/80 px-4 py-2.5 text-sm font-semibold text-zinc-100 transition-colors hover:border-zinc-500 hover:text-wheat"
-									onClick={() => push("/recent")}
 								>
 									{messages.search.seeRecentPosts}
-								</button>
+								</LocalizedLink>
 							</div>
 						) : (
 							<PostsGrid posts={posts} highlightTerm={q} />

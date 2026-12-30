@@ -36,6 +36,8 @@ export const jaMessages = {
 		noDescriptionYet: "プロフィール説明はまだありません。",
 		pauseAnimation: "アニメーションを一時停止",
 		playAnimation: "アニメーションを再生",
+		copyCode: "コピー",
+		copied: "コピー済み",
 		percentComplete: (progress: number) => `${progress}% 完了`,
 	},
 	language: {

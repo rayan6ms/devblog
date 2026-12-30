@@ -1,6 +1,13 @@
 /* eslint-disable @next/next/no-img-element */
-import { Children, isValidElement, type ReactNode } from "react";
-import { FaMagnifyingGlassPlus } from "react-icons/fa6";
+import {
+	Children,
+	isValidElement,
+	type ReactNode,
+	useEffect,
+	useRef,
+	useState,
+} from "react";
+import { FaCheck, FaCopy, FaMagnifyingGlassPlus } from "react-icons/fa6";
 import type { Components } from "react-markdown";
 import rehypeHighlight from "rehype-highlight";
 import remarkGfm from "remark-gfm";
@@ -107,6 +114,57 @@ function isImageOnlyParagraphNode(node?: MarkdownNode) {
 	return meaningfulChildren.every(isImageContentNode);
 }
 
+function extractTextContent(node: ReactNode): string {
+	if (typeof node === "string" || typeof node === "number") {
+		return String(node);
+	}
+	if (Array.isArray(node)) {
+		return node.map(extractTextContent).join("");
+	}
+	if (isValidElement<{ children?: ReactNode }>(node)) {
+		return extractTextContent(node.props.children);
+	}
+	return "";
+}
+
+function CodeBlockCopyButton({ codeText }: { codeText: string }) {
+	const [copied, setCopied] = useState(false);
+	const timerRef = useRef<number | null>(null);
+
+	useEffect(() => {
+		return () => {
+			if (timerRef.current) {
+				window.clearTimeout(timerRef.current);
+			}
+		};
+	}, []);
+
+	async function handleCopy() {
+		if (!codeText || !navigator.clipboard?.writeText) return;
+		try {
+			await navigator.clipboard.writeText(codeText);
+			setCopied(true);
+			if (timerRef.current) {
+				window.clearTimeout(timerRef.current);
+			}
+			timerRef.current = window.setTimeout(() => setCopied(false), 1600);
+		} catch {}
+	}
+
+	return (
+		<button
+			type="button"
+			onClick={() => void handleCopy()}
+			data-copied={copied ? "true" : undefined}
+			className="code-block__copy"
+			aria-label={copied ? "Copied" : "Copy code"}
+		>
+			{copied ? <FaCheck aria-hidden="true" /> : <FaCopy aria-hidden="true" />}
+			<span aria-live="polite">{copied ? "Copied" : "Copy"}</span>
+		</button>
+	);
+}
+
 export function createMarkdownComponents({
 	resolveImageSrc,
 	interactiveImages = false,
@@ -125,16 +183,12 @@ export function createMarkdownComponents({
 		},
 		pre({ node: _node, children, ...props }) {
 			const language = getCodeLanguage(children);
+			const codeText = extractTextContent(children);
 			return (
 				<div className="code-block" data-language={language || undefined}>
 					<div className="code-block__header">
 						<span className="code-block__language">{language || "code"}</span>
-						<img
-							src="/favicon.ico"
-							alt=""
-							aria-hidden="true"
-							className="code-block__favicon"
-						/>
+						<CodeBlockCopyButton codeText={codeText} />
 					</div>
 					<pre {...props} spellCheck="false">
 						{children}

@@ -1,9 +1,9 @@
 "use client";
 
 import { FaArrowRight } from "react-icons/fa6";
-import { useLocaleNavigation } from "@/hooks/useLocaleNavigation";
 import type { IPost } from "@/lib/posts-client";
 import { useI18n } from "./LocaleProvider";
+import LocalizedLink from "./LocalizedLink";
 import RecentItem from "./RecentItem";
 import TrendingItem from "./TrendingItem";
 
@@ -17,16 +17,6 @@ interface SecondSectionProps {
 
 export default function SecondSection({ posts }: SecondSectionProps) {
 	const { messages } = useI18n();
-	const { push } = useLocaleNavigation();
-
-	function handleRouteButtonClick(
-		e: React.MouseEvent<HTMLButtonElement, MouseEvent>,
-		path: string,
-	) {
-		e.preventDefault();
-		e.stopPropagation();
-		push(path);
-	}
 
 	const sections = [
 		{
@@ -104,14 +94,16 @@ export default function SecondSection({ posts }: SecondSectionProps) {
 							</div>
 						) : null}
 
-						<button
-							type="button"
-							onClick={(e) => handleRouteButtonClick(e, section.path)}
+						<LocalizedLink
+							href={section.path}
 							className="group mt-auto flex w-full items-center justify-between gap-2 rounded-xl border border-zinc-700/60 bg-lessDarkBg px-4 py-2.5 text-sm font-semibold text-zinc-300 transition-colors hover:border-zinc-500 hover:text-wheat"
 						>
 							<span>{messages.home.viewSection}</span>
-							<FaArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-1" />
-						</button>
+							<FaArrowRight
+								aria-hidden="true"
+								className="h-3.5 w-3.5 transition-transform group-hover:translate-x-1 motion-reduce:transition-none"
+							/>
+						</LocalizedLink>
 					</div>
 				);
 			})}

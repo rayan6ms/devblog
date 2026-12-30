@@ -113,7 +113,7 @@ function PostPage() {
 								<CommentSection postId={post.id} initialComments={comments} />
 							</div>
 
-							<aside className="grid min-w-0 grid-cols-1 gap-6 xl:sticky xl:top-28 xl:self-start">
+							<aside className="grid min-w-0 grid-cols-1 gap-6 xl:self-start">
 								<PostFooter post={post} locale={locale as Locale} />
 
 								{relatedPosts.length > 0 ? (

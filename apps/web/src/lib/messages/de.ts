@@ -36,6 +36,8 @@ export const deMessages = {
 		noDescriptionYet: "Noch keine Profilbeschreibung.",
 		pauseAnimation: "Animation pausieren",
 		playAnimation: "Animation abspielen",
+		copyCode: "Kopieren",
+		copied: "Kopiert",
 		percentComplete: (progress: number) => `${progress}% abgeschlossen`,
 	},
 	language: {

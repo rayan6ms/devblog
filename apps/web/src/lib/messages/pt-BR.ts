@@ -36,6 +36,8 @@ export const ptBrMessages = {
 		noDescriptionYet: "Ainda não há descrição de perfil.",
 		pauseAnimation: "Pausar animação",
 		playAnimation: "Reproduzir animação",
+		copyCode: "Copiar",
+		copied: "Copiado",
 		percentComplete: (progress: number) => `${progress}% concluído`,
 	},
 	language: {

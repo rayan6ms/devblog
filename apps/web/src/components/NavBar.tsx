@@ -257,7 +257,7 @@ export default function NavBar() {
 							</button>
 						) : null}
 
-						<LanguageSwitcher className="shrink-0" />
+						<LanguageSwitcher className="hidden shrink-0 lg:block" />
 					</div>
 				</div>
 

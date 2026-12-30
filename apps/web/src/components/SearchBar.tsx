@@ -30,6 +30,14 @@ export default function SearchBar({
 	const [query, setQuery] = useState("");
 	const [activeIndex, setActiveIndex] = useState(-1);
 	const [dismissedSuggestions, setDismissedSuggestions] = useState(false);
+	const [shortcutHint, setShortcutHint] = useState("Ctrl K");
+
+	useEffect(() => {
+		const isApple = /Mac|iPhone|iPad|iPod/i.test(navigator.platform || "");
+		if (isApple) {
+			setShortcutHint("⌘K");
+		}
+	}, []);
 
 	const searchInput = useRef<HTMLInputElement>(null);
 	const containerRef = useRef<HTMLFormElement>(null);
@@ -321,12 +329,22 @@ export default function SearchBar({
 						}`}
 						aria-label={messages.searchBar.ariaLabel}
 					/>
+					{searchExpanded && !trimmedQuery ? (
+						<kbd className="mr-1 hidden shrink-0 rounded-md border border-zinc-700/80 bg-darkBg/75 px-1.5 py-0.5 font-sans text-[10px] font-medium text-zinc-400 sm:inline-block">
+							{shortcutHint}
+						</kbd>
+					) : null}
 				</div>
 				<div className="flex h-full w-9 shrink-0 items-center justify-center">
 					<button
 						type="button"
 						onClick={handleButtonClick}
 						tabIndex={tabIndex}
+						title={
+							searchExpanded
+								? messages.common.search
+								: `${messages.searchBar.openSearch} (${shortcutHint})`
+						}
 						className="flex h-7 w-7 items-center justify-center rounded-lg text-zinc-300 transition-colors hover:text-wheat"
 						aria-label={
 							searchExpanded

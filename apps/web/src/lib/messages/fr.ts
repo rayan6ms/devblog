@@ -36,6 +36,8 @@ export const frMessages = {
 		noDescriptionYet: "Aucune description de profil pour le moment.",
 		pauseAnimation: "Mettre l'animation en pause",
 		playAnimation: "Lancer l'animation",
+		copyCode: "Copier",
+		copied: "Copié",
 		percentComplete: (progress: number) => `${progress}% terminé`,
 	},
 	language: {

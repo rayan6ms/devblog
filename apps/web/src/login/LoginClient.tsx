@@ -10,6 +10,7 @@ import {
 } from "react-icons/fa6";
 import { apiFetchJson } from "@/api/client";
 import { useI18n } from "@/components/LocaleProvider";
+import LocalizedLink from "@/components/LocalizedLink";
 import { useLocaleNavigation } from "@/hooks/useLocaleNavigation";
 import {
 	type AuthSessionState,
@@ -81,7 +82,7 @@ export default function LoginForm({ oauthError, returnTo }: LoginFormProps) {
 	const [showPassword, setShowPassword] = useState(false);
 	const [submissionError, setSubmissionError] = useState("");
 	const redirectedRef = useRef(false);
-	const { push, replace } = useLocaleNavigation();
+	const { replace } = useLocaleNavigation();
 	const { isAuthed, providers, setSession } = useClientAuth();
 	const safeReturnTo = useMemo(
 		() => sanitizeReturnTo(returnTo, "/profile/me"),
@@ -314,13 +315,12 @@ export default function LoginForm({ oauthError, returnTo }: LoginFormProps) {
 						</form.Subscribe>
 						<p className="text-center text-sm text-zinc-300">
 							{messages.login.noAccount}
-							<button
-								type="button"
+							<LocalizedLink
+								href={registerHref}
 								className="ml-1 underline underline-offset-4 transition-colors hover:text-wheat"
-								onClick={() => push(registerHref)}
 							>
 								{messages.login.register}
-							</button>
+							</LocalizedLink>
 						</p>
 					</div>
 				</form>

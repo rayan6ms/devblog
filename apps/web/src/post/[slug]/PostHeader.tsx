@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { FaBookmark, FaClock, FaEye } from "react-icons/fa6";
+import { FaClock, FaEye } from "react-icons/fa6";
 import { useI18n } from "@/components/LocaleProvider";
 import LocalizedLink from "@/components/LocalizedLink";
 import { getIntlLocale, getLocaleLabel, type Locale } from "@/lib/i18n-shared";
@@ -8,6 +8,7 @@ import {
 	type PostPageData,
 	slugifyPostValue,
 } from "@/lib/post-shared";
+import PostActions from "./PostActions";
 
 function formatViews(value: number) {
 	return value >= 1000 ? `${(value / 1000).toFixed(1)}k` : `${value}`;
@@ -104,61 +105,62 @@ export default function PostHeader({
 					{post.description}
 				</p>
 
-				<div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-zinc-400">
-					<LocalizedLink
-						href={`/profile/${post.author.slug}`}
-						className="inline-flex items-center gap-2.5 text-zinc-200 transition-colors hover:text-wheat"
-					>
-						{post.author.profilePicture ? (
-							<img
-								src={post.author.profilePicture}
-								alt={post.author.name}
-								loading="lazy"
-								decoding="async"
-								className="h-7 w-7 rounded-full border border-zinc-700 object-cover"
-							/>
-						) : (
-							<span className="flex h-7 w-7 items-center justify-center rounded-full border border-zinc-700 bg-greyBg text-[11px] font-semibold text-wheat">
-								{getInitials(post.author.name)}
-							</span>
-						)}
-						<span className="font-semibold">{post.author.name}</span>
-					</LocalizedLink>
+				<div className="mt-5 flex flex-wrap items-center justify-between gap-4">
+					<div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-zinc-400">
+						<LocalizedLink
+							href={`/profile/${post.author.slug}`}
+							className="inline-flex items-center gap-2.5 text-zinc-200 transition-colors hover:text-wheat"
+						>
+							{post.author.profilePicture ? (
+								<img
+									src={post.author.profilePicture}
+									alt={post.author.name}
+									loading="lazy"
+									decoding="async"
+									className="h-7 w-7 rounded-full border border-zinc-700 object-cover"
+								/>
+							) : (
+								<span className="flex h-7 w-7 items-center justify-center rounded-full border border-zinc-700 bg-greyBg text-[11px] font-semibold text-wheat">
+									{getInitials(post.author.name)}
+								</span>
+							)}
+							<span className="font-semibold">{post.author.name}</span>
+						</LocalizedLink>
 
-					<span className="h-1 w-1 rounded-full bg-zinc-700" aria-hidden="true" />
-					<time dateTime={post.postedAt}>{formattedDate}</time>
+						<span className="h-1 w-1 rounded-full bg-zinc-700" aria-hidden="true" />
+						<time dateTime={post.postedAt}>{formattedDate}</time>
 
-					{showEditedDate && post.lastEditedAt ? (
-						<>
-							<span
-								className="h-1 w-1 rounded-full bg-zinc-700"
-								aria-hidden="true"
-							/>
-							<span>
-								{messages.common.edited}{" "}
-								<time dateTime={post.lastEditedAt}>{formattedEditedDate}</time>
-							</span>
-						</>
-					) : null}
+						{showEditedDate && post.lastEditedAt ? (
+							<>
+								<span
+									className="h-1 w-1 rounded-full bg-zinc-700"
+									aria-hidden="true"
+								/>
+								<span>
+									{messages.common.edited}{" "}
+									<time dateTime={post.lastEditedAt}>{formattedEditedDate}</time>
+								</span>
+							</>
+						) : null}
 
-					<span className="h-1 w-1 rounded-full bg-zinc-700" aria-hidden="true" />
-					<span className="inline-flex items-center gap-1.5">
-						<FaClock className="h-3.5 w-3.5 text-zinc-500" aria-hidden="true" />
-						{readTime} {messages.common.minutesShort}
-					</span>
+						<span className="h-1 w-1 rounded-full bg-zinc-700" aria-hidden="true" />
+						<span className="inline-flex items-center gap-1.5 tabular-nums">
+							<FaClock className="h-3.5 w-3.5 text-zinc-500" aria-hidden="true" />
+							{readTime} {messages.common.minutesShort}
+						</span>
 
-					<span className="inline-flex items-center gap-1.5">
-						<FaEye className="h-3.5 w-3.5 text-zinc-500" aria-hidden="true" />
-						{formatViews(post.views)}
-					</span>
+						<span className="inline-flex items-center gap-1.5 tabular-nums">
+							<FaEye className="h-3.5 w-3.5 text-zinc-500" aria-hidden="true" />
+							{formatViews(post.views)}
+						</span>
+					</div>
 
-					<span className="inline-flex items-center gap-1.5">
-						<FaBookmark
-							className="h-3 w-3 text-zinc-500"
-							aria-hidden="true"
-						/>
-						{formatViews(post.bookmarks)}
-					</span>
+					<PostActions
+						postId={post.id}
+						slug={post.slug}
+						title={post.title}
+						initialBookmarks={post.bookmarks}
+					/>
 				</div>
 			</div>
 
