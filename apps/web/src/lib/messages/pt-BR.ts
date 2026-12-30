@@ -66,7 +66,9 @@ export const ptBrMessages = {
 	popover: {
 		aria: "Ações do post",
 		save: "Salvar nos favoritos",
+		saved: "Salvo nos favoritos",
 		share: "Compartilhar",
+		linkCopied: "Link copiado",
 		moreLikeThis: "Mais posts como este",
 		lessLikeThis: "Menos posts como este",
 	},
@@ -463,6 +465,9 @@ export const ptBrMessages = {
 		confirmNewPassword: "Confirmar nova senha",
 		save: "Salvar perfil",
 		saving: "Salvando...",
+		discardTitle: "Descartar alterações não salvas?",
+		keepEditing: "Continuar editando",
+		discardChanges: "Descartar",
 	},
 	profileValidation: {
 		nameRequired: "Nome é obrigatório.",

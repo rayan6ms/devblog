@@ -65,7 +65,9 @@ export const enMessages = {
 	popover: {
 		aria: "Post actions",
 		save: "Save to bookmarks",
+		saved: "Saved in bookmarks",
 		share: "Share",
+		linkCopied: "Link copied",
 		moreLikeThis: "More posts like this",
 		lessLikeThis: "Fewer posts like this",
 	},
@@ -457,6 +459,9 @@ export const enMessages = {
 		confirmNewPassword: "Confirm new password",
 		save: "Save profile",
 		saving: "Saving...",
+		discardTitle: "Discard unsaved changes?",
+		keepEditing: "Keep editing",
+		discardChanges: "Discard",
 	},
 	profileValidation: {
 		nameRequired: "Name is required.",

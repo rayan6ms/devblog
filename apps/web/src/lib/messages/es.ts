@@ -66,7 +66,9 @@ export const esMessages = {
 	popover: {
 		aria: "Acciones de la publicación",
 		save: "Guardar en marcadores",
+		saved: "Guardado en marcadores",
 		share: "Compartir",
+		linkCopied: "Enlace copiado",
 		moreLikeThis: "Más publicaciones como esta",
 		lessLikeThis: "Menos publicaciones como esta",
 	},
@@ -465,6 +467,9 @@ export const esMessages = {
 		confirmNewPassword: "Confirmar nueva contraseña",
 		save: "Guardar perfil",
 		saving: "Guardando...",
+		discardTitle: "¿Descartar cambios sin guardar?",
+		keepEditing: "Seguir editando",
+		discardChanges: "Descartar",
 	},
 	profileValidation: {
 		nameRequired: "El nombre es obligatorio.",

@@ -363,6 +363,62 @@ dialog::backdrop {
 	overscroll-behavior: contain;
 }
 
+.site-modal-dialog {
+	margin: auto;
+	padding: 0;
+	border: 0;
+	background: transparent;
+	color: rgb(var(--foreground-rgb));
+	max-width: calc(100dvw - 1.5rem);
+	max-height: calc(100dvh - 1.5rem);
+	width: 100%;
+	overflow: visible;
+	opacity: 0;
+	transition-property: opacity, transform, display, overlay;
+	transition-duration: 0.22s;
+	transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+	transition-behavior: allow-discrete;
+
+	@media (prefers-reduced-motion: no-preference) {
+		transform: translateY(8px) scale(0.97);
+	}
+}
+
+.site-modal-dialog::backdrop {
+	background-color: rgba(8, 10, 14, 0);
+	backdrop-filter: blur(0px);
+	transition-property: background-color, backdrop-filter, display, overlay;
+	transition-duration: 0.22s;
+	transition-timing-function: ease-out;
+	transition-behavior: allow-discrete;
+}
+
+.site-modal-dialog[open]:where(:not([data-closing])) {
+	opacity: 1;
+
+	@starting-style {
+		opacity: 0;
+	}
+
+	@media (prefers-reduced-motion: no-preference) {
+		transform: translateY(0) scale(1);
+
+		@starting-style {
+			transform: translateY(8px) scale(0.97);
+		}
+	}
+
+	&::backdrop {
+		background-color: rgba(8, 10, 14, 0.72);
+		backdrop-filter: blur(6px);
+
+		@starting-style {
+			background-color: rgba(8, 10, 14, 0);
+			backdrop-filter: blur(0px);
+		}
+	}
+}
+
 .post-gallery-dialog {
 	margin: auto;
 	padding: 0;
@@ -371,9 +427,23 @@ dialog::backdrop {
 	max-height: calc(100dvh - 1.5rem);
 	width: 100%;
 	overflow: hidden;
+	opacity: 0;
+	transition-property: opacity, transform, display, overlay;
+	transition-duration: 0.22s;
+	transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+	transition-behavior: allow-discrete;
+
+	@media (prefers-reduced-motion: no-preference) {
+		transform: scale(0.97);
+	}
 }
 
 @media (min-width: 640px) {
+	.site-modal-dialog {
+		max-width: calc(100dvw - 2rem);
+		max-height: calc(100dvh - 2rem);
+	}
+
 	.post-gallery-dialog {
 		max-width: min(80rem, calc(100dvw - 3rem));
 		max-height: calc(100dvh - 3rem);
@@ -383,11 +453,47 @@ dialog::backdrop {
 .post-gallery-dialog[open] {
 	display: flex;
 	flex-direction: column;
+	opacity: 1;
+
+	@starting-style {
+		opacity: 0;
+	}
+
+	@media (prefers-reduced-motion: no-preference) {
+		transform: scale(1);
+
+		@starting-style {
+			transform: scale(0.97);
+		}
+	}
 }
 
 .post-gallery-dialog::backdrop {
-	background: rgba(14, 17, 26, 0.8);
+	background-color: rgba(14, 17, 26, 0);
+	backdrop-filter: blur(0px);
+	transition-property: background-color, backdrop-filter, display, overlay;
+	transition-duration: 0.22s;
+	transition-timing-function: ease-out;
+	transition-behavior: allow-discrete;
+}
+
+.post-gallery-dialog[open]::backdrop {
+	background-color: rgba(14, 17, 26, 0.8);
 	backdrop-filter: blur(6px);
+
+	@starting-style {
+		background-color: rgba(14, 17, 26, 0);
+		backdrop-filter: blur(0px);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.site-modal-dialog,
+	.site-modal-dialog::backdrop,
+	.post-gallery-dialog,
+	.post-gallery-dialog::backdrop {
+		transition-duration: 0.1s;
+	}
 }
 
 /* Native swipeable navigation drawer (<dialog> + CSS scroll-snap + scroll-driven backdrop) */

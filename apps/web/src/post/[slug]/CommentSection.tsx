@@ -1,5 +1,6 @@
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
+import { FaSpinner } from "react-icons/fa6";
 import { useI18n } from "@/components/LocaleProvider";
 import { useClientAuth } from "@/lib/auth-client";
 import type { PostComment } from "@/lib/comments";
@@ -113,16 +114,26 @@ export default function CommentSection({
 							type="button"
 							onClick={handleComment}
 							disabled={isSubmitting || !draft.trim()}
-							className="rounded-full bg-purpleContrast/80 px-4 py-2 text-sm font-semibold text-gray-100 transition-colors hover:bg-purpleContrast"
+							className="inline-flex items-center gap-2 rounded-full bg-purpleContrast px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-purpleContrast/90 disabled:cursor-not-allowed disabled:opacity-50"
 						>
-							{messages.post.comment}
+							{isSubmitting ? (
+								<FaSpinner
+									aria-hidden="true"
+									className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none"
+								/>
+							) : null}
+							<span>
+								{isSubmitting ? messages.post.submitting : messages.post.comment}
+							</span>
 						</button>
 					</div>
 				</div>
 			</div>
 
 			{submitError ? (
-				<p className="mb-4 text-sm text-rose-300">{submitError}</p>
+				<p role="alert" className="mb-4 text-sm text-rose-300">
+					{submitError}
+				</p>
 			) : null}
 
 			{comments.map((comment) => (

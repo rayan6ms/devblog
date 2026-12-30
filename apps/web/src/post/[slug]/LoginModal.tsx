@@ -1,7 +1,10 @@
 "use client";
 
+import { useId } from "react";
 import { FaXmark } from "react-icons/fa6";
 import { useI18n } from "@/components/LocaleProvider";
+import LocalizedLink from "@/components/LocalizedLink";
+import ModalDialog from "@/components/ModalDialog";
 import { useLocaleNavigation } from "@/hooks/useLocaleNavigation";
 
 interface LoginModalProps {
@@ -11,9 +14,8 @@ interface LoginModalProps {
 
 function LoginModal({ isOpen, onClose }: LoginModalProps) {
 	const { messages } = useI18n();
-	const { pathname, push } = useLocaleNavigation();
-
-	if (!isOpen) return null;
+	const { pathname } = useLocaleNavigation();
+	const titleId = useId();
 
 	const returnQuery =
 		pathname && pathname !== "/login" && pathname !== "/register"
@@ -21,63 +23,59 @@ function LoginModal({ isOpen, onClose }: LoginModalProps) {
 			: "";
 
 	return (
-		<div className="fixed inset-0 z-50 overflow-y-auto bg-gray-900/50 p-4">
-			<button
-				type="button"
-				className="fixed inset-0"
-				aria-label={messages.common.close}
-				onClick={onClose}
-			/>
-			<div className="relative flex min-h-full items-start justify-center sm:items-center">
-				<div
-					role="dialog"
-					aria-modal="true"
-					aria-labelledby="login-modal-title"
-					className="relative w-11/12 rounded-lg border border-zinc-700/50 bg-darkBg p-10 shadow-md shadow-zinc-900 md:w-[50%] lg:w-[40%] max-h-[calc(100dvh-2rem)] overflow-y-auto"
-				>
-					<div className="flex justify-between items-center">
+		<ModalDialog
+			isOpen={isOpen}
+			onClose={onClose}
+			ariaLabelledBy={titleId}
+			className="max-w-md"
+		>
+			<div className="relative flex max-h-[calc(100dvh-2rem)] flex-col overflow-y-auto rounded-[24px] border border-zinc-700/60 bg-lessDarkBg/98 p-6 shadow-2xl shadow-black/50 sm:p-7">
+				<div className="flex items-start justify-between gap-4">
+					<div>
+						<p className="font-somerton text-3xl leading-none text-wheat">
+							devblog
+						</p>
 						<h2
-							id="login-modal-title"
-							className="text-xl font-bold mb-3 text-purpleContrast"
+							id={titleId}
+							className="mt-3 text-lg font-semibold text-zinc-100"
 						>
 							{messages.post.loginModalTitle}
 						</h2>
-						<button type="button" onClick={onClose}>
-							<FaXmark className="w-8 h-8 p-1 text-wheat hover:text-purpleContrast hover:bg-gray-700/50 rounded-xl transition-colors ease-in-out duration-200" />
-						</button>
-					</div>
-					<div className="border-b border-zinc-400 my-3" />
-					<h1 className="text-6xl font-somerton ml-2 mb-3">devblog</h1>
-					<p className="text-gray mb-8">
-						{messages.post.loginModalDescription}
-					</p>
-					<div className="flex flex-col justify-center items-center gap-4">
-						<button
-							type="button"
-							onClick={() => push(`/login${returnQuery}`)}
-							className="bg-purpleContrast/80 hover:bg-purpleContrast hover:brightness-110 text-gray-100 p-2 rounded-md w-5/6 transition duration-300 hover:bg-slate"
-						>
-							{messages.common.login}
-						</button>
-						<button
-							type="button"
-							onClick={() => push(`/register${returnQuery}`)}
-							className="bg-lessDarkBg hover:brightness-125 text-gray-100 p-2 rounded-md w-5/6 transition duration-300 hover:bg-slate"
-						>
-							{messages.register.title}
-						</button>
 					</div>
 					<button
 						type="button"
 						onClick={onClose}
-						className="absolute top-2 right-2 text-gray-100"
+						// biome-ignore lint/a11y/noAutofocus: native modal dialog initial focus on dismiss control
+						autoFocus
 						aria-label={messages.common.close}
+						className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-zinc-700/60 bg-darkBg/60 text-zinc-300 transition-colors hover:border-zinc-500/80 hover:bg-greyBg hover:text-wheat"
 					>
-						&times;
+						<FaXmark className="h-4 w-4" aria-hidden="true" />
 					</button>
 				</div>
+
+				<p className="mt-2 text-sm leading-6 text-zinc-400">
+					{messages.post.loginModalDescription}
+				</p>
+
+				<div className="mt-6 flex flex-col gap-3">
+					<LocalizedLink
+						href={`/login${returnQuery}`}
+						onClick={onClose}
+						className="inline-flex w-full items-center justify-center rounded-xl bg-purpleContrast px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-purpleContrast/90"
+					>
+						{messages.common.login}
+					</LocalizedLink>
+					<LocalizedLink
+						href={`/register${returnQuery}`}
+						onClick={onClose}
+						className="inline-flex w-full items-center justify-center rounded-xl border border-zinc-700/70 bg-greyBg/80 px-4 py-2.5 text-sm font-semibold text-wheat transition-colors hover:border-zinc-500/80 hover:bg-greyBg"
+					>
+						{messages.register.title}
+					</LocalizedLink>
+				</div>
 			</div>
-		</div>
+		</ModalDialog>
 	);
 }
 

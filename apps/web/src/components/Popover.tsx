@@ -1,7 +1,11 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState } from "react";
-import type { IconType } from "react-icons";
-import { FaBookmark, FaEllipsisVertical, FaShareNodes } from "react-icons/fa6";
+import {
+	FaBookmark,
+	FaCheck,
+	FaEllipsisVertical,
+	FaShareNodes,
+} from "react-icons/fa6";
 import { useLocaleNavigation } from "@/hooks/useLocaleNavigation";
 import {
 	CURRENT_PROFILE_QUERY_KEY,
@@ -27,6 +31,9 @@ export default function Popover({
 	const queryClient = useQueryClient();
 	const [isOpen, setIsOpen] = useState(false);
 	const [isBookmarked, setIsBookmarked] = useState(Boolean(post.isBookmarked));
+	const [copied, setCopied] = useState(false);
+	const copyTimerRef = useRef<number | null>(null);
+
 	const bookmarkMutation = useMutation({
 		mutationFn: async () => {
 			const response = await fetch(
@@ -73,6 +80,14 @@ export default function Popover({
 	const baseBgClass =
 		hoverBg === "[#34373d]" ? "bg-[#34373d]/80" : "bg-lessDarkBg/85";
 
+	useEffect(() => {
+		return () => {
+			if (copyTimerRef.current) {
+				window.clearTimeout(copyTimerRef.current);
+			}
+		};
+	}, []);
+
 	function handleMenuClick(e: React.MouseEvent<HTMLButtonElement, MouseEvent>) {
 		e.preventDefault();
 		e.stopPropagation();
@@ -107,30 +122,25 @@ export default function Popover({
 					title: post.title,
 					url: shareUrl,
 				});
-			} else if (navigator.clipboard?.writeText) {
+				setIsOpen(false);
+				return;
+			}
+			if (navigator.clipboard?.writeText) {
 				await navigator.clipboard.writeText(shareUrl);
+				setCopied(true);
+				if (copyTimerRef.current) {
+					window.clearTimeout(copyTimerRef.current);
+				}
+				copyTimerRef.current = window.setTimeout(() => {
+					setCopied(false);
+					setIsOpen(false);
+				}, 1100);
+				return;
 			}
 		} catch {}
 
 		setIsOpen(false);
 	}
-
-	const buttonProperties: {
-		icon: IconType;
-		text: string;
-		onClick: (e: React.MouseEvent<HTMLButtonElement>) => void;
-	}[] = [
-		{
-			icon: FaBookmark,
-			text: messages.popover.save,
-			onClick: handleBookmark,
-		},
-		{
-			icon: FaShareNodes,
-			text: messages.popover.share,
-			onClick: handleShare,
-		},
-	];
 
 	useEffect(() => {
 		const handleClickOutside = (e: MouseEvent) => {
@@ -191,31 +201,53 @@ export default function Popover({
 						<div className="absolute left-0 top-16 h-24 w-24 rounded-full bg-wheat/5 blur-3xl" />
 					</div>
 					<div className="relative space-y-1 p-2">
-						{buttonProperties.map((button) => {
-							const Icon = button.icon;
-							return (
-								<button
-									key={button.text}
-									type="button"
-									className="flex w-full items-center gap-2 rounded-2xl border border-transparent px-2.5 py-2 text-left transition-all duration-200 hover:border-zinc-600/70 hover:bg-greyBg/85 focus-visible:border-zinc-500/80 focus-visible:bg-greyBg/85 focus-visible:outline-none"
-									role="menuitem"
-									onClick={button.onClick}
-								>
-									<span
-										className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-zinc-700/70 bg-darkBg/80 text-zinc-200 ${
-											button.icon === FaBookmark && isBookmarked
-												? "border-purpleContrast/60 text-purpleContrast"
-												: ""
-										}`}
-									>
-										<Icon className="shrink-0" />
-									</span>
-									<span className="min-w-0 text-sm font-medium text-wheat">
-										{button.text}
-									</span>
-								</button>
-							);
-						})}
+						<button
+							type="button"
+							role="menuitemcheckbox"
+							aria-checked={isBookmarked}
+							onClick={handleBookmark}
+							className="flex w-full items-center gap-2 rounded-2xl border border-transparent px-2.5 py-2 text-left transition-colors duration-200 hover:border-zinc-600/70 hover:bg-greyBg/85 focus-visible:border-zinc-500/80 focus-visible:bg-greyBg/85 focus-visible:outline-none"
+						>
+							<span
+								className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-zinc-700/70 bg-darkBg/80 text-zinc-200 ${
+									isBookmarked
+										? "border-purpleContrast/60 text-purpleContrast"
+										: ""
+								}`}
+							>
+								<FaBookmark aria-hidden="true" className="shrink-0" />
+							</span>
+							<span className="min-w-0 text-sm font-medium text-wheat">
+								{isBookmarked ? messages.popover.saved : messages.popover.save}
+							</span>
+						</button>
+
+						<button
+							type="button"
+							role="menuitem"
+							onClick={handleShare}
+							className="flex w-full items-center gap-2 rounded-2xl border border-transparent px-2.5 py-2 text-left transition-colors duration-200 hover:border-zinc-600/70 hover:bg-greyBg/85 focus-visible:border-zinc-500/80 focus-visible:bg-greyBg/85 focus-visible:outline-none"
+						>
+							<span
+								className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-zinc-700/70 bg-darkBg/80 ${
+									copied
+										? "border-emerald-400/50 text-emerald-300"
+										: "text-zinc-200"
+								}`}
+							>
+								{copied ? (
+									<FaCheck aria-hidden="true" className="shrink-0" />
+								) : (
+									<FaShareNodes aria-hidden="true" className="shrink-0" />
+								)}
+							</span>
+							<span
+								aria-live="polite"
+								className="min-w-0 text-sm font-medium text-wheat"
+							>
+								{copied ? messages.popover.linkCopied : messages.popover.share}
+							</span>
+						</button>
 					</div>
 				</div>
 			)}

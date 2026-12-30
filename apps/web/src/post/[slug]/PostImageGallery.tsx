@@ -468,7 +468,7 @@ export default function PostImageGallery({
 				{...closedByAttr}
 				aria-labelledby={titleId}
 				onClose={handleDialogClose}
-				className="post-gallery-dialog rounded-[28px] border border-zinc-700/60 bg-lessDarkBg/95 text-gray shadow-2xl shadow-zinc-950/60 backdrop-blur-md"
+				className="post-gallery-dialog rounded-[28px] border border-zinc-700/60 bg-lessDarkBg/95 shadow-2xl shadow-zinc-950/60 backdrop-blur-md"
 			>
 				{open && currentImage ? (
 					<div className="flex max-h-[calc(100dvh-1.5rem)] w-full flex-col overflow-y-auto sm:max-h-[calc(100dvh-3rem)]">
@@ -478,12 +478,12 @@ export default function PostImageGallery({
 									<p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-zinc-400">
 										{messages.post.galleryLabel}
 									</p>
-									<h1
+									<h2
 										id={titleId}
 										className="mt-0.5 text-lg font-somerton uppercase tracking-wide text-wheat sm:text-xl"
 									>
 										{messages.post.galleryImageCounter(safeIndex + 1, total)}
-									</h1>
+									</h2>
 								</div>
 
 								<div className="flex flex-wrap items-center gap-2">

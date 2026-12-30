@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useState } from "react";
 import { useI18n } from "@/components/LocaleProvider";
+import ModalDialog from "@/components/ModalDialog";
 import { buildLetterAvatar } from "@/lib/avatar";
 import {
 	hostOkFor,
@@ -47,22 +48,66 @@ export default function ProfileEditModal({
 	initialUser,
 	onSave,
 }: Props) {
-	if (!isOpen) return null;
+	const titleId = useId();
+	const [isDirty, setIsDirty] = useState(false);
+	const [confirmDiscard, setConfirmDiscard] = useState(false);
+
+	const handleRequestClose = useCallback(() => {
+		if (isDirty) {
+			setConfirmDiscard(true);
+			return;
+		}
+		setConfirmDiscard(false);
+		onClose();
+	}, [isDirty, onClose]);
+
+	const handleForceClose = useCallback(() => {
+		setConfirmDiscard(false);
+		setIsDirty(false);
+		onClose();
+	}, [onClose]);
 
 	return (
-		<ProfileEditModalBody
-			initialUser={initialUser}
-			onClose={onClose}
-			onSave={onSave}
-		/>
+		<ModalDialog
+			isOpen={isOpen}
+			onClose={handleForceClose}
+			onRequestClose={handleRequestClose}
+			ariaLabelledBy={titleId}
+			className="max-w-4xl"
+		>
+			<ProfileEditModalBody
+				titleId={titleId}
+				initialUser={initialUser}
+				confirmDiscard={confirmDiscard}
+				onCancelDiscard={() => setConfirmDiscard(false)}
+				onDirtyChange={setIsDirty}
+				onRequestClose={handleRequestClose}
+				onForceClose={handleForceClose}
+				onSave={onSave}
+			/>
+		</ModalDialog>
 	);
 }
 
 function ProfileEditModalBody({
-	onClose,
+	titleId,
 	initialUser,
+	confirmDiscard,
+	onCancelDiscard,
+	onDirtyChange,
+	onRequestClose,
+	onForceClose,
 	onSave,
-}: Omit<Props, "isOpen">) {
+}: {
+	titleId: string;
+	initialUser: ProfileUser;
+	confirmDiscard: boolean;
+	onCancelDiscard: () => void;
+	onDirtyChange: (dirty: boolean) => void;
+	onRequestClose: () => void;
+	onForceClose: () => void;
+	onSave: Props["onSave"];
+}) {
 	const { messages } = useI18n();
 	const [name, setName] = useState(initialUser.name);
 	const [handle, setHandle] = useState(initialUser.slug);
@@ -89,17 +134,6 @@ function ProfileEditModalBody({
 	const [currentPassword, setCurrentPassword] = useState("");
 	const [newPassword, setNewPassword] = useState("");
 	const [confirmPassword, setConfirmPassword] = useState("");
-
-	useEffect(() => {
-		const handler = (event: KeyboardEvent) => {
-			if (event.key === "Escape") {
-				onClose();
-			}
-		};
-
-		window.addEventListener("keydown", handler);
-		return () => window.removeEventListener("keydown", handler);
-	}, [onClose]);
 
 	const generatedAvatar = useMemo(
 		() => buildLetterAvatar(name || initialUser.name || "User"),
@@ -145,6 +179,10 @@ function ProfileEditModalBody({
 			newPassword,
 		],
 	);
+
+	useEffect(() => {
+		onDirtyChange(dirty);
+	}, [dirty, onDirtyChange]);
 
 	function validate() {
 		const nextErrors: Record<string, string> = {};
@@ -273,7 +311,7 @@ function ProfileEditModalBody({
 					confirmPassword,
 				},
 			});
-			onClose();
+			onForceClose();
 		} catch (error) {
 			const fieldErrors =
 				typeof error === "object" &&
@@ -305,39 +343,26 @@ function ProfileEditModalBody({
 	}
 
 	return (
-		<div className="fixed inset-0 z-50 overflow-y-auto p-3 sm:p-4">
-			<button
-				type="button"
-				className="fixed inset-0 bg-black/75 backdrop-blur-xl"
-				aria-label={messages.profileEdit.closeModal}
-				onClick={onClose}
-			/>
-			<div className="relative flex min-h-full items-start justify-center sm:items-center">
-				<div
-					role="dialog"
-					aria-modal="true"
-					aria-labelledby="edit-profile-title"
-					className="relative flex w-full max-w-4xl flex-col overflow-hidden rounded-[30px] border border-zinc-700/60 bg-lessDarkBg/95 shadow-[0_32px_120px_rgba(0,0,0,0.55)] max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-2rem)]"
+		<div className="relative flex max-h-[calc(100dvh-1.5rem)] w-full flex-col overflow-hidden rounded-[30px] border border-zinc-700/60 bg-lessDarkBg/98 shadow-[0_32px_120px_rgba(0,0,0,0.55)] sm:max-h-[calc(100dvh-2rem)]">
+			<div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top_left,rgba(103,79,248,0.34),transparent_42%),linear-gradient(180deg,rgba(103,79,248,0.14),rgba(20,23,26,0.02)_28%,rgba(20,23,26,0.78)_100%)]" />
+			<div className="relative flex items-center justify-between gap-3 border-b border-zinc-700/50 px-4 py-4 sm:px-8 sm:py-5">
+				<div className="min-w-0">
+					<h2
+						id={titleId}
+						className="text-2xl font-somerton uppercase text-wheat sm:text-3xl"
+					>
+						{messages.profileEdit.title}
+					</h2>
+				</div>
+				<button
+					type="button"
+					className="shrink-0 rounded-full border border-zinc-600/50 bg-greyBg/70 px-4 py-2 text-sm font-semibold text-zinc-100 transition-colors hover:border-zinc-500/70 hover:text-wheat"
+					onClick={onRequestClose}
+					aria-label={messages.profileEdit.closeModal}
 				>
-					<div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top_left,rgba(103,79,248,0.34),transparent_42%),linear-gradient(180deg,rgba(103,79,248,0.14),rgba(20,23,26,0.02)_28%,rgba(20,23,26,0.78)_100%)]" />
-					<div className="relative flex items-center justify-between gap-3 border-b border-zinc-700/50 px-4 py-4 sm:px-8 sm:py-5">
-						<div className="min-w-0">
-							<h3
-								id="edit-profile-title"
-								className="text-2xl font-somerton uppercase text-wheat sm:text-3xl"
-							>
-								{messages.profileEdit.title}
-							</h3>
-						</div>
-						<button
-							type="button"
-							className="shrink-0 rounded-full border border-zinc-600/50 bg-greyBg/70 px-4 py-2 text-sm font-semibold text-zinc-100 transition-colors hover:border-zinc-500/70 hover:text-wheat"
-							onClick={onClose}
-							aria-label={messages.common.close}
-						>
-							{messages.common.close}
-						</button>
-					</div>
+					{messages.common.close}
+				</button>
+			</div>
 
 					<div className="relative grid min-h-0 flex-1 grid-cols-1 gap-6 overflow-y-auto px-4 py-5 sm:px-8 sm:py-6 xl:grid-cols-[320px_minmax(0,1fr)]">
 						<div className="min-w-0 rounded-[28px] border border-zinc-700/50 bg-greyBg/70 p-4 shadow-xl shadow-zinc-950/20 sm:p-5">
@@ -631,11 +656,38 @@ function ProfileEditModalBody({
 						</div>
 					</div>
 
-					<div className="relative flex flex-wrap items-center justify-end gap-3 border-t border-zinc-700/50 px-4 pb-5 pt-4 sm:px-8 sm:pb-6 sm:pt-5">
+			<div className="relative flex flex-wrap items-center justify-between gap-3 border-t border-zinc-700/50 px-4 pb-5 pt-4 sm:px-8 sm:pb-6 sm:pt-5">
+				{confirmDiscard ? (
+					<div
+						role="alert"
+						className="flex flex-1 flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-400/35 bg-amber-400/10 px-4 py-2.5"
+					>
+						<p className="text-sm font-medium text-amber-100">
+							{messages.profileEdit.discardTitle}
+						</p>
+						<div className="flex items-center gap-2">
+							<button
+								type="button"
+								onClick={onCancelDiscard}
+								className="rounded-xl border border-zinc-600/60 bg-darkBg/70 px-3.5 py-1.5 text-xs font-semibold text-zinc-200 transition-colors hover:border-zinc-500 hover:text-wheat"
+							>
+								{messages.profileEdit.keepEditing}
+							</button>
+							<button
+								type="button"
+								onClick={onForceClose}
+								className="rounded-xl border border-red-400/40 bg-red-500/20 px-3.5 py-1.5 text-xs font-semibold text-red-100 transition-colors hover:bg-red-500/30"
+							>
+								{messages.profileEdit.discardChanges}
+							</button>
+						</div>
+					</div>
+				) : (
+					<div className="ml-auto flex flex-wrap items-center justify-end gap-3">
 						<button
 							type="button"
 							className="rounded-full border border-zinc-600/50 bg-greyBg/75 px-5 py-3 text-sm font-semibold text-zinc-100 transition-colors hover:border-zinc-500/70 hover:text-wheat"
-							onClick={onClose}
+							onClick={onRequestClose}
 							disabled={saving}
 						>
 							{messages.common.cancel}
@@ -649,7 +701,7 @@ function ProfileEditModalBody({
 							{saving ? messages.profileEdit.saving : messages.profileEdit.save}
 						</button>
 					</div>
-				</div>
+				)}
 			</div>
 		</div>
 	);
