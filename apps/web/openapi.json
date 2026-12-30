@@ -1475,6 +1475,9 @@
           "name": {
             "type": "string"
           },
+          "session": {
+            "$ref": "#/components/schemas/SessionResponse"
+          },
           "slug": {
             "type": "string"
           },
@@ -1487,7 +1490,8 @@
           "email",
           "name",
           "slug",
-          "username"
+          "username",
+          "session"
         ],
         "type": "object"
       },
@@ -1643,9 +1647,6 @@
           "name": {
             "type": "string"
           },
-          "picture": {
-            "type": "string"
-          },
           "role": {
             "type": "string"
           },
@@ -1662,7 +1663,6 @@
           "name",
           "slug",
           "role",
-          "picture",
           "syncedAt",
           "exp"
         ],
@@ -3162,7 +3162,14 @@
                 }
               }
             },
-            "description": "OK"
+            "description": "OK",
+            "headers": {
+              "Set-Cookie": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "default": {
             "content": {

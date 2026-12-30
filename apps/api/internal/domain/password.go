@@ -17,6 +17,7 @@ const (
 	scryptP         = 1
 	scryptKeyLen    = 64
 	scryptSaltBytes = 16
+	dummyScryptSalt = "0123456789abcdef0123456789abcdef"
 )
 
 // HashPassword derives a password hash compatible with the existing Node.js
@@ -32,6 +33,12 @@ func HashPassword(password string) (string, error) {
 		return "", fmt.Errorf("derive scrypt key: %w", err)
 	}
 	return fmt.Sprintf("%s:%s:%s", scryptAlgorithm, saltHex, hex.EncodeToString(derived)), nil
+}
+
+// VerifyPasswordDummy runs a constant-cost scrypt derivation when a login email
+// does not exist, preventing user-enumeration via response timing.
+func VerifyPasswordDummy(password string) {
+	_, _ = scrypt.Key([]byte(password), []byte(dummyScryptSalt), scryptN, scryptR, scryptP, scryptKeyLen) //nolint:errcheck // fixed valid scrypt parameters
 }
 
 // VerifyPassword compares a plaintext password against a stored scrypt hash in constant time.

@@ -72,7 +72,7 @@ func TestOpenAPIAndHealthAndSession(t *testing.T) {
 		t.Fatalf("unexpected session response: %+v", sessionBody)
 	}
 
-	// 4. Google OAuth start uses NextAuth-compatible /api/auth/callback/google redirect_uri
+	// 4. Google OAuth start uses NextAuth-compatible /api/auth/callback/google redirect_uri and PKCE S256
 	oauthReq := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/auth/oauth/google?callbackUrl=/profile/me", http.NoBody)
 	oauthRec := httptest.NewRecorder()
 	srv.Handler().ServeHTTP(oauthRec, oauthReq)
@@ -82,5 +82,28 @@ func TestOpenAPIAndHealthAndSession(t *testing.T) {
 	loc := oauthRec.Header().Get("Location")
 	if !strings.Contains(loc, "redirect_uri=http%3A%2F%2Flocalhost%3A3000%2Fapi%2Fauth%2Fcallback%2Fgoogle") {
 		t.Fatalf("unexpected OAuth redirect location: %s", loc)
+	}
+	if !strings.Contains(loc, "code_challenge_method=S256") {
+		t.Fatalf("expected PKCE S256 in OAuth redirect location: %s", loc)
+	}
+
+	// 5. Cross-site mutating requests are rejected by CSRF origin middleware
+	csrfReq := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/auth/logout", http.NoBody)
+	csrfReq.Header.Set("Origin", "https://evil.example")
+	csrfReq.Header.Set("Sec-Fetch-Site", "cross-site")
+	csrfRec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(csrfRec, csrfReq)
+	if csrfRec.Code != http.StatusForbidden {
+		t.Fatalf("cross-site POST /api/auth/logout = %d, want 403", csrfRec.Code)
+	}
+
+	// 6. Same-origin logout succeeds and clears the session cookie
+	logoutReq := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/auth/logout", http.NoBody)
+	logoutReq.Header.Set("Origin", "http://localhost:3000")
+	logoutReq.Header.Set("Sec-Fetch-Site", "same-origin")
+	logoutRec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(logoutRec, logoutReq)
+	if logoutRec.Code != http.StatusOK {
+		t.Fatalf("POST /api/auth/logout = %d, want 200", logoutRec.Code)
 	}
 }

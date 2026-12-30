@@ -6,7 +6,9 @@ import (
 	"net/http"
 	"net/mail"
 	"net/url"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/go-chi/chi/v5"
@@ -14,6 +16,14 @@ import (
 	"github.com/rayan6ms/devblog/apps/api/internal/auth"
 	"github.com/rayan6ms/devblog/apps/api/internal/domain"
 	"github.com/rayan6ms/devblog/apps/api/internal/store"
+)
+
+const (
+	loginIPLimit       = 10
+	loginEmailLimit    = 5
+	loginRateWindow    = 5 * time.Minute
+	registerIPLimit    = 5
+	registerRateWindow = 15 * time.Minute
 )
 
 // SessionResponse represents the authenticated user state returned by /api/auth/session.
@@ -38,11 +48,12 @@ type RegisterRequest struct {
 
 // RegisteredUserResponse is returned by POST /api/auth/register.
 type RegisteredUserResponse struct {
-	ID       string `json:"id"`
-	Email    string `json:"email"`
-	Name     string `json:"name"`
-	Slug     string `json:"slug"`
-	Username string `json:"username"`
+	ID       string          `json:"id"`
+	Email    string          `json:"email"`
+	Name     string          `json:"name"`
+	Slug     string          `json:"slug"`
+	Username string          `json:"username"`
+	Session  SessionResponse `json:"session"`
 }
 
 func (s *Server) registerAuthRoutes() {
@@ -87,9 +98,14 @@ func (s *Server) registerAuthRoutes() {
 		if _, err := mail.ParseAddress(email); err != nil {
 			return nil, huma.Error400BadRequest("Enter a valid email address.")
 		}
+		if err := s.enforceLoginRateLimit(ctx, email); err != nil {
+			return nil, err
+		}
+
 		row, err := s.store.FindAuthUserByEmail(ctx, email)
 		if err != nil {
 			if errors.Is(err, store.ErrNotFound) {
+				domain.VerifyPasswordDummy(input.Body.Password)
 				return nil, huma.Error401Unauthorized("Invalid email or password.")
 			}
 			return nil, huma.Error500InternalServerError("Unable to sign in right now.", err)
@@ -98,22 +114,14 @@ func (s *Server) registerAuthRoutes() {
 			return nil, huma.Error401Unauthorized("Invalid email or password.")
 		}
 
-		sessionUser := store.BuildSessionUser(row)
-		token, err := s.auth.SignSession(sessionUser)
+		sessionUser := store.BuildSessionUser(row, s.auth.PasswordVersion(row.PasswordHash))
+		cookie, err := s.auth.NewSessionCookie(sessionUser)
 		if err != nil {
 			return nil, huma.Error500InternalServerError("Unable to create session.", err)
 		}
 
 		out := &LoginOutput{
-			SetCookie: http.Cookie{ //nolint:gosec // Secure is true in HTTPS deployments and false on localhost dev
-				Name:     auth.SessionCookieName,
-				Value:    token,
-				Path:     "/",
-				HttpOnly: true,
-				Secure:   s.cfg.SecureCookies,
-				SameSite: http.SameSiteLaxMode,
-				MaxAge:   30 * 24 * 3600,
-			},
+			SetCookie: cookie,
 			Body: SessionResponse{
 				Authenticated: true,
 				User:          &sessionUser,
@@ -141,6 +149,9 @@ func (s *Server) registerAuthRoutes() {
 		if s.store == nil {
 			return nil, huma.Error503ServiceUnavailable("database unavailable")
 		}
+		if err := s.enforceRegisterRateLimit(ctx); err != nil {
+			return nil, err
+		}
 		name := strings.TrimSpace(input.Body.Name)
 		email := domain.NormalizeEmail(input.Body.Email)
 		if len(name) < 2 || len(name) > 60 {
@@ -165,28 +176,25 @@ func (s *Server) registerAuthRoutes() {
 			return nil, huma.Error500InternalServerError("Unable to register account.", err)
 		}
 
-		sessionUser := store.BuildSessionUser(row)
-		token, err := s.auth.SignSession(sessionUser)
+		sessionUser := store.BuildSessionUser(row, s.auth.PasswordVersion(row.PasswordHash))
+		cookie, err := s.auth.NewSessionCookie(sessionUser)
 		if err != nil {
 			return nil, huma.Error500InternalServerError("Unable to create session.", err)
 		}
 
 		out := &RegisterOutput{
-			SetCookie: http.Cookie{ //nolint:gosec // Secure is true in HTTPS deployments and false on localhost dev
-				Name:     auth.SessionCookieName,
-				Value:    token,
-				Path:     "/",
-				HttpOnly: true,
-				Secure:   s.cfg.SecureCookies,
-				SameSite: http.SameSiteLaxMode,
-				MaxAge:   30 * 24 * 3600,
-			},
+			SetCookie: cookie,
 			Body: RegisteredUserResponse{
 				ID:       row.ID,
 				Email:    row.Email,
 				Name:     row.Name,
 				Slug:     row.Slug,
 				Username: row.Username,
+				Session: SessionResponse{
+					Authenticated: true,
+					User:          &sessionUser,
+					Providers:     s.auth.EnabledProviders(),
+				},
 			},
 		}
 		return out, nil
@@ -206,15 +214,7 @@ func (s *Server) registerAuthRoutes() {
 		Tags:        []string{"Auth"},
 	}, func(_ context.Context, _ *struct{}) (*LogoutOutput, error) {
 		out := &LogoutOutput{
-			SetCookie: http.Cookie{ //nolint:gosec // Secure is true in HTTPS deployments and false on localhost dev
-				Name:     auth.SessionCookieName,
-				Value:    "",
-				Path:     "/",
-				HttpOnly: true,
-				Secure:   s.cfg.SecureCookies,
-				SameSite: http.SameSiteLaxMode,
-				MaxAge:   -1,
-			},
+			SetCookie: s.auth.ClearedSessionCookie(),
 		}
 		out.Body.OK = true
 		return out, nil
@@ -225,6 +225,39 @@ func (s *Server) registerAuthRoutes() {
 	s.router.Get("/api/auth/oauth/{provider}", s.handleOAuthStart)
 	s.router.Get("/api/auth/callback/{provider}", s.handleOAuthCallback)
 	s.router.Get("/api/auth/oauth/{provider}/callback", s.handleOAuthCallback)
+}
+
+func (s *Server) enforceLoginRateLimit(ctx context.Context, email string) error {
+	if s.authLimiter == nil {
+		return nil
+	}
+	ip := clientIPFromContext(ctx)
+	if allowed, retryAfter := s.authLimiter.Allow("login:ip:"+ip, loginIPLimit, loginRateWindow); !allowed {
+		return rateLimitedError(retryAfter)
+	}
+	if allowed, retryAfter := s.authLimiter.Allow("login:email:"+email, loginEmailLimit, loginRateWindow); !allowed {
+		return rateLimitedError(retryAfter)
+	}
+	return nil
+}
+
+func (s *Server) enforceRegisterRateLimit(ctx context.Context) error {
+	if s.authLimiter == nil {
+		return nil
+	}
+	ip := clientIPFromContext(ctx)
+	if allowed, retryAfter := s.authLimiter.Allow("register:ip:"+ip, registerIPLimit, registerRateWindow); !allowed {
+		return rateLimitedError(retryAfter)
+	}
+	return nil
+}
+
+func rateLimitedError(retryAfter time.Duration) error {
+	secs := max(1, int(retryAfter.Seconds()))
+	err := huma.Error429TooManyRequests("Too many attempts. Please wait a moment and try again.")
+	return huma.ErrorWithHeaders(err, http.Header{
+		"Retry-After": []string{strconv.Itoa(secs)},
+	})
 }
 
 func (s *Server) handleOAuthStart(w http.ResponseWriter, r *http.Request) {
@@ -246,13 +279,13 @@ func (s *Server) handleOAuthCallback(w http.ResponseWriter, r *http.Request) {
 	state := r.URL.Query().Get("state")
 	code := r.URL.Query().Get("code")
 
-	returnTo, err := s.auth.ValidateOAuthState(w, r, state)
+	oauthState, err := s.auth.ValidateOAuthState(w, r, state)
 	if err != nil || code == "" || s.store == nil {
 		http.Redirect(w, r, s.auth.SiteURL()+"/login?error=OAuthCallback", http.StatusFound)
 		return
 	}
 
-	profile, err := s.auth.ExchangeOAuth(r.Context(), provider, code)
+	profile, err := s.auth.ExchangeOAuth(r.Context(), provider, code, oauthState.Verifier)
 	if err != nil {
 		s.logger.Warn("oauth exchange failed", "provider", provider, "error", err)
 		http.Redirect(w, r, s.auth.SiteURL()+"/login?error=OAuthExchange", http.StatusFound)
@@ -261,19 +294,23 @@ func (s *Server) handleOAuthCallback(w http.ResponseWriter, r *http.Request) {
 
 	row, err := s.store.UpsertOAuthUser(r.Context(), profile)
 	if err != nil {
+		if errors.Is(err, store.ErrEmailAccountExists) {
+			http.Redirect(w, r, s.auth.SiteURL()+"/login?error=OAuthAccountConflict", http.StatusFound)
+			return
+		}
 		s.logger.Error("oauth user upsert failed", "provider", provider, "error", err)
 		http.Redirect(w, r, s.auth.SiteURL()+"/login?error=OAuthAccount", http.StatusFound)
 		return
 	}
 
-	sessionUser := store.BuildSessionUser(row)
+	sessionUser := store.BuildSessionUser(row, s.auth.PasswordVersion(row.PasswordHash))
 	if err := s.auth.SetSessionCookie(w, sessionUser); err != nil {
 		s.logger.Error("failed to set oauth session cookie", "error", err)
 		http.Redirect(w, r, s.auth.SiteURL()+"/login?error=SessionError", http.StatusFound)
 		return
 	}
 
-	target := s.auth.SiteURL() + auth.SanitizeReturnTo(returnTo)
+	target := s.auth.SiteURL() + auth.SanitizeReturnTo(oauthState.ReturnTo)
 	if _, err := url.Parse(target); err != nil {
 		target = s.auth.SiteURL() + "/"
 	}

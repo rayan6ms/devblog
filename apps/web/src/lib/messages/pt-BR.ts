@@ -376,6 +376,12 @@ export const ptBrMessages = {
 		register: "Registrar",
 		invalidCredentials: "Email ou senha inválidos.",
 		unableToLogin: "Não foi possível entrar agora.",
+		tooManyAttempts: "Muitas tentativas. Aguarde um instante e tente novamente.",
+		oauthNotConfigured: "Esse provedor de login social não está configurado.",
+		oauthCallbackFailed: "Não foi possível verificar o login social. Tente novamente.",
+		oauthExchangeFailed: "Não foi possível concluir o login com o provedor. Tente novamente.",
+		oauthAccountConflict: "Já existe uma conta com este e-mail. Entre usando seu e-mail e senha.",
+		oauthAccountFailed: "Não foi possível vincular sua conta social agora.",
 	},
 	register: {
 		eyebrow: "Criar acesso",

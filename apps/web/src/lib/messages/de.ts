@@ -391,6 +391,12 @@ export const deMessages = {
 		register: "Registrieren",
 		invalidCredentials: "Ungültige E-Mail oder ungültiges Passwort.",
 		unableToLogin: "Anmeldung derzeit nicht möglich.",
+		tooManyAttempts: "Zu viele Versuche. Bitte warte einen Moment und versuche es erneut.",
+		oauthNotConfigured: "Dieser Social-Login-Anbieter ist nicht konfiguriert.",
+		oauthCallbackFailed: "Die Social-Anmeldung konnte nicht verifiziert werden. Bitte versuche es erneut.",
+		oauthExchangeFailed: "Die Anmeldung beim Anbieter konnte nicht abgeschlossen werden.",
+		oauthAccountConflict: "Ein Konto mit dieser E-Mail existiert bereits. Melde dich mit E-Mail und Passwort an.",
+		oauthAccountFailed: "Dein Social-Konto konnte derzeit nicht verknüpft werden.",
 	},
 	register: {
 		...enMessages.register,

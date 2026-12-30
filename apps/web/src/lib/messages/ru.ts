@@ -391,6 +391,12 @@ export const ruMessages = {
 		register: "Регистрация",
 		invalidCredentials: "Неверный email или пароль.",
 		unableToLogin: "Сейчас не удаётся войти.",
+		tooManyAttempts: "Слишком много попыток. Подождите немного и попробуйте снова.",
+		oauthNotConfigured: "Этот провайдер входа через соцсети не настроен.",
+		oauthCallbackFailed: "Не удалось проверить вход через соцсеть. Попробуйте ещё раз.",
+		oauthExchangeFailed: "Не удалось завершить вход через провайдера.",
+		oauthAccountConflict: "Аккаунт с этим email уже существует. Войдите с помощью email и пароля.",
+		oauthAccountFailed: "Сейчас не удаётся связать аккаунт соцсети.",
 	},
 	register: {
 		...enMessages.register,

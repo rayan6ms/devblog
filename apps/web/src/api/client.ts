@@ -37,7 +37,13 @@ export { client };
 export async function apiFetchJson<T>(
 	path: string,
 	init?: RequestInit & { cookieHeader?: string; baseUrl?: string },
-): Promise<{ ok: boolean; status: number; data: T | null; error?: string }> {
+): Promise<{
+	ok: boolean;
+	status: number;
+	data: T | null;
+	error?: string;
+	setCookieHeaders?: string[];
+}> {
 	const { cookieHeader, baseUrl, headers: initHeaders, ...fetchInit } = init ?? {};
 	const base =
 		typeof window === "undefined"
@@ -57,6 +63,21 @@ export async function apiFetchJson<T>(
 		credentials: typeof window === "undefined" ? undefined : "include",
 	});
 
+	let setCookieHeaders: string[] | undefined;
+	if (typeof window === "undefined") {
+		if (typeof response.headers.getSetCookie === "function") {
+			const cookies = response.headers.getSetCookie();
+			if (cookies.length > 0) {
+				setCookieHeaders = cookies;
+			}
+		} else {
+			const single = response.headers.get("set-cookie");
+			if (single) {
+				setCookieHeaders = [single];
+			}
+		}
+	}
+
 	const raw = (await response.json().catch(() => null)) as
 		| (T & { detail?: string; error?: string; title?: string })
 		| null;
@@ -64,8 +85,19 @@ export async function apiFetchJson<T>(
 	if (!response.ok) {
 		const message =
 			raw?.detail || raw?.error || raw?.title || `Request failed (${response.status})`;
-		return { ok: false, status: response.status, data: null, error: message };
+		return {
+			ok: false,
+			status: response.status,
+			data: null,
+			error: message,
+			setCookieHeaders,
+		};
 	}
 
-	return { ok: true, status: response.status, data: raw as T };
+	return {
+		ok: true,
+		status: response.status,
+		data: raw as T,
+		setCookieHeaders,
+	};
 }

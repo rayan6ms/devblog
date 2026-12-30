@@ -10,6 +10,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"golang.org/x/sync/errgroup"
 
 	"github.com/rayan6ms/devblog/apps/api/internal/auth"
 	"github.com/rayan6ms/devblog/apps/api/internal/cache"
@@ -95,9 +96,9 @@ func (s *Store) InvalidateCommentCaches(postID string) {
 // FindAuthUserByEmail fetches credentials & session fields by email.
 func (s *Store) FindAuthUserByEmail(ctx context.Context, email string) (*AuthUserRow, error) {
 	const q = `
-		SELECT "id", COALESCE("name", ''), COALESCE("email", ''), COALESCE("passwordHash", ''),
-		       COALESCE("image", ''), COALESCE("profilePic", ''), COALESCE("username", ''),
-		       COALESCE("slug", ''), "role"::text
+		SELECT "id", COALESCE("name", ''), COALESCE("email", ''), "emailVerified",
+		       COALESCE("passwordHash", ''), COALESCE("image", ''), COALESCE("profilePic", ''),
+		       COALESCE("username", ''), COALESCE("slug", ''), "role"::text
 		FROM "User"
 		WHERE "email" = $1
 		LIMIT 1`
@@ -105,7 +106,7 @@ func (s *Store) FindAuthUserByEmail(ctx context.Context, email string) (*AuthUse
 	var row AuthUserRow
 	var roleStr string
 	err := s.pool.QueryRow(ctx, q, domain.NormalizeEmail(email)).Scan(
-		&row.ID, &row.Name, &row.Email, &row.PasswordHash,
+		&row.ID, &row.Name, &row.Email, &row.EmailVerified, &row.PasswordHash,
 		&row.Image, &row.ProfilePic, &row.Username, &row.Slug, &roleStr,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -121,9 +122,9 @@ func (s *Store) FindAuthUserByEmail(ctx context.Context, email string) (*AuthUse
 // FindAuthUserByID fetches session fields by user ID.
 func (s *Store) FindAuthUserByID(ctx context.Context, id string) (*AuthUserRow, error) {
 	const q = `
-		SELECT "id", COALESCE("name", ''), COALESCE("email", ''), COALESCE("passwordHash", ''),
-		       COALESCE("image", ''), COALESCE("profilePic", ''), COALESCE("username", ''),
-		       COALESCE("slug", ''), "role"::text
+		SELECT "id", COALESCE("name", ''), COALESCE("email", ''), "emailVerified",
+		       COALESCE("passwordHash", ''), COALESCE("image", ''), COALESCE("profilePic", ''),
+		       COALESCE("username", ''), COALESCE("slug", ''), "role"::text
 		FROM "User"
 		WHERE "id" = $1
 		LIMIT 1`
@@ -131,7 +132,7 @@ func (s *Store) FindAuthUserByID(ctx context.Context, id string) (*AuthUserRow, 
 	var row AuthUserRow
 	var roleStr string
 	err := s.pool.QueryRow(ctx, q, id).Scan(
-		&row.ID, &row.Name, &row.Email, &row.PasswordHash,
+		&row.ID, &row.Name, &row.Email, &row.EmailVerified, &row.PasswordHash,
 		&row.Image, &row.ProfilePic, &row.Username, &row.Slug, &roleStr,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -178,44 +179,63 @@ func (s *Store) RegisterUser(ctx context.Context, name, email, passwordHash stri
 	}
 
 	return &AuthUserRow{
-		ID:       id,
-		Name:     strings.TrimSpace(name),
-		Email:    normalizedEmail,
-		Username: username,
-		Slug:     slug,
-		Role:     role,
+		ID:           id,
+		Name:         strings.TrimSpace(name),
+		Email:        normalizedEmail,
+		PasswordHash: passwordHash,
+		Username:     username,
+		Slug:         slug,
+		Role:         role,
 	}, nil
 }
 
 // UpsertOAuthUser links or creates a User + Account record for an OAuth login.
 func (s *Store) UpsertOAuthUser(ctx context.Context, profile *auth.OAuthProfile) (*AuthUserRow, error) {
-	var userID string
-	err := s.pool.QueryRow(
-		ctx,
-		`SELECT "userId" FROM "Account" WHERE "provider" = $1 AND "providerAccountId" = $2 LIMIT 1`,
-		profile.Provider, profile.ProviderAccountID,
-	).Scan(&userID)
-	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+	// 1. Single JOIN lookup for an already-linked OAuth account.
+	const linkedQuery = `
+		SELECT u."id", COALESCE(u."name", ''), COALESCE(u."email", ''), u."emailVerified",
+		       COALESCE(u."passwordHash", ''), COALESCE(u."image", ''), COALESCE(u."profilePic", ''),
+		       COALESCE(u."username", ''), COALESCE(u."slug", ''), u."role"::text
+		FROM "Account" a
+		JOIN "User" u ON u."id" = a."userId"
+		WHERE a."provider" = $1 AND a."providerAccountId" = $2
+		LIMIT 1`
+
+	var existing *AuthUserRow
+	var linkedRow AuthUserRow
+	var linkedRoleStr string
+	err := s.pool.QueryRow(ctx, linkedQuery, profile.Provider, profile.ProviderAccountID).Scan(
+		&linkedRow.ID, &linkedRow.Name, &linkedRow.Email, &linkedRow.EmailVerified,
+		&linkedRow.PasswordHash, &linkedRow.Image, &linkedRow.ProfilePic,
+		&linkedRow.Username, &linkedRow.Slug, &linkedRoleStr,
+	)
+	if err == nil {
+		linkedRow.Role = domain.ResolveRole(linkedRoleStr)
+		existing = &linkedRow
+	} else if !errors.Is(err, pgx.ErrNoRows) {
 		return nil, fmt.Errorf("lookup oauth account: %w", err)
 	}
 
-	if userID == "" && profile.Email != "" {
-		existing, lookupErr := s.FindAuthUserByEmail(ctx, profile.Email)
+	// 2. If not linked yet, only auto-link by email when the provider confirmed email_verified=true.
+	// Refuse linking onto an unverified password-only account to prevent account pre-hijacking.
+	if existing == nil && profile.EmailVerified && profile.Email != "" {
+		found, lookupErr := s.FindAuthUserByEmail(ctx, profile.Email)
 		if lookupErr == nil {
-			userID = existing.ID
+			if found.PasswordHash != "" && found.EmailVerified == nil {
+				return nil, ErrEmailAccountExists
+			}
+			existing = found
 		} else if !errors.Is(lookupErr, ErrNotFound) {
 			return nil, lookupErr
 		}
 	}
 
 	now := time.Now().UTC()
+	var userID string
 	currentRole := domain.RoleMember
 	var existingUsername, existingSlug string
-	if userID != "" {
-		existing, lookupErr := s.FindAuthUserByID(ctx, userID)
-		if lookupErr != nil {
-			return nil, lookupErr
-		}
+	if existing != nil {
+		userID = existing.ID
 		currentRole = existing.Role
 		existingUsername = existing.Username
 		existingSlug = existing.Slug
@@ -246,7 +266,19 @@ func (s *Store) UpsertOAuthUser(ctx context.Context, profile *auth.OAuthProfile)
 		}
 	}
 
-	resolvedRole := domain.ResolveRoleForAuthenticatedUser(currentRole, profile.Email, s.ownerEmail)
+	// Only promote to owner via OAuth when the provider verified the email.
+	ownerCandidateEmail := ""
+	if profile.EmailVerified {
+		ownerCandidateEmail = profile.Email
+	} else if existing != nil && existing.EmailVerified != nil {
+		ownerCandidateEmail = existing.Email
+	}
+	resolvedRole := domain.ResolveRoleForAuthenticatedUser(currentRole, ownerCandidateEmail, s.ownerEmail)
+
+	var emailVerifiedAt *time.Time
+	if profile.EmailVerified {
+		emailVerifiedAt = &now
+	}
 
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
@@ -255,29 +287,45 @@ func (s *Store) UpsertOAuthUser(ctx context.Context, profile *auth.OAuthProfile)
 	defer func() { _ = tx.Rollback(ctx) }() //nolint:errcheck // rollback after commit is a no-op
 
 	const upsertUserSQL = `
-		INSERT INTO "User" ("id", "name", "email", "image", "username", "slug", "role", "createdAt", "updatedAt")
-		VALUES ($1, NULLIF($2, ''), NULLIF($3, ''), NULLIF($4, ''), $5, $6, $7::"Role", $8, $8)
+		INSERT INTO "User" ("id", "name", "email", "emailVerified", "image", "username", "slug", "role", "createdAt", "updatedAt")
+		VALUES ($1, NULLIF($2, ''), NULLIF($3, ''), $4, NULLIF($5, ''), $6, $7, $8::"Role", $9, $9)
 		ON CONFLICT ("id") DO UPDATE SET
 			"name" = COALESCE(NULLIF($2, ''), "User"."name"),
 			"email" = COALESCE(NULLIF($3, ''), "User"."email"),
-			"image" = COALESCE(NULLIF($4, ''), "User"."image"),
-			"username" = COALESCE("User"."username", $5),
-			"slug" = COALESCE("User"."slug", $6),
-			"role" = $7::"Role",
-			"updatedAt" = $8`
-	if _, err := tx.Exec(ctx, upsertUserSQL, userID, profile.Name, profile.Email, profile.Image, username, slug, string(resolvedRole), now); err != nil {
+			"emailVerified" = COALESCE("User"."emailVerified", $4),
+			"image" = COALESCE(NULLIF($5, ''), "User"."image"),
+			"username" = COALESCE("User"."username", $6),
+			"slug" = COALESCE("User"."slug", $7),
+			"role" = $8::"Role",
+			"updatedAt" = $9
+		RETURNING "id", COALESCE("name", ''), COALESCE("email", ''), "emailVerified",
+		          COALESCE("passwordHash", ''), COALESCE("image", ''), COALESCE("profilePic", ''),
+		          COALESCE("username", ''), COALESCE("slug", ''), "role"::text`
+
+	var updated AuthUserRow
+	var updatedRoleStr string
+	if err := tx.QueryRow(
+		ctx, upsertUserSQL,
+		userID, profile.Name, profile.Email, emailVerifiedAt, profile.Image, username, slug, string(resolvedRole), now,
+	).Scan(
+		&updated.ID, &updated.Name, &updated.Email, &updated.EmailVerified,
+		&updated.PasswordHash, &updated.Image, &updated.ProfilePic,
+		&updated.Username, &updated.Slug, &updatedRoleStr,
+	); err != nil {
 		return nil, fmt.Errorf("upsert oauth user: %w", err)
 	}
+	updated.Role = domain.ResolveRole(updatedRoleStr)
 
+	// Avoid storing unused provider access/refresh tokens at rest in Postgres.
 	const upsertAccountSQL = `
 		INSERT INTO "Account" ("id", "userId", "type", "provider", "providerAccountId", "access_token", "refresh_token", "expires_at", "token_type", "scope")
-		VALUES ($1, $2, 'oauth', $3, $4, NULLIF($5, ''), NULLIF($6, ''), $7, NULLIF($8, ''), NULLIF($9, ''))
+		VALUES ($1, $2, 'oauth', $3, $4, NULL, NULL, NULL, NULLIF($5, ''), NULLIF($6, ''))
 		ON CONFLICT ("provider", "providerAccountId") DO UPDATE SET
-			"access_token" = COALESCE(NULLIF($5, ''), "Account"."access_token"),
-			"refresh_token" = COALESCE(NULLIF($6, ''), "Account"."refresh_token"),
-			"expires_at" = COALESCE($7, "Account"."expires_at"),
-			"token_type" = COALESCE(NULLIF($8, ''), "Account"."token_type")`
-	if _, err := tx.Exec(ctx, upsertAccountSQL, domain.NewID(), userID, profile.Provider, profile.ProviderAccountID, profile.AccessToken, profile.RefreshToken, profile.ExpiresAt, profile.TokenType, profile.Scope); err != nil {
+			"access_token" = NULL,
+			"refresh_token" = NULL,
+			"expires_at" = NULL,
+			"token_type" = COALESCE(NULLIF($5, ''), "Account"."token_type")`
+	if _, err := tx.Exec(ctx, upsertAccountSQL, domain.NewID(), userID, profile.Provider, profile.ProviderAccountID, profile.TokenType, profile.Scope); err != nil {
 		return nil, fmt.Errorf("upsert oauth account: %w", err)
 	}
 
@@ -285,11 +333,12 @@ func (s *Store) UpsertOAuthUser(ctx context.Context, profile *auth.OAuthProfile)
 		return nil, fmt.Errorf("commit oauth upsert tx: %w", err)
 	}
 
-	return s.FindAuthUserByID(ctx, userID)
+	return &updated, nil
 }
 
-// BuildSessionUser creates a SessionUser snapshot from an AuthUserRow.
-func BuildSessionUser(row *AuthUserRow) auth.SessionUser {
+// BuildSessionUser creates a compact SessionUser snapshot from an AuthUserRow.
+// Avatars are intentionally excluded so the signed cookie always stays tiny (<512 B).
+func BuildSessionUser(row *AuthUserRow, passwordVer string) auth.SessionUser {
 	slug := row.Slug
 	if slug == "" {
 		slug = row.ID
@@ -299,13 +348,13 @@ func BuildSessionUser(row *AuthUserRow) auth.SessionUser {
 		name = row.Username
 	}
 	return auth.SessionUser{
-		ID:       row.ID,
-		Name:     name,
-		Email:    row.Email,
-		Slug:     slug,
-		Role:     row.Role,
-		Picture:  domain.ResolveProfilePicture(row.Name, row.Email, row.Username, row.Image, row.ProfilePic),
-		SyncedAt: time.Now().Unix(),
+		ID:          row.ID,
+		Name:        name,
+		Email:       row.Email,
+		Slug:        slug,
+		Role:        row.Role,
+		SyncedAt:    time.Now().Unix(),
+		PasswordVer: passwordVer,
 	}
 }
 
@@ -340,37 +389,50 @@ func (s *Store) FindUserProfile(ctx context.Context, profileKey, viewerID string
 	profilePicStr := deref(profilePic)
 	emailStr := deref(email)
 
-	stats, err := s.getUserProfileStats(ctx, id)
-	if err != nil {
-		return nil, err
-	}
-	bookmarks, err := s.getUserBookmarkedPosts(ctx, id)
-	if err != nil {
-		return nil, err
-	}
-	viewedPosts, err := s.getUserViewedPosts(ctx, id)
-	if err != nil {
-		return nil, err
-	}
-	comments, err := s.getUserRecentComments(ctx, id)
-	if err != nil {
-		return nil, err
-	}
+	var (
+		stats       ProfileStats
+		bookmarks   []ProfilePost
+		viewedPosts []ProfilePost
+		comments    []ProfileComment
+		draftPosts  = []ProfilePost{}
+		accounts    = []ConnectedAccount{}
+	)
 
-	var draftPosts []ProfilePost
-	var accounts []ConnectedAccount
+	g, gctx := errgroup.WithContext(ctx)
+	g.Go(func() error {
+		var qErr error
+		stats, qErr = s.getUserProfileStats(gctx, id)
+		return qErr
+	})
+	g.Go(func() error {
+		var qErr error
+		bookmarks, qErr = s.getUserBookmarkedPosts(gctx, id)
+		return qErr
+	})
+	g.Go(func() error {
+		var qErr error
+		viewedPosts, qErr = s.getUserViewedPosts(gctx, id)
+		return qErr
+	})
+	g.Go(func() error {
+		var qErr error
+		comments, qErr = s.getUserRecentComments(gctx, id)
+		return qErr
+	})
 	if isCurrentUser {
-		draftPosts, err = s.getUserDraftPosts(ctx, id)
-		if err != nil {
-			return nil, err
-		}
-		accounts, err = s.getUserAccounts(ctx, id)
-		if err != nil {
-			return nil, err
-		}
-	} else {
-		draftPosts = []ProfilePost{}
-		accounts = []ConnectedAccount{}
+		g.Go(func() error {
+			var qErr error
+			draftPosts, qErr = s.getUserDraftPosts(gctx, id)
+			return qErr
+		})
+		g.Go(func() error {
+			var qErr error
+			accounts, qErr = s.getUserAccounts(gctx, id)
+			return qErr
+		})
+	}
+	if err := g.Wait(); err != nil {
+		return nil, err
 	}
 
 	displayName := strings.TrimSpace(name)

@@ -66,6 +66,13 @@ export default function Profile({
 	const showDraftPosts = Boolean(user?.isCurrentUser);
 
 	useEffect(() => {
+		if (initialUser) {
+			setUser(initialUser);
+			setError(null);
+			setIsLoading(false);
+			return;
+		}
+
 		let cancelled = false;
 
 		const fetchProfile = async () => {
@@ -79,6 +86,7 @@ export default function Profile({
 						: `/api/user/${encodeURIComponent(profileId)}`;
 				const response = await fetch(endpoint, {
 					cache: "no-store",
+					credentials: "include",
 				});
 
 				if (!response.ok) {
@@ -115,6 +123,7 @@ export default function Profile({
 			cancelled = true;
 		};
 	}, [
+		initialUser,
 		messages.profile.loadError,
 		messages.profile.loadLoginRequired,
 		messages.profile.loadNotFound,

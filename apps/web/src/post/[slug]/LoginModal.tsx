@@ -11,9 +11,14 @@ interface LoginModalProps {
 
 function LoginModal({ isOpen, onClose }: LoginModalProps) {
 	const { messages } = useI18n();
-	const { push } = useLocaleNavigation();
+	const { pathname, push } = useLocaleNavigation();
 
 	if (!isOpen) return null;
+
+	const returnQuery =
+		pathname && pathname !== "/login" && pathname !== "/register"
+			? `?returnTo=${encodeURIComponent(pathname)}`
+			: "";
 
 	return (
 		<div className="fixed inset-0 z-50 overflow-y-auto bg-gray-900/50 p-4">
@@ -49,14 +54,14 @@ function LoginModal({ isOpen, onClose }: LoginModalProps) {
 					<div className="flex flex-col justify-center items-center gap-4">
 						<button
 							type="button"
-							onClick={() => push("/login")}
+							onClick={() => push(`/login${returnQuery}`)}
 							className="bg-purpleContrast/80 hover:bg-purpleContrast hover:brightness-110 text-gray-100 p-2 rounded-md w-5/6 transition duration-300 hover:bg-slate"
 						>
 							{messages.common.login}
 						</button>
 						<button
 							type="button"
-							onClick={() => push("/register")}
+							onClick={() => push(`/register${returnQuery}`)}
 							className="bg-lessDarkBg hover:brightness-125 text-gray-100 p-2 rounded-md w-5/6 transition duration-300 hover:bg-slate"
 						>
 							{messages.register.title}

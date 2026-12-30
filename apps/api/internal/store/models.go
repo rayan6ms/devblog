@@ -10,8 +10,9 @@ import (
 
 // Sentinel store errors.
 var (
-	ErrNotFound = errors.New("record not found")
-	ErrConflict = errors.New("record conflict")
+	ErrNotFound           = errors.New("record not found")
+	ErrConflict           = errors.New("record conflict")
+	ErrEmailAccountExists = errors.New("account with this email already exists")
 )
 
 // PostListItem is the card-level summary returned across catalog endpoints.
@@ -240,15 +241,16 @@ type AdminPendingPost struct {
 
 // AuthUserRow is the internal user record used for authentication and session refresh.
 type AuthUserRow struct {
-	ID           string
-	Name         string
-	Email        string
-	PasswordHash string
-	Image        string
-	ProfilePic   string
-	Username     string
-	Slug         string
-	Role         domain.Role
+	ID            string
+	Name          string
+	Email         string
+	EmailVerified *time.Time
+	PasswordHash  string
+	Image         string
+	ProfilePic    string
+	Username      string
+	Slug          string
+	Role          domain.Role
 }
 
 // SitemapPostRow holds the metadata needed to generate sitemap.xml entries.

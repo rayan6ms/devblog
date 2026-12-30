@@ -38,7 +38,10 @@ export function createPasswordSchema(messages: AuthValidationMessages) {
 export function createLoginSchema(messages: AuthValidationMessages) {
 	return z.object({
 		email: createEmailSchema(messages),
-		password: createPasswordSchema(messages),
+		password: z
+			.string()
+			.min(1, messages.passwordRequired)
+			.max(MAX_PASSWORD_LENGTH, messages.passwordTooLong(MAX_PASSWORD_LENGTH)),
 	});
 }
 

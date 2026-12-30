@@ -1,5 +1,5 @@
 import { useForm } from "@tanstack/react-form";
-import { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import {
 	FaArrowRight,
 	FaEye,
@@ -11,7 +11,11 @@ import {
 import { apiFetchJson } from "@/api/client";
 import { useI18n } from "@/components/LocaleProvider";
 import { useLocaleNavigation } from "@/hooks/useLocaleNavigation";
-import { useClientAuth } from "@/lib/auth-client";
+import {
+	type AuthSessionState,
+	sanitizeReturnTo,
+	useClientAuth,
+} from "@/lib/auth-client";
 import { createRegisterFormSchema } from "@/lib/validation/auth";
 import SocialAuthButton from "../login/SocialAuthButton";
 
@@ -32,6 +36,14 @@ const SOCIAL_AUTH_OPTIONS = [
 	},
 ] as const;
 
+type RegisterFormProps = {
+	returnTo?: string;
+};
+
+type RegisterApiResponse = {
+	session?: AuthSessionState;
+};
+
 function firstErrorMessage(errors: unknown[]): string | null {
 	for (const err of errors) {
 		if (typeof err === "string" && err) return err;
@@ -43,13 +55,18 @@ function firstErrorMessage(errors: unknown[]): string | null {
 	return null;
 }
 
-export default function RegisterForm() {
+export default function RegisterForm({ returnTo }: RegisterFormProps) {
 	const { messages } = useI18n();
 	const [mounted, setMounted] = useState(false);
 	const [showPassword, setShowPassword] = useState(false);
 	const [submissionError, setSubmissionError] = useState("");
+	const redirectedRef = useRef(false);
 	const { push, replace } = useLocaleNavigation();
-	const { isAuthed, providers, refreshAuth } = useClientAuth();
+	const { isAuthed, providers, refreshAuth, setSession } = useClientAuth();
+	const safeReturnTo = useMemo(
+		() => sanitizeReturnTo(returnTo, "/profile/me"),
+		[returnTo],
+	);
 
 	const registerFormSchema = useMemo(
 		() => createRegisterFormSchema(messages.authValidation),
@@ -61,10 +78,11 @@ export default function RegisterForm() {
 	}, []);
 
 	useEffect(() => {
-		if (isAuthed) {
-			replace("/profile/me");
+		if (isAuthed && !redirectedRef.current) {
+			redirectedRef.current = true;
+			replace(safeReturnTo);
 		}
-	}, [isAuthed, replace]);
+	}, [isAuthed, replace, safeReturnTo]);
 
 	const enabledSocialProviders = useMemo(
 		() =>
@@ -86,26 +104,48 @@ export default function RegisterForm() {
 		},
 		onSubmit: async ({ value }) => {
 			setSubmissionError("");
-			const result = await apiFetchJson("/api/auth/register", {
-				method: "POST",
-				body: JSON.stringify({
-					name: value.name,
-					email: value.email,
-					password: value.password,
-				}),
-			});
+			const result = await apiFetchJson<RegisterApiResponse>(
+				"/api/auth/register",
+				{
+					method: "POST",
+					body: JSON.stringify({
+						name: value.name,
+						email: value.email,
+						password: value.password,
+					}),
+				},
+			);
 
 			if (!result.ok) {
-				setSubmissionError(
-					result.error || messages.register.unableToCreateShort,
-				);
+				if (result.status === 429) {
+					setSubmissionError(result.error || messages.login.tooManyAttempts);
+				} else {
+					setSubmissionError(
+						result.error || messages.register.unableToCreateShort,
+					);
+				}
 				return;
 			}
 
-			await refreshAuth();
-			push("/profile/me");
+			redirectedRef.current = true;
+			if (result.data?.session) {
+				setSession({
+					authenticated: Boolean(result.data.session.authenticated),
+					user: result.data.session.user ?? null,
+					providers: result.data.session.providers ?? providers,
+					providersLoaded: true,
+				});
+			} else {
+				await refreshAuth();
+			}
+			replace(safeReturnTo);
 		},
 	});
+
+	const loginHref =
+		safeReturnTo !== "/profile/me"
+			? `/login?returnTo=${encodeURIComponent(safeReturnTo)}`
+			: "/login";
 
 	return (
 		<div className="relative min-h-screen overflow-hidden bg-darkBg text-gray">
@@ -149,6 +189,9 @@ export default function RegisterForm() {
 											type="text"
 											id="name"
 											name={field.name}
+											autoComplete="name"
+											enterKeyHint="next"
+											required
 											value={field.state.value}
 											onBlur={field.handleBlur}
 											onChange={(e) => field.handleChange(e.target.value)}
@@ -180,6 +223,10 @@ export default function RegisterForm() {
 											type="email"
 											id="email"
 											name={field.name}
+											autoComplete="username"
+											spellCheck={false}
+											enterKeyHint="next"
+											required
 											value={field.state.value}
 											onBlur={field.handleBlur}
 											onChange={(e) => field.handleChange(e.target.value)}
@@ -212,6 +259,9 @@ export default function RegisterForm() {
 												type={showPassword ? "text" : "password"}
 												id="password"
 												name={field.name}
+												autoComplete="new-password"
+												enterKeyHint="next"
+												required
 												value={field.state.value}
 												onBlur={field.handleBlur}
 												onChange={(e) => field.handleChange(e.target.value)}
@@ -256,6 +306,9 @@ export default function RegisterForm() {
 											type={showPassword ? "text" : "password"}
 											id="confirm-password"
 											name={field.name}
+											autoComplete="new-password"
+											enterKeyHint="done"
+											required
 											value={field.state.value}
 											onBlur={field.handleBlur}
 											onChange={(e) => field.handleChange(e.target.value)}
@@ -274,7 +327,9 @@ export default function RegisterForm() {
 					</div>
 
 					{submissionError ? (
-						<p className="mt-3 text-sm text-red-400">{submissionError}</p>
+						<p role="alert" className="mt-3 text-sm text-red-400">
+							{submissionError}
+						</p>
 					) : null}
 
 					{enabledSocialProviders.length > 0 ? (
@@ -286,6 +341,7 @@ export default function RegisterForm() {
 									icon={option.icon}
 									bgColor={option.bgColor}
 									hoverBgColor={option.hoverBgColor}
+									callbackUrl={safeReturnTo}
 								/>
 							))}
 						</div>
@@ -313,7 +369,7 @@ export default function RegisterForm() {
 							<button
 								type="button"
 								className="ml-1 underline underline-offset-4 transition-colors hover:text-wheat"
-								onClick={() => push("/login")}
+								onClick={() => push(loginHref)}
 							>
 								{messages.register.login}
 							</button>

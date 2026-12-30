@@ -7,6 +7,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 	"time"
@@ -24,13 +25,14 @@ import (
 
 // Server bundles all dependencies required by the DevBlog HTTP API.
 type Server struct {
-	cfg     config.Config
-	store   *store.Store
-	auth    *auth.Manager
-	storage storage.Store
-	logger  *slog.Logger
-	router  chi.Router
-	humaAPI huma.API
+	cfg         config.Config
+	store       *store.Store
+	auth        *auth.Manager
+	storage     storage.Store
+	logger      *slog.Logger
+	router      chi.Router
+	humaAPI     huma.API
+	authLimiter *authRateLimiter
 }
 
 // NewServer initializes the Chi router, middleware, and Huma v2 OpenAPI routes.
@@ -43,14 +45,17 @@ func NewServer(cfg config.Config, dbStore *store.Store, authMgr *auth.Manager, m
 	r.Use(middleware.Recoverer)
 	r.Use(middleware.Timeout(30 * time.Second))
 	r.Use(corsMiddleware(cfg.CORSAllowedOrigins))
+	r.Use(csrfOriginMiddleware(cfg.CORSAllowedOrigins))
+	r.Use(clientIPMiddleware)
 
 	s := &Server{
-		cfg:     cfg,
-		store:   dbStore,
-		auth:    authMgr,
-		storage: media,
-		logger:  logger,
-		router:  r,
+		cfg:         cfg,
+		store:       dbStore,
+		auth:        authMgr,
+		storage:     media,
+		logger:      logger,
+		router:      r,
+		authLimiter: newAuthRateLimiter(),
 	}
 
 	r.Use(s.sessionMiddleware)
@@ -115,10 +120,17 @@ func (s *Server) sessionMiddleware(next http.Handler) http.Handler {
 		if user != nil && s.store != nil && time.Now().Unix()-user.SyncedAt > int64(auth.RefreshInterval.Seconds()) {
 			refreshed, err := s.store.FindAuthUserByID(r.Context(), user.ID)
 			if err == nil {
-				nextUser := store.BuildSessionUser(refreshed)
-				user = &nextUser
-				if cookieErr := s.auth.SetSessionCookie(w, nextUser); cookieErr != nil {
-					s.logger.Warn("failed to refresh session cookie", "error", cookieErr)
+				expectedPV := s.auth.PasswordVersion(refreshed.PasswordHash)
+				if user.PasswordVer != "" && user.PasswordVer != expectedPV {
+					// Password was changed or set elsewhere; invalidate stale session cookie.
+					user = nil
+					s.auth.ClearSessionCookie(w)
+				} else {
+					nextUser := store.BuildSessionUser(refreshed, expectedPV)
+					user = &nextUser
+					if cookieErr := s.auth.SetSessionCookie(w, nextUser); cookieErr != nil {
+						s.logger.Warn("failed to refresh session cookie", "error", cookieErr)
+					}
 				}
 			} else if errors.Is(err, store.ErrNotFound) {
 				user = nil
@@ -126,6 +138,13 @@ func (s *Server) sessionMiddleware(next http.Handler) http.Handler {
 			}
 		}
 		ctx := auth.WithUser(r.Context(), user)
+		next.ServeHTTP(w, r.WithContext(ctx))
+	})
+}
+
+func clientIPMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ctx := withClientIP(r.Context(), extractClientIP(r))
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
 }
@@ -148,6 +167,47 @@ func corsMiddleware(allowedOrigins []string) func(http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 		})
 	}
+}
+
+// csrfOriginMiddleware rejects cross-site state-changing API requests.
+func csrfOriginMiddleware(allowedOrigins []string) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch r.Method {
+			case http.MethodGet, http.MethodHead, http.MethodOptions:
+				next.ServeHTTP(w, r)
+				return
+			}
+
+			if strings.EqualFold(strings.TrimSpace(r.Header.Get("Sec-Fetch-Site")), "cross-site") {
+				origin := strings.TrimRight(r.Header.Get("Origin"), "/")
+				if origin == "" || !slices.Contains(allowedOrigins, origin) {
+					writeJSONError(w, http.StatusForbidden, "Cross-site request blocked.")
+					return
+				}
+			}
+
+			if origin := strings.TrimRight(strings.TrimSpace(r.Header.Get("Origin")), "/"); origin != "" {
+				if !slices.Contains(allowedOrigins, origin) && !originMatchesHost(origin, r.Host) {
+					writeJSONError(w, http.StatusForbidden, "Invalid request origin.")
+					return
+				}
+			}
+
+			next.ServeHTTP(w, r)
+		})
+	}
+}
+
+func originMatchesHost(origin, host string) bool {
+	if host == "" {
+		return false
+	}
+	parsed, err := url.Parse(origin)
+	if err != nil {
+		return false
+	}
+	return strings.EqualFold(parsed.Host, host)
 }
 
 func requireUser(ctx context.Context) (*auth.SessionUser, error) {

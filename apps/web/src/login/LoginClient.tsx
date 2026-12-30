@@ -1,5 +1,5 @@
 import { useForm } from "@tanstack/react-form";
-import { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import {
 	FaArrowRight,
 	FaEye,
@@ -11,7 +11,12 @@ import {
 import { apiFetchJson } from "@/api/client";
 import { useI18n } from "@/components/LocaleProvider";
 import { useLocaleNavigation } from "@/hooks/useLocaleNavigation";
-import { useClientAuth } from "@/lib/auth-client";
+import {
+	type AuthSessionState,
+	sanitizeReturnTo,
+	useClientAuth,
+} from "@/lib/auth-client";
+import type { MessageDictionary } from "@/lib/messages/en";
 import { createLoginSchema } from "@/lib/validation/auth";
 import SocialAuthButton from "./SocialAuthButton";
 
@@ -32,6 +37,11 @@ const SOCIAL_AUTH_OPTIONS = [
 	},
 ] as const;
 
+type LoginFormProps = {
+	oauthError?: string;
+	returnTo?: string;
+};
+
 function firstErrorMessage(errors: unknown[]): string | null {
 	for (const err of errors) {
 		if (typeof err === "string" && err) return err;
@@ -43,13 +53,44 @@ function firstErrorMessage(errors: unknown[]): string | null {
 	return null;
 }
 
-export default function LoginForm() {
+function resolveOAuthErrorMessage(
+	code: string | undefined,
+	loginMessages: MessageDictionary["login"],
+): string {
+	if (!code) return "";
+	switch (code) {
+		case "OAuthNotConfigured":
+			return loginMessages.oauthNotConfigured;
+		case "OAuthCallback":
+			return loginMessages.oauthCallbackFailed;
+		case "OAuthExchange":
+			return loginMessages.oauthExchangeFailed;
+		case "OAuthAccountConflict":
+			return loginMessages.oauthAccountConflict;
+		case "OAuthAccount":
+		case "SessionError":
+			return loginMessages.oauthAccountFailed;
+		default:
+			return loginMessages.unableToLogin;
+	}
+}
+
+export default function LoginForm({ oauthError, returnTo }: LoginFormProps) {
 	const { messages } = useI18n();
 	const [mounted, setMounted] = useState(false);
 	const [showPassword, setShowPassword] = useState(false);
 	const [submissionError, setSubmissionError] = useState("");
+	const redirectedRef = useRef(false);
 	const { push, replace } = useLocaleNavigation();
-	const { isAuthed, providers, refreshAuth } = useClientAuth();
+	const { isAuthed, providers, setSession } = useClientAuth();
+	const safeReturnTo = useMemo(
+		() => sanitizeReturnTo(returnTo, "/profile/me"),
+		[returnTo],
+	);
+	const oauthErrorMessage = useMemo(
+		() => resolveOAuthErrorMessage(oauthError, messages.login),
+		[messages.login, oauthError],
+	);
 
 	const loginSchema = useMemo(
 		() => createLoginSchema(messages.authValidation),
@@ -61,10 +102,11 @@ export default function LoginForm() {
 	}, []);
 
 	useEffect(() => {
-		if (isAuthed) {
-			replace("/profile/me");
+		if (isAuthed && !redirectedRef.current) {
+			redirectedRef.current = true;
+			replace(safeReturnTo);
 		}
-	}, [isAuthed, replace]);
+	}, [isAuthed, replace, safeReturnTo]);
 
 	const enabledSocialProviders = useMemo(
 		() =>
@@ -84,25 +126,39 @@ export default function LoginForm() {
 		},
 		onSubmit: async ({ value }) => {
 			setSubmissionError("");
-			const result = await apiFetchJson("/api/auth/login", {
+			const result = await apiFetchJson<AuthSessionState>("/api/auth/login", {
 				method: "POST",
 				body: JSON.stringify({
 					email: value.email,
 					password: value.password,
 				}),
 			});
-			if (!result.ok) {
-				setSubmissionError(
-					result.status === 401
-						? messages.login.invalidCredentials
-						: result.error || messages.login.unableToLogin,
-				);
+			if (!result.ok || !result.data) {
+				if (result.status === 401) {
+					setSubmissionError(messages.login.invalidCredentials);
+				} else if (result.status === 429) {
+					setSubmissionError(result.error || messages.login.tooManyAttempts);
+				} else {
+					setSubmissionError(result.error || messages.login.unableToLogin);
+				}
 				return;
 			}
-			await refreshAuth();
-			push("/profile/me");
+			redirectedRef.current = true;
+			setSession({
+				authenticated: Boolean(result.data.authenticated),
+				user: result.data.user ?? null,
+				providers: result.data.providers ?? providers,
+				providersLoaded: true,
+			});
+			replace(safeReturnTo);
 		},
 	});
+
+	const displayedError = submissionError || oauthErrorMessage;
+	const registerHref =
+		safeReturnTo !== "/profile/me"
+			? `/register?returnTo=${encodeURIComponent(safeReturnTo)}`
+			: "/register";
 
 	return (
 		<div className="relative min-h-screen overflow-hidden bg-darkBg text-gray">
@@ -146,6 +202,10 @@ export default function LoginForm() {
 											type="email"
 											id="email"
 											name={field.name}
+											autoComplete="username"
+											spellCheck={false}
+											enterKeyHint="next"
+											required
 											value={field.state.value}
 											onBlur={field.handleBlur}
 											onChange={(e) => field.handleChange(e.target.value)}
@@ -178,6 +238,9 @@ export default function LoginForm() {
 												type={showPassword ? "text" : "password"}
 												id="password"
 												name={field.name}
+												autoComplete="current-password"
+												enterKeyHint="done"
+												required
 												value={field.state.value}
 												onBlur={field.handleBlur}
 												onChange={(e) => field.handleChange(e.target.value)}
@@ -208,8 +271,10 @@ export default function LoginForm() {
 						</form.Field>
 					</div>
 
-					{submissionError ? (
-						<p className="mt-3 text-sm text-red-400">{submissionError}</p>
+					{displayedError ? (
+						<p role="alert" className="mt-3 text-sm text-red-400">
+							{displayedError}
+						</p>
 					) : null}
 
 					{enabledSocialProviders.length > 0 ? (
@@ -221,6 +286,7 @@ export default function LoginForm() {
 									icon={option.icon}
 									bgColor={option.bgColor}
 									hoverBgColor={option.hoverBgColor}
+									callbackUrl={safeReturnTo}
 								/>
 							))}
 						</div>
@@ -239,7 +305,7 @@ export default function LoginForm() {
 									) : (
 										<FaArrowRight className="text-lg" />
 									)}
-									{messages.login.continue}
+									{messages.login.title}
 								</button>
 							)}
 						</form.Subscribe>
@@ -248,7 +314,7 @@ export default function LoginForm() {
 							<button
 								type="button"
 								className="ml-1 underline underline-offset-4 transition-colors hover:text-wheat"
-								onClick={() => push("/register")}
+								onClick={() => push(registerHref)}
 							>
 								{messages.login.register}
 							</button>

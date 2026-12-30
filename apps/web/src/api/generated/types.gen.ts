@@ -427,6 +427,7 @@ export type RegisteredUserResponse = {
     email: string;
     id: string;
     name: string;
+    session: SessionResponse;
     slug: string;
     username: string;
 };
@@ -477,7 +478,6 @@ export type SessionUser = {
     exp: number;
     id: string;
     name: string;
-    picture: string;
     role: string;
     slug: string;
     syncedAt: number;
@@ -773,6 +773,7 @@ export type RegisteredUserResponseWritable = {
     email: string;
     id: string;
     name: string;
+    session: SessionResponseWritable;
     slug: string;
     username: string;
 };

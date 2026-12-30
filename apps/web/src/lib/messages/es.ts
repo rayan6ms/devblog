@@ -377,6 +377,12 @@ export const esMessages = {
 		register: "Registrarse",
 		invalidCredentials: "Email o contraseña inválidos.",
 		unableToLogin: "No es posible iniciar sesión ahora.",
+		tooManyAttempts: "Demasiados intentos. Espera un momento e inténtalo de nuevo.",
+		oauthNotConfigured: "Ese proveedor de inicio de sesión social no está configurado.",
+		oauthCallbackFailed: "No se pudo verificar el inicio de sesión social. Inténtalo de nuevo.",
+		oauthExchangeFailed: "No se pudo completar el inicio de sesión con el proveedor. Inténtalo de nuevo.",
+		oauthAccountConflict: "Ya existe una cuenta con este correo. Inicia sesión con tu correo y contraseña.",
+		oauthAccountFailed: "No se pudo vincular tu cuenta social en este momento.",
 	},
 	register: {
 		eyebrow: "Crear acceso",

@@ -5,16 +5,12 @@ import { type ReactElement, useEffect, useRef } from "react";
 const CELL_SIZE = 20;
 const NOISE_SCALE = 0.002;
 const FADE_ALPHA = 25 / 255;
+const FRAME_INTERVAL_MS = 1000 / 30;
 const PERLIN_YWRAPB = 4;
 const PERLIN_YWRAP = 1 << PERLIN_YWRAPB;
 const PERLIN_ZWRAPB = 8;
 const PERLIN_ZWRAP = 1 << PERLIN_ZWRAPB;
 const PERLIN_SIZE = 4095;
-
-type PhaserModule = typeof import("phaser");
-type PhaserGame = import("phaser").Game;
-type PhaserScene = import("phaser").Scene;
-type PhaserCanvasRenderer = import("phaser").Renderer.Canvas.CanvasRenderer;
 
 type RGBColor = {
 	r: number;
@@ -274,120 +270,115 @@ function viewportSize(): { width: number; height: number } {
 	};
 }
 
-function mountBackground(
-	host: HTMLDivElement,
-	PhaserLib: PhaserModule,
-): () => void {
-	const palette = selectColors();
-	const noise = new PerlinNoise();
-	let game: PhaserGame | null = null;
-	let renderer: PhaserCanvasRenderer | null = null;
-	let frameTime = 0;
-	let size = viewportSize();
-	let surface = createGridSurface(size);
-
-	const drawFrame = (): void => {
-		if (!renderer) return;
-
-		const context = renderer.gameContext;
-		context.imageSmoothingEnabled = false;
-		context.globalCompositeOperation = "source-over";
-		context.fillStyle = `rgba(255, 255, 255, ${FADE_ALPHA})`;
-		context.fillRect(0, 0, size.width, size.height);
-		drawGrid(surface, frameTime, palette, noise);
-		context.drawImage(
-			surface.canvas,
-			0,
-			0,
-			surface.drawWidth,
-			surface.drawHeight,
-		);
-		frameTime += 0.001;
-	};
-
-	class BackgroundScene extends PhaserLib.Scene {
-		constructor() {
-			super("phaser-background");
-		}
-
-		create(): void {
-			renderer = this.sys.game.renderer as PhaserCanvasRenderer;
-			renderer.gameContext.imageSmoothingEnabled = false;
-			this.game.events.on(PhaserLib.Core.Events.POST_RENDER, drawFrame);
-		}
-	}
-
-	const resize = (): void => {
-		size = viewportSize();
-		surface = createGridSurface(size);
-		game?.scale.resize(size.width, size.height);
-		if (renderer) {
-			renderer.gameContext.setTransform(1, 0, 0, 1, 0, 0);
-			renderer.gameContext.imageSmoothingEnabled = false;
-		}
-	};
-
-	game = new PhaserLib.Game({
-		type: PhaserLib.CANVAS,
-		parent: host,
-		width: size.width,
-		height: size.height,
-		scene: new BackgroundScene() as PhaserScene,
-		banner: false,
-		disableContextMenu: true,
-		audio: { noAudio: true },
-		clearBeforeRender: false,
-		transparent: true,
-	});
-
-	window.addEventListener("resize", resize);
-
-	return () => {
-		window.removeEventListener("resize", resize);
-		if (game) {
-			game.events.off(PhaserLib.Core.Events.POST_RENDER, drawFrame);
-			game.destroy(true);
-			game = null;
-		}
-	};
-}
-
+// Native Canvas 2D Perlin noise background (replaces Phaser 4 runtime on auth & 404 pages).
 export default function PhaserBackground(): ReactElement {
-	const hostRef = useRef<HTMLDivElement>(null);
+	const canvasRef = useRef<HTMLCanvasElement>(null);
 
 	useEffect(() => {
-		let cleanup: (() => void) | null = null;
-		let cancelled = false;
+		const canvas = canvasRef.current;
+		if (!canvas) return;
+		const context = canvas.getContext("2d", { alpha: false });
+		if (!context) return;
 
-		(async () => {
-			if (!hostRef.current) return;
+		const palette = selectColors();
+		const noise = new PerlinNoise();
+		let frameTime = 0;
+		let size = viewportSize();
+		let surface = createGridSurface(size);
+		let rafId = 0;
+		let lastDraw = 0;
 
-			const phaserModule = await import("phaser");
-			if (cancelled || !hostRef.current) return;
+		const reducedMotionQuery = window.matchMedia(
+			"(prefers-reduced-motion: reduce)",
+		);
 
-			const PhaserLib = (
-				"default" in phaserModule ? phaserModule.default : phaserModule
-			) as PhaserModule;
+		const syncCanvasSize = () => {
+			size = viewportSize();
+			canvas.width = size.width;
+			canvas.height = size.height;
+			surface = createGridSurface(size);
+			context.imageSmoothingEnabled = false;
+		};
 
-			cleanup = mountBackground(hostRef.current, PhaserLib);
-		})();
+		const renderFrame = (fade: boolean) => {
+			context.imageSmoothingEnabled = false;
+			if (fade) {
+				context.fillStyle = `rgba(255, 255, 255, ${FADE_ALPHA})`;
+				context.fillRect(0, 0, size.width, size.height);
+			}
+			drawGrid(surface, frameTime, palette, noise);
+			context.drawImage(
+				surface.canvas,
+				0,
+				0,
+				surface.drawWidth,
+				surface.drawHeight,
+			);
+			frameTime += 0.002;
+		};
+
+		const stopLoop = () => {
+			if (rafId) {
+				cancelAnimationFrame(rafId);
+				rafId = 0;
+			}
+		};
+
+		const tick = (now: number) => {
+			rafId = requestAnimationFrame(tick);
+			if (now - lastDraw < FRAME_INTERVAL_MS) return;
+			lastDraw = now;
+			renderFrame(true);
+		};
+
+		const startLoop = () => {
+			if (reducedMotionQuery.matches || document.hidden || rafId) return;
+			lastDraw = performance.now();
+			rafId = requestAnimationFrame(tick);
+		};
+
+		const handleResize = () => {
+			syncCanvasSize();
+			renderFrame(false);
+		};
+
+		const handleVisibility = () => {
+			if (document.hidden) {
+				stopLoop();
+			} else {
+				startLoop();
+			}
+		};
+
+		const handleMotionChange = () => {
+			if (reducedMotionQuery.matches) {
+				stopLoop();
+			} else {
+				startLoop();
+			}
+		};
+
+		syncCanvasSize();
+		renderFrame(false);
+		startLoop();
+
+		window.addEventListener("resize", handleResize, { passive: true });
+		document.addEventListener("visibilitychange", handleVisibility);
+		reducedMotionQuery.addEventListener("change", handleMotionChange);
 
 		return () => {
-			cancelled = true;
-			cleanup?.();
+			stopLoop();
+			window.removeEventListener("resize", handleResize);
+			document.removeEventListener("visibilitychange", handleVisibility);
+			reducedMotionQuery.removeEventListener("change", handleMotionChange);
 		};
 	}, []);
 
 	return (
-		<div
-			ref={hostRef}
-			className="[&>canvas]:block [&>canvas]:h-full [&>canvas]:w-full"
-			style={{
-				width: "100%",
-				height: "100%",
-				position: "relative",
-				overflow: "hidden",
-			}}
+		<canvas
+			ref={canvasRef}
+			aria-hidden="true"
+			className="block h-full w-full"
 		/>
 	);
 }

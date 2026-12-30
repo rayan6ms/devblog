@@ -278,13 +278,17 @@ func (s *Server) registerSocialRoutes() {
 	type UpdateProfileInput struct {
 		Body UpdateProfilePayload
 	}
+	type UpdateProfileOutput struct {
+		SetCookie http.Cookie `header:"Set-Cookie"`
+		Body      store.ProfileUser
+	}
 	huma.Register(s.humaAPI, huma.Operation{
 		OperationID: "updateCurrentUserProfile",
 		Method:      http.MethodPatch,
 		Path:        "/api/user",
 		Summary:     "Update the authenticated user's profile and optional password",
 		Tags:        []string{"Users"},
-	}, func(ctx context.Context, input *UpdateProfileInput) (*UserProfileOutput, error) {
+	}, func(ctx context.Context, input *UpdateProfileInput) (*UpdateProfileOutput, error) {
 		if s.store == nil {
 			return nil, huma.Error503ServiceUnavailable("database unavailable")
 		}
@@ -352,7 +356,28 @@ func (s *Server) registerSocialRoutes() {
 			}
 			return nil, huma.Error500InternalServerError("Unable to save profile.", err)
 		}
-		return &UserProfileOutput{Body: *updated}, nil
+		nextPasswordHash := currentRow.PasswordHash
+		if newPasswordHash != nil {
+			nextPasswordHash = *newPasswordHash
+		}
+		emailStr := currentRow.Email
+		if updated.Email != nil && *updated.Email != "" {
+			emailStr = *updated.Email
+		}
+		sessionUser := store.BuildSessionUser(&store.AuthUserRow{
+			ID:           updated.ID,
+			Name:         updated.Name,
+			Email:        emailStr,
+			PasswordHash: nextPasswordHash,
+			Username:     updated.Username,
+			Slug:         updated.Slug,
+			Role:         updated.Role,
+		}, s.auth.PasswordVersion(nextPasswordHash))
+		cookie, cookieErr := s.auth.NewSessionCookie(sessionUser)
+		if cookieErr != nil {
+			return nil, huma.Error500InternalServerError("Unable to refresh session.", cookieErr)
+		}
+		return &UpdateProfileOutput{SetCookie: cookie, Body: *updated}, nil
 	})
 
 	// GET /api/user/{slug}

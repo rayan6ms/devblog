@@ -376,6 +376,12 @@ export const jaMessages = {
 		register: "登録",
 		invalidCredentials: "メールアドレスまたはパスワードが無効です。",
 		unableToLogin: "現在ログインできません。",
+		tooManyAttempts: "試行回数が多すぎます。しばらく待ってからもう一度お試しください。",
+		oauthNotConfigured: "このソーシャルログインプロバイダーは設定されていません。",
+		oauthCallbackFailed: "ソーシャルログインを検証できませんでした。もう一度お試しください。",
+		oauthExchangeFailed: "プロバイダーでのログインを完了できませんでした。",
+		oauthAccountConflict: "このメールアドレスのアカウントはすでに存在します。メールアドレスとパスワードでログインしてください。",
+		oauthAccountFailed: "現在ソーシャルアカウントを連携できません。",
 	},
 	register: {
 		...enMessages.register,

@@ -11,9 +11,18 @@ import { lazy, Suspense, useEffect, useState } from "react";
 import LocaleProvider from "@/components/LocaleProvider";
 import NavBar from "@/components/NavBar";
 import NotFoundView from "@/components/NotFoundView";
-import { AUTH_SESSION_QUERY_KEY } from "@/lib/auth-client";
+import {
+	AUTH_SESSION_QUERY_KEY,
+	type AuthSessionState,
+	authSessionQueryOptions,
+} from "@/lib/auth-client";
 import { getLoadedMessages, loadMessages } from "@/lib/i18n-loader";
-import { DEFAULT_LOCALE, type Locale, resolveLocale } from "@/lib/i18n-shared";
+import {
+	DEFAULT_LOCALE,
+	LOCALE_COOKIE,
+	type Locale,
+	resolveLocale,
+} from "@/lib/i18n-shared";
 import {
 	getSiteUrl,
 	SITE_DESCRIPTION,
@@ -41,13 +50,44 @@ export const Route = createRootRouteWithContext<RootRouterContext>()({
 	beforeLoad: async ({ context, search }) => {
 		const langParam =
 			typeof search?.lang === "string" ? search.lang : undefined;
-		const [resolvedLocale, session] = await Promise.all([
-			resolveRequestLocaleServerFn({ data: { lang: langParam } }),
-			getSessionServerFn(),
+
+		if (typeof window === "undefined") {
+			const [resolvedLocale, session] = await Promise.all([
+				resolveRequestLocaleServerFn({ data: { lang: langParam } }),
+				getSessionServerFn(),
+			]);
+			const locale = resolveLocale(resolvedLocale) || DEFAULT_LOCALE;
+			await loadMessages(locale);
+			context.queryClient.setQueryData(AUTH_SESSION_QUERY_KEY, session);
+			return {
+				locale,
+			};
+		}
+
+		// Client navigation: resolve locale synchronously and reuse cached session (0ms, no RPC).
+		const cookieMatch = document.cookie
+			.split(";")
+			.map((part) => part.trim())
+			.find((part) => part.startsWith(`${LOCALE_COOKIE}=`));
+		const cookieLocale = cookieMatch
+			? decodeURIComponent(cookieMatch.slice(LOCALE_COOKIE.length + 1))
+			: undefined;
+		const locale =
+			resolveLocale(langParam) ||
+			resolveLocale(cookieLocale) ||
+			resolveLocale(document.documentElement.lang) ||
+			DEFAULT_LOCALE;
+
+		const cachedSession = context.queryClient.getQueryData<AuthSessionState>(
+			AUTH_SESSION_QUERY_KEY,
+		);
+		await Promise.all([
+			loadMessages(locale),
+			cachedSession
+				? Promise.resolve(cachedSession)
+				: context.queryClient.ensureQueryData(authSessionQueryOptions()),
 		]);
-		const locale = resolveLocale(resolvedLocale) || DEFAULT_LOCALE;
-		await loadMessages(locale);
-		context.queryClient.setQueryData(AUTH_SESSION_QUERY_KEY, session);
+
 		return {
 			locale,
 		};

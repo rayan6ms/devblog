@@ -388,6 +388,12 @@ export const frMessages = {
 		register: "Créer un compte",
 		invalidCredentials: "Email ou mot de passe invalide.",
 		unableToLogin: "Connexion impossible pour le moment.",
+		tooManyAttempts: "Trop de tentatives. Veuillez patienter un instant et réessayer.",
+		oauthNotConfigured: "Ce fournisseur de connexion sociale n'est pas configuré.",
+		oauthCallbackFailed: "Impossible de vérifier la connexion sociale. Veuillez réessayer.",
+		oauthExchangeFailed: "Impossible de terminer la connexion avec le fournisseur.",
+		oauthAccountConflict: "Un compte existe déjà avec cet e-mail. Connectez-vous avec votre e-mail et mot de passe.",
+		oauthAccountFailed: "Impossible de lier votre compte social pour le moment.",
 	},
 	register: {
 		...enMessages.register,

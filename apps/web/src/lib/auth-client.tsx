@@ -1,7 +1,7 @@
 import { queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useMemo } from "react";
-import type { ProfileUser, SessionUser } from "@/api/generated/types.gen";
 import { apiFetchJson } from "@/api/client";
+import type { ProfileUser, SessionUser } from "@/api/generated/types.gen";
 
 const WRITER_ROLES = new Set(["owner", "admin", "writer", "volunteer"]);
 
@@ -9,10 +9,28 @@ export type AuthSessionState = {
 	authenticated: boolean;
 	user: SessionUser | null;
 	providers: string[];
+	providersLoaded?: boolean;
 };
 
 export const AUTH_SESSION_QUERY_KEY = ["auth", "session"] as const;
 export const CURRENT_PROFILE_QUERY_KEY = ["auth", "profile"] as const;
+
+export function sanitizeReturnTo(
+	raw?: string | null,
+	fallback = "/profile/me",
+): string {
+	const trimmed = raw?.trim() ?? "";
+	if (
+		!trimmed ||
+		!trimmed.startsWith("/") ||
+		trimmed.startsWith("//") ||
+		trimmed.includes("\r") ||
+		trimmed.includes("\n")
+	) {
+		return fallback;
+	}
+	return trimmed;
+}
 
 export function authSessionQueryOptions() {
 	return queryOptions({
@@ -20,12 +38,18 @@ export function authSessionQueryOptions() {
 		queryFn: async (): Promise<AuthSessionState> => {
 			const res = await apiFetchJson<AuthSessionState>("/api/auth/session");
 			if (!res.ok || !res.data) {
-				return { authenticated: false, user: null, providers: [] };
+				return {
+					authenticated: false,
+					user: null,
+					providers: [],
+					providersLoaded: true,
+				};
 			}
 			return {
 				authenticated: Boolean(res.data.authenticated),
 				user: res.data.user ?? null,
 				providers: res.data.providers ?? [],
+				providersLoaded: true,
 			};
 		},
 		staleTime: 60_000,
@@ -53,6 +77,7 @@ export type ClientAuthState = {
 	providers: string[];
 	role: string;
 	user: SessionUser | null;
+	setSession: (next: AuthSessionState) => void;
 	refreshAuth: () => Promise<void>;
 	logout: () => Promise<void>;
 };
@@ -77,6 +102,30 @@ export function useClientAuth(options?: {
 		currentUserProfileQueryOptions(includeProfile && isAuthed),
 	);
 
+	const setSession = useCallback(
+		(next: AuthSessionState) => {
+			queryClient.setQueryData<AuthSessionState>(
+				AUTH_SESSION_QUERY_KEY,
+				(prev) => ({
+					authenticated: Boolean(next.authenticated),
+					user: next.user ?? null,
+					providers:
+						next.providers && next.providers.length > 0
+							? next.providers
+							: (prev?.providers ?? []),
+					providersLoaded:
+						next.providersLoaded ??
+						(Boolean(next.providers?.length) || prev?.providersLoaded) ??
+						true,
+				}),
+			);
+			void queryClient.invalidateQueries({
+				queryKey: CURRENT_PROFILE_QUERY_KEY,
+			});
+		},
+		[queryClient],
+	);
+
 	const refreshAuth = useCallback(async () => {
 		await Promise.all([
 			queryClient.invalidateQueries({ queryKey: AUTH_SESSION_QUERY_KEY }),
@@ -92,10 +141,10 @@ export function useClientAuth(options?: {
 				authenticated: false,
 				user: null,
 				providers: prev?.providers ?? [],
+				providersLoaded: prev?.providersLoaded ?? false,
 			}),
 		);
 		queryClient.removeQueries({ queryKey: CURRENT_PROFILE_QUERY_KEY });
-		await queryClient.invalidateQueries({ queryKey: AUTH_SESSION_QUERY_KEY });
 	}, [queryClient]);
 
 	const sessionUser = sessionQuery.data?.user ?? null;
@@ -116,6 +165,7 @@ export function useClientAuth(options?: {
 			providers: sessionQuery.data?.providers ?? [],
 			role,
 			user: sessionUser,
+			setSession,
 			refreshAuth,
 			logout,
 		}),
@@ -129,6 +179,7 @@ export function useClientAuth(options?: {
 			role,
 			sessionQuery.data?.providers,
 			sessionUser,
+			setSession,
 		],
 	);
 }

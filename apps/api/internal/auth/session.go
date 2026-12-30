@@ -20,6 +20,7 @@ import (
 	"golang.org/x/oauth2"
 	"golang.org/x/oauth2/github"
 	"golang.org/x/oauth2/google"
+	"golang.org/x/sync/errgroup"
 
 	"github.com/rayan6ms/devblog/apps/api/internal/config"
 	"github.com/rayan6ms/devblog/apps/api/internal/domain"
@@ -28,26 +29,46 @@ import (
 const (
 	// SessionCookieName is the HTTP-only session cookie sent to browsers.
 	SessionCookieName = "devblog_session"
-	// OAuthStateCookieName stores the short-lived CSRF state for OAuth logins.
+	// OAuthStateCookieName stores the short-lived CSRF state and PKCE verifier for OAuth logins.
 	OAuthStateCookieName = "devblog_oauth_state"
 	sessionLifetime      = 30 * 24 * time.Hour
 	oauthStateLifetime   = 10 * time.Minute
 	// RefreshInterval controls how often role/profile claims are re-synced from Postgres.
 	RefreshInterval = 60 * time.Second
+	// NoPasswordVersion marks sessions belonging to OAuth-only accounts without a local password.
+	NoPasswordVersion = "none"
 )
 
 type ctxKey struct{}
 
 // SessionUser represents an authenticated DevBlog user extracted from a session cookie.
 type SessionUser struct {
-	ID       string      `json:"id"`
-	Name     string      `json:"name"`
-	Email    string      `json:"email,omitempty"`
-	Slug     string      `json:"slug"`
-	Role     domain.Role `json:"role"`
-	Picture  string      `json:"picture"`
-	SyncedAt int64       `json:"syncedAt"`
-	Expires  int64       `json:"exp"`
+	ID          string      `json:"id"`
+	Name        string      `json:"name"`
+	Email       string      `json:"email,omitempty"`
+	Slug        string      `json:"slug"`
+	Role        domain.Role `json:"role"`
+	SyncedAt    int64       `json:"syncedAt"`
+	Expires     int64       `json:"exp"`
+	PasswordVer string      `json:"-"`
+}
+
+// sessionCookiePayload is the compact JSON structure signed into devblog_session.
+type sessionCookiePayload struct {
+	ID          string      `json:"id"`
+	Name        string      `json:"name"`
+	Email       string      `json:"email,omitempty"`
+	Slug        string      `json:"slug"`
+	Role        domain.Role `json:"role"`
+	SyncedAt    int64       `json:"syncedAt"`
+	Expires     int64       `json:"exp"`
+	PasswordVer string      `json:"pv,omitempty"`
+}
+
+// OAuthState holds the validated callback state recovered from the signed state cookie.
+type OAuthState struct {
+	ReturnTo string
+	Verifier string
 }
 
 // OAuthProfile represents normalized identity fields returned by an OAuth2 provider.
@@ -56,10 +77,8 @@ type OAuthProfile struct {
 	ProviderAccountID string
 	Name              string
 	Email             string
+	EmailVerified     bool
 	Image             string
-	AccessToken       string
-	RefreshToken      string
-	ExpiresAt         *int
 	TokenType         string
 	Scope             string
 }
@@ -130,7 +149,19 @@ func (m *Manager) EnabledProviders() []string {
 	return providers
 }
 
-// SignSession encodes and HMAC-signs a SessionUser into a cookie token.
+// PasswordVersion derives an opaque short fingerprint for a stored password hash.
+// Changing or setting a password rotates this value and invalidates older sessions on refresh.
+func (m *Manager) PasswordVersion(passwordHash string) string {
+	if passwordHash == "" {
+		return NoPasswordVersion
+	}
+	mac := hmac.New(sha256.New, m.secret)
+	_, _ = mac.Write([]byte("pw:"))        //nolint:errcheck // hash.Hash.Write never fails
+	_, _ = mac.Write([]byte(passwordHash)) //nolint:errcheck // hash.Hash.Write never fails
+	return hex.EncodeToString(mac.Sum(nil)[:8])
+}
+
+// SignSession encodes and HMAC-signs a SessionUser into a compact cookie token.
 func (m *Manager) SignSession(user SessionUser) (string, error) {
 	now := time.Now()
 	if user.SyncedAt == 0 {
@@ -139,7 +170,7 @@ func (m *Manager) SignSession(user SessionUser) (string, error) {
 	if user.Expires == 0 {
 		user.Expires = now.Add(sessionLifetime).Unix()
 	}
-	payload, err := json.Marshal(user)
+	payload, err := json.Marshal(sessionCookiePayload(user))
 	if err != nil {
 		return "", fmt.Errorf("marshal session: %w", err)
 	}
@@ -162,24 +193,32 @@ func (m *Manager) ParseSession(token string) (*SessionUser, error) {
 	if err != nil {
 		return nil, fmt.Errorf("decode session payload: %w", err)
 	}
-	var user SessionUser
-	if err := json.Unmarshal(raw, &user); err != nil {
+	var payload sessionCookiePayload
+	if err := json.Unmarshal(raw, &payload); err != nil {
 		return nil, fmt.Errorf("unmarshal session payload: %w", err)
 	}
-	if user.ID == "" || time.Now().Unix() > user.Expires {
+	if payload.ID == "" || time.Now().Unix() > payload.Expires {
 		return nil, errors.New("session expired")
 	}
-	user.Role = domain.ResolveRole(string(user.Role))
-	return &user, nil
+	return &SessionUser{
+		ID:          payload.ID,
+		Name:        payload.Name,
+		Email:       payload.Email,
+		Slug:        payload.Slug,
+		Role:        domain.ResolveRole(string(payload.Role)),
+		SyncedAt:    payload.SyncedAt,
+		Expires:     payload.Expires,
+		PasswordVer: payload.PasswordVer,
+	}, nil
 }
 
-// SetSessionCookie writes the signed HTTP-only session cookie onto w.
-func (m *Manager) SetSessionCookie(w http.ResponseWriter, user SessionUser) error {
+// NewSessionCookie signs user and builds the HTTP-only session cookie.
+func (m *Manager) NewSessionCookie(user SessionUser) (http.Cookie, error) {
 	token, err := m.SignSession(user)
 	if err != nil {
-		return err
+		return http.Cookie{}, err
 	}
-	http.SetCookie(w, &http.Cookie{ //nolint:gosec // Secure flag is driven by m.secureCookies
+	return http.Cookie{ //nolint:gosec // Secure flag is driven by m.secureCookies
 		Name:     SessionCookieName,
 		Value:    token,
 		Path:     "/",
@@ -187,13 +226,12 @@ func (m *Manager) SetSessionCookie(w http.ResponseWriter, user SessionUser) erro
 		Secure:   m.secureCookies,
 		SameSite: http.SameSiteLaxMode,
 		MaxAge:   int(sessionLifetime.Seconds()),
-	})
-	return nil
+	}, nil
 }
 
-// ClearSessionCookie expires the session cookie.
-func (m *Manager) ClearSessionCookie(w http.ResponseWriter) {
-	http.SetCookie(w, &http.Cookie{ //nolint:gosec // Secure flag is driven by m.secureCookies
+// ClearedSessionCookie builds an expired session cookie that logs the browser out.
+func (m *Manager) ClearedSessionCookie() http.Cookie {
+	return http.Cookie{ //nolint:gosec // Secure flag is driven by m.secureCookies
 		Name:     SessionCookieName,
 		Value:    "",
 		Path:     "/",
@@ -201,7 +239,23 @@ func (m *Manager) ClearSessionCookie(w http.ResponseWriter) {
 		Secure:   m.secureCookies,
 		SameSite: http.SameSiteLaxMode,
 		MaxAge:   -1,
-	})
+	}
+}
+
+// SetSessionCookie writes the signed HTTP-only session cookie onto w.
+func (m *Manager) SetSessionCookie(w http.ResponseWriter, user SessionUser) error {
+	cookie, err := m.NewSessionCookie(user)
+	if err != nil {
+		return err
+	}
+	http.SetCookie(w, &cookie) //nolint:gosec // Secure flag is driven by m.secureCookies
+	return nil
+}
+
+// ClearSessionCookie expires the session cookie.
+func (m *Manager) ClearSessionCookie(w http.ResponseWriter) {
+	cookie := m.ClearedSessionCookie()
+	http.SetCookie(w, &cookie) //nolint:gosec // Secure flag is driven by m.secureCookies
 }
 
 // ReadSession extracts and verifies the SessionUser from the request cookie.
@@ -231,13 +285,13 @@ func UserFromContext(ctx context.Context) *SessionUser {
 // SanitizeReturnTo prevents open redirects by accepting only safe local paths.
 func SanitizeReturnTo(raw string) string {
 	trimmed := strings.TrimSpace(raw)
-	if trimmed == "" || !strings.HasPrefix(trimmed, "/") || strings.HasPrefix(trimmed, "//") {
+	if trimmed == "" || !strings.HasPrefix(trimmed, "/") || strings.HasPrefix(trimmed, "//") || strings.ContainsAny(trimmed, "\r\n") {
 		return "/"
 	}
 	return trimmed
 }
 
-// BuildOAuthStart creates a signed state cookie and returns the provider authorization URL.
+// BuildOAuthStart creates a signed state + PKCE cookie and returns the provider authorization URL.
 func (m *Manager) BuildOAuthStart(w http.ResponseWriter, provider, returnTo string) (string, error) {
 	cfg, err := m.oauthConfig(provider)
 	if err != nil {
@@ -249,15 +303,18 @@ func (m *Manager) BuildOAuthStart(w http.ResponseWriter, provider, returnTo stri
 		return "", fmt.Errorf("generate oauth nonce: %w", randErr)
 	}
 	state := hex.EncodeToString(nonceBytes)
+	verifier := oauth2.GenerateVerifier()
 	safeReturn := SanitizeReturnTo(returnTo)
 
 	payload, err := json.Marshal(struct {
 		State    string `json:"s"`
 		ReturnTo string `json:"r"`
+		Verifier string `json:"v"`
 		Exp      int64  `json:"e"`
 	}{
 		State:    state,
 		ReturnTo: safeReturn,
+		Verifier: verifier,
 		Exp:      time.Now().Add(oauthStateLifetime).Unix(),
 	})
 	if err != nil {
@@ -276,11 +333,11 @@ func (m *Manager) BuildOAuthStart(w http.ResponseWriter, provider, returnTo stri
 		MaxAge:   int(oauthStateLifetime.Seconds()),
 	})
 
-	return cfg.AuthCodeURL(state, oauth2.AccessTypeOnline), nil
+	return cfg.AuthCodeURL(state, oauth2.AccessTypeOnline, oauth2.S256ChallengeOption(verifier)), nil
 }
 
 // ValidateOAuthState verifies the callback state query parameter against the signed state cookie.
-func (m *Manager) ValidateOAuthState(w http.ResponseWriter, r *http.Request, state string) (string, error) {
+func (m *Manager) ValidateOAuthState(w http.ResponseWriter, r *http.Request, state string) (OAuthState, error) {
 	http.SetCookie(w, &http.Cookie{ //nolint:gosec // Secure flag is driven by m.secureCookies
 		Name:     OAuthStateCookieName,
 		Value:    "",
@@ -293,46 +350,48 @@ func (m *Manager) ValidateOAuthState(w http.ResponseWriter, r *http.Request, sta
 
 	cookie, err := r.Cookie(OAuthStateCookieName)
 	if err != nil || cookie.Value == "" {
-		return "", errors.New("missing oauth state cookie")
+		return OAuthState{}, errors.New("missing oauth state cookie")
 	}
 	encoded, sig, ok := strings.Cut(cookie.Value, ".")
 	if !ok || !hmac.Equal([]byte(sig), []byte(m.sign(encoded))) {
-		return "", errors.New("invalid oauth state signature")
+		return OAuthState{}, errors.New("invalid oauth state signature")
 	}
 	raw, err := base64.RawURLEncoding.DecodeString(encoded)
 	if err != nil {
-		return "", fmt.Errorf("decode oauth state: %w", err)
+		return OAuthState{}, fmt.Errorf("decode oauth state: %w", err)
 	}
 	var parsed struct {
 		State    string `json:"s"`
 		ReturnTo string `json:"r"`
+		Verifier string `json:"v"`
 		Exp      int64  `json:"e"`
 	}
 	if err := json.Unmarshal(raw, &parsed); err != nil {
-		return "", fmt.Errorf("unmarshal oauth state: %w", err)
+		return OAuthState{}, fmt.Errorf("unmarshal oauth state: %w", err)
 	}
 	if time.Now().Unix() > parsed.Exp || parsed.State == "" || parsed.State != state {
-		return "", errors.New("oauth state mismatch or expired")
+		return OAuthState{}, errors.New("oauth state mismatch or expired")
 	}
-	return SanitizeReturnTo(parsed.ReturnTo), nil
+	return OAuthState{
+		ReturnTo: SanitizeReturnTo(parsed.ReturnTo),
+		Verifier: parsed.Verifier,
+	}, nil
 }
 
-// ExchangeOAuth exchanges an authorization code and fetches the provider profile.
-func (m *Manager) ExchangeOAuth(ctx context.Context, provider, code string) (*OAuthProfile, error) {
+// ExchangeOAuth exchanges an authorization code (with PKCE verifier) and fetches the provider profile.
+func (m *Manager) ExchangeOAuth(ctx context.Context, provider, code, verifier string) (*OAuthProfile, error) {
 	cfg, err := m.oauthConfig(provider)
 	if err != nil {
 		return nil, err
 	}
 	oauthCtx := context.WithValue(ctx, oauth2.HTTPClient, m.httpClient)
-	tok, err := cfg.Exchange(oauthCtx, code)
+	opts := make([]oauth2.AuthCodeOption, 0, 1)
+	if verifier != "" {
+		opts = append(opts, oauth2.VerifierOption(verifier))
+	}
+	tok, err := cfg.Exchange(oauthCtx, code, opts...)
 	if err != nil {
 		return nil, fmt.Errorf("exchange %s oauth token: %w", provider, err)
-	}
-
-	var expiresAt *int
-	if !tok.Expiry.IsZero() {
-		sec := int(tok.Expiry.Unix())
-		expiresAt = &sec
 	}
 
 	switch provider {
@@ -341,9 +400,6 @@ func (m *Manager) ExchangeOAuth(ctx context.Context, provider, code string) (*OA
 		if err != nil {
 			return nil, err
 		}
-		profile.AccessToken = tok.AccessToken
-		profile.RefreshToken = tok.RefreshToken
-		profile.ExpiresAt = expiresAt
 		profile.TokenType = tok.TokenType
 		return profile, nil
 	case "google":
@@ -351,9 +407,6 @@ func (m *Manager) ExchangeOAuth(ctx context.Context, provider, code string) (*OA
 		if err != nil {
 			return nil, err
 		}
-		profile.AccessToken = tok.AccessToken
-		profile.RefreshToken = tok.RefreshToken
-		profile.ExpiresAt = expiresAt
 		profile.TokenType = tok.TokenType
 		return profile, nil
 	default:
@@ -384,37 +437,56 @@ func (m *Manager) oauthConfig(provider string) (*oauth2.Config, error) {
 }
 
 func (m *Manager) fetchGitHubProfile(ctx context.Context, accessToken string) (*OAuthProfile, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://api.github.com/user", http.NoBody)
-	if err != nil {
-		return nil, fmt.Errorf("create github user request: %w", err)
-	}
-	req.Header.Set("Authorization", "Bearer "+accessToken)
-	req.Header.Set("Accept", "application/vnd.github+json")
-
-	resp, err := m.httpClient.Do(req)
-	if err != nil {
-		return nil, fmt.Errorf("fetch github user: %w", err)
-	}
-	defer func() { _ = resp.Body.Close() }() //nolint:errcheck // best-effort close
-
-	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("github user API returned status %d", resp.StatusCode)
-	}
-
-	var ghUser struct {
+	type githubUser struct {
 		ID        int64  `json:"id"`
 		Login     string `json:"login"`
 		Name      string `json:"name"`
 		Email     string `json:"email"`
 		AvatarURL string `json:"avatar_url"`
 	}
-	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&ghUser); err != nil {
-		return nil, fmt.Errorf("decode github user: %w", err)
+
+	var (
+		ghUser        githubUser
+		verifiedEmail string
+	)
+
+	// Fetch /user and /user/emails concurrently so private/verified email resolution adds zero extra RTT.
+	g, gctx := errgroup.WithContext(ctx)
+	g.Go(func() error {
+		req, err := http.NewRequestWithContext(gctx, http.MethodGet, "https://api.github.com/user", http.NoBody)
+		if err != nil {
+			return fmt.Errorf("create github user request: %w", err)
+		}
+		req.Header.Set("Authorization", "Bearer "+accessToken)
+		req.Header.Set("Accept", "application/vnd.github+json")
+
+		resp, err := m.httpClient.Do(req)
+		if err != nil {
+			return fmt.Errorf("fetch github user: %w", err)
+		}
+		defer func() { _ = resp.Body.Close() }() //nolint:errcheck // best-effort close
+
+		if resp.StatusCode != http.StatusOK {
+			return fmt.Errorf("github user API returned status %d", resp.StatusCode)
+		}
+		if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&ghUser); err != nil {
+			return fmt.Errorf("decode github user: %w", err)
+		}
+		return nil
+	})
+	g.Go(func() error {
+		verifiedEmail = m.fetchGitHubVerifiedEmail(gctx, accessToken)
+		return nil
+	})
+
+	if err := g.Wait(); err != nil {
+		return nil, err
 	}
 
-	email := strings.TrimSpace(ghUser.Email)
+	email := domain.NormalizeEmail(verifiedEmail)
+	emailVerified := email != ""
 	if email == "" {
-		email = m.fetchGitHubPrimaryEmail(ctx, accessToken)
+		email = domain.NormalizeEmail(ghUser.Email)
 	}
 	name := strings.TrimSpace(ghUser.Name)
 	if name == "" {
@@ -425,12 +497,13 @@ func (m *Manager) fetchGitHubProfile(ctx context.Context, accessToken string) (*
 		Provider:          "github",
 		ProviderAccountID: strconv.FormatInt(ghUser.ID, 10),
 		Name:              name,
-		Email:             domain.NormalizeEmail(email),
+		Email:             email,
+		EmailVerified:     emailVerified,
 		Image:             ghUser.AvatarURL,
 	}, nil
 }
 
-func (m *Manager) fetchGitHubPrimaryEmail(ctx context.Context, accessToken string) string {
+func (m *Manager) fetchGitHubVerifiedEmail(ctx context.Context, accessToken string) string {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://api.github.com/user/emails", http.NoBody)
 	if err != nil {
 		return ""
@@ -486,20 +559,23 @@ func (m *Manager) fetchGoogleProfile(ctx context.Context, accessToken string) (*
 	}
 
 	var gUser struct {
-		Sub     string `json:"sub"`
-		Name    string `json:"name"`
-		Email   string `json:"email"`
-		Picture string `json:"picture"`
+		Sub           string `json:"sub"`
+		Name          string `json:"name"`
+		Email         string `json:"email"`
+		EmailVerified bool   `json:"email_verified"`
+		Picture       string `json:"picture"`
 	}
 	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&gUser); err != nil {
 		return nil, fmt.Errorf("decode google userinfo: %w", err)
 	}
 
+	email := domain.NormalizeEmail(gUser.Email)
 	return &OAuthProfile{
 		Provider:          "google",
 		ProviderAccountID: gUser.Sub,
 		Name:              strings.TrimSpace(gUser.Name),
-		Email:             domain.NormalizeEmail(gUser.Email),
+		Email:             email,
+		EmailVerified:     gUser.EmailVerified && email != "",
 		Image:             gUser.Picture,
 	}, nil
 }

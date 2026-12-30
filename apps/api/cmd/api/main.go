@@ -118,6 +118,13 @@ func runServe() error {
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelInfo}))
 	cfg := config.Load()
 
+	if cfg.AuthSecret == "" {
+		if cfg.SecureCookies || os.Getenv("VERCEL") != "" {
+			return errors.New("AUTH_SECRET is required in HTTPS/production deployments")
+		}
+		logger.Warn("AUTH_SECRET is not set; using ephemeral signing secret for local development")
+	}
+
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 

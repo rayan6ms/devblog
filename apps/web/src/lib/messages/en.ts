@@ -370,6 +370,12 @@ export const enMessages = {
 		register: "Register",
 		invalidCredentials: "Invalid email or password.",
 		unableToLogin: "Unable to login right now.",
+		tooManyAttempts: "Too many attempts. Please wait a moment and try again.",
+		oauthNotConfigured: "That social login provider is not configured.",
+		oauthCallbackFailed: "Social sign-in could not be verified. Please try again.",
+		oauthExchangeFailed: "Unable to complete sign-in with the provider. Please try again.",
+		oauthAccountConflict: "An account with this email already exists. Please sign in with your email and password.",
+		oauthAccountFailed: "Unable to link your social account right now.",
 	},
 	register: {
 		eyebrow: "Create access",

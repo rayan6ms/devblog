@@ -1,5 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import {
+	appendResponseHeader,
 	getCookie,
 	getRequestHeader,
 	getRequestUrl,
@@ -75,22 +76,45 @@ export const resolveRequestLocaleServerFn = createServerFn({ method: "GET" })
 		return DEFAULT_LOCALE;
 	});
 
-export const getSessionServerFn = createServerFn({ method: "GET" }).handler(
-	async (): Promise<AuthSessionState> => {
+const SESSION_COOKIE_NAME = "devblog_session";
+
+export const getSessionServerFn = createServerFn({ method: "GET" })
+	.validator((input: { includeProviders?: boolean } | undefined) => input ?? {})
+	.handler(async ({ data }): Promise<AuthSessionState> => {
+		const hasSessionCookie = Boolean(getCookie(SESSION_COOKIE_NAME));
+		if (!hasSessionCookie && !data.includeProviders) {
+			return {
+				authenticated: false,
+				user: null,
+				providers: [],
+				providersLoaded: false,
+			};
+		}
+
 		const res = await apiFetchJson<AuthSessionState>(
 			"/api/auth/session",
 			getServerFetchOptions(),
 		);
+		if (res.setCookieHeaders?.length) {
+			for (const cookie of res.setCookieHeaders) {
+				appendResponseHeader("set-cookie", cookie);
+			}
+		}
 		if (!res.ok || !res.data) {
-			return { authenticated: false, user: null, providers: [] };
+			return {
+				authenticated: false,
+				user: null,
+				providers: [],
+				providersLoaded: true,
+			};
 		}
 		return {
 			authenticated: Boolean(res.data.authenticated),
 			user: res.data.user ?? null,
 			providers: res.data.providers ?? [],
+			providersLoaded: true,
 		};
-	},
-);
+	});
 
 export const getHomeCatalogsServerFn = createServerFn({ method: "GET" })
 	.validator((input: { lang: Locale }) => input)
