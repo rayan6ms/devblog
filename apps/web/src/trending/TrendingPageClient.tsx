@@ -17,21 +17,19 @@ function normalizeTag(tag: string) {
 	return slugify(tag, { lower: true, strict: true });
 }
 
-function RankedPostRow({ post, index }: { post: IPost; index: number }) {
-	const { locale } = useI18n();
+function RankedPostRow({
+	post,
+	index,
+	formattedDate,
+}: {
+	post: IPost;
+	index: number;
+	formattedDate: string;
+}) {
 	const postHref = getPostHref(post);
-	const dateFormatter = useMemo(
-		() =>
-			new Intl.DateTimeFormat(getIntlLocale(locale), {
-				month: "short",
-				day: "numeric",
-				year: "numeric",
-			}),
-		[locale],
-	);
 
 	return (
-		<article className="group grid gap-4 rounded-2xl border border-zinc-800/90 bg-lessDarkBg/90 p-4 transition-colors hover:border-zinc-600/80 sm:grid-cols-[auto_124px_1fr] sm:items-center">
+		<article className="group grid gap-4 rounded-2xl border border-zinc-800/90 bg-lessDarkBg/90 p-4 [content-visibility:auto] [contain-intrinsic-size:auto_280px] transition-colors hover:border-zinc-600/80 sm:grid-cols-[auto_124px_1fr] sm:items-center sm:[contain-intrinsic-size:auto_132px]">
 			<div className="flex items-center justify-between gap-3 sm:block">
 				<span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-purpleContrast/35 bg-purpleContrast/15 text-sm font-semibold tabular-nums text-wheat">
 					{index + 1}
@@ -86,9 +84,7 @@ function RankedPostRow({ post, index }: { post: IPost; index: number }) {
 						{post.author}
 					</LocalizedLink>
 					<span className="h-1 w-1 rounded-full bg-zinc-700" />
-					<time dateTime={post.date}>
-						{dateFormatter.format(new Date(post.date))}
-					</time>
+					<time dateTime={post.date}>{formattedDate}</time>
 				</div>
 			</div>
 		</article>
@@ -96,8 +92,16 @@ function RankedPostRow({ post, index }: { post: IPost; index: number }) {
 }
 
 export default function TrendingPageClient({ posts }: { posts: IPost[] }) {
-	const { messages } = useI18n();
-	const accordionPosts = useMemo(() => posts.slice(0, 8), [posts]);
+	const { locale, messages } = useI18n();
+	const accordionPosts = useMemo(() => posts.slice(0, 5), [posts]);
+	const formattedDates = useMemo(() => {
+		const formatter = new Intl.DateTimeFormat(getIntlLocale(locale), {
+			month: "short",
+			day: "numeric",
+			year: "numeric",
+		});
+		return posts.map((post) => formatter.format(new Date(post.date)));
+	}, [locale, posts]);
 	const topTopics = useMemo(() => {
 		const counts = new Map<string, number>();
 
@@ -160,7 +164,12 @@ export default function TrendingPageClient({ posts }: { posts: IPost[] }) {
 						{posts.length > 0 ? (
 							<div className="grid gap-4 lg:grid-cols-2">
 								{posts.map((post, index) => (
-									<RankedPostRow key={post.id} post={post} index={index} />
+									<RankedPostRow
+										key={post.id}
+										post={post}
+										index={index}
+										formattedDate={formattedDates[index] ?? ""}
+									/>
 								))}
 							</div>
 						) : (
