@@ -100,6 +100,7 @@ const games: Game[] = [
 		id: "fallingSand",
 		img: "playground/falling-sand.png",
 		mode: "play",
+		mobileSupport: "playable",
 		importer: () => import("./falling-sand/FallingSand"),
 	},
 	{

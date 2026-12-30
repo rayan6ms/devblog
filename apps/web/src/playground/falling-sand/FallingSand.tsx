@@ -1,4 +1,9 @@
 import { type MutableRefObject, useEffect, useRef, useState } from "react";
+import {
+	bindPhaserResize,
+	measureHostMetrics,
+	type PhaserResizeHandle,
+} from "../phaserResize";
 
 type PhaserModule = typeof import("phaser");
 type PhaserGame = import("phaser").Game;
@@ -245,14 +250,6 @@ function fillRoundRect(
 	context.fill();
 }
 
-function resolveHostSize(host: HTMLDivElement) {
-	const rect = host.getBoundingClientRect();
-	return {
-		width: Math.max(1, Math.floor(host.clientWidth || rect.width || 1)),
-		height: Math.max(1, Math.floor(host.clientHeight || rect.height || 1)),
-	};
-}
-
 function mountFallingSand(
 	host: HTMLDivElement,
 	PhaserLib: PhaserModule,
@@ -261,9 +258,11 @@ function mountFallingSand(
 	let game: PhaserGame | null = null;
 	let renderer: PhaserCanvasRenderer | null = null;
 	let canvas: HTMLCanvasElement | null = null;
-	let observer: ResizeObserver | null = null;
+	let resizeHandle: PhaserResizeHandle | null = null;
 	let cols = 0;
 	let rows = 0;
+	let lastDrawWidth = 0;
+	let lastDrawHeight = 0;
 	let grid = new Int32Array(0);
 	let particles: Particle[] = [];
 	let active: number[] = [];
@@ -278,6 +277,7 @@ function mountFallingSand(
 	let pointerClientY = 0;
 	let pointerInside = false;
 	let pointerDown = false;
+	let hasSpawned = false;
 	let staticSurface = createSurface(1, 1);
 
 	const idx = (c: number, r: number) => r * cols + c;
@@ -305,24 +305,40 @@ function mountFallingSand(
 		);
 	};
 
-	const resizeCanvas = (width: number, height: number) => {
+	const resizeCanvas = (width: number, height: number, forceReset = false) => {
 		if (!game) return;
 
 		const { cell } = settingsRef.current;
 		const drawWidth = Math.max(cell, Math.floor(width / cell) * cell);
 		const drawHeight = Math.max(cell, Math.floor(height / cell) * cell);
 
+		if (
+			!forceReset &&
+			drawWidth === lastDrawWidth &&
+			drawHeight === lastDrawHeight &&
+			cols > 0
+		) {
+			if (canvas) {
+				canvas.style.width = "100%";
+				canvas.style.height = "100%";
+			}
+			return;
+		}
+
+		lastDrawWidth = drawWidth;
+		lastDrawHeight = drawHeight;
 		staticSurface = createSurface(drawWidth, drawHeight);
 		makeWorld(drawWidth, drawHeight);
 		frameId = 0;
 		game.scale.resize(drawWidth, drawHeight);
 
 		if (canvas) {
-			canvas.style.width = `${drawWidth}px`;
-			canvas.style.height = `${drawHeight}px`;
+			canvas.style.width = "100%";
+			canvas.style.height = "100%";
 			canvas.style.display = "block";
 			canvas.style.cursor = "crosshair";
 			canvas.style.touchAction = "none";
+			canvas.style.imageRendering = "pixelated";
 		}
 
 		if (renderer) {
@@ -332,10 +348,11 @@ function mountFallingSand(
 	};
 
 	const resetWorld = () => {
-		if (!canvas) return;
+		if (!host) return;
+		const size = measureHostMetrics(host, { maxDpr: 1 });
 		clearStatic();
-		makeWorld(canvas.width, canvas.height);
-		frameId = 0;
+		hasSpawned = false;
+		resizeCanvas(size.cssWidth, size.cssHeight, true);
 	};
 
 	const applyPalette = (base: number) => {
@@ -814,6 +831,20 @@ function mountFallingSand(
 		context.drawImage(staticSurface.canvas, 0, 0, canvas.width, canvas.height);
 		drawActive(context);
 		drawFps(context);
+
+		if (!hasSpawned && canvas.width >= 200 && canvas.height >= 120) {
+			context.fillStyle = "rgba(161, 161, 170, 0.72)";
+			context.font = '13px ui-monospace, SFMono-Regular, Menlo, monospace';
+			context.textAlign = "center";
+			context.textBaseline = "middle";
+			context.fillText(
+				"Touch or click & drag to pour sand",
+				canvas.width / 2,
+				canvas.height / 2,
+				canvas.width - 32,
+			);
+			context.textAlign = "left";
+		}
 	};
 
 	const handlePointerMove = (event: PointerEvent) => {
@@ -823,10 +854,12 @@ function mountFallingSand(
 	};
 
 	const handlePointerDown = (event: PointerEvent) => {
+		if (event.pointerType === "mouse" && event.button !== 0) return;
 		pointerClientX = event.clientX;
 		pointerClientY = event.clientY;
 		pointerInside = true;
 		pointerDown = true;
+		hasSpawned = true;
 	};
 
 	const handlePointerLeave = () => {
@@ -846,29 +879,32 @@ function mountFallingSand(
 			renderer = this.sys.game.renderer as PhaserCanvasRenderer;
 			canvas = this.game.canvas;
 			canvas.style.display = "block";
+			canvas.style.width = "100%";
+			canvas.style.height = "100%";
 			canvas.style.cursor = "crosshair";
 			canvas.style.touchAction = "none";
+			canvas.style.imageRendering = "pixelated";
 			renderer.gameContext.imageSmoothingEnabled = false;
 			lastFpsAt = performance.now();
 			canvas.addEventListener("pointermove", handlePointerMove);
 			canvas.addEventListener("pointerdown", handlePointerDown);
 			canvas.addEventListener("pointerleave", handlePointerLeave);
 			window.addEventListener("pointerup", handlePointerUp);
+			window.addEventListener("pointercancel", handlePointerUp);
 			this.game.events.on(PhaserLib.Core.Events.POST_RENDER, drawFrame);
 			resetWorldRef.current = resetWorld;
-			const size = resolveHostSize(host);
-			resizeCanvas(size.width, size.height);
+			resizeHandle?.sync(true);
 		}
 	}
 
 	host.innerHTML = "";
-	const initialSize = resolveHostSize(host);
+	const initialSize = measureHostMetrics(host, { maxDpr: 1 });
 
 	game = new PhaserLib.Game({
 		type: PhaserLib.CANVAS,
 		parent: host,
-		width: initialSize.width,
-		height: initialSize.height,
+		width: initialSize.cssWidth,
+		height: initialSize.cssHeight,
 		scene: new FallingSandScene() as PhaserScene,
 		banner: false,
 		disableContextMenu: true,
@@ -880,16 +916,16 @@ function mountFallingSand(
 		backgroundColor: "#000000",
 	});
 
-	observer = new ResizeObserver(() => {
-		if (!host) return;
-		const nextSize = resolveHostSize(host);
-		resizeCanvas(nextSize.width, nextSize.height);
+	resizeHandle = bindPhaserResize(host, game, PhaserLib, {
+		maxDpr: 1,
+		onResize: (metrics) => {
+			resizeCanvas(metrics.cssWidth, metrics.cssHeight);
+		},
 	});
-	observer.observe(host);
 
 	return () => {
-		observer?.disconnect();
-		observer = null;
+		resizeHandle?.destroy();
+		resizeHandle = null;
 		resetWorldRef.current = undefined;
 
 		if (canvas) {
@@ -899,6 +935,7 @@ function mountFallingSand(
 		}
 
 		window.removeEventListener("pointerup", handlePointerUp);
+		window.removeEventListener("pointercancel", handlePointerUp);
 
 		if (game) {
 			game.events.off(PhaserLib.Core.Events.POST_RENDER, drawFrame);
@@ -935,6 +972,7 @@ export default function FallingSand() {
 
 	const [colorName, setColorName] = useState<string>("—");
 	const [contrastHex, setContrastHex] = useState<string>("#FFFFFF");
+	const [mobileToolsOpen, setMobileToolsOpen] = useState(false);
 
 	const settingsRef = useRef<SettingsSnapshot>({
 		brush: "circle",
@@ -1071,17 +1109,75 @@ export default function FallingSand() {
 	}, []);
 
 	return (
-		<div className="flex h-full w-full flex-col bg-zinc-950 text-zinc-100">
-			<div className="border-b border-zinc-800/70 bg-zinc-950/78 px-3 py-2.5">
-				<div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+		<div className="@container relative flex h-full min-h-0 w-full select-none flex-col overflow-hidden bg-zinc-950 text-zinc-100">
+			{/* Compact mobile bar */}
+			<div className="shrink-0 border-b border-zinc-800/70 bg-zinc-950/90 px-2.5 py-2 @[960px]:hidden">
+				<div className="grid grid-cols-4 gap-1.5">
+					<button
+						type="button"
+						onClick={() => {
+							setEraser(false);
+							setSolid((value) => !value);
+						}}
+						className={`inline-flex min-h-9 items-center justify-center rounded-lg border px-2 py-1 text-xs font-medium pointer-coarse:min-h-10 ${
+							solid && !eraser
+								? "border-emerald-500 bg-emerald-400/20 text-emerald-200"
+								: "border-zinc-700/70 bg-zinc-900 text-zinc-200"
+						}`}
+					>
+						{solid ? "Wall" : "Sand"}
+					</button>
+					<button
+						type="button"
+						onClick={() => setEraser((value) => !value)}
+						className={`inline-flex min-h-9 items-center justify-center rounded-lg border px-2 py-1 text-xs font-medium pointer-coarse:min-h-10 ${
+							eraser
+								? "border-rose-500 bg-rose-500/25 text-rose-200"
+								: "border-zinc-700/70 bg-zinc-900 text-zinc-200"
+						}`}
+					>
+						Eraser
+					</button>
+					<button
+						type="button"
+						onClick={() => resetWorldRef.current?.()}
+						className="inline-flex min-h-9 items-center justify-center rounded-lg border border-red-500/60 bg-red-500/20 px-2 py-1 text-xs font-medium text-red-200 pointer-coarse:min-h-10"
+					>
+						Reset
+					</button>
+					<button
+						type="button"
+						aria-expanded={mobileToolsOpen}
+						onClick={() => setMobileToolsOpen((open) => !open)}
+						className={`inline-flex min-h-9 items-center justify-center rounded-lg border px-2 py-1 text-xs font-medium pointer-coarse:min-h-10 ${
+							mobileToolsOpen
+								? "border-purpleContrast/70 bg-purpleContrast/20 text-wheat"
+								: "border-zinc-700/70 bg-zinc-900 text-zinc-200"
+						}`}
+					>
+						{mobileToolsOpen ? "Close" : "Tools"}
+					</button>
+				</div>
+			</div>
+
+			{/* Full toolbar: overlay sheet on mobile when Tools open, always visible on desktop */}
+			<div
+				className={`${
+					mobileToolsOpen
+						? "absolute inset-x-0 top-[53px] z-20 max-h-[calc(100%-53px)] overflow-y-auto overscroll-contain border-b border-zinc-800 bg-zinc-950/96 px-3 py-3 shadow-2xl backdrop-blur-md"
+						: "hidden"
+				} shrink-0 border-zinc-800/70 @[960px]:static @[960px]:block @[960px]:max-h-none @[960px]:overflow-visible @[960px]:border-b @[960px]:bg-zinc-950/78 @[960px]:px-3 @[960px]:py-2.5 @[960px]:shadow-none`}
+			>
+				<div className="flex flex-wrap items-center gap-x-4 gap-y-2.5 text-sm">
 					<div className="flex items-center gap-2">
 						<span className="text-[10px] uppercase tracking-[0.2em] text-zinc-500">Brush</span>
-						<div className="inline-flex overflow-hidden border border-zinc-700/60">
+						<div className="inline-flex overflow-hidden rounded-md border border-zinc-700/60">
 							{(["circle", "square", "spray"] as Brush[]).map((value) => (
 								<button
 									key={value}
+									type="button"
 									onClick={() => setBrush(value)}
-									className={`px-2.5 py-1.5 text-xs ${
+									className={`min-h-9 px-2.5 py-1 text-xs pointer-coarse:min-h-10 @[960px]:min-h-0 @[960px]:py-1.5 ${
 										brush === value
 											? "bg-zinc-200 text-zinc-900"
 											: "bg-transparent text-zinc-200 hover:bg-zinc-800/60"
@@ -1104,7 +1200,7 @@ export default function FallingSand() {
 							onChange={(event) => setBrushDiam(parseInt(event.target.value, 10))}
 							className="w-24 accent-zinc-200"
 						/>
-						<span className="w-7 text-right text-xs text-zinc-300">{brushDiam}</span>
+						<span className="w-7 text-right text-xs tabular-nums text-zinc-300">{brushDiam}</span>
 					</div>
 
 					<div className="flex items-center gap-2">
@@ -1112,7 +1208,7 @@ export default function FallingSand() {
 						<select
 							value={cell}
 							onChange={(event) => setCell(parseInt(event.target.value, 10))}
-							className="border border-zinc-700 bg-zinc-900/80 px-2 py-1.5 text-xs text-zinc-100"
+							className="min-h-9 rounded-md border border-zinc-700 bg-zinc-900/80 px-2 py-1 text-xs text-zinc-100 pointer-coarse:min-h-10 @[960px]:min-h-0 @[960px]:py-1.5"
 						>
 							<option value={3}>3</option>
 							<option value={4}>4</option>
@@ -1121,11 +1217,11 @@ export default function FallingSand() {
 						</select>
 					</div>
 
-					<div className="h-4 w-px bg-zinc-800/80" />
+					<div className="hidden h-4 w-px bg-zinc-800/80 @[960px]:block" />
 
-					<div className="flex items-center gap-2">
+					<div className="flex flex-wrap items-center gap-2">
 						<span className="text-[10px] uppercase tracking-[0.2em] text-zinc-500">Color</span>
-						<div className="inline-flex overflow-hidden border border-zinc-700/60">
+						<div className="inline-flex overflow-hidden rounded-md border border-zinc-700/60">
 							{(
 								[
 									["cycle", "Cycle"],
@@ -1136,8 +1232,9 @@ export default function FallingSand() {
 							).map(([key, label]) => (
 								<button
 									key={key}
+									type="button"
 									onClick={() => setHueMode(key)}
-									className={`px-2.5 py-1.5 text-xs ${
+									className={`min-h-9 px-2.5 py-1 text-xs pointer-coarse:min-h-10 @[960px]:min-h-0 @[960px]:py-1.5 ${
 										hueMode === key
 											? "bg-zinc-200 text-zinc-900"
 											: "bg-transparent text-zinc-200 hover:bg-zinc-800/60"
@@ -1153,12 +1250,12 @@ export default function FallingSand() {
 									type="color"
 									value={singleHex}
 									onChange={(event) => setSingleHex(event.target.value)}
-									className="h-8 w-10 border border-zinc-700/60 bg-zinc-900"
+									className="h-9 w-10 rounded border border-zinc-700/60 bg-zinc-900"
 									style={{ colorScheme: "dark" }}
 									title="Pick color"
 								/>
 								<span
-									className="border px-2.5 py-1 text-xs"
+									className="rounded border px-2.5 py-1 text-xs"
 									style={{
 										background: singleHex,
 										color: contrastHex,
@@ -1171,14 +1268,14 @@ export default function FallingSand() {
 						) : null}
 					</div>
 
-					<div className="h-4 w-px bg-zinc-800/80" />
+					<div className="hidden h-4 w-px bg-zinc-800/80 @[960px]:block" />
 
 					<div className="flex items-center gap-2">
 						<span className="text-[10px] uppercase tracking-[0.2em] text-zinc-500">Palette</span>
 						<select
 							value={palette}
 							onChange={(event) => setPalette(event.target.value as Palette)}
-							className="border border-zinc-700 bg-zinc-900/80 px-2 py-1.5 text-xs text-zinc-100"
+							className="min-h-9 rounded-md border border-zinc-700 bg-zinc-900/80 px-2 py-1 text-xs text-zinc-100 pointer-coarse:min-h-10 @[960px]:min-h-0 @[960px]:py-1.5"
 						>
 							<option value="off">Off</option>
 							<option value="analogous">Analogous</option>
@@ -1193,7 +1290,7 @@ export default function FallingSand() {
 						<select
 							value={cohesion}
 							onChange={(event) => setCohesion(event.target.value as Cohesion)}
-							className="border border-zinc-700 bg-zinc-900/80 px-2 py-1.5 text-xs text-zinc-100"
+							className="min-h-9 rounded-md border border-zinc-700 bg-zinc-900/80 px-2 py-1 text-xs text-zinc-100 pointer-coarse:min-h-10 @[960px]:min-h-0 @[960px]:py-1.5"
 						>
 							<option value="none">None</option>
 							<option value="checker">Checker</option>
@@ -1207,7 +1304,7 @@ export default function FallingSand() {
 						<select
 							value={noiseMode}
 							onChange={(event) => setNoiseMode(event.target.value as NoiseMode)}
-							className="border border-zinc-700 bg-zinc-900/80 px-2 py-1.5 text-xs text-zinc-100"
+							className="min-h-9 rounded-md border border-zinc-700 bg-zinc-900/80 px-2 py-1 text-xs text-zinc-100 pointer-coarse:min-h-10 @[960px]:min-h-0 @[960px]:py-1.5"
 						>
 							<option value="off">Off</option>
 							<option value="hue">Hue</option>
@@ -1223,15 +1320,16 @@ export default function FallingSand() {
 							onChange={(event) => setNoiseScale(parseFloat(event.target.value))}
 							className="w-20 accent-zinc-200"
 						/>
-						<span className="w-10 text-right text-xs text-zinc-300">
+						<span className="w-10 text-right text-xs tabular-nums text-zinc-300">
 							{noiseScale.toFixed(3)}
 						</span>
 					</div>
 
 					<div className="flex items-center gap-2">
 						<button
+							type="button"
 							onClick={() => setShadow((value) => !value)}
-							className={`border px-2.5 py-1.5 text-xs ${
+							className={`min-h-9 rounded-md border px-2.5 py-1 text-xs pointer-coarse:min-h-10 @[960px]:min-h-0 @[960px]:py-1.5 ${
 								shadow
 									? "border-sky-500 bg-sky-400 text-sky-900"
 									: "border-zinc-700/60 bg-transparent text-zinc-200 hover:bg-zinc-800/60"
@@ -1248,7 +1346,7 @@ export default function FallingSand() {
 							onChange={(event) => setShadowLayers(parseInt(event.target.value, 10))}
 							className="w-14 accent-zinc-200"
 						/>
-						<span className="w-5 text-right text-xs text-zinc-300">{shadowLayers}</span>
+						<span className="w-5 text-right text-xs tabular-nums text-zinc-300">{shadowLayers}</span>
 						<input
 							type="range"
 							min={0}
@@ -1258,11 +1356,12 @@ export default function FallingSand() {
 							onChange={(event) => setShadowDist(parseInt(event.target.value, 10))}
 							className="w-14 accent-zinc-200"
 						/>
-						<span className="w-5 text-right text-xs text-zinc-300">{shadowDist}</span>
+						<span className="w-5 text-right text-xs tabular-nums text-zinc-300">{shadowDist}</span>
 					</div>
 
-					<div className="ml-auto flex flex-wrap items-center gap-2">
+					<div className="ml-auto hidden flex-wrap items-center gap-2 @[960px]:flex">
 						<button
+							type="button"
 							onClick={() => setSolid((value) => !value)}
 							className={`border px-2.5 py-1.5 text-xs ${
 								solid
@@ -1273,6 +1372,7 @@ export default function FallingSand() {
 							Solid {solid ? "On" : "Off"}
 						</button>
 						<button
+							type="button"
 							onClick={() => setEraser((value) => !value)}
 							className={`border px-2.5 py-1.5 text-xs ${
 								eraser
@@ -1283,6 +1383,7 @@ export default function FallingSand() {
 							Eraser {eraser ? "On" : "Off"}
 						</button>
 						<button
+							type="button"
 							onClick={() => resetWorldRef.current?.()}
 							className="border border-red-400 bg-red-500 px-2.5 py-1.5 text-xs text-white hover:bg-red-400"
 						>
@@ -1292,7 +1393,10 @@ export default function FallingSand() {
 				</div>
 			</div>
 
-			<div ref={hostRef} className="min-h-0 flex-1 overflow-hidden bg-neutral-900" />
+			<div
+				ref={hostRef}
+				className="min-h-0 flex-1 touch-none overflow-hidden bg-black pb-[env(safe-area-inset-bottom)]"
+			/>
 		</div>
 	);
 }
