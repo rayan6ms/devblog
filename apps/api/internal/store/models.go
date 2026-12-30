@@ -170,14 +170,16 @@ type ProfileStats struct {
 
 // ProfilePost is a compact post entry displayed on profile tabs.
 type ProfilePost struct {
-	ID          string   `json:"id"`
-	Title       string   `json:"title"`
-	Slug        string   `json:"slug"`
-	MainTag     string   `json:"mainTag"`
-	Tags        []string `json:"tags"`
-	Description *string  `json:"description"`
-	AuthorName  *string  `json:"authorName,omitempty"`
-	AuthorSlug  *string  `json:"authorSlug,omitempty"`
+	ID           string   `json:"id"`
+	Title        string   `json:"title"`
+	Slug         string   `json:"slug"`
+	Thumbnail    string   `json:"thumbnail"`
+	ThumbnailAlt string   `json:"thumbnailAlt"`
+	MainTag      string   `json:"mainTag"`
+	Tags         []string `json:"tags"`
+	Description  *string  `json:"description"`
+	AuthorName   *string  `json:"authorName,omitempty"`
+	AuthorSlug   *string  `json:"authorSlug,omitempty"`
 }
 
 // ProfileComment is a compact comment entry displayed on profile tabs.

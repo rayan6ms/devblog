@@ -226,13 +226,16 @@ export const getPostEditBundleServerFn = createServerFn({ method: "GET" })
 	);
 
 export const getUserProfileServerFn = createServerFn({ method: "GET" })
-	.validator((input: { slug: string }) => input)
+	.validator((input: { slug: string; lang?: Locale }) => input)
 	.handler(
 		async ({
 			data,
 		}): Promise<{ status: number; user: ProfileUser | null }> => {
+			const langQuery = data.lang
+				? `?lang=${encodeURIComponent(data.lang)}`
+				: "";
 			const res = await apiFetchJson<ProfileUser>(
-				`/api/user/${encodeURIComponent(data.slug)}`,
+				`/api/user/${encodeURIComponent(data.slug)}${langQuery}`,
 				getServerFetchOptions(),
 			);
 			return {

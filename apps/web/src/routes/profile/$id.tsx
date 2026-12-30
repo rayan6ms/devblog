@@ -9,7 +9,7 @@ export const Route = createFileRoute("/profile/$id")({
 	loader: async ({ context, params }) => {
 		const locale = context.locale ?? DEFAULT_LOCALE;
 		const { status, user } = await getUserProfileServerFn({
-			data: { slug: params.id },
+			data: { slug: params.id, lang: locale },
 		});
 		return {
 			locale,

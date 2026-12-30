@@ -14,6 +14,8 @@ export type ProfilePost = {
 	id: string;
 	title: string;
 	slug: string;
+	thumbnail?: string | null;
+	thumbnailAlt?: string | null;
 	mainTag: string;
 	tags: string[];
 	description: string | null;

@@ -247,6 +247,9 @@ func (s *Server) registerSocialRoutes() {
 	})
 
 	// GET /api/user
+	type CurrentUserProfileInput struct {
+		Lang string `query:"lang" doc:"Target display locale"`
+	}
 	type UserProfileOutput struct {
 		Body store.ProfileUser
 	}
@@ -256,7 +259,7 @@ func (s *Server) registerSocialRoutes() {
 		Path:        "/api/user",
 		Summary:     "Get the authenticated user's full profile",
 		Tags:        []string{"Users"},
-	}, func(ctx context.Context, _ *struct{}) (*UserProfileOutput, error) {
+	}, func(ctx context.Context, input *CurrentUserProfileInput) (*UserProfileOutput, error) {
 		if s.store == nil {
 			return nil, huma.Error503ServiceUnavailable("database unavailable")
 		}
@@ -264,7 +267,7 @@ func (s *Server) registerSocialRoutes() {
 		if err != nil {
 			return nil, err
 		}
-		profile, err := s.store.FindUserProfile(ctx, user.ID, user.ID)
+		profile, err := s.store.FindUserProfile(ctx, user.ID, user.ID, input.Lang)
 		if err != nil {
 			if errors.Is(err, store.ErrNotFound) {
 				return nil, huma.Error404NotFound("User not found")
@@ -276,6 +279,7 @@ func (s *Server) registerSocialRoutes() {
 
 	// PATCH /api/user
 	type UpdateProfileInput struct {
+		Lang string `query:"lang" doc:"Target display locale"`
 		Body UpdateProfilePayload
 	}
 	type UpdateProfileOutput struct {
@@ -349,6 +353,7 @@ func (s *Server) registerSocialRoutes() {
 			ProfilePicture:  strings.TrimSpace(input.Body.ProfilePicture),
 			SocialLinks:     social,
 			NewPasswordHash: newPasswordHash,
+			Locale:          input.Lang,
 		})
 		if err != nil {
 			if errors.Is(err, store.ErrConflict) {
@@ -383,6 +388,7 @@ func (s *Server) registerSocialRoutes() {
 	// GET /api/user/{slug}
 	type UserBySlugInput struct {
 		Slug string `path:"slug"`
+		Lang string `query:"lang" doc:"Target display locale"`
 	}
 	huma.Register(s.humaAPI, huma.Operation{
 		OperationID: "getUserProfileBySlug",
@@ -406,7 +412,7 @@ func (s *Server) registerSocialRoutes() {
 			}
 			key = viewerID
 		}
-		profile, err := s.store.FindUserProfile(ctx, key, viewerID)
+		profile, err := s.store.FindUserProfile(ctx, key, viewerID, input.Lang)
 		if err != nil {
 			if errors.Is(err, store.ErrNotFound) {
 				return nil, huma.Error404NotFound("User not found")

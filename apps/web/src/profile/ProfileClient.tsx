@@ -75,7 +75,7 @@ export default function Profile({
 	initialStatus?: number;
 	initialUser?: ProfileUser | null;
 }) {
-	const { messages } = useI18n();
+	const { locale, messages } = useI18n();
 	const { refreshAuth } = useClientAuth();
 	const hasResolvedInitial = Boolean(initialUser) || initialStatus !== undefined;
 	const [user, setUser] = useState<ProfileUser | null>(initialUser);
@@ -114,10 +114,11 @@ export default function Profile({
 			setError(null);
 
 			try {
+				const langQuery = `?lang=${encodeURIComponent(locale)}`;
 				const endpoint =
 					profileId === "me"
-						? "/api/user"
-						: `/api/user/${encodeURIComponent(profileId)}`;
+						? `/api/user${langQuery}`
+						: `/api/user/${encodeURIComponent(profileId)}${langQuery}`;
 				const result = await apiFetchJson<ProfileUser>(endpoint, {
 					cache: "no-store",
 				});
@@ -149,13 +150,16 @@ export default function Profile({
 		return () => {
 			cancelled = true;
 		};
-	}, [initialStatus, initialUser, messages, profileId]);
+	}, [initialStatus, initialUser, locale, messages, profileId]);
 
 	async function handleSaveProfile(updated: ProfileUpdatePayload) {
-		const result = await apiFetchJson<ProfileUser>("/api/user", {
-			method: "PATCH",
-			body: JSON.stringify(updated),
-		});
+		const result = await apiFetchJson<ProfileUser>(
+			`/api/user?lang=${encodeURIComponent(locale)}`,
+			{
+				method: "PATCH",
+				body: JSON.stringify(updated),
+			},
+		);
 
 		if (!result.ok || !result.data) {
 			throw new Error(result.error || messages.profile.saveError);

@@ -373,6 +373,8 @@ export type ProfilePost = {
     mainTag: string;
     slug: string;
     tags: Array<string> | null;
+    thumbnail: string;
+    thumbnailAlt: string;
     title: string;
 };
 
@@ -1532,7 +1534,12 @@ export type DeleteUploadedImagesResponse = DeleteUploadedImagesResponses[keyof D
 export type GetCurrentUserProfileData = {
     body?: never;
     path?: never;
-    query?: never;
+    query?: {
+        /**
+         * Target display locale
+         */
+        lang?: string;
+    };
     url: '/api/user';
 };
 
@@ -1557,7 +1564,12 @@ export type GetCurrentUserProfileResponse = GetCurrentUserProfileResponses[keyof
 export type UpdateCurrentUserProfileData = {
     body: UpdateProfilePayloadWritable;
     path?: never;
-    query?: never;
+    query?: {
+        /**
+         * Target display locale
+         */
+        lang?: string;
+    };
     url: '/api/user';
 };
 
@@ -1584,7 +1596,12 @@ export type GetUserProfileBySlugData = {
     path: {
         slug: string;
     };
-    query?: never;
+    query?: {
+        /**
+         * Target display locale
+         */
+        lang?: string;
+    };
     url: '/api/user/{slug}';
 };
 

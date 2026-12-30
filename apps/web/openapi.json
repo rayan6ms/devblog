@@ -1249,6 +1249,12 @@
               "null"
             ]
           },
+          "thumbnail": {
+            "type": "string"
+          },
+          "thumbnailAlt": {
+            "type": "string"
+          },
           "title": {
             "type": "string"
           }
@@ -1257,6 +1263,8 @@
           "id",
           "title",
           "slug",
+          "thumbnail",
+          "thumbnailAlt",
           "mainTag",
           "tags",
           "description"
@@ -3114,6 +3122,18 @@
     "/api/user": {
       "get": {
         "operationId": "getCurrentUserProfile",
+        "parameters": [
+          {
+            "description": "Target display locale",
+            "explode": false,
+            "in": "query",
+            "name": "lang",
+            "schema": {
+              "description": "Target display locale",
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -3143,6 +3163,18 @@
       },
       "patch": {
         "operationId": "updateCurrentUserProfile",
+        "parameters": [
+          {
+            "description": "Target display locale",
+            "explode": false,
+            "in": "query",
+            "name": "lang",
+            "schema": {
+              "description": "Target display locale",
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -3197,6 +3229,16 @@
             "name": "slug",
             "required": true,
             "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Target display locale",
+            "explode": false,
+            "in": "query",
+            "name": "lang",
+            "schema": {
+              "description": "Target display locale",
               "type": "string"
             }
           }

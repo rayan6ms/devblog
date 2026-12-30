@@ -11,8 +11,10 @@ import {
 	FaFileLines,
 } from "react-icons/fa6";
 import slugify from "slugify";
+import Image from "@/components/AppImage";
 import { useI18n } from "@/components/LocaleProvider";
 import LocalizedLink from "@/components/LocalizedLink";
+import { FALLBACK_POST_IMAGE } from "@/lib/post-catalog";
 import type { ProfilePost } from "@/profile/types";
 
 type SliderProps = {
@@ -40,14 +42,39 @@ function SliderItem({
 		? `/post/${item.slug}/preview`
 		: `/post/${item.slug}`;
 	const tagHref = `/tag?selected=${slugify(item.mainTag, { lower: true, strict: true })}`;
+	const thumbnail = item.thumbnail?.trim() || FALLBACK_POST_IMAGE;
+	const thumbnailAlt = item.thumbnailAlt?.trim() || item.title;
+	const authorHref = item.authorSlug
+		? `/profile/${item.authorSlug}`
+		: item.authorName
+			? `/profile/${slugify(item.authorName, { lower: true, strict: true })}`
+			: null;
 
 	return (
-		<article className="group relative w-[min(280px,calc(100vw-4.5rem))] shrink-0 rounded-[24px] border border-zinc-700/50 bg-greyBg/65 p-3 shadow-lg shadow-zinc-950/10 transition-colors duration-200 hover:border-zinc-500/80 hover:bg-greyBg/85 focus-within:ring-2 focus-within:ring-purpleContrast/60 sm:w-[280px]">
-			<div className="relative flex h-40 flex-col justify-end overflow-hidden rounded-[20px] border border-zinc-700/40 bg-[radial-gradient(circle_at_top_left,rgba(103,79,248,0.35),transparent_56%),linear-gradient(180deg,rgba(52,56,64,0.35),rgba(23,25,29,0.95))] p-4">
-				<p className="truncate text-xs uppercase tracking-[0.3em] text-zinc-500">
-					{item.slug}
-				</p>
-				<h3 className="mt-3 line-clamp-2 break-words text-2xl font-somerton uppercase text-wheat">
+		<article className="group relative flex w-[min(288px,calc(100vw-4.5rem))] shrink-0 flex-col overflow-hidden rounded-[22px] border border-zinc-700/50 bg-greyBg/65 shadow-lg shadow-zinc-950/10 transition-colors duration-200 hover:border-zinc-500/80 hover:bg-greyBg/85 focus-within:ring-2 focus-within:ring-purpleContrast/60 sm:w-[288px]">
+			<div className="relative aspect-[16/10] w-full overflow-hidden border-b border-zinc-700/45 bg-darkBg">
+				<Image
+					src={thumbnail}
+					alt={thumbnailAlt}
+					fill
+					sizes="320px"
+					quality={90}
+					className="h-full w-full object-cover transition-transform duration-300 ease-out group-hover:scale-[1.03] motion-reduce:transition-none motion-reduce:group-hover:scale-100"
+				/>
+			</div>
+
+			<div className="flex flex-1 flex-col p-4">
+				<LocalizedLink
+					href={tagHref}
+					className="relative z-10 w-fit text-xs font-semibold uppercase tracking-[0.14em] text-zinc-400 transition-colors hover:text-wheat"
+				>
+					{item.mainTag}
+				</LocalizedLink>
+
+				<h3
+					className="mt-2 line-clamp-2 break-words text-base font-semibold leading-snug text-wheat transition-colors group-hover:text-zinc-100"
+					title={item.title}
+				>
 					<LocalizedLink
 						href={postHref}
 						className="after:absolute after:inset-0 after:content-[''] focus-visible:outline-none"
@@ -55,32 +82,33 @@ function SliderItem({
 						{item.title}
 					</LocalizedLink>
 				</h3>
-				<LocalizedLink
-					href={tagHref}
-					className="relative z-10 mt-4 w-fit rounded-full bg-darkBg/85 px-3 py-1 text-xs uppercase tracking-[0.12em] text-zinc-200 transition-colors hover:bg-purpleContrast hover:text-white"
-				>
-					{item.mainTag}
-				</LocalizedLink>
-			</div>
 
-			<div className="pt-4">
-				<p className="line-clamp-3 text-sm leading-7 text-zinc-300">
+				<p className="mt-2 line-clamp-2 text-sm leading-6 text-zinc-400">
 					{item.description || messages.common.noItemsYet}
 				</p>
-				{item.authorName ? (
-					<p className="mt-3 text-xs uppercase tracking-[0.14em] text-zinc-500">
-						{item.authorName}
-					</p>
-				) : null}
-				<div className="mt-3 flex flex-wrap gap-2">
-					{item.tags.slice(0, 3).map((tag) => (
-						<span
-							key={tag}
-							className="rounded-full border border-zinc-600/50 bg-zinc-800/60 px-2.5 py-1 text-xs text-zinc-300"
+
+				<div className="mt-auto pt-3">
+					{item.authorName && authorHref ? (
+						<LocalizedLink
+							href={authorHref}
+							className="relative z-10 inline-block text-xs font-medium text-zinc-400 transition-colors hover:text-wheat"
 						>
-							{tag}
-						</span>
-					))}
+							{item.authorName}
+						</LocalizedLink>
+					) : null}
+
+					{item.tags.length > 0 ? (
+						<div className="mt-2.5 flex flex-wrap gap-1.5">
+							{item.tags.slice(0, 3).map((tag) => (
+								<span
+									key={tag}
+									className="rounded-lg border border-zinc-700/60 bg-darkBg/65 px-2 py-0.5 text-[11px] text-zinc-300"
+								>
+									{tag}
+								</span>
+							))}
+						</div>
+					) : null}
 				</div>
 			</div>
 		</article>
@@ -128,7 +156,7 @@ export default function Slider({ title, iconKey, items = [] }: SliderProps) {
 			"(prefers-reduced-motion: reduce)",
 		).matches;
 		el.scrollBy({
-			left: direction * Math.max(296, Math.round(el.clientWidth * 0.75)),
+			left: direction * Math.max(304, Math.round(el.clientWidth * 0.75)),
 			behavior: reducedMotion ? "auto" : "smooth",
 		});
 	};
@@ -176,7 +204,7 @@ export default function Slider({ title, iconKey, items = [] }: SliderProps) {
 
 			<div
 				ref={scrollerRef}
-				className="flex max-w-full gap-4 overflow-x-auto pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+				className="flex max-w-full items-stretch gap-4 overflow-x-auto pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
 			>
 				{list.map((item) => (
 					<SliderItem

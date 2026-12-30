@@ -214,7 +214,7 @@ func Run(ctx context.Context, cfg config.Config, db *store.Store, media storage.
 		prepared[key] = asset
 	}
 
-	authorProfile, err := db.FindUserProfile(ctx, meta.AuthorSlug, "")
+	authorProfile, err := db.FindUserProfile(ctx, meta.AuthorSlug, "", "")
 	if err != nil {
 		return fmt.Errorf("find author %q: %w", meta.AuthorSlug, err)
 	}

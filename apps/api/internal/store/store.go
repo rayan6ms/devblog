@@ -413,7 +413,8 @@ func BuildSessionUser(row *AuthUserRow, passwordVer string) auth.SessionUser {
 }
 
 // FindUserProfile loads a full user profile by ID, slug, or username.
-func (s *Store) FindUserProfile(ctx context.Context, profileKey, viewerID string) (*ProfileUser, error) {
+func (s *Store) FindUserProfile(ctx context.Context, profileKey, viewerID, locale string) (*ProfileUser, error) {
+	resolvedLocale := domain.NormalizeLocale(locale)
 	const q = `
 		SELECT "id", COALESCE("name", ''), "email", COALESCE("username", ''), COALESCE("slug", ''),
 		       "image", "profilePic", COALESCE("bio", ''), "role"::text, "socialLinks", "passwordHash"
@@ -461,23 +462,23 @@ func (s *Store) FindUserProfile(ctx context.Context, profileKey, viewerID string
 	})
 	g.Go(func() error {
 		var qErr error
-		bookmarks, qErr = s.getUserBookmarkedPosts(gctx, id)
+		bookmarks, qErr = s.getUserBookmarkedPosts(gctx, id, resolvedLocale)
 		return qErr
 	})
 	g.Go(func() error {
 		var qErr error
-		viewedPosts, qErr = s.getUserViewedPosts(gctx, id)
+		viewedPosts, qErr = s.getUserViewedPosts(gctx, id, resolvedLocale)
 		return qErr
 	})
 	g.Go(func() error {
 		var qErr error
-		comments, qErr = s.getUserRecentComments(gctx, id)
+		comments, qErr = s.getUserRecentComments(gctx, id, resolvedLocale)
 		return qErr
 	})
 	if isCurrentUser {
 		g.Go(func() error {
 			var qErr error
-			draftPosts, qErr = s.getUserDraftPosts(gctx, id)
+			draftPosts, qErr = s.getUserDraftPosts(gctx, id, resolvedLocale)
 			return qErr
 		})
 		g.Go(func() error {
@@ -547,6 +548,7 @@ type UpdateProfileInput struct {
 	ProfilePicture  string
 	SocialLinks     domain.SocialLinks
 	NewPasswordHash *string
+	Locale          string
 }
 
 // UpdateUserProfile updates the authenticated user's profile and invalidates caches.
@@ -606,7 +608,7 @@ func (s *Store) UpdateUserProfile(ctx context.Context, userID string, in UpdateP
 	}
 
 	s.InvalidatePostCaches()
-	return s.FindUserProfile(ctx, userID, userID)
+	return s.FindUserProfile(ctx, userID, userID, in.Locale)
 }
 
 // ListAdminManagedUsers returns all users for the admin role management table.
@@ -688,49 +690,67 @@ func (s *Store) getUserProfileStats(ctx context.Context, userID string) (Profile
 	var stats ProfileStats
 	const q = `
 		SELECT
-			(SELECT COUNT(*) FROM "UserBookmark" WHERE "userId" = $1),
-			(SELECT COUNT(*) FROM "UserView" WHERE "userId" = $1),
-			(SELECT COUNT(*) FROM "Comment" WHERE "authorId" = $1)`
+			(SELECT COUNT(*) FROM "UserBookmark" b JOIN "Post" p ON p."id" = b."postId" WHERE b."userId" = $1 AND p."status" = 'published'),
+			(SELECT COUNT(*) FROM "UserView" v JOIN "Post" p ON p."id" = v."postId" WHERE v."userId" = $1 AND p."status" = 'published'),
+			(SELECT COUNT(*) FROM "Comment" c JOIN "Post" p ON p."id" = c."postId" WHERE c."authorId" = $1 AND p."status" = 'published')`
 	if err := s.pool.QueryRow(ctx, q, userID).Scan(&stats.Bookmarks, &stats.Views, &stats.Comments); err != nil {
 		return ProfileStats{}, fmt.Errorf("query profile stats: %w", err)
 	}
 	return stats, nil
 }
 
-func (s *Store) getUserBookmarkedPosts(ctx context.Context, userID string) ([]ProfilePost, error) {
+func (s *Store) getUserBookmarkedPosts(ctx context.Context, userID, locale string) ([]ProfilePost, error) {
 	const q = `
-		SELECT p."id", p."title", p."slug", p."mainTag", p."tags", p."description"
+		SELECT p."id", p."locale", p."title", p."slug",
+		       COALESCE(p."thumbnail", ''), COALESCE(p."thumbnailAlt", ''),
+		       p."mainTag", p."tags", COALESCE(p."description", ''),
+		       COALESCE(u."name", ''), COALESCE(u."username", ''), COALESCE(u."slug", ''),
+		       COALESCE(t."locale", ''), COALESCE(t."title", ''), COALESCE(t."description", ''), COALESCE(t."thumbnailAlt", '')
 		FROM "UserBookmark" b
 		JOIN "Post" p ON p."id" = b."postId"
+		JOIN "User" u ON u."id" = p."authorId"
+		LEFT JOIN "PostTranslation" t ON t."postId" = p."id" AND t."locale" = $2
 		WHERE b."userId" = $1 AND p."status" = 'published'
 		ORDER BY b."createdAt" DESC
 		LIMIT 12`
-	return s.scanProfilePosts(ctx, q, userID)
+	return s.scanProfilePosts(ctx, q, userID, locale)
 }
 
-func (s *Store) getUserViewedPosts(ctx context.Context, userID string) ([]ProfilePost, error) {
+func (s *Store) getUserViewedPosts(ctx context.Context, userID, locale string) ([]ProfilePost, error) {
 	const q = `
-		SELECT p."id", p."title", p."slug", p."mainTag", p."tags", p."description"
+		SELECT p."id", p."locale", p."title", p."slug",
+		       COALESCE(p."thumbnail", ''), COALESCE(p."thumbnailAlt", ''),
+		       p."mainTag", p."tags", COALESCE(p."description", ''),
+		       COALESCE(u."name", ''), COALESCE(u."username", ''), COALESCE(u."slug", ''),
+		       COALESCE(t."locale", ''), COALESCE(t."title", ''), COALESCE(t."description", ''), COALESCE(t."thumbnailAlt", '')
 		FROM "UserView" v
 		JOIN "Post" p ON p."id" = v."postId"
+		JOIN "User" u ON u."id" = p."authorId"
+		LEFT JOIN "PostTranslation" t ON t."postId" = p."id" AND t."locale" = $2
 		WHERE v."userId" = $1 AND p."status" = 'published'
 		ORDER BY v."createdAt" DESC
 		LIMIT 12`
-	return s.scanProfilePosts(ctx, q, userID)
+	return s.scanProfilePosts(ctx, q, userID, locale)
 }
 
-func (s *Store) getUserDraftPosts(ctx context.Context, userID string) ([]ProfilePost, error) {
+func (s *Store) getUserDraftPosts(ctx context.Context, userID, locale string) ([]ProfilePost, error) {
 	const q = `
-		SELECT "id", "title", "slug", "mainTag", "tags", "description"
-		FROM "Post"
-		WHERE "authorId" = $1 AND "status" = 'draft'
-		ORDER BY "updatedAt" DESC, "createdAt" DESC
+		SELECT p."id", p."locale", p."title", p."slug",
+		       COALESCE(p."thumbnail", ''), COALESCE(p."thumbnailAlt", ''),
+		       p."mainTag", p."tags", COALESCE(p."description", ''),
+		       COALESCE(u."name", ''), COALESCE(u."username", ''), COALESCE(u."slug", ''),
+		       COALESCE(t."locale", ''), COALESCE(t."title", ''), COALESCE(t."description", ''), COALESCE(t."thumbnailAlt", '')
+		FROM "Post" p
+		JOIN "User" u ON u."id" = p."authorId"
+		LEFT JOIN "PostTranslation" t ON t."postId" = p."id" AND t."locale" = $2
+		WHERE p."authorId" = $1 AND p."status" = 'draft'
+		ORDER BY p."updatedAt" DESC, p."createdAt" DESC
 		LIMIT 12`
-	return s.scanProfilePosts(ctx, q, userID)
+	return s.scanProfilePosts(ctx, q, userID, locale)
 }
 
-func (s *Store) scanProfilePosts(ctx context.Context, query, userID string) ([]ProfilePost, error) {
-	rows, err := s.pool.Query(ctx, query, userID)
+func (s *Store) scanProfilePosts(ctx context.Context, query, userID, locale string) ([]ProfilePost, error) {
+	rows, err := s.pool.Query(ctx, query, userID, locale)
 	if err != nil {
 		return nil, fmt.Errorf("query profile posts: %w", err)
 	}
@@ -738,14 +758,79 @@ func (s *Store) scanProfilePosts(ctx context.Context, query, userID string) ([]P
 
 	posts := make([]ProfilePost, 0)
 	for rows.Next() {
-		var p ProfilePost
-		if err := rows.Scan(&p.ID, &p.Title, &p.Slug, &p.MainTag, &p.Tags, &p.Description); err != nil {
+		var (
+			id, origLocale, title, slug, thumb, thumbAlt, mainTag, desc string
+			tags                                                        []string
+			authorName, authorUsername, authorSlug                      string
+			tLocale, tTitle, tDesc, tThumbAlt                           string
+		)
+		if err := rows.Scan(
+			&id, &origLocale, &title, &slug,
+			&thumb, &thumbAlt,
+			&mainTag, &tags, &desc,
+			&authorName, &authorUsername, &authorSlug,
+			&tLocale, &tTitle, &tDesc, &tThumbAlt,
+		); err != nil {
 			return nil, fmt.Errorf("scan profile post: %w", err)
 		}
-		if p.Tags == nil {
-			p.Tags = []string{}
+
+		normOrig := domain.NormalizeLocale(origLocale)
+		isTranslated := tLocale != "" && normOrig != locale
+		effTitle := title
+		effDesc := desc
+		effThumbAlt := thumbAlt
+		if isTranslated {
+			if strings.TrimSpace(tTitle) != "" {
+				effTitle = strings.TrimSpace(tTitle)
+			}
+			if strings.TrimSpace(tDesc) != "" {
+				effDesc = strings.TrimSpace(tDesc)
+			}
+			if strings.TrimSpace(tThumbAlt) != "" {
+				effThumbAlt = strings.TrimSpace(tThumbAlt)
+			}
 		}
-		posts = append(posts, p)
+
+		img := strings.TrimSpace(thumb)
+		if img == "" {
+			img = domain.FallbackPostImage
+		}
+		if strings.TrimSpace(effThumbAlt) == "" {
+			effThumbAlt = effTitle
+		}
+		if tags == nil {
+			tags = []string{}
+		}
+
+		var descPtr *string
+		if trimmedDesc := strings.TrimSpace(effDesc); trimmedDesc != "" {
+			descPtr = &trimmedDesc
+		}
+
+		resolvedAuthorName := firstNonEmptyString(authorName, authorUsername, authorSlug)
+		var authorNamePtr *string
+		if resolvedAuthorName != "" {
+			authorNamePtr = &resolvedAuthorName
+		}
+
+		resolvedAuthorSlug := firstNonEmptyString(authorSlug, authorUsername)
+		var authorSlugPtr *string
+		if resolvedAuthorSlug != "" {
+			authorSlugPtr = &resolvedAuthorSlug
+		}
+
+		posts = append(posts, ProfilePost{
+			ID:           id,
+			Title:        effTitle,
+			Slug:         slug,
+			Thumbnail:    img,
+			ThumbnailAlt: effThumbAlt,
+			MainTag:      mainTag,
+			Tags:         tags,
+			Description:  descPtr,
+			AuthorName:   authorNamePtr,
+			AuthorSlug:   authorSlugPtr,
+		})
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("iterate profile posts: %w", err)
@@ -753,16 +838,18 @@ func (s *Store) scanProfilePosts(ctx context.Context, query, userID string) ([]P
 	return posts, nil
 }
 
-func (s *Store) getUserRecentComments(ctx context.Context, userID string) ([]ProfileComment, error) {
+func (s *Store) getUserRecentComments(ctx context.Context, userID, locale string) ([]ProfileComment, error) {
 	const q = `
-		SELECT c."id", c."text", p."title", p."slug", c."postedAt", c."updatedAt"
+		SELECT c."id", c."text", p."locale", p."title", p."slug", c."postedAt", c."updatedAt",
+		       COALESCE(t."locale", ''), COALESCE(t."title", '')
 		FROM "Comment" c
 		JOIN "Post" p ON p."id" = c."postId"
+		LEFT JOIN "PostTranslation" t ON t."postId" = p."id" AND t."locale" = $2
 		WHERE c."authorId" = $1 AND p."status" = 'published'
 		ORDER BY c."postedAt" DESC
 		LIMIT 12`
 
-	rows, err := s.pool.Query(ctx, q, userID)
+	rows, err := s.pool.Query(ctx, q, userID, locale)
 	if err != nil {
 		return nil, fmt.Errorf("query profile comments: %w", err)
 	}
@@ -771,11 +858,16 @@ func (s *Store) getUserRecentComments(ctx context.Context, userID string) ([]Pro
 	out := make([]ProfileComment, 0)
 	for rows.Next() {
 		var (
-			id, text, title, slug string
-			postedAt, updatedAt   time.Time
+			id, text, origLocale, title, slug string
+			postedAt, updatedAt               time.Time
+			tLocale, tTitle                   string
 		)
-		if err := rows.Scan(&id, &text, &title, &slug, &postedAt, &updatedAt); err != nil {
+		if err := rows.Scan(&id, &text, &origLocale, &title, &slug, &postedAt, &updatedAt, &tLocale, &tTitle); err != nil {
 			return nil, fmt.Errorf("scan profile comment: %w", err)
+		}
+		effTitle := title
+		if tLocale != "" && domain.NormalizeLocale(origLocale) != locale && strings.TrimSpace(tTitle) != "" {
+			effTitle = strings.TrimSpace(tTitle)
 		}
 		edited := !updatedAt.Equal(postedAt)
 		var editedAt *string
@@ -786,7 +878,7 @@ func (s *Store) getUserRecentComments(ctx context.Context, userID string) ([]Pro
 		out = append(out, ProfileComment{
 			ID:        id,
 			Content:   text,
-			PostTitle: title,
+			PostTitle: effTitle,
 			PostSlug:  slug,
 			PostedAt:  postedAt.UTC().Format(time.RFC3339),
 			Edited:    edited,
