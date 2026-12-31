@@ -1,9 +1,9 @@
 export type ThemeId =
+	| "devblog"
 	| "paper"
 	| "matcha"
 	| "nordic"
-	| "terracotta"
-	| "monolith";
+	| "terracotta";
 
 export interface RGB {
 	r: number;
@@ -52,6 +52,36 @@ function hexToRgb(hex: string): RGB {
 }
 
 export const BINARY_THEMES: BinaryTheme[] = [
+	{
+		id: "devblog",
+		label: "Wheat & Slate",
+		shortLabel: "DevBlog",
+		bg: "#14171a",
+		surface: "#1b1e23",
+		border: "#34373e",
+		accent: "#8f7dff",
+		accentRgb: hexToRgb("#8f7dff"),
+		teams: [
+			{
+				name: "Wheat",
+				tileHex: "#ede7da",
+				tileRgb: hexToRgb("#ede7da"),
+				tileAltRgb: hexToRgb("#e3dccd"),
+				ballHex: "#1c2028",
+				ballRgb: hexToRgb("#1c2028"),
+				ballCoreHex: "#ede7da",
+			},
+			{
+				name: "Slate",
+				tileHex: "#1e222a",
+				tileRgb: hexToRgb("#1e222a"),
+				tileAltRgb: hexToRgb("#252a34"),
+				ballHex: "#ede7da",
+				ballRgb: hexToRgb("#ede7da"),
+				ballCoreHex: "#1e222a",
+			},
+		],
+	},
 	{
 		id: "paper",
 		label: "Paper & Ink",
@@ -171,36 +201,6 @@ export const BINARY_THEMES: BinaryTheme[] = [
 				ballHex: "#f0dfd0",
 				ballRgb: hexToRgb("#f0dfd0"),
 				ballCoreHex: "#5d2a24",
-			},
-		],
-	},
-	{
-		id: "monolith",
-		label: "Bone & Slate",
-		shortLabel: "Mono",
-		bg: "#0d0e10",
-		surface: "#16181c",
-		border: "rgba(255, 255, 255, 0.11)",
-		accent: "#5b8ef4",
-		accentRgb: hexToRgb("#5b8ef4"),
-		teams: [
-			{
-				name: "Bone",
-				tileHex: "#e6e5e1",
-				tileRgb: hexToRgb("#e6e5e1"),
-				tileAltRgb: hexToRgb("#dad9d4"),
-				ballHex: "#16171a",
-				ballRgb: hexToRgb("#16171a"),
-				ballCoreHex: "#e6e5e1",
-			},
-			{
-				name: "Slate",
-				tileHex: "#16171a",
-				tileRgb: hexToRgb("#16171a"),
-				tileAltRgb: hexToRgb("#202226"),
-				ballHex: "#e6e5e1",
-				ballRgb: hexToRgb("#e6e5e1"),
-				ballCoreHex: "#16171a",
 			},
 		],
 	},

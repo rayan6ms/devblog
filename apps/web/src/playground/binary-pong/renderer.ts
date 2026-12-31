@@ -17,24 +17,6 @@ function rgba(c: RGB, a: number): string {
 	return `rgba(${c.r},${c.g},${c.b},${a.toFixed(3)})`;
 }
 
-function drawRoundedRectPath(
-	ctx: CanvasRenderingContext2D,
-	x: number,
-	y: number,
-	w: number,
-	h: number,
-	r: number,
-): void {
-	const radius = Math.min(r, w * 0.5, h * 0.5);
-	ctx.beginPath();
-	ctx.moveTo(x + radius, y);
-	ctx.arcTo(x + w, y, x + w, y + h, radius);
-	ctx.arcTo(x + w, y + h, x, y + h, radius);
-	ctx.arcTo(x, y + h, x, y, radius);
-	ctx.arcTo(x, y, x + w, y, radius);
-	ctx.closePath();
-}
-
 function drawPowerOrb(
 	ctx: CanvasRenderingContext2D,
 	orb: PowerOrb,
@@ -202,15 +184,10 @@ export function renderBinaryPong(
 	if (boardPx <= 0) return;
 
 	const cellPx = boardPx / GRID_SIZE;
-	const cornerRadius = Math.max(10, Math.min(18, boardPx * 0.032));
 
 	ctx.save();
 	ctx.scale(dpr, dpr);
 	ctx.clearRect(0, 0, boardPx, boardPx);
-
-	// Clip entire board cleanly inside rounded rectangle
-	drawRoundedRectPath(ctx, 0, 0, boardPx, boardPx, cornerRadius);
-	ctx.clip();
 
 	// 1. Draw territory tiles with subtle architectural weave & smooth flip transitions
 	for (let r = 0; r < GRID_SIZE; r++) {
@@ -307,12 +284,6 @@ export function renderBinaryPong(
 		drawBall(ctx, ball, cellPx, theme);
 	}
 	ctx.restore();
-
-	// 6. Clean matte inner frame hairline
-	drawRoundedRectPath(ctx, 0.5, 0.5, boardPx - 1, boardPx - 1, cornerRadius);
-	ctx.strokeStyle = theme.border;
-	ctx.lineWidth = 1.5;
-	ctx.stroke();
 
 	ctx.restore();
 }
