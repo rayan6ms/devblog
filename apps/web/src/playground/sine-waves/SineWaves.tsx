@@ -139,8 +139,8 @@ function clamp(value: number, min: number, max: number): number {
 }
 
 function harmonicColor(index: number, total: number): string {
-	const hue = Math.round((192 + (index / Math.max(total, 1)) * 115) % 360);
-	return `hsl(${hue} 88% 64%)`;
+	const hue = Math.round(252 - (index / Math.max(total - 1, 1)) * 68);
+	return `hsl(${hue} 86% 68%)`;
 }
 
 function computeHarmonics(settings: WaveSettings): HarmonicTerm[] {
@@ -384,21 +384,33 @@ export default function SineWaves() {
 		};
 	}, []);
 
+	// Focus stage on mount so Space toggles pause instead of activating modal close button
+	useEffect(() => {
+		stageRef.current?.focus({ preventScroll: true });
+	}, []);
+
 	// Keyboard shortcuts
 	useEffect(() => {
 		const onKeyDown = (event: KeyboardEvent) => {
 			const target = event.target;
-			if (
-				target instanceof HTMLElement &&
-				(target.isContentEditable ||
-					target.closest("input, textarea, select"))
-			) {
-				return;
+			if (target instanceof HTMLElement) {
+				if (
+					target.isContentEditable ||
+					target.closest("input, textarea, select")
+				) {
+					return;
+				}
+				if (
+					(event.code === "Space" || event.code === "Enter") &&
+					target.closest("button, a")
+				) {
+					return;
+				}
 			}
-			if (event.code === "Space") {
+			if (event.code === "Space" && !event.repeat) {
 				event.preventDefault();
 				setSettings((cur) => ({ ...cur, paused: !cur.paused }));
-			} else if (event.key.toLowerCase() === "r") {
+			} else if (event.key.toLowerCase() === "r" && !event.repeat) {
 				event.preventDefault();
 				resetWave();
 			}
@@ -429,19 +441,8 @@ export default function SineWaves() {
 
 			ctx.setTransform(vp.dpr, 0, 0, vp.dpr, 0, 0);
 
-			// Deep oscilloscope backdrop
-			const bg = ctx.createRadialGradient(
-				width * 0.35,
-				height * 0.38,
-				15,
-				width * 0.5,
-				height * 0.5,
-				Math.max(width, height) * 0.9,
-			);
-			bg.addColorStop(0, "#0b1a2e");
-			bg.addColorStop(0.6, "#06101d");
-			bg.addColorStop(1, "#030712");
-			ctx.fillStyle = bg;
+			// Neutral DevBlog charcoal backdrop
+			ctx.fillStyle = "#14171a";
 			ctx.fillRect(0, 0, width, height);
 
 			const pad = width < 420 || height < 260 ? 12 : 20;
@@ -479,7 +480,7 @@ export default function SineWaves() {
 
 			// Subtle oscilloscope grid
 			ctx.save();
-			ctx.strokeStyle = "rgba(56, 189, 248, 0.065)";
+			ctx.strokeStyle = "rgba(255, 255, 255, 0.035)";
 			ctx.lineWidth = 1;
 			const gridStep = clamp(Math.round(Math.min(width, height) / 11), 24, 56);
 			ctx.beginPath();
@@ -494,8 +495,8 @@ export default function SineWaves() {
 			ctx.stroke();
 
 			// Waveform oscilloscope panel
-			ctx.fillStyle = "rgba(7, 18, 34, 0.72)";
-			ctx.strokeStyle = "rgba(56, 189, 248, 0.2)";
+			ctx.fillStyle = "#1b1e23";
+			ctx.strokeStyle = "#2e323a";
 			ctx.lineWidth = 1;
 			ctx.beginPath();
 			ctx.roundRect(plotArea.x, plotArea.y, plotArea.w, plotArea.h, 12);
@@ -621,10 +622,10 @@ export default function SineWaves() {
 			const projX = isHorizontal ? plotArea.x + 6 : centerX + normSample * fitRadius;
 			const projY = isHorizontal ? centerY + normSample * fitRadius : plotArea.y + 6;
 
-			// Amber projection beam connecting epicycle tip to live waveform pen
+			// Projection beam connecting epicycle tip to live waveform pen
 			if (cfg.showGuides) {
 				ctx.save();
-				ctx.strokeStyle = "rgba(251, 191, 36, 0.72)";
+				ctx.strokeStyle = "rgba(237, 231, 218, 0.48)";
 				ctx.lineWidth = 1.4;
 				ctx.setLineDash([4, 4]);
 				ctx.beginPath();
@@ -642,8 +643,8 @@ export default function SineWaves() {
 				ctx.roundRect(plotArea.x + 1, plotArea.y + 1, plotArea.w - 2, plotArea.h - 2, 11);
 				ctx.clip();
 
-				// Outer neon bloom pass
-				ctx.strokeStyle = "rgba(56, 189, 248, 0.28)";
+				// Outer soft bloom pass
+				ctx.strokeStyle = "rgba(139, 120, 255, 0.26)";
 				ctx.lineWidth = cfg.strokeWeightPx * 3.4;
 				ctx.lineCap = "round";
 				ctx.lineJoin = "round";
@@ -665,25 +666,25 @@ export default function SineWaves() {
 				const waveGrad = isHorizontal
 					? ctx.createLinearGradient(plotArea.x, 0, plotArea.x + plotArea.w, 0)
 					: ctx.createLinearGradient(0, plotArea.y, 0, plotArea.y + plotArea.h);
-				waveGrad.addColorStop(0, "#e0f2fe");
-				waveGrad.addColorStop(0.25, "#38bdf8");
-				waveGrad.addColorStop(1, "rgba(129, 140, 248, 0.35)");
+				waveGrad.addColorStop(0, "#ede7da");
+				waveGrad.addColorStop(0.28, "#a99bff");
+				waveGrad.addColorStop(1, "rgba(103, 79, 248, 0.35)");
 				ctx.strokeStyle = waveGrad;
-				ctx.lineWidth = Math.max(1.4, cfg.strokeWeightPx);
+				ctx.lineWidth = Math.max(1.5, cfg.strokeWeightPx);
 				ctx.stroke();
 				ctx.restore();
 			}
 
 			// Glowing pen tip dots
 			ctx.save();
-			ctx.fillStyle = "#ffffff";
-			ctx.shadowColor = "#38bdf8";
+			ctx.fillStyle = "#ede7da";
+			ctx.shadowColor = "#a99bff";
 			ctx.shadowBlur = 10;
 			ctx.beginPath();
 			ctx.arc(tipX, tipY, Math.max(3.5, cfg.strokeWeightPx * 1.8), 0, TAU);
 			ctx.fill();
 
-			ctx.fillStyle = "#38bdf8";
+			ctx.fillStyle = "#a99bff";
 			ctx.beginPath();
 			ctx.arc(projX, projY, Math.max(3.8, cfg.strokeWeightPx * 1.9), 0, TAU);
 			ctx.fill();
@@ -741,27 +742,32 @@ export default function SineWaves() {
 		}
 	};
 
+	const focusRing =
+		"focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a99bff]";
+	const actionBtnClass = `inline-flex h-11 cursor-pointer items-center justify-center gap-1.5 rounded-[10px] border border-zinc-800 bg-darkBg/80 px-3 text-xs font-medium leading-none text-wheat transition-colors hover:border-zinc-600 hover:bg-greyBg @[760px]:h-9 ${focusRing}`;
+
 	return (
-		<div className="@container relative flex h-full min-h-0 w-full select-none flex-col overflow-hidden bg-[#030712] text-slate-100">
-			{/* Compact Top Bar: Presets + Playback + Fourier Synth Audio */}
-			<div className="shrink-0 border-b border-slate-800/80 bg-[#070f20]/95 px-2.5 py-2 backdrop-blur @[760px]:px-4">
-				<div className="flex items-center justify-between gap-2">
-					{/* Scrollable Preset Pills */}
-					<div className="flex min-w-0 items-center gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none]">
+		<div className="@container relative flex h-full min-h-0 w-full select-none flex-col overflow-hidden bg-darkBg font-sans text-wheat">
+			{/* Top Bar: Presets + Playback & Synth */}
+			<div className="shrink-0 border-b border-zinc-800 bg-lessDarkBg/95 px-3 py-2 @[760px]:px-5 @[760px]:py-2.5">
+				<div className="flex flex-col gap-2 @[760px]:flex-row @[760px]:items-center @[760px]:justify-between @[760px]:gap-3">
+					{/* Preset Selector — clean equal strip on mobile, compact row on desktop */}
+					<div className="grid grid-cols-5 gap-1 @[760px]:flex @[760px]:items-center @[760px]:gap-1.5">
 						{PRESETS.map((preset) => {
 							const active = activePreset === preset.id;
 							return (
 								<button
 									key={preset.id}
 									type="button"
+									aria-pressed={active}
 									onClick={(e) => {
 										e.currentTarget.blur();
 										applyPreset(preset);
 									}}
-									className={`inline-flex h-8 shrink-0 items-center justify-center whitespace-nowrap rounded-full border px-3 font-mono text-[11px] font-semibold leading-none transition pointer-coarse:h-9 ${
+									className={`inline-flex h-11 cursor-pointer items-center justify-center truncate rounded-[10px] border px-1.5 text-xs font-medium leading-none transition-colors @[760px]:h-9 @[760px]:px-3 ${focusRing} ${
 										active
-											? "border-sky-400/70 bg-sky-400/20 text-sky-100"
-											: "border-slate-700/70 bg-slate-900/80 text-slate-300 hover:border-slate-600 hover:text-white"
+											? "border-purpleContrast/60 bg-purpleContrast/20 font-semibold text-wheat"
+											: "border-zinc-800 bg-darkBg/80 text-zinc-300 hover:border-zinc-600 hover:bg-greyBg hover:text-wheat"
 									}`}
 								>
 									{preset.label}
@@ -771,43 +777,50 @@ export default function SineWaves() {
 					</div>
 
 					{/* Action buttons */}
-					<div className="flex shrink-0 items-center gap-1.5">
+					<div className="grid grid-cols-4 gap-1.5 @[760px]:flex @[760px]:shrink-0 @[760px]:items-center @[760px]:gap-2">
 						<button
 							type="button"
+							aria-pressed={soundOn}
 							onClick={(e) => {
 								e.currentTarget.blur();
 								toggleSound();
 							}}
 							aria-label={soundOn ? "Mute Fourier synth" : "Play Fourier synth"}
 							title={soundOn ? "Mute live Fourier synth" : "Hear live Fourier synth"}
-							className={`inline-flex h-8 items-center justify-center gap-1.5 rounded-lg border px-2.5 font-mono text-[11px] font-semibold leading-none transition pointer-coarse:h-9 ${
+							className={`inline-flex h-11 cursor-pointer items-center justify-center gap-1.5 rounded-[10px] border px-2.5 text-xs font-medium leading-none transition-colors @[760px]:h-9 @[760px]:px-3 ${focusRing} ${
 								soundOn
-									? "border-emerald-400/60 bg-emerald-500/20 text-emerald-200"
-									: "border-slate-700/70 bg-slate-900 text-slate-300 hover:bg-slate-800"
+									? "border-purpleContrast/60 bg-purpleContrast/20 font-semibold text-wheat"
+									: "border-zinc-800 bg-darkBg/80 text-zinc-300 hover:border-zinc-600 hover:bg-greyBg hover:text-wheat"
 							}`}
 						>
 							{soundOn ? (
-								<FaVolumeHigh className="h-3.5 w-3.5" />
+								<FaVolumeHigh className="h-3.5 w-3.5 shrink-0 text-[#c8c0ff]" aria-hidden="true" />
 							) : (
-								<FaVolumeXmark className="h-3.5 w-3.5 text-slate-400" />
+								<FaVolumeXmark className="h-3.5 w-3.5 shrink-0 text-zinc-400" aria-hidden="true" />
 							)}
-							<span className="hidden @[480px]:inline">Synth</span>
+							<span>Synth</span>
 						</button>
 
 						<button
 							type="button"
+							aria-pressed={settings.paused}
 							onClick={(e) => {
 								e.currentTarget.blur();
 								setSettings((cur) => ({ ...cur, paused: !cur.paused }));
 							}}
 							aria-label={settings.paused ? "Resume wave" : "Pause wave"}
-							className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-700/70 bg-slate-900 text-slate-200 transition hover:bg-slate-800 pointer-coarse:h-9 pointer-coarse:w-9"
+							className={
+								settings.paused
+									? `inline-flex h-11 cursor-pointer items-center justify-center gap-1.5 rounded-[10px] border border-purpleContrast bg-purpleContrast px-3 text-xs font-semibold leading-none text-white transition-colors hover:bg-purpleContrast/90 @[760px]:h-9 ${focusRing}`
+									: actionBtnClass
+							}
 						>
 							{settings.paused ? (
-								<FaPlay className="h-3 w-3" />
+								<FaPlay className="h-3 w-3 shrink-0" aria-hidden="true" />
 							) : (
-								<FaPause className="h-3 w-3" />
+								<FaPause className="h-3 w-3 shrink-0" aria-hidden="true" />
 							)}
+							<span>{settings.paused ? "Play" : "Pause"}</span>
 						</button>
 
 						<button
@@ -817,9 +830,10 @@ export default function SineWaves() {
 								resetWave();
 							}}
 							aria-label="Reset wave"
-							className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-700/70 bg-slate-900 text-slate-200 transition hover:bg-slate-800 pointer-coarse:h-9 pointer-coarse:w-9"
+							className={actionBtnClass}
 						>
-							<FaRotateRight className="h-3.5 w-3.5" />
+							<FaRotateRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+							<span>Reset</span>
 						</button>
 
 						<button
@@ -830,127 +844,25 @@ export default function SineWaves() {
 								e.currentTarget.blur();
 								setControlsOpen((v) => !v);
 							}}
-							className={`inline-flex h-8 w-8 items-center justify-center rounded-lg border transition pointer-coarse:h-9 pointer-coarse:w-9 @[900px]:hidden ${
+							className={`inline-flex h-11 cursor-pointer items-center justify-center gap-1.5 rounded-[10px] border px-2.5 text-xs font-medium leading-none transition-colors @[900px]:hidden ${focusRing} ${
 								controlsOpen
-									? "border-sky-400/70 bg-sky-400/20 text-sky-100"
-									: "border-slate-700/70 bg-slate-900 text-slate-200 hover:bg-slate-800"
+									? "border-purpleContrast/60 bg-purpleContrast/20 font-semibold text-wheat"
+									: "border-zinc-800 bg-darkBg/80 text-zinc-300 hover:border-zinc-600 hover:bg-greyBg hover:text-wheat"
 							}`}
 						>
-							<FaSliders className="h-3.5 w-3.5" />
+							<FaSliders className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+							<span>Tune</span>
 						</button>
 					</div>
 				</div>
 			</div>
 
-			{/* Mobile / Compact Settings Popover */}
-			{controlsOpen ? (
-				<div className="absolute inset-x-2.5 top-14 z-30 rounded-xl border border-slate-700/80 bg-[#070f22]/96 p-3.5 shadow-2xl backdrop-blur-md @[900px]:hidden">
-					<div className="grid grid-cols-1 gap-3 @[460px]:grid-cols-2">
-						<div className="flex items-center gap-2.5">
-							<span className="w-14 shrink-0 font-mono text-[11px] uppercase text-slate-400">
-								Decay
-							</span>
-							<input
-								type="range"
-								aria-label="Harmonic decay"
-								min={0.35}
-								max={0.95}
-								step={0.01}
-								value={settings.decay}
-								onChange={(e) =>
-									updateSettings({ decay: Number.parseFloat(e.target.value) })
-								}
-								className="h-2 min-w-0 flex-1 accent-sky-400"
-							/>
-							<span className="w-9 text-right font-mono text-xs tabular-nums text-sky-200">
-								{settings.decay.toFixed(2)}
-							</span>
-						</div>
-
-						<div className="flex items-center gap-2.5">
-							<span className="w-14 shrink-0 font-mono text-[11px] uppercase text-slate-400">
-								Trail
-							</span>
-							<input
-								type="range"
-								aria-label="Waveform trail length"
-								min={0.25}
-								max={1}
-								step={0.01}
-								value={settings.trailRatio}
-								onChange={(e) =>
-									updateSettings({
-										trailRatio: Number.parseFloat(e.target.value),
-									})
-								}
-								className="h-2 min-w-0 flex-1 accent-sky-400"
-							/>
-							<span className="w-9 text-right font-mono text-xs tabular-nums text-sky-200">
-								{Math.round(settings.trailRatio * 100)}%
-							</span>
-						</div>
-
-						<div className="flex items-center gap-2">
-							<span className="w-14 shrink-0 font-mono text-[11px] uppercase text-slate-400">
-								Mode
-							</span>
-							<select
-								aria-label="Harmonic mode"
-								value={settings.mode}
-								onChange={(e) =>
-									updateSettings({ mode: e.target.value as WaveMode })
-								}
-								className="h-8 min-w-0 flex-1 rounded-lg border border-slate-700 bg-slate-900 px-2 font-mono text-xs text-slate-100"
-							>
-								<option value="harmonic">Harmonic</option>
-								<option value="square">Square (Odd)</option>
-								<option value="sawtooth">Sawtooth</option>
-								<option value="triangle">Triangle</option>
-								<option value="detuned">Detuned</option>
-							</select>
-						</div>
-
-						<div className="flex items-center gap-2">
-							<span className="w-14 shrink-0 font-mono text-[11px] uppercase text-slate-400">
-								Axis
-							</span>
-							<select
-								aria-label="Wave layout axis"
-								value={settings.axis}
-								onChange={(e) =>
-									updateSettings({ axis: e.target.value as AxisSetting })
-								}
-								className="h-8 min-w-0 flex-1 rounded-lg border border-slate-700 bg-slate-900 px-2 font-mono text-xs text-slate-100"
-							>
-								<option value="auto">Auto Fit</option>
-								<option value="horizontal">Horizontal</option>
-								<option value="vertical">Vertical</option>
-							</select>
-							<button
-								type="button"
-								onClick={() =>
-									updateSettings({ showGuides: !settings.showGuides })
-								}
-								className={`inline-flex h-8 items-center justify-center gap-1.5 rounded-lg border px-2.5 font-mono text-xs leading-none ${
-									settings.showGuides
-										? "border-sky-400/50 bg-sky-500/20 text-sky-200"
-										: "border-slate-700 bg-slate-900 text-slate-400"
-								}`}
-							>
-								{settings.showGuides ? (
-									<FaEye className="h-3 w-3" />
-								) : (
-									<FaEyeSlash className="h-3 w-3" />
-								)}
-								<span>Guides</span>
-							</button>
-						</div>
-					</div>
-				</div>
-			) : null}
-
-			{/* Main Interactive Epicycle & Oscilloscope Canvas */}
-			<div ref={stageRef} className="relative min-h-0 flex-1 overflow-hidden">
+			{/* Main Interactive Epicycle & Oscilloscope Stage */}
+			<div
+				ref={stageRef}
+				tabIndex={-1}
+				className="relative min-h-0 flex-1 overflow-hidden bg-darkBg outline-none"
+			>
 				<canvas
 					ref={canvasRef}
 					onPointerDown={handlePointerDown}
@@ -959,16 +871,120 @@ export default function SineWaves() {
 					onPointerCancel={handlePointerEnd}
 					className="block h-full w-full cursor-ew-resize touch-none"
 				/>
+
+				{/* Mobile / Compact Settings Popover (anchored cleanly below top bar) */}
+				{controlsOpen ? (
+					<div className="absolute inset-x-3 top-3 z-30 rounded-2xl border border-zinc-800 bg-lessDarkBg/96 p-4 shadow-2xl shadow-black/60 backdrop-blur-md @[900px]:hidden">
+						<div className="grid grid-cols-1 gap-3.5 @[460px]:grid-cols-2">
+							<div className="flex flex-col gap-1.5">
+								<div className="flex items-center justify-between text-xs">
+									<span className="text-zinc-400">Decay</span>
+									<span className="font-mono tabular-nums text-wheat">
+										{settings.decay.toFixed(2)}
+									</span>
+								</div>
+								<input
+									type="range"
+									aria-label="Harmonic decay"
+									min={0.35}
+									max={0.95}
+									step={0.01}
+									value={settings.decay}
+									onChange={(e) =>
+										updateSettings({ decay: Number.parseFloat(e.target.value) })
+									}
+									className="h-2 w-full cursor-pointer accent-[#7c66ff]"
+								/>
+							</div>
+
+							<div className="flex flex-col gap-1.5">
+								<div className="flex items-center justify-between text-xs">
+									<span className="text-zinc-400">Trail</span>
+									<span className="font-mono tabular-nums text-wheat">
+										{Math.round(settings.trailRatio * 100)}%
+									</span>
+								</div>
+								<input
+									type="range"
+									aria-label="Waveform trail length"
+									min={0.25}
+									max={1}
+									step={0.01}
+									value={settings.trailRatio}
+									onChange={(e) =>
+										updateSettings({
+											trailRatio: Number.parseFloat(e.target.value),
+										})
+									}
+									className="h-2 w-full cursor-pointer accent-[#7c66ff]"
+								/>
+							</div>
+
+							<div className="flex items-center gap-2">
+								<select
+									aria-label="Harmonic mode"
+									value={settings.mode}
+									onChange={(e) =>
+										updateSettings({ mode: e.target.value as WaveMode })
+									}
+									className={`h-11 min-w-0 flex-1 rounded-[10px] border border-zinc-800 bg-darkBg px-3 text-xs text-wheat ${focusRing}`}
+								>
+									<option value="harmonic">Harmonic</option>
+									<option value="square">Square (Odd)</option>
+									<option value="sawtooth">Sawtooth</option>
+									<option value="triangle">Triangle</option>
+									<option value="detuned">Detuned</option>
+								</select>
+
+								<select
+									aria-label="Wave layout axis"
+									value={settings.axis}
+									onChange={(e) =>
+										updateSettings({ axis: e.target.value as AxisSetting })
+									}
+									className={`h-11 min-w-0 flex-1 rounded-[10px] border border-zinc-800 bg-darkBg px-3 text-xs text-wheat ${focusRing}`}
+								>
+									<option value="auto">Auto Axis</option>
+									<option value="horizontal">Horizontal</option>
+									<option value="vertical">Vertical</option>
+								</select>
+
+								<button
+									type="button"
+									aria-pressed={settings.showGuides}
+									onClick={() =>
+										updateSettings({ showGuides: !settings.showGuides })
+									}
+									className={`inline-flex h-11 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-[10px] border px-3 text-xs font-medium leading-none transition-colors ${focusRing} ${
+										settings.showGuides
+											? "border-purpleContrast/60 bg-purpleContrast/20 text-wheat"
+											: "border-zinc-800 bg-darkBg text-zinc-400"
+									}`}
+								>
+									{settings.showGuides ? (
+										<FaEye className="h-3.5 w-3.5" aria-hidden="true" />
+									) : (
+										<FaEyeSlash className="h-3.5 w-3.5" aria-hidden="true" />
+									)}
+									<span>Guides</span>
+								</button>
+							</div>
+						</div>
+					</div>
+				) : null}
 			</div>
 
-			{/* Slim Bottom Controls Dock (always-ready Circles + Speed on mobile, full row on desktop) */}
-			<div className="shrink-0 border-t border-slate-800/80 bg-[#070f20]/95 px-3 pt-2 pb-[max(0.625rem,env(safe-area-inset-bottom))] backdrop-blur @[900px]:px-4 @[900px]:py-2.5">
-				<div className="mx-auto flex max-w-5xl flex-wrap items-center gap-x-4 gap-y-2">
-					{/* Circles slider (always visible) */}
-					<div className="flex min-w-[130px] flex-1 items-center gap-2">
-						<span className="shrink-0 font-mono text-[11px] leading-none uppercase tracking-wider text-slate-400">
-							Circles
-						</span>
+			{/* Bottom Controls Dock */}
+			<div className="shrink-0 border-t border-zinc-800 bg-lessDarkBg/95 px-3 pt-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] @[900px]:px-5 @[900px]:py-2.5">
+				<div className="grid grid-cols-2 gap-x-4 gap-y-2 @[900px]:flex @[900px]:items-center @[900px]:gap-6">
+					{/* Circles slider */}
+					<div className="flex flex-col gap-1 @[900px]:min-w-[150px] @[900px]:flex-1 @[900px]:flex-row @[900px]:items-center @[900px]:gap-2.5">
+						<div className="flex items-center justify-between text-xs @[900px]:contents">
+							<span className="shrink-0 text-zinc-400">Circles</span>
+							<span className="font-mono font-semibold tabular-nums text-wheat @[900px]:order-3 @[900px]:w-6 @[900px]:text-right">
+								{settings.numCircles}
+							</span>
+						</div>
 						<input
 							type="range"
 							aria-label="Number of epicycles"
@@ -980,18 +996,18 @@ export default function SineWaves() {
 									numCircles: Number.parseInt(e.target.value, 10),
 								})
 							}
-							className="h-2 min-w-0 flex-1 cursor-pointer accent-sky-400"
+							className="h-2 w-full min-w-0 cursor-pointer accent-[#7c66ff] @[900px]:order-2 @[900px]:flex-1"
 						/>
-						<span className="w-6 shrink-0 text-right font-mono text-xs font-semibold leading-none tabular-nums text-sky-200">
-							{settings.numCircles}
-						</span>
 					</div>
 
-					{/* Speed slider (always visible) */}
-					<div className="flex min-w-[130px] flex-1 items-center gap-2">
-						<span className="shrink-0 font-mono text-[11px] leading-none uppercase tracking-wider text-slate-400">
-							Speed
-						</span>
+					{/* Speed slider */}
+					<div className="flex flex-col gap-1 @[900px]:min-w-[150px] @[900px]:flex-1 @[900px]:flex-row @[900px]:items-center @[900px]:gap-2.5">
+						<div className="flex items-center justify-between text-xs @[900px]:contents">
+							<span className="shrink-0 text-zinc-400">Speed</span>
+							<span className="font-mono font-semibold tabular-nums text-wheat @[900px]:order-3 @[900px]:w-9 @[900px]:text-right">
+								{settings.speed.toFixed(1)}×
+							</span>
+						</div>
 						<input
 							type="range"
 							aria-label="Rotation speed"
@@ -1002,18 +1018,13 @@ export default function SineWaves() {
 							onChange={(e) =>
 								updateSettings({ speed: Number.parseFloat(e.target.value) })
 							}
-							className="h-2 min-w-0 flex-1 cursor-pointer accent-amber-400"
+							className="h-2 w-full min-w-0 cursor-pointer accent-[#7c66ff] @[900px]:order-2 @[900px]:flex-1"
 						/>
-						<span className="w-9 shrink-0 text-right font-mono text-xs font-semibold leading-none tabular-nums text-amber-200">
-							{settings.speed.toFixed(1)}×
-						</span>
 					</div>
 
-					{/* Desktop inline extra controls */}
-					<div className="hidden min-w-[130px] flex-1 items-center gap-2 @[900px]:flex">
-						<span className="shrink-0 font-mono text-[11px] leading-none uppercase tracking-wider text-slate-400">
-							Decay
-						</span>
+					{/* Desktop inline Decay + Mode + Axis + Guides */}
+					<div className="hidden min-w-[150px] flex-1 items-center gap-2.5 @[900px]:flex">
+						<span className="shrink-0 text-xs text-zinc-400">Decay</span>
 						<input
 							type="range"
 							aria-label="Harmonic decay"
@@ -1024,9 +1035,9 @@ export default function SineWaves() {
 							onChange={(e) =>
 								updateSettings({ decay: Number.parseFloat(e.target.value) })
 							}
-							className="h-2 min-w-0 flex-1 cursor-pointer accent-sky-400"
+							className="h-2 min-w-0 flex-1 cursor-pointer accent-[#7c66ff]"
 						/>
-						<span className="w-9 shrink-0 text-right font-mono text-xs font-semibold leading-none tabular-nums text-sky-200">
+						<span className="w-9 shrink-0 text-right font-mono text-xs font-semibold tabular-nums text-wheat">
 							{settings.decay.toFixed(2)}
 						</span>
 					</div>
@@ -1038,7 +1049,7 @@ export default function SineWaves() {
 							onChange={(e) =>
 								updateSettings({ mode: e.target.value as WaveMode })
 							}
-							className="h-8 rounded-lg border border-slate-700/80 bg-slate-900 px-2.5 font-mono text-[11px] text-slate-100"
+							className={`h-9 rounded-[10px] border border-zinc-800 bg-darkBg/80 px-2.5 text-xs text-wheat transition-colors hover:border-zinc-600 ${focusRing}`}
 						>
 							<option value="harmonic">Harmonic</option>
 							<option value="square">Square</option>
@@ -1053,7 +1064,7 @@ export default function SineWaves() {
 							onChange={(e) =>
 								updateSettings({ axis: e.target.value as AxisSetting })
 							}
-							className="h-8 rounded-lg border border-slate-700/80 bg-slate-900 px-2.5 font-mono text-[11px] text-slate-100"
+							className={`h-9 rounded-[10px] border border-zinc-800 bg-darkBg/80 px-2.5 text-xs text-wheat transition-colors hover:border-zinc-600 ${focusRing}`}
 						>
 							<option value="auto">Auto Axis</option>
 							<option value="horizontal">Horizontal</option>
@@ -1062,19 +1073,20 @@ export default function SineWaves() {
 
 						<button
 							type="button"
+							aria-pressed={settings.showGuides}
 							onClick={() =>
 								updateSettings({ showGuides: !settings.showGuides })
 							}
-							className={`inline-flex h-8 items-center justify-center gap-1.5 rounded-lg border px-2.5 font-mono text-[11px] font-medium leading-none transition ${
+							className={`inline-flex h-9 cursor-pointer items-center justify-center gap-1.5 rounded-[10px] border px-3 text-xs font-medium leading-none transition-colors ${focusRing} ${
 								settings.showGuides
-									? "border-sky-400/50 bg-sky-500/20 text-sky-200"
-									: "border-slate-700/80 bg-slate-900 text-slate-400 hover:text-slate-200"
+									? "border-purpleContrast/60 bg-purpleContrast/20 text-wheat"
+									: "border-zinc-800 bg-darkBg/80 text-zinc-400 hover:border-zinc-600 hover:bg-greyBg hover:text-wheat"
 							}`}
 						>
 							{settings.showGuides ? (
-								<FaEye className="h-3 w-3" />
+								<FaEye className="h-3.5 w-3.5" aria-hidden="true" />
 							) : (
-								<FaEyeSlash className="h-3 w-3" />
+								<FaEyeSlash className="h-3.5 w-3.5" aria-hidden="true" />
 							)}
 							<span>Guides</span>
 						</button>
