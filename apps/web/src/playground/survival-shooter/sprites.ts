@@ -88,7 +88,7 @@ function buildFrameSet(
 	};
 }
 
-// --- 1. HERO: Gothic Vampire Hunter (18x18, 2-frame stride) ---
+// --- 1. HERO: Gothic Vampire Hunter (18x18, 4-frame idle + crisp running stride) ---
 // High figure-ground readability: silver-rimmed wide hat, gleaming antique-gold hatband,
 // crimson-scarlet cloak mantle, charcoal coat with gold clasp, silver flintlock pistol.
 const HERO_PALETTE: Record<string, string> = {
@@ -106,7 +106,8 @@ const HERO_PALETTE: Record<string, string> = {
 	b: "#1a1624", // boots
 };
 
-const HERO_FRAME_1 = [
+// Frame 0: Balanced idle / passing stance
+const HERO_FRAME_IDLE = [
 	"......kkkkkk......",
 	".....klhhhhhk.....",
 	"....kllmmmmhhk....",
@@ -122,12 +123,14 @@ const HERO_FRAME_1 = [
 	"..kk.khhmhmhhk.kk.",
 	".....khhkhhkhhk...",
 	".....kbbk..kbbk...",
-	".....kbbk...kkk...",
-	"......kk..........",
+	".....kbbk..kbbk...",
+	"......kk....kk....",
 	"..................",
 ];
 
-const HERO_FRAME_2 = [
+// Frame 1: Left-leg forward stride, crimson cloak streaming back, coat billowing
+const HERO_FRAME_RUN_A = [
+	"..................",
 	"......kkkkkk......",
 	".....klhhhhhk.....",
 	"....kllmmmmhhk....",
@@ -135,16 +138,59 @@ const HERO_FRAME_2 = [
 	".kkWllllllllllWkk.",
 	".kkkkkkkkkkkkkkkk.",
 	"....kkksseesskk...",
-	"...krrrRRRRRRrrk..",
-	"..krRRhmgggmmRRrk.",
-	"..krRhhmmGmmhhRrk.",
+	"..krrrrRRRRRRrrk..",
+	".krRRRhmgggmmRRrk.",
+	"krrRRhhmmGmmhhkWWk",
+	"krrk.khhmmmmhkWggk",
+	".kk..khhmhmhhk.kk.",
+	"....khhk.kkhhk....",
+	"...kbbk....kbbk...",
+	"...kkk......kbbk..",
+	".............kk...",
+	"..................",
+];
+
+// Frame 2: Mid-stride passing lift (taller, legs crossing under coat)
+const HERO_FRAME_RUN_PASS = [
+	"......kkkkkk......",
+	".....klhhhhhk.....",
+	"....kllmmmmhhk....",
+	"...kgGGgggggggk...",
+	".kkWllllllllllWkk.",
+	".kkkkkkkkkkkkkkkk.",
+	"....kkksseesskk...",
+	"..krrrrRRRRRRrrk..",
+	".krrRRhmgggmmRRrk.",
+	".krrRhhmmGmmhhRrk.",
 	".krrhhmmmmmmhhkWWk",
-	".krrkhhmhhmhhkWggk",
+	"..kk.khhmhhmhkWggk",
+	".....khhmhmhhk.kk.",
+	"......khhkhhk.....",
+	"......kbbkbbk.....",
+	".......kbbkk......",
+	"........kk........",
+	"..................",
+];
+
+// Frame 3: Right-leg forward stride, cloak flaring, pistol pushed slightly forward
+const HERO_FRAME_RUN_B = [
+	"..................",
+	"......kkkkkk......",
+	".....klhhhhhk.....",
+	"....kllmmmmhhk....",
+	"...kgGGgggggggk...",
+	".kkWllllllllllWkk.",
+	".kkkkkkkkkkkkkkkk.",
+	"....kkksseesskk...",
+	"..krrrrRRRRRRrrk..",
+	".krrRRhmgggmmRRrk.",
+	"krrRhhmmmGmmhhkWWk",
+	".krrkhhmmmmmhkWggk",
 	"..kk.khhmhmhhk.kk.",
-	".....khhkhhkhhk...",
-	".....kbbk..kbbk...",
-	".....kkk...kbbk...",
-	"............kk....",
+	".....khhkk.khhk...",
+	"....kbbk....kbbk..",
+	"...kbbk......kkk..",
+	"....kk............",
 	"..................",
 ];
 
@@ -815,7 +861,10 @@ export function getSurvivalAtlas(): SurvivalAtlas {
 	};
 
 	cachedAtlas = {
-		hero: buildFrameSet([HERO_FRAME_1, HERO_FRAME_2], HERO_PALETTE),
+		hero: buildFrameSet(
+			[HERO_FRAME_IDLE, HERO_FRAME_RUN_A, HERO_FRAME_RUN_PASS, HERO_FRAME_RUN_B],
+			HERO_PALETTE,
+		),
 		swarmer: buildFrameSet([BAT_FRAME_1, BAT_FRAME_2], BAT_PALETTE),
 		ghoul: buildFrameSet([SKELETON_FRAME_1, SKELETON_FRAME_2], SKELETON_PALETTE),
 		charger: buildFrameSet([HOUND_FRAME_1, HOUND_FRAME_2], HOUND_PALETTE),

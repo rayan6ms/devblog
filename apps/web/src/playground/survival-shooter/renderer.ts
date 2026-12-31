@@ -23,6 +23,7 @@ export type BladePos = {
 
 export type TouchStickVisual = {
 	active: boolean;
+	mode: "touch" | "mouse";
 	originX: number;
 	originY: number;
 	curX: number;
@@ -483,17 +484,48 @@ function drawHeroEntity(
 	ctx.arc(x, y + 12, 26, 0, TAU);
 	ctx.fill();
 
-	// Crisp ground shadow
+	// Crisp ground shadow (subtle pulse during stride lift)
+	const speed = Math.hypot(player.vx, player.vy);
+	const isMoving = speed > 14;
+	const walkPhase = Math.floor(player.walkCycle * 1.15) % 4;
+	const frameIdx = isMoving ? ([1, 2, 3, 2][walkPhase] ?? 0) : 0;
+	const strideLift = isMoving
+		? Math.abs(Math.sin(player.walkCycle * 1.85))
+		: 0;
+	const bobY = isMoving ? -strideLift * 3.0 : Math.sin(clock * 2.8) * 0.6;
+	const flipX = player.facingX < 0;
+	const shadowScale = 1 - strideLift * 0.12;
+
 	ctx.fillStyle = "rgba(8, 6, 12, 0.58)";
 	ctx.beginPath();
-	ctx.ellipse(x, y + r * 0.96, r * 1.04, r * 0.44, 0, 0, TAU);
+	ctx.ellipse(
+		x,
+		y + r * 0.96,
+		r * 1.04 * shadowScale,
+		r * 0.44 * shadowScale,
+		0,
+		0,
+		TAU,
+	);
 	ctx.fill();
 
-	// Invulnerability flicker
-	const isMoving = Math.hypot(player.vx, player.vy) > 10;
-	const frameIdx = isMoving ? Math.floor(player.walkCycle * 0.85) % 2 : 0;
-	const bobY = isMoving ? Math.abs(Math.sin(player.walkCycle * 1.5)) * -2.2 : 0;
-	const flipX = Math.cos(facingAngle) < 0;
+	// Subtle directional foot chevron when actively moving so heading reads cleanly
+	if (isMoving) {
+		const dirX = Math.cos(facingAngle);
+		const dirY = Math.sin(facingAngle);
+		ctx.save();
+		ctx.translate(x + dirX * (r + 12), y + 8 + dirY * (r + 10));
+		ctx.rotate(facingAngle);
+		ctx.fillStyle = "rgba(229, 184, 92, 0.46)";
+		ctx.beginPath();
+		ctx.moveTo(5, 0);
+		ctx.lineTo(-3, -3.5);
+		ctx.lineTo(-1.5, 0);
+		ctx.lineTo(-3, 3.5);
+		ctx.closePath();
+		ctx.fill();
+		ctx.restore();
+	}
 
 	const flicker =
 		player.invulnTimer > 0 && Math.floor(clock * 20) % 2 === 0 ? 0.52 : 1;
@@ -506,7 +538,15 @@ function drawHeroEntity(
 		player.hurtFlash > 0.55,
 		false,
 	);
-	drawPixelSprite(ctx, heroSprite, x, y - 4 + bobY, 2.55, flipX);
+	drawPixelSprite(
+		ctx,
+		heroSprite,
+		x,
+		y - 4 + bobY,
+		2.55,
+		flipX,
+		player.leanAngle,
+	);
 	ctx.restore();
 }
 
@@ -1045,33 +1085,48 @@ export function renderSurvivalWorld(input: RenderWorldInput): void {
 		ctx.restore();
 	}
 
-	// 17. Floating virtual touch thumbstick visual
+	// 17. Pointer steering feedback (floating follow-stick for touch, crisp cursor ring for mouse)
 	if (stick.active) {
-		const dx = stick.curX - stick.originX;
-		const dy = stick.curY - stick.originY;
-		const dist = Math.hypot(dx, dy);
-		const clampedDist = Math.min(dist, stick.maxRadius);
-		const kx =
-			stick.originX + (dist > 0.01 ? (dx / dist) * clampedDist : 0);
-		const ky =
-			stick.originY + (dist > 0.01 ? (dy / dist) * clampedDist : 0);
+		if (stick.mode === "touch") {
+			const dx = stick.curX - stick.originX;
+			const dy = stick.curY - stick.originY;
+			const dist = Math.hypot(dx, dy);
+			const clampedDist = Math.min(dist, stick.maxRadius);
+			const kx =
+				stick.originX + (dist > 0.01 ? (dx / dist) * clampedDist : 0);
+			const ky =
+				stick.originY + (dist > 0.01 ? (dy / dist) * clampedDist : 0);
 
-		ctx.save();
-		ctx.strokeStyle = "rgba(229, 184, 92, 0.34)";
-		ctx.fillStyle = "rgba(17, 15, 25, 0.35)";
-		ctx.lineWidth = 1.5;
-		ctx.beginPath();
-		ctx.arc(stick.originX, stick.originY, stick.maxRadius, 0, TAU);
-		ctx.fill();
-		ctx.stroke();
+			ctx.save();
+			ctx.strokeStyle = "rgba(229, 184, 92, 0.34)";
+			ctx.fillStyle = "rgba(17, 15, 25, 0.35)";
+			ctx.lineWidth = 1.5;
+			ctx.beginPath();
+			ctx.arc(stick.originX, stick.originY, stick.maxRadius, 0, TAU);
+			ctx.fill();
+			ctx.stroke();
 
-		ctx.fillStyle = "rgba(229, 184, 92, 0.55)";
-		ctx.strokeStyle = "rgba(247, 223, 153, 0.85)";
-		ctx.lineWidth = 1.8;
-		ctx.beginPath();
-		ctx.arc(kx, ky, 17, 0, TAU);
-		ctx.fill();
-		ctx.stroke();
-		ctx.restore();
+			ctx.fillStyle = "rgba(229, 184, 92, 0.55)";
+			ctx.strokeStyle = "rgba(247, 223, 153, 0.85)";
+			ctx.lineWidth = 1.8;
+			ctx.beginPath();
+			ctx.arc(kx, ky, 16, 0, TAU);
+			ctx.fill();
+			ctx.stroke();
+			ctx.restore();
+		} else {
+			// Mouse steer-toward-cursor target dot
+			ctx.save();
+			ctx.strokeStyle = "rgba(229, 184, 92, 0.45)";
+			ctx.lineWidth = 1.4;
+			ctx.beginPath();
+			ctx.arc(stick.curX, stick.curY, 8, 0, TAU);
+			ctx.stroke();
+			ctx.fillStyle = "rgba(247, 223, 153, 0.72)";
+			ctx.beginPath();
+			ctx.arc(stick.curX, stick.curY, 2.5, 0, TAU);
+			ctx.fill();
+			ctx.restore();
+		}
 	}
 }

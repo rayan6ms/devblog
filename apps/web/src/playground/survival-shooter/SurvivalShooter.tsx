@@ -40,9 +40,20 @@ import {
 	renderSurvivalWorld,
 } from "./renderer";
 import {
+	BASE_MAX_HP,
 	SKILL_DEFS,
 	WEAPON_IDS,
 	buildDraftChoices,
+	getArcBoltStats,
+	getAstralMagnetStats,
+	getBlightFlaskStats,
+	getFocusLensStats,
+	getFrostNovaStats,
+	getPhantomDaggersStats,
+	getSolarBladesStats,
+	getStormCoilStats,
+	getSwiftBootsStats,
+	getVitalHeartStats,
 	xpRequiredForLevel,
 } from "./skills";
 import { getSurvivalAtlas } from "./sprites";
@@ -76,7 +87,7 @@ const MAX_PARTICLES = 220;
 const MAX_SCORCHES = 48;
 const MAX_TEXTS = 60;
 const MAX_GEMS = 150;
-const BOSS_INTERVALS = [60, 135, 220, 300] as const;
+const BOSS_INTERVALS = [75, 155, 230, 300] as const;
 
 type SimState = {
 	phase: GamePhase;
@@ -170,9 +181,12 @@ function createInitialSim(bestScore: number, phase: GamePhase): SimState {
 			vx: 0,
 			vy: 0,
 			facingAngle: 0,
+			facingX: 1,
+			leanAngle: 0,
+			stepDustAcc: 0,
 			radius: 15,
-			hp: 100,
-			maxHp: 100,
+			hp: BASE_MAX_HP,
+			maxHp: BASE_MAX_HP,
 			invulnTimer: 0,
 			hurtFlash: 0,
 			walkCycle: 0,
@@ -203,7 +217,7 @@ function createInitialSim(bestScore: number, phase: GamePhase): SimState {
 		daggerTimer: 0.6,
 		bladeAngle: 0,
 		spawnAcc: 0,
-		ringTimer: 32,
+		ringTimer: 48,
 		nextBossIdx: 0,
 		nextEndlessBossAt: 360,
 		camX: -320,
@@ -316,12 +330,13 @@ export default function SurvivalShooter({
 	const keysRef = useRef<Set<string>>(new Set());
 	const stickRef = useRef<TouchStickVisual & { pointerId: number }>({
 		active: false,
+		mode: "touch",
 		pointerId: -1,
 		originX: 0,
 		originY: 0,
 		curX: 0,
 		curY: 0,
-		maxRadius: 48,
+		maxRadius: 42,
 	});
 
 	const [soundOn, setSoundOn] = useState(true);
@@ -369,15 +384,13 @@ export default function SurvivalShooter({
 			s.skills[choice.id] = next;
 
 			if (choice.id === "vitalHeart") {
-				s.player.maxHp = 100 + next * 20;
-				s.player.hp =
-					next === 5
-						? s.player.maxHp
-						: Math.min(s.player.maxHp, s.player.hp + 25);
+				const stats = getVitalHeartStats(next);
+				s.player.maxHp = stats.maxHp;
+				s.player.hp = Math.min(s.player.maxHp, s.player.hp + stats.instantHeal);
 			}
 
 			showBanner(
-				`${SKILL_DEFS[choice.id].name} Lv ${next}${next === 5 ? " · OVERCHARGED!" : ""}`,
+				`${SKILL_DEFS[choice.id].name} Lv ${next}${next === 5 ? " · MAX!" : ""}`,
 				1.8,
 			);
 			openNextDraftOrResume();
@@ -391,9 +404,9 @@ export default function SurvivalShooter({
 		next.camX = -vp.width * 0.5;
 		next.camY = -vp.height * 0.5;
 
-		// Opening welcoming ring so action starts immediately on frame 1!
-		const openCount = 10;
-		const openRadius = clamp(Math.min(vp.width, vp.height) * 0.42, 165, 255);
+		// Opening welcoming ring so action starts cleanly without boxing the player in
+		const openCount = 6;
+		const openRadius = clamp(Math.min(vp.width, vp.height) * 0.48, 210, 290);
 		for (let i = 0; i < openCount; i += 1) {
 			const a = (i / openCount) * TAU + (Math.random() - 0.5) * 0.25;
 			const kind: EnemyKind = i % 3 === 0 ? "ghoul" : "swarmer";
@@ -407,10 +420,10 @@ export default function SurvivalShooter({
 				kbX: 0,
 				kbY: 0,
 				radius: kind === "ghoul" ? 14 : 11,
-				hp: kind === "ghoul" ? 22 : 12,
-				maxHp: kind === "ghoul" ? 22 : 12,
-				speed: kind === "ghoul" ? 76 : 110,
-				damage: kind === "ghoul" ? 10 : 7,
+				hp: kind === "ghoul" ? 24 : 12,
+				maxHp: kind === "ghoul" ? 24 : 12,
+				speed: kind === "ghoul" ? 66 : 88,
+				damage: kind === "ghoul" ? 11 : 7,
 				xpValue: kind === "ghoul" ? 2 : 1,
 				elite: false,
 				hitFlash: 0,
@@ -701,51 +714,51 @@ export default function SurvivalShooter({
 			const s = simRef.current;
 			if (kind !== "boss" && s.enemies.length >= MAX_ENEMIES) return;
 
-			const timeScale = 1 + s.elapsed / 92;
+			const timeScale = 1 + s.elapsed / 88;
 			const eliteMult = elite ? 2.1 : 1;
 
-			let baseHp = 22;
-			let speed = 78;
+			let baseHp = 24;
+			let speed = 66;
 			let radius = 14;
 			let damage = 11;
 			let xpValue = 2;
 
 			if (kind === "swarmer") {
-				baseHp = 13;
-				speed = 112;
+				baseHp = 12;
+				speed = 88;
 				radius = 11;
-				damage = 8;
+				damage = 7;
 				xpValue = 1;
 			} else if (kind === "ghoul") {
-				baseHp = 26;
-				speed = 76;
+				baseHp = 24;
+				speed = 66;
 				radius = 14;
-				damage = 12;
+				damage = 11;
 				xpValue = 2;
 			} else if (kind === "charger") {
-				baseHp = 34;
-				speed = 92;
+				baseHp = 36;
+				speed = 82;
 				radius = 15;
-				damage = 16;
+				damage = 15;
 				xpValue = 4;
 			} else if (kind === "spitter") {
-				baseHp = 24;
-				speed = 68;
+				baseHp = 26;
+				speed = 62;
 				radius = 14;
 				damage = 11;
 				xpValue = 4;
 			} else if (kind === "golem") {
-				baseHp = 78;
-				speed = 54;
+				baseHp = 88;
+				speed = 52;
 				radius = 20;
 				damage = 18;
 				xpValue = 7;
 			} else if (kind === "boss") {
-				baseHp = 320 * (1 + s.elapsed / 85);
-				speed = 78;
+				baseHp = 340 * (1 + s.elapsed / 78);
+				speed = 74;
 				radius = 30;
 				damage = 22;
-				xpValue = 24;
+				xpValue = 26;
 			}
 
 			const maxHp = Math.round(
@@ -763,14 +776,14 @@ export default function SurvivalShooter({
 				radius: elite ? radius * 1.22 : radius,
 				hp: maxHp,
 				maxHp,
-				speed: speed * (1 + Math.min(0.28, s.elapsed / 420)),
-				damage: Math.round(damage * (1 + s.elapsed / 260)),
+				speed: speed * (1 + Math.min(0.22, s.elapsed / 520)),
+				damage: Math.round(damage * (1 + s.elapsed / 250)),
 				xpValue: elite ? xpValue * 3 : xpValue,
 				elite,
 				hitFlash: 0,
 				chillTimer: 0,
 				animPhase: Math.random() * TAU,
-				actionTimer: kind === "boss" ? 2.4 : 1.4 + Math.random() * 1.5,
+				actionTimer: kind === "boss" ? 2.4 : 1.5 + Math.random() * 1.5,
 				telegraphTimer: 0,
 				dashDirX: 0,
 				dashDirY: 0,
@@ -814,20 +827,18 @@ export default function SurvivalShooter({
 			const s = simRef.current;
 			if (enemy.hp <= 0) return;
 
-			const focusLv = s.skills.focusLens ?? 0;
-			const dmgMult = 1 + focusLv * 0.15 + (focusLv === 5 ? 0.05 : 0);
-			const critChance = 0.08 + focusLv * 0.08;
-			const isCrit = allowCrit && Math.random() < critChance;
+			const focusStats = getFocusLensStats(s.skills.focusLens ?? 0);
+			const isCrit = allowCrit && Math.random() < focusStats.critChance;
 			const finalDmg = Math.max(
 				1,
-				Math.round(rawDamage * dmgMult * (isCrit ? 1.85 : 1)),
+				Math.round(rawDamage * focusStats.dmgMult * (isCrit ? 1.8 : 1)),
 			);
 
 			enemy.hp -= finalDmg;
 			enemy.hitFlash = 0.1;
 
 			const kbResist =
-				enemy.kind === "boss" ? 0.1 : enemy.kind === "golem" ? 0.32 : 1;
+				enemy.kind === "boss" ? 0.06 : enemy.kind === "golem" ? 0.22 : 1;
 			enemy.kbX += kbX * kbResist;
 			enemy.kbY += kbY * kbResist;
 
@@ -906,12 +917,12 @@ export default function SurvivalShooter({
 						playChestSound(soundRef.current);
 						syncHud();
 					}
-				} else if (Math.random() < 0.022) {
+				} else if (Math.random() < 0.016) {
 					s.pickups.push({
 						id: s.nextId++,
 						x: enemy.x,
 						y: enemy.y,
-						kind: Math.random() < 0.7 ? "heart" : "magnet",
+						kind: Math.random() < 0.75 ? "heart" : "magnet",
 						age: 0,
 					});
 				}
@@ -921,14 +932,13 @@ export default function SurvivalShooter({
 		const computeBlades = (s: SimState): BladePos[] => {
 			const lv = s.skills.solarBlades ?? 0;
 			if (lv <= 0) return [];
-			const count = lv === 1 ? 2 : lv === 2 ? 3 : lv === 3 ? 3 : lv === 4 ? 4 : 5;
-			const radius = 64 + lv * 8;
+			const stats = getSolarBladesStats(lv);
 			const out: BladePos[] = [];
-			for (let i = 0; i < count; i += 1) {
-				const a = s.bladeAngle + (i / count) * TAU;
+			for (let i = 0; i < stats.count; i += 1) {
+				const a = s.bladeAngle + (i / stats.count) * TAU;
 				out.push({
-					x: s.player.x + Math.cos(a) * radius,
-					y: s.player.y + Math.sin(a) * radius,
+					x: s.player.x + Math.cos(a) * stats.radius,
+					y: s.player.y + Math.sin(a) * stats.radius,
 					angle: a,
 				});
 			}
@@ -957,13 +967,12 @@ export default function SurvivalShooter({
 			p.hurtFlash = Math.max(0, p.hurtFlash - dt * 3.5);
 
 			// Passive HP regen from Vital Heart
-			const heartLv = s.skills.vitalHeart ?? 0;
-			if (heartLv > 0 && p.hp < p.maxHp) {
-				const regenRate = heartLv === 5 ? 3.2 : heartLv * 0.6;
-				p.hp = Math.min(p.maxHp, p.hp + regenRate * dt);
+			const heartStats = getVitalHeartStats(s.skills.vitalHeart ?? 0);
+			if (heartStats.regenPerSec > 0 && p.hp < p.maxHp) {
+				p.hp = Math.min(p.maxHp, p.hp + heartStats.regenPerSec * dt);
 			}
 
-			// 1. Player Movement (Keyboard WASD/Arrows + Drag-anywhere virtual stick)
+			// 1. Player Movement (Keyboard WASD/Arrows + Mouse steer-toward-cursor / Touch follow-stick)
 			const keys = keysRef.current;
 			let moveX =
 				(keys.has("KeyD") || keys.has("ArrowRight") ? 1 : 0) -
@@ -973,14 +982,29 @@ export default function SurvivalShooter({
 				(keys.has("KeyW") || keys.has("ArrowUp") ? 1 : 0);
 
 			const st = stickRef.current;
-			if (st.active) {
-				const dx = st.curX - st.originX;
-				const dy = st.curY - st.originY;
-				const d = Math.hypot(dx, dy);
-				if (d > 4) {
-					const scale = Math.min(1, d / st.maxRadius);
-					moveX += (dx / d) * scale;
-					moveY += (dy / d) * scale;
+			if (st.active && moveX === 0 && moveY === 0) {
+				if (st.mode === "mouse") {
+					// Steer smoothly toward the held mouse cursor relative to hero screen position
+					const heroScreenX = p.x - s.camX;
+					const heroScreenY = p.y - s.camY;
+					const dx = st.curX - heroScreenX;
+					const dy = st.curY - heroScreenY;
+					const d = Math.hypot(dx, dy);
+					if (d > 12) {
+						const scale = clamp((d - 12) / 30, 0.25, 1);
+						moveX = (dx / d) * scale;
+						moveY = (dy / d) * scale;
+					}
+				} else {
+					// Touch floating follow-stick
+					const dx = st.curX - st.originX;
+					const dy = st.curY - st.originY;
+					const d = Math.hypot(dx, dy);
+					if (d > 3) {
+						const scale = Math.min(1, d / st.maxRadius);
+						moveX = (dx / d) * scale;
+						moveY = (dy / d) * scale;
+					}
 				}
 			}
 
@@ -990,67 +1014,114 @@ export default function SurvivalShooter({
 				moveY /= mag;
 			}
 
-			const bootLv = s.skills.swiftBoots ?? 0;
-			const moveSpeed = 168 * (1 + bootLv * 0.12);
-			p.vx = moveX * moveSpeed;
-			p.vy = moveY * moveSpeed;
+			const moveSpeed = getSwiftBootsStats(s.skills.swiftBoots ?? 0).moveSpeed;
+			const targetVx = moveX * moveSpeed;
+			const targetVy = moveY * moveSpeed;
+			const accelRate = mag > 0.05 ? 21 : 25;
+			const velBlend = 1 - Math.exp(-dt * accelRate);
+			p.vx += (targetVx - p.vx) * velBlend;
+			p.vy += (targetVy - p.vy) * velBlend;
+			if (mag <= 0.05 && Math.hypot(p.vx, p.vy) < 3) {
+				p.vx = 0;
+				p.vy = 0;
+			}
+
 			p.x += p.vx * dt;
 			p.y += p.vy * dt;
 
+			const curSpeed = Math.hypot(p.vx, p.vy);
 			if (mag > 0.08) {
+				p.facingAngle = Math.atan2(moveY, moveX);
+				if (Math.abs(moveX) > 0.12) {
+					p.facingX = moveX < 0 ? -1 : 1;
+				}
+			} else if (curSpeed > 18) {
 				p.facingAngle = Math.atan2(p.vy, p.vx);
-				p.walkCycle += dt * 10 * Math.min(1, mag);
 			}
 
-			// Smooth camera lock on player
-			const vp = viewportRef.current;
-			s.camX = p.x - vp.width * 0.5;
-			s.camY = p.y - vp.height * 0.5;
+			const targetLean = clamp(p.vx / Math.max(1, moveSpeed), -1, 1) * 0.075;
+			p.leanAngle += (targetLean - p.leanAngle) * (1 - Math.exp(-dt * 14));
 
-			// 2. Wave Director: brisk organic pack spawns + periodic Swarm Rings + Timed Bosses
-			const spawnRate = clamp(2.1 + s.elapsed * 0.028, 2.1, 6.8);
+			if (curSpeed > 16) {
+				const speedRatio = clamp(curSpeed / Math.max(1, moveSpeed), 0.25, 1.35);
+				p.walkCycle += dt * 11.5 * speedRatio;
+				p.stepDustAcc += dt * speedRatio;
+				if (p.stepDustAcc >= 0.24) {
+					p.stepDustAcc = 0;
+					if (s.particles.length >= MAX_PARTICLES) s.particles.shift();
+					s.particles.push({
+						x: p.x - (p.vx / curSpeed) * 6 + (Math.random() - 0.5) * 6,
+						y: p.y + p.radius * 0.85,
+						vx: -p.vx * 0.12 + (Math.random() - 0.5) * 18,
+						vy: -p.vy * 0.12 - 8 - Math.random() * 10,
+						radius: 1.8,
+						color: "#5b556b",
+						life: 0.24,
+						maxLife: 0.24,
+					});
+				}
+			} else {
+				p.stepDustAcc = 0;
+			}
+
+			// Smooth spring-damped camera follow with subtle directional lead
+			const vp = viewportRef.current;
+			const leadX = (p.vx / Math.max(1, moveSpeed)) * 16;
+			const leadY = (p.vy / Math.max(1, moveSpeed)) * 11;
+			const targetCamX = p.x + leadX - vp.width * 0.5;
+			const targetCamY = p.y + leadY - vp.height * 0.5;
+			const camBlend = 1 - Math.exp(-dt * 10.5);
+			s.camX += (targetCamX - s.camX) * camBlend;
+			s.camY += (targetCamY - s.camY) * camBlend;
+
+			// 2. Wave Director: fair opening ramp -> escalating mixed packs, Swarm Rings & Bosses
+			const spawnRate = clamp(0.95 + s.elapsed * 0.0155, 0.95, 6.2);
 			s.spawnAcc += dt * spawnRate;
 			while (s.spawnAcc >= 1) {
 				s.spawnAcc -= 1;
 				const roll = Math.random();
 				let kind: EnemyKind = "ghoul";
-				if (s.elapsed < 35) {
-					kind = roll < 0.6 ? "swarmer" : "ghoul";
-				} else if (s.elapsed < 95) {
-					kind = roll < 0.42 ? "swarmer" : roll < 0.8 ? "ghoul" : "charger";
-				} else if (s.elapsed < 170) {
+				if (s.elapsed < 40) {
+					kind = roll < 0.55 ? "swarmer" : "ghoul";
+				} else if (s.elapsed < 100) {
+					if (s.elapsed >= 65 && roll >= 0.88) {
+						kind = "spitter";
+					} else {
+						kind = roll < 0.42 ? "swarmer" : roll < 0.78 ? "ghoul" : "charger";
+					}
+				} else if (s.elapsed < 190) {
 					kind =
-						roll < 0.3
+						roll < 0.28
 							? "swarmer"
-							: roll < 0.58
+							: roll < 0.54
 								? "ghoul"
-								: roll < 0.78
+								: roll < 0.74
 									? "charger"
-									: roll < 0.92
+									: roll < 0.9
 										? "spitter"
 										: "golem";
 				} else {
 					kind =
-						roll < 0.25
+						roll < 0.22
 							? "swarmer"
-							: roll < 0.45
+							: roll < 0.42
 								? "ghoul"
-								: roll < 0.65
+								: roll < 0.64
 									? "charger"
-									: roll < 0.82
+									: roll < 0.83
 										? "spitter"
 										: "golem";
 				}
-				const isElite = s.elapsed > 35 && Math.random() < 0.048;
+				const isElite = s.elapsed > 45 && Math.random() < 0.038;
 				spawnOutsideViewport(kind, isElite);
 			}
 
-			// Periodic encircling Swarm Ring (iconic Vampire Survivors tension spike!)
+			// Periodic encircling Swarm Ring
 			s.ringTimer -= dt;
 			if (s.ringTimer <= 0) {
-				s.ringTimer = clamp(34 - s.elapsed * 0.04, 18, 34);
-				const count = clamp(10 + Math.floor(s.elapsed / 35), 10, 18);
-				const ringR = Math.max(vp.width, vp.height) * 0.58 + 30;
+				s.ringTimer = clamp(38 - s.elapsed * 0.04, 22, 38);
+				const count = clamp(10 + Math.floor(s.elapsed / 42), 10, 16);
+				const ringR = Math.max(vp.width, vp.height) * 0.62 + 45;
 				for (let i = 0; i < count; i += 1) {
 					const a = (i / count) * TAU;
 					spawnEnemyAt(
@@ -1071,7 +1142,7 @@ export default function SurvivalShooter({
 				if (s.nextBossIdx < BOSS_INTERVALS.length) {
 					s.nextBossIdx += 1;
 				} else {
-					s.nextEndlessBossAt += 60;
+					s.nextEndlessBossAt += 65;
 				}
 				spawnOutsideViewport("boss");
 				playBossHornSound(soundRef.current);
@@ -1079,15 +1150,13 @@ export default function SurvivalShooter({
 				addShake(5, 0.3);
 			}
 
-			// 3. Auto-Firing Weapons!
+			// 3. Auto-Firing Weapons (using single-source-of-truth stats from skills.ts)
 			// 3a. Arc Bolt (nearest enemy auto-aim)
 			const boltLv = s.skills.arcBolt ?? 0;
 			if (boltLv > 0) {
 				s.boltTimer -= dt;
 				if (s.boltTimer <= 0 && s.enemies.length > 0) {
-					const cd =
-						boltLv === 5 ? 0.42 : clamp(0.84 - boltLv * 0.09, 0.42, 0.84);
-					// Find nearest visible/nearby target
+					const stats = getArcBoltStats(boltLv);
 					let nearest: EnemyState | null = null;
 					let bestD2 = 440 * 440;
 					for (const e of s.enemies) {
@@ -1098,14 +1167,10 @@ export default function SurvivalShooter({
 						}
 					}
 					if (nearest) {
-						s.boltTimer = cd;
-						const count =
-							boltLv === 1 ? 1 : boltLv === 2 || boltLv === 3 ? 2 : boltLv === 4 ? 3 : 4;
+						s.boltTimer = stats.cooldown;
 						const baseAng = Math.atan2(nearest.y - p.y, nearest.x - p.x);
-						const dmg = 14 + boltLv * 4.5 + (boltLv === 5 ? 5 : 0);
-						const pierce = boltLv >= 5 ? 3 : boltLv >= 3 ? 2 : 1;
-						for (let i = 0; i < count; i += 1) {
-							const spread = (i - (count - 1) * 0.5) * 0.14;
+						for (let i = 0; i < stats.count; i += 1) {
+							const spread = (i - (stats.count - 1) * 0.5) * 0.14;
 							const a = baseAng + spread;
 							s.projectiles.push({
 								id: s.nextId++,
@@ -1113,12 +1178,12 @@ export default function SurvivalShooter({
 								kind: "bolt",
 								x: p.x,
 								y: p.y,
-								vx: Math.cos(a) * 460,
-								vy: Math.sin(a) * 460,
+								vx: Math.cos(a) * 470,
+								vy: Math.sin(a) * 470,
 								radius: 6,
-								damage: dmg,
-								pierce,
-								knockback: 95,
+								damage: stats.damage,
+								pierce: stats.pierce,
+								knockback: stats.knockback,
 								color: boltLv === 5 ? "#8cd9f0" : "#67c6e3",
 								life: 1.15,
 								maxLife: 1.15,
@@ -1133,11 +1198,9 @@ export default function SurvivalShooter({
 			// 3b. Solar Blades (Orbitals)
 			const bladeLv = s.skills.solarBlades ?? 0;
 			if (bladeLv > 0) {
-				const rotSpeed = 2.6 + bladeLv * 0.48;
-				s.bladeAngle = (s.bladeAngle + rotSpeed * dt) % TAU;
+				const stats = getSolarBladesStats(bladeLv);
+				s.bladeAngle = (s.bladeAngle + stats.rotSpeed * dt) % TAU;
 				const blades = computeBlades(s);
-				const bladeDmg = 13 + bladeLv * 5;
-				const bladeKb = 130 + bladeLv * 24;
 				for (const b of blades) {
 					for (const e of s.enemies) {
 						if (e.hp <= 0 || e.bladeCooldown > 0) continue;
@@ -1145,13 +1208,13 @@ export default function SurvivalShooter({
 						const dy = e.y - b.y;
 						const hitR = e.radius + 14;
 						if (dx * dx + dy * dy <= hitR * hitR) {
-							e.bladeCooldown = 0.28;
+							e.bladeCooldown = stats.hitCooldown;
 							const outDist = Math.hypot(e.x - p.x, e.y - p.y) || 1;
 							damageEnemy(
 								e,
-								bladeDmg,
-								((e.x - p.x) / outDist) * bladeKb,
-								((e.y - p.y) / outDist) * bladeKb,
+								stats.damage,
+								((e.x - p.x) / outDist) * stats.knockback,
+								((e.y - p.y) / outDist) * stats.knockback,
 							);
 							spawnParticles(b.x, b.y, "#e5b85c", 4, 80);
 						}
@@ -1164,33 +1227,28 @@ export default function SurvivalShooter({
 			if (stormLv > 0) {
 				s.stormTimer -= dt;
 				if (s.stormTimer <= 0 && s.enemies.length > 0) {
-					const cd = clamp(2.35 - stormLv * 0.26, 1.0, 2.35);
-					const range = 290 + stormLv * 32;
+					const stats = getStormCoilStats(stormLv);
 					const inRange = s.enemies.filter(
-						(e) => e.hp > 0 && (e.x - p.x) ** 2 + (e.y - p.y) ** 2 <= range * range,
+						(e) =>
+							e.hp > 0 &&
+							(e.x - p.x) ** 2 + (e.y - p.y) ** 2 <= stats.range * stats.range,
 					);
 					if (inRange.length > 0) {
-						s.stormTimer = cd;
-						const arcs = stormLv === 5 ? 2 : 1;
-						const jumps = stormLv === 1 ? 3 : stormLv === 2 ? 4 : stormLv === 3 ? 4 : stormLv === 4 ? 6 : 7;
-						const dmg = 18 + stormLv * 6;
-
-						for (let arc = 0; arc < arcs; arc += 1) {
+						s.stormTimer = stats.cooldown;
+						for (let arc = 0; arc < stats.arcs; arc += 1) {
 							const hitSet = new Set<number>();
 							let cur = inRange[Math.floor(Math.random() * inRange.length)];
 							const pts: Vec2[] = [{ x: p.x, y: p.y }];
 
-							for (let j = 0; j < jumps && cur; j += 1) {
+							for (let j = 0; j < stats.jumps && cur; j += 1) {
 								hitSet.add(cur.id);
 								const prevPt = pts[pts.length - 1];
-								// Add subtle jagged mid-point for crisp lightning look
 								const midX = (prevPt.x + cur.x) * 0.5 + (Math.random() - 0.5) * 26;
 								const midY = (prevPt.y + cur.y) * 0.5 + (Math.random() - 0.5) * 26;
 								pts.push({ x: midX, y: midY }, { x: cur.x, y: cur.y });
-								damageEnemy(cur, dmg, 0, 0);
+								damageEnemy(cur, stats.damage, 0, 0);
 								spawnParticles(cur.x, cur.y, "#b794f6", 5, 95);
 
-								// Find nearest unhit neighbor
 								let nextTarget: EnemyState | null = null;
 								let bestD2 = 175 * 175;
 								for (const cand of s.enemies) {
@@ -1215,17 +1273,14 @@ export default function SurvivalShooter({
 			if (novaLv > 0) {
 				s.novaTimer -= dt;
 				if (s.novaTimer <= 0) {
-					const cd = clamp(4.2 - novaLv * 0.42, 2.1, 4.2);
-					const radius = 118 + novaLv * 24;
-					const dmg = 14 + novaLv * 6;
-					const chill = 2.0 + novaLv * 0.45;
-					s.novaTimer = cd;
+					const stats = getFrostNovaStats(novaLv);
+					s.novaTimer = stats.cooldown;
 
 					s.novas.push({
 						x: p.x,
 						y: p.y,
 						radius: 16,
-						maxRadius: radius,
+						maxRadius: stats.radius,
 						color: "#8cd9f0",
 						life: 0.34,
 						maxLife: 0.34,
@@ -1237,10 +1292,15 @@ export default function SurvivalShooter({
 						const dx = e.x - p.x;
 						const dy = e.y - p.y;
 						const d = Math.hypot(dx, dy);
-						if (d <= radius + e.radius) {
-							e.chillTimer = Math.max(e.chillTimer, chill);
+						if (d <= stats.radius + e.radius) {
+							e.chillTimer = Math.max(e.chillTimer, stats.chillDuration);
 							const inv = d > 1 ? 1 / d : 1;
-							damageEnemy(e, dmg, dx * inv * 145, dy * inv * 145);
+							damageEnemy(
+								e,
+								stats.damage,
+								dx * inv * stats.knockback,
+								dy * inv * stats.knockback,
+							);
 						}
 					}
 				}
@@ -1251,17 +1311,13 @@ export default function SurvivalShooter({
 			if (flaskLv > 0) {
 				s.flaskTimer -= dt;
 				if (s.flaskTimer <= 0 && s.enemies.length > 0) {
-					const cd = clamp(3.4 - flaskLv * 0.32, 1.8, 3.4);
-					const count = flaskLv >= 5 ? 3 : flaskLv >= 3 ? 2 : 1;
-					const poolR = 54 + flaskLv * 11;
-					const poolDps = 18 + flaskLv * 7;
-					const poolDur = 3.2 + flaskLv * 0.45;
+					const stats = getBlightFlaskStats(flaskLv);
 					const near = s.enemies.filter(
 						(e) => e.hp > 0 && (e.x - p.x) ** 2 + (e.y - p.y) ** 2 < 360 * 360,
 					);
 					if (near.length > 0) {
-						s.flaskTimer = cd;
-						for (let i = 0; i < count; i += 1) {
+						s.flaskTimer = stats.cooldown;
+						for (let i = 0; i < stats.count; i += 1) {
 							const target = near[Math.floor(Math.random() * near.length)];
 							const flightTime = 0.48;
 							s.projectiles.push({
@@ -1280,9 +1336,9 @@ export default function SurvivalShooter({
 								life: flightTime,
 								maxLife: flightTime,
 								hitIds: new Set(),
-								poolRadius: poolR,
-								poolDuration: poolDur,
-								poolDps,
+								poolRadius: stats.poolRadius,
+								poolDuration: stats.poolDuration,
+								poolDps: stats.poolDps,
 							});
 						}
 					}
@@ -1294,14 +1350,11 @@ export default function SurvivalShooter({
 			if (dagLv > 0) {
 				s.daggerTimer -= dt;
 				if (s.daggerTimer <= 0) {
-					const cd = clamp(1.18 - dagLv * 0.13, 0.52, 1.18);
-					const count = dagLv === 1 ? 2 : dagLv === 2 || dagLv === 3 ? 3 : dagLv === 4 ? 5 : 6;
-					const dmg = 16 + dagLv * 5;
-					const pierce = dagLv >= 3 ? 3 : 2;
-					s.daggerTimer = cd;
+					const stats = getPhantomDaggersStats(dagLv);
+					s.daggerTimer = stats.cooldown;
 
-					for (let i = 0; i < count; i += 1) {
-						const spread = (i - (count - 1) * 0.5) * 0.15;
+					for (let i = 0; i < stats.count; i += 1) {
+						const spread = (i - (stats.count - 1) * 0.5) * 0.15;
 						const a = p.facingAngle + spread;
 						s.projectiles.push({
 							id: s.nextId++,
@@ -1312,9 +1365,9 @@ export default function SurvivalShooter({
 							vx: Math.cos(a) * 560,
 							vy: Math.sin(a) * 560,
 							radius: 6,
-							damage: dmg,
-							pierce,
-							knockback: 75,
+							damage: stats.damage,
+							pierce: stats.pierce,
+							knockback: stats.knockback,
 							color: "#e05263",
 							life: 0.72,
 							maxLife: 0.72,
@@ -1380,7 +1433,7 @@ export default function SurvivalShooter({
 						s.projectiles.splice(i, 1);
 						if (p.invulnTimer <= 0) {
 							p.hp = Math.max(0, p.hp - proj.damage);
-							p.invulnTimer = 0.42;
+							p.invulnTimer = 0.48;
 							p.hurtFlash = 1;
 							playHurtSound(soundRef.current);
 							addShake(6, 0.16);
@@ -1459,7 +1512,7 @@ export default function SurvivalShooter({
 					continue;
 				}
 
-				const chillMult = e.chillTimer > 0 ? 0.52 : 1;
+				const chillMult = e.chillTimer > 0 ? 0.58 : 1;
 
 				// Archetype movement & special abilities
 				if (e.kind === "charger" && e.telegraphTimer > 0) {
@@ -1467,23 +1520,23 @@ export default function SurvivalShooter({
 					e.vx = 0;
 					e.vy = 0;
 					if (e.telegraphTimer <= 0) {
-						e.dashTime = 0.42;
+						e.dashTime = 0.38;
 					}
 				} else if (e.kind === "charger" && e.dashTime > 0) {
 					e.dashTime -= dt;
-					e.vx = e.dashDirX * e.speed * 3.1 * chillMult;
-					e.vy = e.dashDirY * e.speed * 3.1 * chillMult;
+					e.vx = e.dashDirX * e.speed * 2.65 * chillMult;
+					e.vy = e.dashDirY * e.speed * 2.65 * chillMult;
 				} else {
 					if (
 						e.kind === "charger" &&
 						e.actionTimer <= 0 &&
-						dToP < 240 &&
+						dToP < 245 &&
 						dToP > 55
 					) {
-						e.telegraphTimer = 0.48;
+						e.telegraphTimer = 0.62;
 						e.dashDirX = dirX;
 						e.dashDirY = dirY;
-						e.actionTimer = 3.8;
+						e.actionTimer = 4.0;
 					} else if (e.kind === "spitter" && e.telegraphTimer > 0) {
 						e.telegraphTimer -= dt;
 						e.vx = 0;
@@ -1495,8 +1548,8 @@ export default function SurvivalShooter({
 								kind: "enemyOrb",
 								x: e.x,
 								y: e.y,
-								vx: dirX * 190,
-								vy: dirY * 190,
+								vx: dirX * 195,
+								vy: dirY * 195,
 								radius: 6.5,
 								damage: e.damage,
 								pierce: 1,
@@ -1506,16 +1559,16 @@ export default function SurvivalShooter({
 								maxLife: 2.6,
 								hitIds: new Set(),
 							});
-							e.actionTimer = 2.8;
+							e.actionTimer = 2.6;
 						}
 					} else if (
 						e.kind === "spitter" &&
 						e.actionTimer <= 0 &&
-						dToP < 310
+						dToP < 330
 					) {
-						e.telegraphTimer = 0.42;
-					} else if (e.kind === "boss" && e.actionTimer <= 0 && dToP < 420) {
-						// Boss radial orb burst (8 dodgeable crimson orbs)
+						e.telegraphTimer = 0.45;
+					} else if (e.kind === "boss" && e.actionTimer <= 0 && dToP < 440) {
+						// Boss radial orb burst (8 dodgeable crimson orbs aimed so standing still gets punished)
 						const orbCount = 8;
 						const baseA = Math.atan2(toPY, toPX);
 						for (let k = 0; k < orbCount; k += 1) {
@@ -1526,19 +1579,19 @@ export default function SurvivalShooter({
 								kind: "enemyOrb",
 								x: e.x,
 								y: e.y,
-								vx: Math.cos(a) * 185,
-								vy: Math.sin(a) * 185,
+								vx: Math.cos(a) * 192,
+								vy: Math.sin(a) * 192,
 								radius: 7.5,
 								damage: 14,
 								pierce: 1,
 								knockback: 0,
 								color: "#f43f5e",
-								life: 2.8,
-								maxLife: 2.8,
+								life: 2.9,
+								maxLife: 2.9,
 								hitIds: new Set(),
 							});
 						}
-						e.actionTimer = 4.2;
+						e.actionTimer = 3.6;
 					}
 
 					// Desired pursuit velocity (Spitters hold mid-range)
@@ -1585,7 +1638,7 @@ export default function SurvivalShooter({
 				const cd2 = (e.x - p.x) ** 2 + (e.y - p.y) ** 2;
 				if (cd2 <= contactR * contactR && p.invulnTimer <= 0) {
 					p.hp = Math.max(0, p.hp - e.damage);
-					p.invulnTimer = 0.45;
+					p.invulnTimer = 0.55;
 					p.hurtFlash = 1;
 					playHurtSound(soundRef.current);
 					addShake(6, 0.16);
@@ -1597,9 +1650,9 @@ export default function SurvivalShooter({
 			}
 
 			// 7. XP Gem Magnet Pull & Level-Up Check
-			const magnetLv = s.skills.astralMagnet ?? 0;
-			const magnetR = 104 * (1 + magnetLv * 0.35);
-			const xpMult = 1 + magnetLv * 0.12;
+			const magnetStats = getAstralMagnetStats(s.skills.astralMagnet ?? 0);
+			const magnetR = magnetStats.pickupRadius;
+			const xpMult = magnetStats.xpMult;
 
 			for (let i = s.gems.length - 1; i >= 0; i -= 1) {
 				const gem = s.gems[i];
@@ -1722,8 +1775,9 @@ export default function SurvivalShooter({
 
 			const s = simRef.current;
 			const vp = viewportRef.current;
-			const magnetLv = s.skills.astralMagnet ?? 0;
-			const magnetR = 104 * (1 + magnetLv * 0.35);
+			const magnetR = getAstralMagnetStats(
+				s.skills.astralMagnet ?? 0,
+			).pickupRadius;
 
 			const shakeX =
 				s.shakeTime > 0 ? (Math.random() - 0.5) * 2 * s.shakeMag : 0;
@@ -1768,7 +1822,9 @@ export default function SurvivalShooter({
 		return () => window.cancelAnimationFrame(rafId);
 	}, [openNextDraftOrResume, showBanner, syncHud]);
 
-	// Drag-anywhere floating virtual thumbstick on canvas (works with touch AND mouse!)
+	// Responsive pointer movement:
+	// - Mouse: hold left-click anywhere to steer smoothly toward the cursor
+	// - Touch/Pen: floating virtual thumbstick that re-centers when pulled far so turning is instant
 	const toLocal = (event: React.PointerEvent<HTMLCanvasElement>): Vec2 => {
 		const rect = event.currentTarget.getBoundingClientRect();
 		return { x: event.clientX - rect.left, y: event.clientY - rect.top };
@@ -1781,12 +1837,13 @@ export default function SurvivalShooter({
 		const pos = toLocal(event);
 		stickRef.current = {
 			active: true,
+			mode: event.pointerType === "mouse" ? "mouse" : "touch",
 			pointerId: event.pointerId,
 			originX: pos.x,
 			originY: pos.y,
 			curX: pos.x,
 			curY: pos.y,
-			maxRadius: 48,
+			maxRadius: 42,
 		};
 	};
 
@@ -1796,6 +1853,17 @@ export default function SurvivalShooter({
 		const pos = toLocal(event);
 		st.curX = pos.x;
 		st.curY = pos.y;
+
+		// Floating follow-stick for touch so reversing direction never lags behind an old origin
+		if (st.mode === "touch") {
+			const dx = st.curX - st.originX;
+			const dy = st.curY - st.originY;
+			const d = Math.hypot(dx, dy);
+			if (d > st.maxRadius) {
+				st.originX = st.curX - (dx / d) * st.maxRadius;
+				st.originY = st.curY - (dy / d) * st.maxRadius;
+			}
+		}
 	};
 
 	const handlePointerEnd = (event: React.PointerEvent<HTMLCanvasElement>) => {
@@ -1975,7 +2043,7 @@ export default function SurvivalShooter({
 					onPointerUp={handlePointerEnd}
 					onPointerCancel={handlePointerEnd}
 					aria-label="Survival Shooter arena"
-					className="block h-full w-full cursor-move touch-none"
+					className="block h-full w-full cursor-default touch-none"
 				/>
 
 				{/* Dedicated Boss HP Bar */}
@@ -2044,57 +2112,60 @@ export default function SurvivalShooter({
 								Level {hud.level} · Choose an Upgrade
 							</h3>
 
-							<div className="mt-3.5 grid grid-cols-1 gap-2 @[560px]:grid-cols-3 @[560px]:gap-3 [@media(max-height:460px)]:mt-2">
+							<div className="mt-3.5 grid grid-cols-1 gap-2.5 @[560px]:grid-cols-3 @[560px]:gap-3 [@media(max-height:460px)]:mt-2">
 								{hud.draftChoices.map((choice, idx) => {
 									const def = SKILL_DEFS[choice.id];
+									const badgeLabel = choice.isNew
+										? "NEW"
+										: choice.isMax
+											? `Lv ${choice.currentLevel} → MAX`
+											: `Lv ${choice.currentLevel} → ${choice.nextLevel}`;
+									const badgeStyle = choice.isNew
+										? "border border-purpleContrast/35 bg-purpleContrast/25 text-[#d4ccff]"
+										: choice.isMax
+											? "border border-amber-500/35 bg-amber-500/20 text-amber-300"
+											: "border border-zinc-700/80 bg-lessDarkBg text-zinc-200";
 									return (
 										<button
 											key={choice.id}
 											type="button"
 											data-draft-card="true"
 											onClick={() => selectDraftChoice(choice)}
-											className="group flex min-h-16 cursor-pointer items-center gap-3 rounded-xl border border-zinc-800 bg-darkBg p-3 text-left transition-colors hover:border-[#a99bff]/70 hover:bg-greyBg active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a99bff] @[560px]:flex-col @[560px]:items-start @[560px]:justify-between @[560px]:p-3.5 [@media(max-height:460px)]:p-2.5"
+											className="group flex min-h-16 cursor-pointer flex-col justify-between gap-2.5 rounded-xl border border-zinc-800 bg-darkBg p-3 text-left transition-colors hover:border-[#a99bff]/75 hover:bg-greyBg active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a99bff] @[560px]:p-3.5 [@media(max-height:460px)]:gap-1.5 [@media(max-height:460px)]:p-2.5"
 										>
-											<div className="flex w-full items-center gap-3 @[560px]:flex-col @[560px]:items-start [@media(max-height:460px)]:gap-1.5">
-												<div className="flex w-full items-center justify-between gap-2">
+											<div className="flex w-full flex-col gap-2 [@media(max-height:460px)]:gap-1">
+												<div className="flex w-full items-center gap-2.5 @[560px]:items-start @[560px]:justify-between">
 													<span
-														className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] border border-zinc-800 bg-lessDarkBg [@media(max-height:460px)]:h-8 [@media(max-height:460px)]:w-8"
+														className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] border border-zinc-800 bg-lessDarkBg @[560px]:h-10 @[560px]:w-10 [@media(max-height:460px)]:h-8 [@media(max-height:460px)]:w-8"
 														style={{ color: def.color }}
 													>
 														<SkillIcon
 															id={choice.id}
-															className="h-5 w-5 [@media(max-height:460px)]:h-4 [@media(max-height:460px)]:w-4"
+															className="h-4 w-4 @[560px]:h-5 @[560px]:w-5 [@media(max-height:460px)]:h-4 [@media(max-height:460px)]:w-4"
 														/>
 													</span>
 
-													<div className="flex min-w-0 flex-1 flex-col @[560px]:hidden">
-														<div className="flex items-center gap-2">
+													<div className="min-w-0 flex-1 @[560px]:hidden">
+														<div className="flex items-center justify-between gap-2">
 															<span className="truncate text-sm font-semibold text-wheat">
 																{def.name}
 															</span>
 															<span
-																className={`inline-flex h-5 shrink-0 items-center justify-center rounded-md px-1.5 font-mono text-[10px] font-semibold leading-none ${
-																	choice.isNew
-																		? "bg-purpleContrast/25 text-[#c8c0ff]"
-																		: "bg-greyBg text-zinc-300"
-																}`}
+																className={`inline-flex h-5 shrink-0 items-center justify-center whitespace-nowrap rounded-md px-1.5 font-mono text-[10px] font-semibold leading-none ${badgeStyle}`}
 															>
-																{choice.isNew ? "New" : `Lv ${choice.nextLevel}`}
+																{badgeLabel}
 															</span>
 														</div>
-														<p className="mt-1 text-xs leading-snug text-zinc-400">
-															{choice.description}
-														</p>
+														<div className="mt-0.5 text-[11px] text-zinc-500">
+															{def.category === "weapon" ? "Weapon" : "Passive"} ·{" "}
+															{def.shortTag}
+														</div>
 													</div>
 
 													<span
-														className={`hidden h-5 shrink-0 items-center justify-center rounded-md px-2 font-mono text-[10px] font-semibold leading-none @[560px]:inline-flex ${
-															choice.isNew
-																? "bg-purpleContrast/25 text-[#c8c0ff]"
-																: "bg-greyBg text-zinc-300"
-														}`}
+														className={`hidden h-5 shrink-0 items-center justify-center whitespace-nowrap rounded-md px-2 font-mono text-[10px] font-semibold leading-none @[560px]:inline-flex ${badgeStyle}`}
 													>
-														{choice.isNew ? "New" : `Lv ${choice.nextLevel}`}
+														{badgeLabel}
 													</span>
 												</div>
 
@@ -2106,13 +2177,30 @@ export default function SurvivalShooter({
 														{def.category === "weapon" ? "Weapon" : "Passive"} ·{" "}
 														{def.shortTag}
 													</div>
-													<p className="mt-2 text-xs leading-relaxed text-zinc-400 [@media(max-height:460px)]:mt-1 [@media(max-height:460px)]:text-[11px] [@media(max-height:460px)]:leading-snug">
-														{choice.description}
-													</p>
 												</div>
+
+												<p className="text-xs leading-snug text-zinc-400 [@media(max-height:460px)]:hidden">
+													{choice.summary}
+												</p>
+
+												<ul className="flex flex-col gap-1 border-t border-zinc-800/80 pt-2 [@media(max-height:460px)]:pt-1.5">
+													{choice.changes.map((line) => (
+														<li
+															key={line}
+															className="flex items-baseline gap-1.5 text-xs font-medium leading-snug text-wheat/95 [@media(max-height:460px)]:text-[11px]"
+														>
+															<span
+																aria-hidden="true"
+																className="h-1.5 w-1.5 shrink-0 translate-y-[-1px] rounded-full"
+																style={{ backgroundColor: def.color }}
+															/>
+															<span>{line}</span>
+														</li>
+													))}
+												</ul>
 											</div>
 
-											<div className="hidden w-full items-center justify-between border-t border-zinc-800/90 pt-2 font-mono text-[11px] text-zinc-500 @[560px]:mt-3 @[560px]:flex [@media(max-height:460px)]:mt-1.5 [@media(max-height:460px)]:pt-1.5">
+											<div className="hidden w-full items-center justify-between border-t border-zinc-800/80 pt-2 font-mono text-[11px] text-zinc-500 @[560px]:flex [@media(max-height:460px)]:pt-1.5">
 												<span>Key {idx + 1}</span>
 												<span className="text-[#a99bff] opacity-0 transition-opacity group-hover:opacity-100">
 													Choose
@@ -2210,11 +2298,13 @@ export default function SurvivalShooter({
 							<p className="mt-3 text-[11px] leading-snug text-zinc-500 [@media(max-height:460px)]:hidden">
 								<span className="hidden @[760px]:inline">
 									<span className="font-mono text-zinc-400">WASD / Arrows</span>{" "}
-									or drag to move ·{" "}
+									or hold click to steer ·{" "}
 									<span className="font-mono text-zinc-400">1–3</span> choose
 									upgrade
 								</span>
-								<span className="@[760px]:hidden">Drag anywhere to move</span>
+								<span className="@[760px]:hidden">
+									Touch &amp; slide anywhere to move
+								</span>
 							</p>
 						</div>
 					</div>

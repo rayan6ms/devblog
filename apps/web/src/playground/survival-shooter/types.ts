@@ -26,14 +26,16 @@ export type SkillDef = {
 	maxLevel: number;
 	shortTag: string;
 	summary: string;
-	levelNotes: readonly string[];
 };
 
 export type DraftChoice = {
 	id: SkillId;
+	currentLevel: number;
 	nextLevel: number;
 	isNew: boolean;
-	description: string;
+	isMax: boolean;
+	summary: string;
+	changes: string[];
 };
 
 export type EnemyKind =
@@ -50,6 +52,9 @@ export type PlayerState = {
 	vx: number;
 	vy: number;
 	facingAngle: number;
+	facingX: 1 | -1;
+	leanAngle: number;
+	stepDustAcc: number;
 	radius: number;
 	hp: number;
 	maxHp: number;
