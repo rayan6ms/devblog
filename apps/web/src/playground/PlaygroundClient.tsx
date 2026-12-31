@@ -83,6 +83,7 @@ const games: Game[] = [
 		id: "solarSystem",
 		img: "playground/solar-system.png",
 		mode: "watch",
+		mobileSupport: "playable",
 		importer: () => import("./solar-system/SolarSystem"),
 	},
 	{
