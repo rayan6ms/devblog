@@ -20,6 +20,7 @@ import {
 	FaRobot,
 	FaSliders,
 } from "react-icons/fa6";
+import { loadPhaserModule } from "../gameLoader";
 import { CertifiedSnakeAutoplay } from "./autoplay";
 
 type Point = { x: number; y: number };
@@ -2192,18 +2193,18 @@ export default function SnakePhaser({
 
 		let cleanup: (() => void) | null = null;
 		let cancelled = false;
+		const controller = new AbortController();
 
 		(async () => {
 			if (!hostRef.current) return;
 
 			try {
 				setStatus("loading");
-				const phaserModule = await import("phaser");
-				if (cancelled || !hostRef.current) return;
-
-				const PhaserLib = ("default" in phaserModule
-					? phaserModule.default
-					: phaserModule) as PhaserModule;
+				const PhaserLib = await loadPhaserModule({
+					gameId: "snakeGame",
+					signal: controller.signal,
+				});
+				if (cancelled || controller.signal.aborted || !hostRef.current) return;
 
 				cleanup = mountSnakeGame(hostRef.current, PhaserLib, {
 					boardSize: boardDimension,
@@ -2241,6 +2242,7 @@ export default function SnakePhaser({
 
 		return () => {
 			cancelled = true;
+			controller.abort();
 			cleanup?.();
 		};
 	}, [boardDimension, internalCellPx, seed]);

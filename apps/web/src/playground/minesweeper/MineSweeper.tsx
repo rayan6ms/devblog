@@ -10,6 +10,7 @@ import {
 	FaRobot,
 	FaSliders,
 } from "react-icons/fa6";
+import { loadPhaserModule } from "../gameLoader";
 import {
 	bindPhaserResize,
 	measureHostMetrics,
@@ -1855,18 +1856,17 @@ export default function MineSweeper() {
 
 	useEffect(() => {
 		let cleanup: (() => void) | null = null;
-		let cancelled = false;
+		const controller = new AbortController();
 
-		(async () => {
+		void (async () => {
 			if (!hostRef.current) return;
 
 			try {
-				const phaserModule = await import("phaser");
-				if (cancelled || !hostRef.current) return;
-
-				const PhaserLib = ("default" in phaserModule
-					? phaserModule.default
-					: phaserModule) as PhaserModule;
+				const PhaserLib = await loadPhaserModule({
+					gameId: "minesweeper",
+					signal: controller.signal,
+				});
+				if (controller.signal.aborted || !hostRef.current) return;
 
 				cleanup = mountMinesweeper(hostRef.current, PhaserLib, {
 					settingsRef,
@@ -1877,18 +1877,17 @@ export default function MineSweeper() {
 				setStatus("ready");
 				stageRef.current?.focus({ preventScroll: true });
 			} catch (error) {
+				if (controller.signal.aborted) return;
 				console.error("Minesweeper failed to initialize", error);
-				if (!cancelled) {
-					setErrorMessage(
-						error instanceof Error ? error.message : "Unknown initialization error",
-					);
-					setStatus("error");
-				}
+				setErrorMessage(
+					error instanceof Error ? error.message : "Unknown initialization error",
+				);
+				setStatus("error");
 			}
 		})();
 
 		return () => {
-			cancelled = true;
+			controller.abort();
 			cleanup?.();
 		};
 	}, []);

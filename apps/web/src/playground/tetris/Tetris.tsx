@@ -11,6 +11,7 @@ import {
 	FaRobot,
 	FaRotateRight,
 } from "react-icons/fa6";
+import { loadPhaserModule } from "../gameLoader";
 import {
 	bindPhaserResize,
 	getCanvasDpr,
@@ -1501,18 +1502,19 @@ export default function Tetris() {
 		if (!host) return;
 
 		let cancelled = false;
+		const controller = new AbortController();
 		let cleanup: (() => void) | undefined;
 
 		setStatus("loading");
 
 		void (async () => {
 			try {
-				const phaserModule = await import("phaser");
-				const PhaserLib = ("default" in phaserModule
-					? phaserModule.default
-					: phaserModule) as PhaserModule;
+				const PhaserLib = await loadPhaserModule({
+					gameId: "tetris",
+					signal: controller.signal,
+				});
 
-				if (cancelled || !hostRef.current) return;
+				if (cancelled || controller.signal.aborted || !hostRef.current) return;
 
 				cleanup = mountTetris(hostRef.current, PhaserLib, {
 					autoplayRef,
@@ -1528,13 +1530,15 @@ export default function Tetris() {
 					},
 				});
 			} catch (error) {
+				if (cancelled || controller.signal.aborted) return;
 				console.error("Unable to initialize Tetris:", error);
-				if (!cancelled) setStatus("error");
+				setStatus("error");
 			}
 		})();
 
 		return () => {
 			cancelled = true;
+			controller.abort();
 			cleanup?.();
 		};
 	}, []);

@@ -5,6 +5,7 @@ import {
 	FaRobot,
 	FaRotateLeft,
 } from "react-icons/fa6";
+import { loadPhaserModule } from "../gameLoader";
 import {
 	bindPhaserResize,
 	getCanvasDpr,
@@ -1470,15 +1471,17 @@ export default function Game2048({ className = "" }: { className?: string }) {
 
 		setStatus("loading");
 
+		const controller = new AbortController();
+
 		void (async () => {
 			try {
-				const phaserModule = await import("phaser");
-				const PhaserLib = ("default" in phaserModule
-					? phaserModule.default
-					: phaserModule) as PhaserModule;
+				const PhaserLib = await loadPhaserModule({
+					gameId: "2048",
+					signal: controller.signal,
+				});
 				await waitForLayout();
 
-				if (cancelled || !hostRef.current) return;
+				if (cancelled || controller.signal.aborted || !hostRef.current) return;
 
 				cleanup = mount2048(hostRef.current, PhaserLib, {
 					controlsRef,
@@ -1493,13 +1496,15 @@ export default function Game2048({ className = "" }: { className?: string }) {
 					},
 				});
 			} catch (error) {
+				if (cancelled || controller.signal.aborted) return;
 				console.error("Unable to initialize 2048:", error);
-				if (!cancelled) setStatus("error");
+				setStatus("error");
 			}
 		})();
 
 		return () => {
 			cancelled = true;
+			controller.abort();
 			cleanup?.();
 		};
 	}, []);

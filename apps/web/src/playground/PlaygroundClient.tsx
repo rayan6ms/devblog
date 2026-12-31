@@ -1,5 +1,4 @@
-import type React from "react";
-import {
+import React, {
 	memo,
 	startTransition,
 	useCallback,
@@ -13,8 +12,17 @@ import Image from "@/components/AppImage";
 import Footer from "@/components/Footer";
 import { useI18n } from "@/components/LocaleProvider";
 import ModalDialog from "@/components/ModalDialog";
+import {
+	consumePendingGameId,
+	type GameImporter,
+	getCachedGameComponent,
+	loadGameModule,
+	preloadGameModule,
+	recoverGameFromStaleBuild,
+	scheduleIdleGamePreloads,
+} from "./gameLoader";
 
-type Importer = () => Promise<{ default: React.ComponentType<any> }>;
+type Importer = GameImporter;
 type GameId =
 	| "chess"
 	| "snakeGame"
@@ -43,6 +51,8 @@ type GameBase = {
 	img: string;
 	importer: Importer;
 	mobileSupport?: MobileSupport;
+	heavy?: boolean;
+	usesPhaser?: boolean;
 };
 
 type PlayableGame = GameBase & { mode: "play" };
@@ -56,6 +66,7 @@ const games: Game[] = [
 		img: "playground/chess.png",
 		mode: "play",
 		mobileSupport: "playable",
+		usesPhaser: true,
 		importer: () => import("./chess/ChessPhaser"),
 	},
 	{
@@ -63,6 +74,7 @@ const games: Game[] = [
 		img: "playground/snake.png",
 		mode: "play",
 		mobileSupport: "playable",
+		usesPhaser: true,
 		importer: () => import("./snake-game/SnakePhaser"),
 	},
 	{
@@ -70,6 +82,7 @@ const games: Game[] = [
 		img: "playground/mine-sweeper.png",
 		mode: "play",
 		mobileSupport: "playable",
+		usesPhaser: true,
 		importer: () => import("./minesweeper/MineSweeper"),
 	},
 	{
@@ -84,6 +97,7 @@ const games: Game[] = [
 		img: "playground/solar-system.png",
 		mode: "watch",
 		mobileSupport: "playable",
+		heavy: true,
 		importer: () => import("./solar-system/SolarSystem"),
 	},
 	{
@@ -105,6 +119,7 @@ const games: Game[] = [
 		img: "playground/falling-sand.png",
 		mode: "play",
 		mobileSupport: "playable",
+		usesPhaser: true,
 		importer: () => import("./falling-sand/FallingSand"),
 	},
 	{
@@ -126,6 +141,7 @@ const games: Game[] = [
 		img: "playground/tetris.png",
 		mode: "play",
 		mobileSupport: "playable",
+		usesPhaser: true,
 		importer: () => import("./tetris/Tetris"),
 	},
 	{
@@ -154,6 +170,7 @@ const games: Game[] = [
 		img: "playground/2048.png",
 		mode: "play",
 		mobileSupport: "playable",
+		usesPhaser: true,
 		importer: () => import("./2048/2048"),
 	},
 	{
@@ -175,6 +192,7 @@ const games: Game[] = [
 		img: "playground/flappy-bird.png",
 		mode: "play",
 		mobileSupport: "playable",
+		usesPhaser: true,
 		importer: () => import("./flappy-bird/FlappyBird"),
 	},
 	{
@@ -243,6 +261,92 @@ function useCardTilt(maxTiltDeg = 9, hoverScale = 1.025) {
 	};
 }
 
+type GameErrorBoundaryProps = {
+	resetKey: string;
+	loadingLabel: string;
+	onExhausted?: () => void;
+	children: React.ReactNode;
+};
+
+type GameErrorBoundaryState = {
+	hasError: boolean;
+	retryCount: number;
+};
+
+class GameErrorBoundary extends React.Component<
+	GameErrorBoundaryProps,
+	GameErrorBoundaryState
+> {
+	private retryTimer: number | null = null;
+
+	override state: GameErrorBoundaryState = {
+		hasError: false,
+		retryCount: 0,
+	};
+
+	static getDerivedStateFromError(): Partial<GameErrorBoundaryState> {
+		return { hasError: true };
+	}
+
+	override componentDidCatch() {
+		if (typeof window === "undefined") return;
+		if (this.state.retryCount >= 3) {
+			this.props.onExhausted?.();
+			return;
+		}
+		if (this.retryTimer !== null) {
+			window.clearTimeout(this.retryTimer);
+		}
+		const delay = 220 * (this.state.retryCount + 1);
+		this.retryTimer = window.setTimeout(() => {
+			this.retryTimer = null;
+			this.setState((prev) => ({
+				hasError: false,
+				retryCount: prev.retryCount + 1,
+			}));
+		}, delay);
+	}
+
+	override componentDidUpdate(prevProps: GameErrorBoundaryProps) {
+		if (prevProps.resetKey !== this.props.resetKey) {
+			if (this.retryTimer !== null) {
+				window.clearTimeout(this.retryTimer);
+				this.retryTimer = null;
+			}
+			if (this.state.hasError || this.state.retryCount !== 0) {
+				this.setState({ hasError: false, retryCount: 0 });
+			}
+		}
+	}
+
+	override componentWillUnmount() {
+		if (this.retryTimer !== null) {
+			window.clearTimeout(this.retryTimer);
+			this.retryTimer = null;
+		}
+	}
+
+	override render() {
+		if (this.state.hasError) {
+			return (
+				<div className="flex h-full w-full flex-col items-center justify-center gap-3 p-6 text-center">
+					<span
+						aria-hidden="true"
+						className="h-7 w-7 animate-spin rounded-full border-2 border-zinc-700 border-t-purpleContrast"
+					/>
+					<p className="text-sm text-zinc-300">{this.props.loadingLabel}</p>
+				</div>
+			);
+		}
+
+		return (
+			<React.Fragment key={this.state.retryCount}>
+				{this.props.children}
+			</React.Fragment>
+		);
+	}
+}
+
 const GameCard = memo(function GameCard({
 	game,
 	onClick,
@@ -262,13 +366,23 @@ const GameCard = memo(function GameCard({
 	} = useCardTilt(9, 1.025);
 	const gameText = messages.playgroundPage.games[game.id];
 
+	const warmGame = () => {
+		preloadGameModule(game);
+	};
+
 	return (
 		<button
 			ref={containerRef}
 			type="button"
 			className="group block w-full cursor-pointer select-none text-left focus-visible:outline-none"
 			style={{ perspective: "1000px" }}
-			onPointerEnter={tiltEnabled ? handlePointerEnter : undefined}
+			onPointerEnter={(e) => {
+				warmGame();
+				if (tiltEnabled) handlePointerEnter(e);
+			}}
+			onPointerDown={warmGame}
+			onTouchStart={warmGame}
+			onFocus={warmGame}
 			onPointerMove={tiltEnabled ? handlePointerMove : undefined}
 			onPointerLeave={tiltEnabled ? handlePointerLeave : undefined}
 			onPointerCancel={tiltEnabled ? handlePointerLeave : undefined}
@@ -362,7 +476,6 @@ const Playground: React.FC = () => {
 	const [selectedGame, setSelectedGame] = useState<Game | null>(null);
 	const [SelectedComponent, setSelectedComponent] =
 		useState<React.ComponentType | null>(null);
-	const [loadError, setLoadError] = useState(false);
 	const [isMobileViewport, setIsMobileViewport] = useState(false);
 	const [isCardTiltEnabled, setIsCardTiltEnabled] = useState(false);
 	const [isGameMountReady, setIsGameMountReady] = useState(false);
@@ -392,32 +505,48 @@ const Playground: React.FC = () => {
 		};
 	}, []);
 
+	// Automatically restore a game if a stale deployment triggered a seamless reload.
+	useEffect(() => {
+		const pendingId = consumePendingGameId();
+		if (pendingId) {
+			const match = games.find((g) => g.id === pendingId);
+			if (match) {
+				preloadGameModule(match);
+				setSelectedGame(match);
+			}
+		}
+		return scheduleIdleGamePreloads(games);
+	}, []);
+
 	useEffect(() => {
 		if (!selectedGame) {
 			setSelectedComponent(null);
-			setLoadError(false);
 			return;
 		}
 
-		let cancelled = false;
-		setSelectedComponent(null);
-		setLoadError(false);
+		const cached = getCachedGameComponent(selectedGame.id);
+		if (cached) {
+			setSelectedComponent(() => cached);
+			return;
+		}
 
-		void selectedGame
-			.importer()
-			.then((module) => {
-				if (!cancelled) {
-					setSelectedComponent(() => module.default);
+		const controller = new AbortController();
+		setSelectedComponent(null);
+
+		void loadGameModule(selectedGame, {
+			signal: controller.signal,
+		})
+			.then((component) => {
+				if (!controller.signal.aborted) {
+					setSelectedComponent(() => component);
 				}
 			})
 			.catch(() => {
-				if (!cancelled) {
-					setLoadError(true);
-				}
+				// Aborted when the modal closes or user switches games.
 			});
 
 		return () => {
-			cancelled = true;
+			controller.abort();
 		};
 	}, [selectedGame]);
 
@@ -440,13 +569,17 @@ const Playground: React.FC = () => {
 	}, []);
 
 	const openGame = useCallback((g: Game) => {
-		startTransition(() => setSelectedGame(g));
+		preloadGameModule(g);
+		const cached = getCachedGameComponent(g.id);
+		startTransition(() => {
+			setSelectedGame(g);
+			setSelectedComponent(() => cached);
+		});
 	}, []);
 	const closeGame = useCallback(() => {
 		startTransition(() => {
 			setSelectedGame(null);
 			setSelectedComponent(null);
-			setLoadError(false);
 		});
 	}, []);
 	const selectedGameText = selectedGame
@@ -511,14 +644,18 @@ const Playground: React.FC = () => {
 		let cancelled = false;
 		let ready = false;
 		let rafId = 0;
+		let fallbackTimer = 0;
 		let observer: ResizeObserver | null = null;
 		let observedNode: HTMLDivElement | null = null;
 		let stableSince = 0;
 		let lastSignature = "";
-		let attempts = 0;
-		const MIN_VIEWPORT_WIDTH = 240;
-		const MIN_VIEWPORT_HEIGHT = 180;
-		const STABLE_FOR_MS = 100;
+		const startedAt = performance.now();
+		const MIN_VIEWPORT_WIDTH = 160;
+		const MIN_VIEWPORT_HEIGHT = 120;
+		// Mobile modals have no CSS scale transform, so they settle almost immediately;
+		// desktop modals finish their scale(0.97 -> 1) transition in ~220ms.
+		const STABLE_FOR_MS = isMobileViewport ? 32 : 90;
+		const MAX_WAIT_MS = isMobileViewport ? 140 : 280;
 
 		const stopObserving = () => {
 			observer?.disconnect();
@@ -532,12 +669,15 @@ const Playground: React.FC = () => {
 			}
 
 			ready = true;
+			window.clearTimeout(fallbackTimer);
+			window.cancelAnimationFrame(rafId);
 			stopObserving();
 			setIsGameMountReady(true);
 			setGameMountVersion((version) => version + 1);
 		};
 
 		const scheduleCheck = () => {
+			if (cancelled || ready) return;
 			window.cancelAnimationFrame(rafId);
 			rafId = window.requestAnimationFrame(waitForStableViewport);
 		};
@@ -547,35 +687,51 @@ const Playground: React.FC = () => {
 				return;
 			}
 
+			const now = performance.now();
+			const elapsed = now - startedAt;
 			const viewport = gameViewportRef.current;
 			if (!viewport) {
+				if (elapsed >= MAX_WAIT_MS) {
+					markReady();
+					return;
+				}
 				scheduleCheck();
 				return;
 			}
 
 			if (observedNode !== viewport) {
 				stopObserving();
-				observer = new ResizeObserver(() => {
-					if (ready || cancelled) return;
-					attempts = 0;
-					scheduleCheck();
-				});
-				observer.observe(viewport);
-				observedNode = viewport;
+				if (typeof ResizeObserver !== "undefined") {
+					observer = new ResizeObserver(() => {
+						if (ready || cancelled) return;
+						scheduleCheck();
+					});
+					observer.observe(viewport);
+					observedNode = viewport;
+				}
 			}
 
 			const rect = viewport.getBoundingClientRect();
 			const width = Math.round(viewport.clientWidth || rect.width);
 			const height = Math.round(viewport.clientHeight || rect.height);
+			const hasAnySize = width > 0 && height > 0;
 			const hasUsableSize =
 				width >= MIN_VIEWPORT_WIDTH && height >= MIN_VIEWPORT_HEIGHT;
+
+			if (elapsed >= MAX_WAIT_MS) {
+				markReady();
+				return;
+			}
 
 			if (!hasUsableSize) {
 				stableSince = 0;
 				lastSignature = "";
+				if (hasAnySize && elapsed >= MAX_WAIT_MS * 0.75) {
+					markReady();
+					return;
+				}
 			} else {
 				const nextSignature = `${width}x${height}`;
-				const now = performance.now();
 				if (nextSignature === lastSignature) {
 					if (stableSince > 0 && now - stableSince >= STABLE_FOR_MS) {
 						markReady();
@@ -587,20 +743,18 @@ const Playground: React.FC = () => {
 				}
 			}
 
-			attempts += 1;
-			if (attempts >= 90 && hasUsableSize) {
-				markReady();
-				return;
-			}
-
 			scheduleCheck();
 		};
 
 		setIsGameMountReady(false);
+		// Hard wall-clock deadline guarantees the game never stalls on "Loading..."
+		// even if rAF is throttled or mobile viewport chrome keeps resizing.
+		fallbackTimer = window.setTimeout(markReady, MAX_WAIT_MS + 40);
 		scheduleCheck();
 
 		return () => {
 			cancelled = true;
+			window.clearTimeout(fallbackTimer);
 			stopObserving();
 			window.cancelAnimationFrame(rafId);
 		};
@@ -828,16 +982,26 @@ const Playground: React.FC = () => {
 								isolation: "isolate",
 							}}
 						>
-							{loadError ? (
-								<p role="alert" className="p-6 text-sm text-red-300">
-									Unable to load this project. Please try again.
-								</p>
-							) : SelectedComponent && isGameMountReady ? (
-								<SelectedComponent key={gameComponentKey} />
+							{SelectedComponent && isGameMountReady ? (
+								<GameErrorBoundary
+									resetKey={gameComponentKey}
+									loadingLabel={messages.playgroundPage.loading}
+									onExhausted={() => {
+										void recoverGameFromStaleBuild(selectedGame.id);
+									}}
+								>
+									<SelectedComponent key={gameComponentKey} />
+								</GameErrorBoundary>
 							) : (
-								<p className="p-6 text-zinc-200">
-									{messages.playgroundPage.loading}
-								</p>
+								<div className="flex h-full w-full flex-col items-center justify-center gap-3 p-6 text-center">
+									<span
+										aria-hidden="true"
+										className="h-7 w-7 animate-spin rounded-full border-2 border-zinc-700 border-t-purpleContrast"
+									/>
+									<p className="text-sm text-zinc-300">
+										{messages.playgroundPage.loading}
+									</p>
+								</div>
 							)}
 						</div>
 					</div>

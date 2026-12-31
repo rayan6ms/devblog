@@ -13,6 +13,7 @@ import {
 	FaSliders,
 	FaXmark,
 } from "react-icons/fa6";
+import { loadPhaserModule } from "../gameLoader";
 import {
 	bindPhaserResize,
 	measureHostMetrics,
@@ -1105,27 +1106,32 @@ export default function FallingSand() {
 
 	useEffect(() => {
 		let cleanup: (() => void) | null = null;
-		let cancelled = false;
+		const controller = new AbortController();
 
-		(async () => {
+		void (async () => {
 			if (!hostRef.current) return;
 
-			const phaserModule = await import("phaser");
-			if (cancelled || !hostRef.current) return;
+			try {
+				const PhaserLib = await loadPhaserModule({
+					gameId: "fallingSand",
+					signal: controller.signal,
+				});
+				if (controller.signal.aborted || !hostRef.current) return;
 
-			const PhaserLib = ("default" in phaserModule
-				? phaserModule.default
-				: phaserModule) as PhaserModule;
-
-			cleanup = mountFallingSand(hostRef.current, PhaserLib, {
-				settingsRef,
-				resetWorldRef,
-				onSpawnChange: handleSpawnChange,
-			});
+				cleanup = mountFallingSand(hostRef.current, PhaserLib, {
+					settingsRef,
+					resetWorldRef,
+					onSpawnChange: handleSpawnChange,
+				});
+			} catch (error) {
+				if (!controller.signal.aborted) {
+					console.error("Falling Sand failed to initialize", error);
+				}
+			}
 		})();
 
 		return () => {
-			cancelled = true;
+			controller.abort();
 			cleanup?.();
 		};
 	}, [handleSpawnChange]);

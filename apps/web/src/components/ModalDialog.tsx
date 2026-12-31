@@ -130,6 +130,9 @@ export default function ModalDialog({
 		};
 
 		const handleNativeClose = () => {
+			if (dialog.open) {
+				return;
+			}
 			dialog.removeAttribute("data-closing");
 			setRendered(false);
 			// Only notify parent when closed externally while controlled prop still thinks it's open.
@@ -181,7 +184,7 @@ export default function ModalDialog({
 			aria-label={ariaLabel}
 			className={`site-modal-dialog ${className}`.trim()}
 		>
-			{rendered ? children : null}
+			{isOpen || rendered ? children : null}
 		</dialog>
 	);
 }

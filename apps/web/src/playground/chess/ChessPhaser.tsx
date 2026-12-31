@@ -16,6 +16,7 @@ import {
 	FaRotateLeft,
 	FaRotateRight,
 } from "react-icons/fa6";
+import { loadPhaserModule } from "../gameLoader";
 import {
 	bindPhaserResize,
 	measureHostMetrics,
@@ -1213,25 +1214,30 @@ export default function ChessPhaser() {
 		if (!containerRef.current) return;
 
 		let cleanup: (() => void) | null = null;
-		let cancelled = false;
+		const controller = new AbortController();
 
-		(async () => {
+		void (async () => {
 			if (!containerRef.current) return;
-			const phaserModule = await import("phaser");
-			if (cancelled || !containerRef.current) return;
+			try {
+				const PhaserLib = await loadPhaserModule({
+					gameId: "chess",
+					signal: controller.signal,
+				});
+				if (controller.signal.aborted || !containerRef.current) return;
 
-			const PhaserLib = ("default" in phaserModule
-				? phaserModule.default
-				: phaserModule) as PhaserModule;
-
-			cleanup = mountChessBoard(containerRef.current, PhaserLib, {
-				stateRef: boardStateRef,
-				onSquareClick: (square) => clickRef.current(square),
-			});
+				cleanup = mountChessBoard(containerRef.current, PhaserLib, {
+					stateRef: boardStateRef,
+					onSquareClick: (square) => clickRef.current(square),
+				});
+			} catch (error) {
+				if (!controller.signal.aborted) {
+					console.error("Chess failed to initialize", error);
+				}
+			}
 		})();
 
 		return () => {
-			cancelled = true;
+			controller.abort();
 			cleanup?.();
 		};
 	}, []);
