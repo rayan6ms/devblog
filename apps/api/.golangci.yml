@@ -113,9 +113,7 @@ formatters:
   enable:
     - gofmt
     - goimports        # groups stdlib / third-party / local imports
-  # Set goimports local-prefixes to the module path (e.g. github.com/<owner>/ohmygo)
-  # so project-internal imports sort into their own group.
-  # settings:
-  #   goimports:
-  #     local-prefixes:
-  #       - github.com/<owner>/ohmygo
+  settings:
+    goimports:
+      local-prefixes:
+        - github.com/rayan6ms/devblog/apps/api

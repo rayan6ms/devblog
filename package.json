@@ -19,6 +19,7 @@
 		"codegen:api": "cd apps/api && go run ./cmd/api openapi > ../web/openapi.json && cd ../web && bun --bun x openapi-ts",
 		"check:api": "ohmygo gate --json --cwd apps/api",
 		"check:web": "bun --cwd apps/web run check",
+		"test:web": "bun --cwd apps/web run test",
 		"check": "bun run check:api && bun run check:web",
 		"db:migrate": "cd apps/api && go run ./cmd/api migrate",
 		"publish:post": "cd apps/api && go run ./cmd/api publish"

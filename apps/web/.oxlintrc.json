@@ -1,0 +1,7 @@
+{
+	"$schema": "./node_modules/oxlint/configuration_schema.json",
+	"ignorePatterns": [
+		"src/api/generated/**",
+		"src/routeTree.gen.ts"
+	]
+}

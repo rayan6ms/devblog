@@ -3,7 +3,19 @@ name: CI
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - "drafts/**"
+      - "docs/**"
+      - "*.md"
   pull_request:
+    paths-ignore:
+      - "drafts/**"
+      - "docs/**"
+      - "*.md"
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 permissions:
   contents: read
@@ -18,9 +30,9 @@ jobs:
     env:
       GOFLAGS: -mod=readonly
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v7
         with:
           go-version-file: apps/api/go.mod
           cache: true
@@ -35,11 +47,14 @@ jobs:
             exit 1
           fi
 
+      - name: go mod tidy check
+        run: go mod tidy -diff
+
       - name: go vet
         run: go vet ./...
 
       - name: golangci-lint
-        uses: golangci/golangci-lint-action@v8
+        uses: golangci/golangci-lint-action@v10
         with:
           working-directory: apps/api
           args: --timeout=5m
@@ -49,8 +64,13 @@ jobs:
 
       - name: govulncheck
         run: |
-          go install golang.org/x/vuln/cmd/govulncheck@latest
+          go install golang.org/x/vuln/cmd/govulncheck@v1.11.0
           govulncheck ./...
+
+      - name: OpenAPI drift check
+        run: |
+          go run ./cmd/api openapi > /tmp/openapi.generated.json
+          diff -u ../web/openapi.json /tmp/openapi.generated.json
 
       - name: go build
         run: go build -trimpath -o bin/devblog-api ./cmd/api
@@ -59,14 +79,17 @@ jobs:
     name: Web App
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: oven-sh/setup-bun@v2
 
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
-      - name: Lint and typecheck
+      - name: Audit production dependencies
+        run: bun audit --prod
+
+      - name: Lint, format, typecheck, and test
         run: bun run check:web
 
       - name: Build

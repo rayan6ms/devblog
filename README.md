@@ -16,9 +16,8 @@ Personal software engineering blog, multi-locale publishing platform (7 locales)
   - **TanStack Form v1** (with Zod v4 validation)
   - **TanStack Table v9** (tree-shakable sortable/filterable admin role table)
   - **TanStack Hotkeys v1.1** (`Mod+K` search, lightbox image gallery shortcuts)
-  - **TanStack Pacer** (debounced search suggestions & reading-progress autosave)
-  - **TanStack Store** (client UI state) + unified **TanStack Devtools** panel
-  - **React 19.3**, **Tailwind CSS 4.3**, **Satori + Resvg** OG/Twitter image routes, **Phaser 4**, **Three.js / React Three Fiber 9.8**, **Oxc (`oxlint` / `oxfmt`)**
+  - **TanStack Pacer** (debounced search suggestions & reading-progress autosave) + unified **TanStack Devtools** panel
+  - **React 19.3**, **Tailwind CSS 4.3**, **Phaser 4**, **Three.js / React Three Fiber 9.8**, **Oxc (`oxlint` / `oxfmt`)**, **tsrs** (Rust TypeScript 7 typechecker)
 
 ## Quick Start
 
@@ -37,7 +36,7 @@ bun run dev
 bun run dev          # Run Go API + TanStack Start dev server together
 bun run build        # Build Go binary + Nitro Bun SSR production bundle
 bun run codegen:api  # Export OpenAPI 3.1 from Go and regenerate TS SDK + Query hooks
-bun run check        # Run ohmygo gate (audit, fmt, vet, lint, race tests, vuln) + oxlint + tsc
+bun run check        # Run ohmygo gate (audit, fmt, vet, lint, race tests, vuln) + oxlint + oxfmt + tsrs + bun test
 bun run publish:post -- --dry-run drafts/<slug>
 ```
 
