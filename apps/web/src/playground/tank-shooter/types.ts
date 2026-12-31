@@ -250,8 +250,11 @@ export type ProjectileEntity = {
 
 export type BotArchetype = "sniper" | "spammer" | "flanker" | "drone" | "rammer";
 
+export type BotPersona = "farmer" | "casual" | "hunter" | "veteran";
+
 export type BotBrain = {
 	archetype: BotArchetype;
+	persona: BotPersona;
 	preferredPath: readonly TankClassId[];
 	targetTankId: number;
 	targetShapeId: number;
@@ -264,7 +267,19 @@ export type BotBrain = {
 	aimAngle: number;
 	thinkTimer: number;
 	aimLeadError: number;
+	aimNoiseTarget: number;
+	aimNoiseTimer: number;
+	aimSkill: number;
 	aggression: number;
+	retreatHp: number;
+	reactionDelay: number;
+	alertUntil: number;
+	alertX: number;
+	alertY: number;
+	lastNoticedDmgAt: number;
+	trackedVx: number;
+	trackedVy: number;
+	spinAngle: number;
 };
 
 export type TankEntity = {

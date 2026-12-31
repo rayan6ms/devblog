@@ -1030,9 +1030,14 @@ export class TankEngine {
 					tank.repelling = false;
 				}
 			} else if (tank.bot) {
+				const ownedDrones = isManualDroneClass(tank.classId)
+					? this.countOwnedDrones(tank.id)
+					: 0;
 				const ctrl = updateBotAI(
 					tank,
 					dt,
+					this.clock,
+					ownedDrones,
 					this.tanks,
 					this.shapes,
 					this.shapeGrid,
