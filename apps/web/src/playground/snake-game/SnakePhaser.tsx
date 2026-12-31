@@ -20,6 +20,7 @@ import {
 	FaRobot,
 	FaSliders,
 } from "react-icons/fa6";
+import { CertifiedSnakeAutoplay } from "./autoplay";
 
 type Point = { x: number; y: number };
 type Dir = { x: number; y: number };
@@ -1036,7 +1037,7 @@ function mountSnakeGame(
 		}
 
 		const now = performance.now();
-		const delta = now - lastFrameAt;
+		const delta = Math.min(now - lastFrameAt, 100);
 		lastFrameAt = now;
 
 		accumulator += delta;
@@ -1219,6 +1220,7 @@ function createSnakeEngine({
 }: EngineOptions): SnakeEngine {
 	const size = boardSize * boardSize;
 	const search = createSearchPool(size);
+	const certifiedAutoplay = new CertifiedSnakeAutoplay(boardSize);
 	const occupied = new Uint8Array(size);
 	const freeIndex = new Int32Array(size).fill(-1);
 	const freeCells: number[] = [];
@@ -1790,6 +1792,18 @@ function createSnakeEngine({
 		const headId = snakeIds[0];
 		if (appleId < 0) return null;
 
+		const certifiedNextId = certifiedAutoplay.nextMove(
+			snakeIds,
+			occupied,
+			freeCells,
+			appleId,
+			dir,
+			stepsR.current,
+		);
+		if (certifiedNextId !== null) {
+			return dirFromIds(headId, certifiedNextId);
+		}
+
 		const parents = buildCellTreeParents();
 		const { path, dist, came } = aStarWithPenalties(headId, appleId, parents);
 
@@ -1890,6 +1904,7 @@ function createSnakeEngine({
 		snakeIds = [headId];
 		occupy(headId);
 		queued = null;
+		certifiedAutoplay.reset();
 		lastCellId = -1;
 		insideStreak = 0;
 		overlayVersion = -1;
@@ -1926,8 +1941,11 @@ function createSnakeEngine({
 				dir = nextDir;
 				justReset.current = false;
 			}
-		} else if (queued && !isOpposite(queued, dir)) {
-			dir = queued;
+		} else {
+			certifiedAutoplay.invalidatePlan();
+			if (queued && !isOpposite(queued, dir)) {
+				dir = queued;
+			}
 		}
 
 		queued = null;
@@ -1978,7 +1996,10 @@ function createSnakeEngine({
 		getDir: () => dir,
 		getOverlayPathIds: () => {
 			if (overlayVersion !== stateVersion) {
-				overlayPathIds = pathToApple();
+				overlayPathIds =
+					(autoRef.current && snakeIds.length > 0
+						? certifiedAutoplay.getPlannedPath(snakeIds[0], appleId)
+						: null) ?? pathToApple();
 				overlayVersion = stateVersion;
 			}
 
