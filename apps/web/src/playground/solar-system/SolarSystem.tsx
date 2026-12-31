@@ -1,6 +1,6 @@
 import { OrbitControls, Stars, useTexture } from "@react-three/drei";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import { Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
 	FaChevronDown,
 	FaChevronUp,
@@ -77,6 +77,7 @@ function formatDistance(au: number) {
 }
 
 export default function SolarSystem() {
+	const stageRef = useRef<HTMLDivElement | null>(null);
 	const controlsRef = useRef<OrbitControlsImpl | null>(null);
 	const [followed, setFollowed] = useState<string | null>(null);
 	const [showOrbits, setShowOrbits] = useState(true);
@@ -95,7 +96,7 @@ export default function SolarSystem() {
 		if (name) setInfoOpen(true);
 	};
 
-	const resetOverview = () => {
+	const resetOverview = useCallback(() => {
 		setFollowed(null);
 		setInfoOpen(false);
 		const controls = controlsRef.current;
@@ -103,107 +104,174 @@ export default function SolarSystem() {
 		controls.target.set(...DEFAULT_TARGET);
 		controls.object.position.set(...DEFAULT_CAMERA);
 		controls.update();
-	};
+	}, []);
+
+	// Focus stage on mount so Space pauses immediately without triggering modal close button
+	useEffect(() => {
+		stageRef.current?.focus({ preventScroll: true });
+	}, []);
+
+	// Keyboard shortcuts: Space pause/resume, O toggle orbits, R reset overview
+	useEffect(() => {
+		const onKeyDown = (event: KeyboardEvent) => {
+			const target = event.target;
+			if (target instanceof HTMLElement) {
+				if (
+					target.isContentEditable ||
+					target.closest("input, textarea, select")
+				) {
+					return;
+				}
+				if (
+					(event.code === "Space" || event.code === "Enter") &&
+					target.closest("button, a")
+				) {
+					return;
+				}
+			}
+
+			if (event.repeat) return;
+			if (event.code === "Space") {
+				event.preventDefault();
+				setPaused((v) => !v);
+			} else if (event.code === "KeyO") {
+				event.preventDefault();
+				setShowOrbits((v) => !v);
+			} else if (event.code === "KeyR") {
+				event.preventDefault();
+				resetOverview();
+			}
+		};
+
+		window.addEventListener("keydown", onKeyDown);
+		return () => window.removeEventListener("keydown", onKeyDown);
+	}, [resetOverview]);
+
+	const focusRing =
+		"focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a99bff]";
+	const ctrlBtnBase = `inline-flex h-11 cursor-pointer items-center justify-center gap-1.5 rounded-[10px] border border-zinc-800 bg-darkBg/80 px-2.5 text-xs font-medium leading-none text-wheat transition-colors hover:border-zinc-600 hover:bg-greyBg @[920px]:h-9 @[920px]:px-3 ${focusRing}`;
+	const ctrlBtnActive = `inline-flex h-11 cursor-pointer items-center justify-center gap-1.5 rounded-[10px] border border-purpleContrast/60 bg-purpleContrast/20 px-2.5 text-xs font-semibold leading-none text-wheat transition-colors hover:bg-purpleContrast/28 @[920px]:h-9 @[920px]:px-3 ${focusRing}`;
 
 	return (
-		<div className="@container relative isolate flex h-full min-h-0 w-full select-none flex-col overflow-hidden bg-[#03060e] text-slate-100">
-			{/* Compact Single-Bar Observatory Controls & Planet Selector */}
-			<div className="relative z-20 shrink-0 border-b border-slate-800/80 bg-[#060c18]/92 px-2.5 py-1.5 backdrop-blur-md @[640px]:px-4 @[640px]:py-2">
-				<div className="flex items-center justify-between gap-2">
+		<div className="@container relative isolate flex h-full min-h-0 w-full select-none flex-col overflow-hidden bg-darkBg font-sans text-wheat">
+			{/* Top Observatory Bar: Planet Selector + Controls */}
+			<div className="relative z-20 shrink-0 border-b border-zinc-800 bg-lessDarkBg/95 px-3 py-2 @[920px]:px-5 @[920px]:py-2.5">
+				<div className="flex flex-col gap-2 @[920px]:flex-row @[920px]:items-center @[920px]:justify-between @[920px]:gap-3">
 					{/* Horizontally scrollable planet selector strip */}
-					<div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto py-0.5 [scrollbar-width:none]">
+					<div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto pr-5 [mask-image:linear-gradient(to_right,black_90%,transparent)] [scrollbar-width:none] @[920px]:pr-0 @[920px]:[mask-image:none]">
 						{planets.map((planet) => {
 							const active = followed === planet.name;
 							return (
 								<button
 									key={planet.name}
 									type="button"
-									onClick={() => handleSelectBody(active ? null : planet.name)}
-									className={`inline-flex h-7 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 font-mono text-[10px] font-bold leading-none uppercase tracking-wider transition @[640px]:h-7.5 @[640px]:px-3 @[640px]:text-[11px] ${
+									aria-pressed={active}
+									onClick={(event) => {
+										event.currentTarget.blur();
+										handleSelectBody(active ? null : planet.name);
+									}}
+									className={`inline-flex h-11 shrink-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-[10px] border px-3 text-xs leading-none transition-colors @[920px]:h-9 @[920px]:px-2.5 ${focusRing} ${
 										active
-											? "border-transparent text-slate-950"
-											: "border-slate-700/70 bg-slate-900/85 text-slate-200 hover:border-slate-500 hover:bg-slate-800"
+											? "border-purpleContrast/60 bg-purpleContrast/20 font-semibold text-wheat"
+											: "border-zinc-800 bg-darkBg/80 font-medium text-zinc-300 hover:border-zinc-600 hover:bg-greyBg hover:text-wheat"
 									}`}
-									style={
-										active
-											? {
-													backgroundColor: planet.accent,
-													boxShadow: `0 0 18px ${planet.accent}55`,
-												}
-											: undefined
-									}
 								>
-									{!active ? (
-										<span
-											className="h-2 w-2 rounded-full"
-											style={{ backgroundColor: planet.accent }}
-										/>
-									) : null}
+									<span
+										className="h-2 w-2 shrink-0 rounded-full"
+										style={{ backgroundColor: planet.accent }}
+										aria-hidden="true"
+									/>
 									<span>{planet.name}</span>
 								</button>
 							);
 						})}
 					</div>
 
-					{/* Right compact observatory controls */}
-					<div className="flex shrink-0 items-center gap-1">
+					{/* Right observatory controls */}
+					<div
+						className={`grid shrink-0 gap-1.5 @[920px]:flex @[920px]:items-center @[920px]:gap-1.5 ${
+							followed ? "grid-cols-4" : "grid-cols-3"
+						}`}
+					>
 						{followed ? (
 							<button
 								type="button"
-								onClick={resetOverview}
+								onClick={(event) => {
+									event.currentTarget.blur();
+									resetOverview();
+								}}
 								aria-label="Reset overview camera"
-								title="Overview"
-								className="inline-flex h-7.5 items-center justify-center gap-1 rounded-lg border border-sky-400/45 bg-sky-500/18 px-2 font-mono text-[10px] font-bold leading-none text-sky-200 transition hover:bg-sky-500/28"
+								title="Reset overview (R)"
+								className={ctrlBtnBase}
 							>
-								<FaCompress className="h-3 w-3" aria-hidden="true" />
-								<span className="hidden @[560px]:inline">All</span>
+								<FaCompress className="h-3 w-3 shrink-0 text-[#c8c0ff]" aria-hidden="true" />
+								<span>All</span>
 							</button>
 						) : null}
 
 						<button
 							type="button"
-							onClick={() => setShowOrbits((v) => !v)}
+							aria-pressed={showOrbits}
+							onClick={(event) => {
+								event.currentTarget.blur();
+								setShowOrbits((v) => !v);
+							}}
 							aria-label={showOrbits ? "Hide orbits" : "Show orbits"}
-							title="Toggle Orbit Paths"
-							className={`inline-flex h-7.5 items-center justify-center gap-1 rounded-lg border px-2 font-mono text-[10px] font-bold leading-none transition ${
-								showOrbits
-									? "border-sky-400/45 bg-sky-500/15 text-sky-200"
-									: "border-slate-700/70 bg-slate-900/90 text-slate-400 hover:text-slate-200"
-							}`}
+							title="Toggle orbit paths (O)"
+							className={showOrbits ? ctrlBtnActive : ctrlBtnBase}
 						>
-							<FaCircleDot className="h-3 w-3" aria-hidden="true" />
-							<span className="hidden @[640px]:inline">Orbits</span>
+							<FaCircleDot className="h-3 w-3 shrink-0" aria-hidden="true" />
+							<span>Orbits</span>
 						</button>
 
 						<button
 							type="button"
-							onClick={() => setSpeedIdx((i) => (i + 1) % SPEED_PRESETS.length)}
-							aria-label="Cycle simulation speed"
-							title="Cycle Orbital Speed"
-							className="inline-flex h-7.5 items-center justify-center gap-1 rounded-lg border border-slate-700/70 bg-slate-900/90 px-2 font-mono text-[10px] font-bold leading-none text-amber-200 transition hover:bg-slate-800"
+							onClick={(event) => {
+								event.currentTarget.blur();
+								setSpeedIdx((i) => (i + 1) % SPEED_PRESETS.length);
+							}}
+							aria-label={`Orbital speed: ${activeSpeed.label}`}
+							title="Cycle orbital speed"
+							className={`${ctrlBtnBase} font-mono tabular-nums`}
 						>
-							<FaForward className="h-2.5 w-2.5" aria-hidden="true" />
+							<FaForward className="h-2.5 w-2.5 shrink-0 text-zinc-400" aria-hidden="true" />
 							<span>{activeSpeed.label}</span>
 						</button>
 
 						<button
 							type="button"
-							onClick={() => setPaused((v) => !v)}
+							aria-pressed={paused}
+							onClick={(event) => {
+								event.currentTarget.blur();
+								setPaused((v) => !v);
+							}}
 							aria-label={paused ? "Resume orbit simulation" : "Pause orbit simulation"}
-							className="inline-flex h-7.5 w-7.5 items-center justify-center rounded-lg border border-slate-700/70 bg-slate-900/90 text-slate-200 transition hover:bg-slate-800"
+							title={paused ? "Resume (Space)" : "Pause (Space)"}
+							className={
+								paused
+									? `inline-flex h-11 cursor-pointer items-center justify-center gap-1.5 rounded-[10px] border border-purpleContrast bg-purpleContrast px-3 text-xs font-semibold leading-none text-white transition-colors hover:bg-purpleContrast/90 @[920px]:h-9 @[920px]:w-9 @[920px]:px-0 ${focusRing}`
+									: `${ctrlBtnBase} @[920px]:w-9 @[920px]:px-0`
+							}
 						>
 							{paused ? (
-								<FaPlay className="h-2.5 w-2.5" aria-hidden="true" />
+								<FaPlay className="h-3 w-3 shrink-0" aria-hidden="true" />
 							) : (
-								<FaPause className="h-2.5 w-2.5" aria-hidden="true" />
+								<FaPause className="h-3 w-3 shrink-0" aria-hidden="true" />
 							)}
+							<span className="@[920px]:hidden">
+								{paused ? "Play" : "Pause"}
+							</span>
 						</button>
 					</div>
 				</div>
 			</div>
 
 			{/* Full-Bleed Interactive 3D Solar System Stage */}
-			<div className="relative min-h-0 flex-1 overflow-hidden">
+			<div
+				ref={stageRef}
+				tabIndex={-1}
+				className="relative min-h-0 flex-1 overflow-hidden bg-[#02050c] outline-none"
+			>
 				<Canvas
 					camera={{ position: DEFAULT_CAMERA, fov: 46, near: 0.5, far: 2400 }}
 					className="block h-full w-full touch-none"
@@ -226,20 +294,18 @@ export default function SolarSystem() {
 
 				<div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_center,transparent_44%,rgba(2,5,14,0.45)_100%)]" />
 
-				{/* Collapsible Corner Body Telemetry Card (unobtrusive on mobile & landscape!) */}
-				<div className="pointer-events-none absolute bottom-[max(0.625rem,env(safe-area-inset-bottom))] left-2.5 z-10 flex max-w-[min(320px,calc(100%-1.25rem))] flex-col items-start gap-1.5 @[640px]:bottom-3.5 @[640px]:left-3.5">
+				{/* Collapsible Corner Body Telemetry Card */}
+				<div className="pointer-events-none absolute bottom-[max(0.75rem,env(safe-area-inset-bottom))] left-3 z-10 flex max-w-[min(320px,calc(100%-1.5rem))] flex-col items-start gap-1.5 @[640px]:bottom-4 @[640px]:left-4">
 					{infoOpen ? (
-						<div className="pointer-events-auto w-full rounded-2xl border border-slate-700/75 bg-[#070f1d]/84 p-3 shadow-2xl backdrop-blur-md [@media(max-height:440px)]:p-2.5">
+						<div className="pointer-events-auto w-full rounded-2xl border border-zinc-800 bg-lessDarkBg/92 p-3.5 shadow-2xl shadow-black/60 backdrop-blur-md [@media(max-height:440px)]:p-2.5">
 							<div className="flex items-center justify-between gap-2">
 								<div className="flex items-center gap-2">
 									<span
 										className="h-2.5 w-2.5 shrink-0 rounded-full"
-										style={{
-											backgroundColor: featuredPlanet.accent,
-											boxShadow: `0 0 12px ${featuredPlanet.accent}`,
-										}}
+										style={{ backgroundColor: featuredPlanet.accent }}
+										aria-hidden="true"
 									/>
-									<span className="font-mono text-sm font-bold text-white">
+									<span className="text-sm font-semibold text-wheat">
 										{featuredPlanet.name}
 									</span>
 								</div>
@@ -247,18 +313,18 @@ export default function SolarSystem() {
 									type="button"
 									onClick={() => setInfoOpen(false)}
 									aria-label="Collapse planet info"
-									className="inline-flex h-6 items-center justify-center gap-1 rounded-md px-1.5 font-mono text-[10px] font-semibold leading-none text-slate-400 hover:bg-white/10 hover:text-white"
+									className={`inline-flex h-11 cursor-pointer items-center justify-center gap-1 rounded-[10px] px-2.5 text-xs font-medium leading-none text-zinc-400 transition-colors hover:bg-greyBg hover:text-wheat @[640px]:h-8 ${focusRing}`}
 								>
 									<span>Hide</span>
 									<FaChevronDown className="h-2.5 w-2.5" aria-hidden="true" />
 								</button>
 							</div>
 
-							<p className="mt-1.5 text-xs leading-relaxed text-slate-300 [@media(max-height:440px)]:hidden">
+							<p className="mt-1.5 text-xs leading-relaxed text-zinc-300 [@media(max-height:440px)]:hidden">
 								{featuredPlanet.summary}
 							</p>
 
-							<div className="mt-2.5 grid grid-cols-2 gap-1.5 font-mono text-[10px] [@media(max-height:440px)]:mt-1.5">
+							<div className="mt-3 grid grid-cols-2 gap-1.5 [@media(max-height:440px)]:mt-1.5">
 								<MetricPill
 									label="Distance"
 									value={formatDistance(featuredPlanet.distanceAU)}
@@ -283,15 +349,16 @@ export default function SolarSystem() {
 						<button
 							type="button"
 							onClick={() => setInfoOpen(true)}
-							className="pointer-events-auto inline-flex h-8 items-center justify-center gap-2 rounded-xl border border-slate-700/75 bg-[#070f1d]/82 px-3 font-mono text-[11px] font-bold leading-none text-slate-100 shadow-lg backdrop-blur-md transition hover:border-slate-500"
+							className={`pointer-events-auto inline-flex h-11 cursor-pointer items-center justify-center gap-2 rounded-[10px] border border-zinc-800 bg-lessDarkBg/90 px-3.5 text-xs font-medium leading-none text-wheat shadow-xl backdrop-blur-md transition-colors hover:border-zinc-600 hover:bg-greyBg @[640px]:h-9 ${focusRing}`}
 						>
 							<span
 								className="h-2.5 w-2.5 rounded-full"
 								style={{ backgroundColor: featuredPlanet.accent }}
+								aria-hidden="true"
 							/>
-							<span>{featuredPlanet.name}</span>
-							<span className="text-slate-400">· Info</span>
-							<FaChevronUp className="h-2.5 w-2.5 text-slate-400" aria-hidden="true" />
+							<span className="font-semibold">{featuredPlanet.name}</span>
+							<span className="text-zinc-400">· Info</span>
+							<FaChevronUp className="h-2.5 w-2.5 text-zinc-400" aria-hidden="true" />
 						</button>
 					)}
 				</div>
@@ -497,11 +564,11 @@ function DeepSpaceBackdrop() {
 
 function MetricPill({ label, value }: { label: string; value: string }) {
 	return (
-		<div className="rounded-lg border border-slate-800 bg-slate-950/75 px-2.5 py-1.5">
-			<div className="text-[9px] uppercase tracking-wider text-slate-400">
-				{label}
+		<div className="rounded-xl border border-zinc-800/80 bg-darkBg/75 px-2.5 py-2">
+			<div className="text-[11px] text-zinc-400">{label}</div>
+			<div className="mt-0.5 font-mono text-xs font-semibold tabular-nums text-wheat">
+				{value}
 			</div>
-			<div className="mt-0.5 font-semibold text-slate-100">{value}</div>
 		</div>
 	);
 }
