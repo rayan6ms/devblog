@@ -19,10 +19,7 @@ export type ThemeTextures = {
 const cache = new Map<string, ThemeTextures>();
 
 function hash2(x: number, y: number, seed: number): number {
-	let n =
-		Math.imul(x, 374_761_393) +
-		Math.imul(y, 668_265_263) +
-		Math.imul(seed, 1_442_695_041);
+	let n = Math.imul(x, 374_761_393) + Math.imul(y, 668_265_263) + Math.imul(seed, 1_442_695_041);
 	n = (n ^ (n >>> 13)) >>> 0;
 	n = Math.imul(n, 1_274_126_177) >>> 0;
 	return ((n ^ (n >>> 16)) >>> 0) / 4_294_967_296;
@@ -158,10 +155,7 @@ function sampleAshlarWall(
 		const pit = hash2(x >> 1, y >> 1, seed + 131);
 		if (pit > 0.965 && ly > 2 && ly < rowH - 2 && lx > 2 && lx < curBlockW - 2) {
 			bevel = 0.78;
-		} else if (
-			ly === 1 &&
-			hash2(x, row * 13 + 5, seed + 149) > 0.91
-		) {
+		} else if (ly === 1 && hash2(x, row * 13 + 5, seed + 149) > 0.91) {
 			// Rare subtle chipped mortar edge
 			bevel = 0.74;
 		}
@@ -193,12 +187,7 @@ function sampleAshlarWall(
 	}
 
 	// Ambient occlusion near ceiling & plinth seams
-	const ao =
-		y < 11
-			? 0.8 + ((y - 7) / 4) * 0.2
-			: y > 52
-				? 0.78 + ((57 - y) / 5) * 0.22
-				: 1;
+	const ao = y < 11 ? 0.8 + ((y - 7) / 4) * 0.2 : y > 52 ? 0.78 + ((57 - y) / 5) * 0.22 : 1;
 
 	return { r: r * ao, g: g * ao, b: b * ao };
 }
@@ -292,12 +281,9 @@ function buildRunePillarWall(theme: MazeTheme, seed: number): TextureBuffer {
 			const diamondB = Math.abs(dx + Math.abs(y - 39) - 7) < 1.35 && dx <= 7.5;
 			const crossBar = Math.abs(y - 32) < 1.2 && dx <= 10.5;
 			const cornerNodes =
-				(Math.abs(y - 18) < 1.3 || Math.abs(y - 46) < 1.3) &&
-				dx >= 4.5 &&
-				dx <= 8.5;
+				(Math.abs(y - 18) < 1.3 || Math.abs(y - 46) < 1.3) && dx >= 4.5 && dx <= 8.5;
 
-			const isGlyph =
-				inVerticalSpine || diamondA || diamondB || crossBar || cornerNodes;
+			const isGlyph = inVerticalSpine || diamondA || diamondB || crossBar || cornerNodes;
 			const isHotCore = dx < 1.1 && y >= 17 && y <= 48;
 
 			// Soft ambient rune glow spilling onto recessed niche walls
@@ -326,11 +312,7 @@ function buildRunePillarWall(theme: MazeTheme, seed: number): TextureBuffer {
 }
 
 // Wall Type 3: Carved stone wall with wrought-iron brazier sconce + 3-frame animated flame!
-function buildTorchSconceWall(
-	theme: MazeTheme,
-	seed: number,
-	frameIdx: number,
-): TextureBuffer {
+function buildTorchSconceWall(theme: MazeTheme, seed: number, frameIdx: number): TextureBuffer {
 	const buf = createBuffer();
 	const torch = theme.torchRgb;
 	const sway = frameIdx === 0 ? -1.1 : frameIdx === 1 ? 0.2 : 1.2;
@@ -338,14 +320,7 @@ function buildTorchSconceWall(
 
 	for (let y = 0; y < TEX_SIZE; y += 1) {
 		for (let x = 0; x < TEX_SIZE; x += 1) {
-			const basePx = sampleAshlarWall(
-				x,
-				y,
-				theme.wallBase,
-				theme.wallMortar,
-				theme.id,
-				seed,
-			);
+			const basePx = sampleAshlarWall(x, y, theme.wallBase, theme.wallMortar, theme.id, seed);
 			let { r, g, b } = basePx;
 			let em = 0;
 
@@ -378,13 +353,11 @@ function buildTorchSconceWall(
 			}
 
 			// Wrought-iron sconce wall mount, riveted backplate, tapered stem & fluted brazier cup
-			const isBackplate =
-				adx <= 4.2 - Math.abs(y - 41) * 0.25 && y >= 36 && y <= 46;
+			const isBackplate = adx <= 4.2 - Math.abs(y - 41) * 0.25 && y >= 36 && y <= 46;
 			const isStem = adx <= 1.8 && y >= 30 && y <= 40;
 			const isCupBody = y >= 27 && y <= 31 && adx <= 6.2 - (y - 27) * 1.05;
 			const isCupRim = y === 26 && adx <= 7.0;
-			const isRivet =
-				(y === 38 || y === 44) && Math.abs(adx - 2.0) < 0.85;
+			const isRivet = (y === 38 || y === 44) && Math.abs(adx - 2.0) < 0.85;
 
 			if (isBackplate || isStem || isCupBody || isCupRim) {
 				const ironOutline =
@@ -402,13 +375,7 @@ function buildTorchSconceWall(
 					b = 64;
 					em = 15;
 				} else {
-					const ironHi = isCupRim
-						? 1.7
-						: isCupBody && y === 27
-							? 1.3
-							: dx < -0.5
-								? 1.15
-								: 0.68;
+					const ironHi = isCupRim ? 1.7 : isCupBody && y === 27 ? 1.3 : dx < -0.5 ? 1.15 : 0.68;
 					r = 34 * ironHi + (isCupRim ? torch.r * 0.32 : 0);
 					g = 38 * ironHi + (isCupRim ? torch.g * 0.22 : 0);
 					b = 46 * ironHi + (isCupRim ? torch.b * 0.14 : 0);
@@ -532,11 +499,8 @@ function buildCeilingTexture(theme: MazeTheme, seed: number): TextureBuffer {
 
 			const isOuterRib = edgeMin <= 5;
 			const isInnerStep = edgeMin >= 6 && edgeMin <= 9;
-			const isCenterBoss =
-				Math.abs(x - 31.5) <= 4.5 && Math.abs(y - 31.5) <= 4.5;
-			const isCrossGroove =
-				(Math.abs(x - 31.5) <= 1.5 || Math.abs(y - 31.5) <= 1.5) &&
-				edgeMin > 9;
+			const isCenterBoss = Math.abs(x - 31.5) <= 4.5 && Math.abs(y - 31.5) <= 4.5;
+			const isCrossGroove = (Math.abs(x - 31.5) <= 1.5 || Math.abs(y - 31.5) <= 1.5) && edgeMin > 9;
 
 			let shade = 0.68;
 			if (isOuterRib) {
@@ -544,16 +508,15 @@ function buildCeilingTexture(theme: MazeTheme, seed: number): TextureBuffer {
 			} else if (isInnerStep) {
 				shade = edgeMin === 6 ? 0.58 : edgeMin === 9 ? 1.05 : 0.82;
 			} else if (isCenterBoss) {
-				const bossEdge =
-					Math.max(Math.abs(x - 31.5), Math.abs(y - 31.5)) > 3.2;
+				const bossEdge = Math.max(Math.abs(x - 31.5), Math.abs(y - 31.5)) > 3.2;
 				shade = bossEdge ? 0.6 : 1.18;
 			} else if (isCrossGroove) {
 				shade = 0.86;
 			}
 
-			const r = (base.r * shade + mortar.r * 0.15) + mottle;
-			const g = (base.g * shade + mortar.g * 0.15) + mottle;
-			const b = (base.b * shade + mortar.b * 0.15) + mottle;
+			const r = base.r * shade + mortar.r * 0.15 + mottle;
+			const g = base.g * shade + mortar.g * 0.15 + mottle;
+			const b = base.b * shade + mortar.b * 0.15 + mottle;
 			setPx(buf, x, y, r, g, b, 0);
 		}
 	}
@@ -565,13 +528,7 @@ export function getThemeTextures(theme: MazeTheme): ThemeTextures {
 	if (existing) return existing;
 
 	const seedBase =
-		theme.id === "citadel"
-			? 101
-			: theme.id === "obsidian"
-				? 202
-				: theme.id === "ember"
-					? 303
-					: 404;
+		theme.id === "citadel" ? 101 : theme.id === "obsidian" ? 202 : theme.id === "ember" ? 303 : 404;
 
 	const created: ThemeTextures = {
 		standard: buildStandardWall(theme, seedBase),

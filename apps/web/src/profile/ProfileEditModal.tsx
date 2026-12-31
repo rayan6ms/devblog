@@ -2,15 +2,8 @@ import { useCallback, useEffect, useId, useMemo, useState } from "react";
 import { useI18n } from "@/components/LocaleProvider";
 import ModalDialog from "@/components/ModalDialog";
 import { buildLetterAvatar } from "@/lib/avatar";
-import {
-	hostOkFor,
-	SOCIAL_PROVIDERS,
-	type SocialProvider,
-} from "@/lib/social-links";
-import {
-	getPasswordUpdateErrors,
-	type PasswordUpdateValues,
-} from "@/lib/validation/auth";
+import { hostOkFor, SOCIAL_PROVIDERS, type SocialProvider } from "@/lib/social-links";
+import { getPasswordUpdateErrors, type PasswordUpdateValues } from "@/lib/validation/auth";
 import {
 	getHandleError,
 	getProfileUploadError,
@@ -40,12 +33,7 @@ type Props = {
 const MAX_NAME = 60;
 const MAX_DESC = 300;
 
-export default function ProfileEditModal({
-	isOpen,
-	onClose,
-	initialUser,
-	onSave,
-}: Props) {
+export default function ProfileEditModal({ isOpen, onClose, initialUser, onSave }: Props) {
 	const titleId = useId();
 	const [isDirty, setIsDirty] = useState(false);
 	const [confirmDiscard, setConfirmDiscard] = useState(false);
@@ -118,18 +106,14 @@ function ProfileEditModalBody({
 	const [handle, setHandle] = useState(initialUser.slug);
 	const [description, setDescription] = useState(initialUser.description);
 	const [links, setLinks] = useState(initialUser.socialLinks);
-	const [avatarMode, setAvatarMode] = useState<ProfileAvatarMode>(
-		initialUser.avatarMode,
-	);
+	const [avatarMode, setAvatarMode] = useState<ProfileAvatarMode>(initialUser.avatarMode);
 	const [uploadedAvatarData, setUploadedAvatarData] = useState(
-		initialUser.avatarMode === "custom" &&
-			initialUser.profilePicture.startsWith("data:image/")
+		initialUser.avatarMode === "custom" && initialUser.profilePicture.startsWith("data:image/")
 			? initialUser.profilePicture
 			: "",
 	);
 	const [uploadedAvatarName, setUploadedAvatarName] = useState(
-		initialUser.avatarMode === "custom" &&
-			initialUser.profilePicture.startsWith("data:image/")
+		initialUser.avatarMode === "custom" && initialUser.profilePicture.startsWith("data:image/")
 			? messages.profileEdit.uploadedImageLabel
 			: "",
 	);
@@ -161,13 +145,10 @@ function ProfileEditModalBody({
 			description !== initialUser.description ||
 			avatarMode !== initialUser.avatarMode ||
 			customAvatarValue !==
-				(initialUser.avatarMode === "custom" &&
-				initialUser.profilePicture.startsWith("data:image/")
+				(initialUser.avatarMode === "custom" && initialUser.profilePicture.startsWith("data:image/")
 					? initialUser.profilePicture
 					: "") ||
-			SOCIAL_PROVIDERS.some(
-				(provider) => links[provider] !== initialUser.socialLinks[provider],
-			) ||
+			SOCIAL_PROVIDERS.some((provider) => links[provider] !== initialUser.socialLinks[provider]) ||
 			currentPassword.length > 0 ||
 			newPassword.length > 0 ||
 			confirmPassword.length > 0,
@@ -208,10 +189,7 @@ function ProfileEditModalBody({
 		}
 
 		if (avatarMode === "custom" && uploadedAvatarData) {
-			const uploadError = getProfileUploadError(
-				uploadedAvatarData,
-				messages.profileValidation,
-			);
+			const uploadError = getProfileUploadError(uploadedAvatarData, messages.profileValidation);
 			if (uploadError) {
 				nextErrors.profilePicture = uploadError;
 			}
@@ -253,11 +231,7 @@ function ProfileEditModalBody({
 			return;
 		}
 
-		if (
-			!PROFILE_UPLOAD_ACCEPT.includes(
-				file.type as (typeof PROFILE_UPLOAD_ACCEPT)[number],
-			)
-		) {
+		if (!PROFILE_UPLOAD_ACCEPT.includes(file.type as (typeof PROFILE_UPLOAD_ACCEPT)[number])) {
 			setErrors((current) => ({
 				...current,
 				profilePicture: messages.profileValidation.uploadAllowed,
@@ -352,10 +326,7 @@ function ProfileEditModalBody({
 			<div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top_left,rgba(103,79,248,0.34),transparent_42%),linear-gradient(180deg,rgba(103,79,248,0.14),rgba(20,23,26,0.02)_28%,rgba(20,23,26,0.78)_100%)]" />
 			<div className="relative flex items-center justify-between gap-3 border-b border-zinc-700/50 px-4 py-4 sm:px-8 sm:py-5">
 				<div className="min-w-0">
-					<h2
-						id={titleId}
-						className="text-2xl font-somerton uppercase text-wheat sm:text-3xl"
-					>
+					<h2 id={titleId} className="text-2xl font-somerton uppercase text-wheat sm:text-3xl">
 						{messages.profileEdit.title}
 					</h2>
 				</div>
@@ -369,309 +340,289 @@ function ProfileEditModalBody({
 				</button>
 			</div>
 
-					<div className="relative grid min-h-0 flex-1 grid-cols-1 gap-6 overflow-y-auto px-4 py-5 sm:px-8 sm:py-6 xl:grid-cols-[320px_minmax(0,1fr)]">
-						<div className="min-w-0 rounded-[28px] border border-zinc-700/50 bg-greyBg/70 p-4 shadow-xl shadow-zinc-950/20 sm:p-5">
-							<p className="text-xs uppercase tracking-[0.24em] text-zinc-500">
-								{messages.profileEdit.preview}
-							</p>
-							<div className="mt-5 mx-auto h-36 w-36 overflow-hidden rounded-[28px] border border-zinc-200/70 shadow-xl shadow-zinc-950/30">
-								<img
-									src={avatarPreview}
-									alt={messages.profileEdit.previewAlt}
-									className="h-full w-full object-cover"
+			<div className="relative grid min-h-0 flex-1 grid-cols-1 gap-6 overflow-y-auto px-4 py-5 sm:px-8 sm:py-6 xl:grid-cols-[320px_minmax(0,1fr)]">
+				<div className="min-w-0 rounded-[28px] border border-zinc-700/50 bg-greyBg/70 p-4 shadow-xl shadow-zinc-950/20 sm:p-5">
+					<p className="text-xs uppercase tracking-[0.24em] text-zinc-500">
+						{messages.profileEdit.preview}
+					</p>
+					<div className="mt-5 mx-auto h-36 w-36 overflow-hidden rounded-[28px] border border-zinc-200/70 shadow-xl shadow-zinc-950/30">
+						<img
+							src={avatarPreview}
+							alt={messages.profileEdit.previewAlt}
+							className="h-full w-full object-cover"
+						/>
+					</div>
+
+					<p className="mt-4 text-center text-sm text-zinc-300">
+						{normalizedHandle ? `@${normalizedHandle}` : "@handle"}
+					</p>
+					<p className="mt-1 text-center text-xs uppercase tracking-[0.18em] text-zinc-500">
+						{initialUser.providerPicture
+							? messages.profileEdit.providerAvailable
+							: messages.profileEdit.providerMissing}
+					</p>
+
+					<div className="mt-6 grid gap-2">
+						{initialUser.providerPicture ? (
+							<AvatarOption
+								label={messages.profileEdit.providerPhoto}
+								active={avatarMode === "provider"}
+								onClick={() => setAvatarMode("provider")}
+							/>
+						) : null}
+						<AvatarOption
+							label={messages.profileEdit.generatedAvatar}
+							active={avatarMode === "generated"}
+							onClick={() => setAvatarMode("generated")}
+						/>
+						<AvatarOption
+							label={messages.profileEdit.uploadPhoto}
+							active={avatarMode === "custom"}
+							onClick={() => setAvatarMode("custom")}
+						/>
+					</div>
+
+					{avatarMode === "custom" ? (
+						<div className="mt-5 space-y-3">
+							<label className="inline-flex cursor-pointer items-center justify-center rounded-full border border-zinc-600/60 bg-greyBg/75 px-4 py-2 text-sm font-semibold text-zinc-100 transition-colors hover:border-zinc-500/70 hover:text-wheat">
+								{messages.profileEdit.uploadPhoto}
+								<input
+									type="file"
+									accept={PROFILE_UPLOAD_ACCEPT.join(",")}
+									className="hidden"
+									onChange={handleAvatarUpload}
 								/>
-							</div>
-
-							<p className="mt-4 text-center text-sm text-zinc-300">
-								{normalizedHandle ? `@${normalizedHandle}` : "@handle"}
-							</p>
-							<p className="mt-1 text-center text-xs uppercase tracking-[0.18em] text-zinc-500">
-								{initialUser.providerPicture
-									? messages.profileEdit.providerAvailable
-									: messages.profileEdit.providerMissing}
-							</p>
-
-							<div className="mt-6 grid gap-2">
-								{initialUser.providerPicture ? (
-									<AvatarOption
-										label={messages.profileEdit.providerPhoto}
-										active={avatarMode === "provider"}
-										onClick={() => setAvatarMode("provider")}
-									/>
-								) : null}
-								<AvatarOption
-									label={messages.profileEdit.generatedAvatar}
-									active={avatarMode === "generated"}
-									onClick={() => setAvatarMode("generated")}
-								/>
-								<AvatarOption
-									label={messages.profileEdit.uploadPhoto}
-									active={avatarMode === "custom"}
-									onClick={() => setAvatarMode("custom")}
-								/>
-							</div>
-
-							{avatarMode === "custom" ? (
-								<div className="mt-5 space-y-3">
-									<label className="inline-flex cursor-pointer items-center justify-center rounded-full border border-zinc-600/60 bg-greyBg/75 px-4 py-2 text-sm font-semibold text-zinc-100 transition-colors hover:border-zinc-500/70 hover:text-wheat">
-										{messages.profileEdit.uploadPhoto}
-										<input
-											type="file"
-											accept={PROFILE_UPLOAD_ACCEPT.join(",")}
-											className="hidden"
-											onChange={handleAvatarUpload}
-										/>
-									</label>
-									<p className="text-xs leading-5 text-zinc-400">
-										{messages.profileEdit.uploadHint}
-									</p>
-									{uploadedAvatarName ? (
-										<p className="rounded-2xl border border-zinc-700/50 bg-zinc-900/50 px-3 py-2 text-sm text-zinc-200">
-											{messages.profileEdit.uploaded(uploadedAvatarName)}
-										</p>
-									) : null}
-									{errors.profilePicture ? (
-										<p role="alert" className="mt-1 text-xs text-red-400">
-											{errors.profilePicture}
-										</p>
-									) : null}
-								</div>
-							) : null}
-						</div>
-
-						<div className="grid min-w-0 grid-cols-1 gap-5">
-							{submitError ? (
-								<p
-									role="alert"
-									className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-300"
-								>
-									{submitError}
+							</label>
+							<p className="text-xs leading-5 text-zinc-400">{messages.profileEdit.uploadHint}</p>
+							{uploadedAvatarName ? (
+								<p className="rounded-2xl border border-zinc-700/50 bg-zinc-900/50 px-3 py-2 text-sm text-zinc-200">
+									{messages.profileEdit.uploaded(uploadedAvatarName)}
 								</p>
 							) : null}
+							{errors.profilePicture ? (
+								<p role="alert" className="mt-1 text-xs text-red-400">
+									{errors.profilePicture}
+								</p>
+							) : null}
+						</div>
+					) : null}
+				</div>
 
-							<div className="grid gap-5 lg:grid-cols-2">
-								<div>
+				<div className="grid min-w-0 grid-cols-1 gap-5">
+					{submitError ? (
+						<p
+							role="alert"
+							className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-300"
+						>
+							{submitError}
+						</p>
+					) : null}
+
+					<div className="grid gap-5 lg:grid-cols-2">
+						<div>
+							<label htmlFor="profile-name" className="mb-2 block text-sm text-zinc-300">
+								{messages.profileEdit.displayName}
+							</label>
+							<input
+								id="profile-name"
+								value={name}
+								onChange={(event) => setName(event.target.value)}
+								maxLength={MAX_NAME}
+								aria-invalid={errors.name ? "true" : "false"}
+								className="w-full rounded-2xl border border-zinc-600/60 bg-zinc-900/60 px-4 py-3 text-zinc-100 outline-none transition-colors focus:border-purpleContrast"
+							/>
+							<div className="flex justify-between">
+								{errors.name ? (
+									<p role="alert" className="mt-1 text-xs text-red-400">
+										{errors.name}
+									</p>
+								) : null}
+								<span className="ml-auto mt-1 text-xs tabular-nums text-zinc-400">
+									{name.length}/{MAX_NAME}
+								</span>
+							</div>
+						</div>
+
+						<div>
+							<label htmlFor="profile-handle" className="mb-2 block text-sm text-zinc-300">
+								{messages.profile.handle}
+							</label>
+							<div className="rounded-2xl border border-zinc-600/60 bg-zinc-900/60 px-4 py-3 transition-colors focus-within:border-purpleContrast">
+								<div className="flex items-center gap-2">
+									<span className="text-zinc-500">@</span>
+									<input
+										id="profile-handle"
+										value={handle}
+										onChange={(event) => setHandle(event.target.value)}
+										aria-invalid={errors.handle ? "true" : "false"}
+										className="w-full bg-transparent text-zinc-100 outline-none"
+										autoCapitalize="none"
+										autoCorrect="off"
+										spellCheck={false}
+									/>
+								</div>
+							</div>
+							<div className="flex justify-between gap-3">
+								{errors.handle ? (
+									<p role="alert" className="mt-1 text-xs text-red-400">
+										{errors.handle}
+									</p>
+								) : (
+									<p className="mt-1 text-xs text-zinc-500">
+										{messages.profileEdit.profileUrl(normalizedHandle || "handle")}
+									</p>
+								)}
+							</div>
+						</div>
+					</div>
+
+					<div>
+						<label htmlFor="profile-description" className="mb-2 block text-sm text-zinc-300">
+							{messages.profileEdit.description}
+						</label>
+						<textarea
+							id="profile-description"
+							value={description}
+							onChange={(event) => setDescription(event.target.value)}
+							maxLength={MAX_DESC}
+							rows={4}
+							aria-invalid={errors.description ? "true" : "false"}
+							className="w-full rounded-[24px] border border-zinc-600/60 bg-zinc-900/60 px-4 py-3 text-zinc-100 outline-none transition-colors focus:border-purpleContrast"
+						/>
+						<div className="flex justify-between">
+							{errors.description ? (
+								<p role="alert" className="mt-1 text-xs text-red-400">
+									{errors.description}
+								</p>
+							) : null}
+							<span className="ml-auto mt-1 text-xs tabular-nums text-zinc-400">
+								{description.length}/{MAX_DESC}
+							</span>
+						</div>
+					</div>
+
+					<div className="grid gap-4 sm:grid-cols-2">
+						{SOCIAL_PROVIDERS.map((provider) => (
+							<div key={provider}>
+								<label
+									htmlFor={`profile-social-${provider}`}
+									className="mb-2 block text-sm capitalize text-zinc-300"
+								>
+									{getProviderLabel(provider)}
+								</label>
+								<input
+									id={`profile-social-${provider}`}
+									type="url"
+									placeholder={`https://${hostForPlaceholder(provider)}/username`}
+									aria-invalid={errors[provider] ? "true" : "false"}
+									className="w-full rounded-2xl border border-zinc-600/60 bg-zinc-900/60 px-4 py-3 text-zinc-100 outline-none transition-colors focus:border-purpleContrast"
+									value={links[provider]}
+									onChange={(event) =>
+										setLinks((current) => ({
+											...current,
+											[provider]: event.target.value,
+										}))
+									}
+								/>
+								{errors[provider] ? (
+									<p role="alert" className="mt-1 text-xs text-red-400">
+										{errors[provider]}
+									</p>
+								) : null}
+							</div>
+						))}
+					</div>
+
+					<div className="rounded-[28px] border border-zinc-700/50 bg-greyBg/70 px-5 py-5">
+						<div className="flex items-start justify-between gap-4">
+							<div>
+								<h4 className="text-sm font-semibold text-zinc-100">
+									{initialUser.hasPassword
+										? messages.profileEdit.changePassword
+										: messages.profileEdit.createPassword}
+								</h4>
+								<p className="mt-1 text-xs leading-5 text-zinc-400">
+									{initialUser.hasPassword
+										? messages.profileEdit.changePasswordDescription
+										: messages.profileEdit.createPasswordDescription}
+								</p>
+							</div>
+							<span className="rounded-full border border-zinc-600/50 bg-zinc-800/70 px-3 py-1 text-[11px] uppercase tracking-[0.18em] text-zinc-300">
+								{initialUser.hasPassword
+									? messages.profile.configured
+									: messages.profileEdit.optional}
+							</span>
+						</div>
+
+						<div className="mt-4 grid gap-4 sm:grid-cols-2">
+							{initialUser.hasPassword ? (
+								<div className="sm:col-span-2">
 									<label
-										htmlFor="profile-name"
-										className="mb-2 block text-sm text-zinc-300"
+										htmlFor="profile-current-password"
+										className="mb-1 block text-sm text-zinc-300"
 									>
-										{messages.profileEdit.displayName}
+										{messages.profileEdit.currentPassword}
 									</label>
 									<input
-										id="profile-name"
-										value={name}
-										onChange={(event) => setName(event.target.value)}
-										maxLength={MAX_NAME}
-										aria-invalid={errors.name ? "true" : "false"}
+										id="profile-current-password"
+										type="password"
+										value={currentPassword}
+										onChange={(event) => setCurrentPassword(event.target.value)}
+										aria-invalid={errors.currentPassword ? "true" : "false"}
 										className="w-full rounded-2xl border border-zinc-600/60 bg-zinc-900/60 px-4 py-3 text-zinc-100 outline-none transition-colors focus:border-purpleContrast"
 									/>
-									<div className="flex justify-between">
-										{errors.name ? (
-											<p role="alert" className="mt-1 text-xs text-red-400">
-												{errors.name}
-											</p>
-										) : null}
-										<span className="ml-auto mt-1 text-xs tabular-nums text-zinc-400">
-											{name.length}/{MAX_NAME}
-										</span>
-									</div>
+									{errors.currentPassword ? (
+										<p role="alert" className="mt-1 text-xs text-red-400">
+											{errors.currentPassword}
+										</p>
+									) : null}
 								</div>
+							) : null}
 
-								<div>
-									<label
-										htmlFor="profile-handle"
-										className="mb-2 block text-sm text-zinc-300"
-									>
-										{messages.profile.handle}
-									</label>
-									<div className="rounded-2xl border border-zinc-600/60 bg-zinc-900/60 px-4 py-3 transition-colors focus-within:border-purpleContrast">
-										<div className="flex items-center gap-2">
-											<span className="text-zinc-500">@</span>
-											<input
-												id="profile-handle"
-												value={handle}
-												onChange={(event) => setHandle(event.target.value)}
-												aria-invalid={errors.handle ? "true" : "false"}
-												className="w-full bg-transparent text-zinc-100 outline-none"
-												autoCapitalize="none"
-												autoCorrect="off"
-												spellCheck={false}
-											/>
-										</div>
-									</div>
-									<div className="flex justify-between gap-3">
-										{errors.handle ? (
-											<p role="alert" className="mt-1 text-xs text-red-400">
-												{errors.handle}
-											</p>
-										) : (
-											<p className="mt-1 text-xs text-zinc-500">
-												{messages.profileEdit.profileUrl(
-													normalizedHandle || "handle",
-												)}
-											</p>
-										)}
-									</div>
-								</div>
+							<div>
+								<label htmlFor="profile-new-password" className="mb-1 block text-sm text-zinc-300">
+									{messages.profileEdit.newPassword}
+								</label>
+								<input
+									id="profile-new-password"
+									type="password"
+									value={newPassword}
+									onChange={(event) => setNewPassword(event.target.value)}
+									aria-invalid={errors.newPassword ? "true" : "false"}
+									className="w-full rounded-2xl border border-zinc-600/60 bg-zinc-900/60 px-4 py-3 text-zinc-100 outline-none transition-colors focus:border-purpleContrast"
+								/>
+								{errors.newPassword ? (
+									<p role="alert" className="mt-1 text-xs text-red-400">
+										{errors.newPassword}
+									</p>
+								) : null}
 							</div>
 
 							<div>
 								<label
-									htmlFor="profile-description"
-									className="mb-2 block text-sm text-zinc-300"
+									htmlFor="profile-confirm-password"
+									className="mb-1 block text-sm text-zinc-300"
 								>
-									{messages.profileEdit.description}
+									{messages.profileEdit.confirmNewPassword}
 								</label>
-								<textarea
-									id="profile-description"
-									value={description}
-									onChange={(event) => setDescription(event.target.value)}
-									maxLength={MAX_DESC}
-									rows={4}
-									aria-invalid={errors.description ? "true" : "false"}
-									className="w-full rounded-[24px] border border-zinc-600/60 bg-zinc-900/60 px-4 py-3 text-zinc-100 outline-none transition-colors focus:border-purpleContrast"
+								<input
+									id="profile-confirm-password"
+									type="password"
+									value={confirmPassword}
+									onChange={(event) => setConfirmPassword(event.target.value)}
+									aria-invalid={errors.confirmPassword ? "true" : "false"}
+									className="w-full rounded-2xl border border-zinc-600/60 bg-zinc-900/60 px-4 py-3 text-zinc-100 outline-none transition-colors focus:border-purpleContrast"
 								/>
-								<div className="flex justify-between">
-									{errors.description ? (
-										<p role="alert" className="mt-1 text-xs text-red-400">
-											{errors.description}
-										</p>
-									) : null}
-									<span className="ml-auto mt-1 text-xs tabular-nums text-zinc-400">
-										{description.length}/{MAX_DESC}
-									</span>
-								</div>
-							</div>
-
-							<div className="grid gap-4 sm:grid-cols-2">
-								{SOCIAL_PROVIDERS.map((provider) => (
-									<div key={provider}>
-										<label
-											htmlFor={`profile-social-${provider}`}
-											className="mb-2 block text-sm capitalize text-zinc-300"
-										>
-											{getProviderLabel(provider)}
-										</label>
-										<input
-											id={`profile-social-${provider}`}
-											type="url"
-											placeholder={`https://${hostForPlaceholder(provider)}/username`}
-											aria-invalid={errors[provider] ? "true" : "false"}
-											className="w-full rounded-2xl border border-zinc-600/60 bg-zinc-900/60 px-4 py-3 text-zinc-100 outline-none transition-colors focus:border-purpleContrast"
-											value={links[provider]}
-											onChange={(event) =>
-												setLinks((current) => ({
-													...current,
-													[provider]: event.target.value,
-												}))
-											}
-										/>
-										{errors[provider] ? (
-											<p role="alert" className="mt-1 text-xs text-red-400">
-												{errors[provider]}
-											</p>
-										) : null}
-									</div>
-								))}
-							</div>
-
-							<div className="rounded-[28px] border border-zinc-700/50 bg-greyBg/70 px-5 py-5">
-								<div className="flex items-start justify-between gap-4">
-									<div>
-										<h4 className="text-sm font-semibold text-zinc-100">
-											{initialUser.hasPassword
-												? messages.profileEdit.changePassword
-												: messages.profileEdit.createPassword}
-										</h4>
-										<p className="mt-1 text-xs leading-5 text-zinc-400">
-											{initialUser.hasPassword
-												? messages.profileEdit.changePasswordDescription
-												: messages.profileEdit.createPasswordDescription}
-										</p>
-									</div>
-									<span className="rounded-full border border-zinc-600/50 bg-zinc-800/70 px-3 py-1 text-[11px] uppercase tracking-[0.18em] text-zinc-300">
-										{initialUser.hasPassword
-											? messages.profile.configured
-											: messages.profileEdit.optional}
-									</span>
-								</div>
-
-								<div className="mt-4 grid gap-4 sm:grid-cols-2">
-									{initialUser.hasPassword ? (
-										<div className="sm:col-span-2">
-											<label
-												htmlFor="profile-current-password"
-												className="mb-1 block text-sm text-zinc-300"
-											>
-												{messages.profileEdit.currentPassword}
-											</label>
-											<input
-												id="profile-current-password"
-												type="password"
-												value={currentPassword}
-												onChange={(event) =>
-													setCurrentPassword(event.target.value)
-												}
-												aria-invalid={errors.currentPassword ? "true" : "false"}
-												className="w-full rounded-2xl border border-zinc-600/60 bg-zinc-900/60 px-4 py-3 text-zinc-100 outline-none transition-colors focus:border-purpleContrast"
-											/>
-											{errors.currentPassword ? (
-												<p role="alert" className="mt-1 text-xs text-red-400">
-													{errors.currentPassword}
-												</p>
-											) : null}
-										</div>
-									) : null}
-
-									<div>
-										<label
-											htmlFor="profile-new-password"
-											className="mb-1 block text-sm text-zinc-300"
-										>
-											{messages.profileEdit.newPassword}
-										</label>
-										<input
-											id="profile-new-password"
-											type="password"
-											value={newPassword}
-											onChange={(event) => setNewPassword(event.target.value)}
-											aria-invalid={errors.newPassword ? "true" : "false"}
-											className="w-full rounded-2xl border border-zinc-600/60 bg-zinc-900/60 px-4 py-3 text-zinc-100 outline-none transition-colors focus:border-purpleContrast"
-										/>
-										{errors.newPassword ? (
-											<p role="alert" className="mt-1 text-xs text-red-400">
-												{errors.newPassword}
-											</p>
-										) : null}
-									</div>
-
-									<div>
-										<label
-											htmlFor="profile-confirm-password"
-											className="mb-1 block text-sm text-zinc-300"
-										>
-											{messages.profileEdit.confirmNewPassword}
-										</label>
-										<input
-											id="profile-confirm-password"
-											type="password"
-											value={confirmPassword}
-											onChange={(event) =>
-												setConfirmPassword(event.target.value)
-											}
-											aria-invalid={errors.confirmPassword ? "true" : "false"}
-											className="w-full rounded-2xl border border-zinc-600/60 bg-zinc-900/60 px-4 py-3 text-zinc-100 outline-none transition-colors focus:border-purpleContrast"
-										/>
-										{errors.confirmPassword ? (
-											<p role="alert" className="mt-1 text-xs text-red-400">
-												{errors.confirmPassword}
-											</p>
-										) : null}
-									</div>
-								</div>
+								{errors.confirmPassword ? (
+									<p role="alert" className="mt-1 text-xs text-red-400">
+										{errors.confirmPassword}
+									</p>
+								) : null}
 							</div>
 						</div>
 					</div>
+				</div>
+			</div>
 
 			<div className="relative flex flex-wrap items-center justify-between gap-3 border-t border-zinc-700/50 px-4 pb-5 pt-4 sm:px-8 sm:pb-6 sm:pt-5">
 				{confirmDiscard ? (
@@ -804,25 +755,19 @@ function translateProfileFieldError(
 		case "Max image size is 2MB.":
 			return messages.profileValidation.uploadMaxSize;
 		default: {
-			const handleMin = message.match(
-				/^Handle must be at least (\d+) characters\.$/,
-			);
+			const handleMin = message.match(/^Handle must be at least (\d+) characters\.$/);
 			if (handleMin) {
 				return messages.profileValidation.handleMin(Number(handleMin[1]));
 			}
 
-			const handleMax = message.match(
-				/^Handle must be (\d+) characters or fewer\.$/,
-			);
+			const handleMax = message.match(/^Handle must be (\d+) characters or fewer\.$/);
 			if (handleMax) {
 				return messages.profileValidation.handleMax(Number(handleMax[1]));
 			}
 
 			const invalidProviderUrl = message.match(/^Invalid (.+) URL\.$/);
 			if (invalidProviderUrl) {
-				return messages.profileValidation.invalidProviderUrl(
-					invalidProviderUrl[1],
-				);
+				return messages.profileValidation.invalidProviderUrl(invalidProviderUrl[1]);
 			}
 
 			return message;

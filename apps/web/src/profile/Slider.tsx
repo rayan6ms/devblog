@@ -28,17 +28,9 @@ const icons: Record<SliderProps["iconKey"], IconType> = {
 	pendingReview: FaClock,
 };
 
-function SliderItem({
-	item,
-	isPreview = false,
-}: {
-	item: ProfilePost;
-	isPreview?: boolean;
-}) {
+function SliderItem({ item, isPreview = false }: { item: ProfilePost; isPreview?: boolean }) {
 	const { messages } = useI18n();
-	const postHref = isPreview
-		? `/post/${item.slug}/preview`
-		: `/post/${item.slug}`;
+	const postHref = isPreview ? `/post/${item.slug}/preview` : `/post/${item.slug}`;
 	const tagHref = `/tag?selected=${slugify(item.mainTag, { lower: true, strict: true })}`;
 	const thumbnail = item.thumbnail?.trim() || FALLBACK_POST_IMAGE;
 	const thumbnailAlt = item.thumbnailAlt?.trim() || item.title;
@@ -148,9 +140,7 @@ export default function Slider({ title, iconKey, items = [] }: SliderProps) {
 	const scrollByStep = (direction: -1 | 1) => {
 		const el = scrollerRef.current;
 		if (!el) return;
-		const reducedMotion = window.matchMedia(
-			"(prefers-reduced-motion: reduce)",
-		).matches;
+		const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 		el.scrollBy({
 			left: direction * Math.max(304, Math.round(el.clientWidth * 0.75)),
 			behavior: reducedMotion ? "auto" : "smooth",
@@ -168,9 +158,7 @@ export default function Slider({ title, iconKey, items = [] }: SliderProps) {
 					</div>
 					<div className="min-w-0">
 						<h2 className="font-somerton text-2xl uppercase">{title}</h2>
-						<p className="text-sm text-zinc-400">
-							{messages.profile.itemCount(list.length)}
-						</p>
+						<p className="text-sm text-zinc-400">{messages.profile.itemCount(list.length)}</p>
 					</div>
 				</div>
 

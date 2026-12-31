@@ -5,11 +5,7 @@ import { apiFetchJson } from "@/api/client";
 import { useI18n } from "@/components/LocaleProvider";
 import LocalizedLink from "@/components/LocalizedLink";
 import { useLocaleNavigation } from "@/hooks/useLocaleNavigation";
-import {
-	type AuthSessionState,
-	sanitizeReturnTo,
-	useClientAuth,
-} from "@/lib/auth-client";
+import { type AuthSessionState, sanitizeReturnTo, useClientAuth } from "@/lib/auth-client";
 import type { MessageDictionary } from "@/lib/messages/en";
 import { createLoginSchema } from "@/lib/validation/auth";
 import { firstErrorMessage, SOCIAL_AUTH_OPTIONS } from "./auth-shared";
@@ -52,10 +48,7 @@ export default function LoginForm({ oauthError, returnTo }: LoginFormProps) {
 	const redirectedRef = useRef(false);
 	const { replace } = useLocaleNavigation();
 	const { isAuthed, providers, setSession } = useClientAuth();
-	const safeReturnTo = useMemo(
-		() => sanitizeReturnTo(returnTo, "/profile/me"),
-		[returnTo],
-	);
+	const safeReturnTo = useMemo(() => sanitizeReturnTo(returnTo, "/profile/me"), [returnTo]);
 	const oauthErrorMessage = useMemo(
 		() => resolveOAuthErrorMessage(oauthError, messages.login),
 		[messages.login, oauthError],
@@ -78,10 +71,7 @@ export default function LoginForm({ oauthError, returnTo }: LoginFormProps) {
 	}, [isAuthed, replace, safeReturnTo]);
 
 	const enabledSocialProviders = useMemo(
-		() =>
-			SOCIAL_AUTH_OPTIONS.filter((option) =>
-				providers.includes(option.provider),
-			),
+		() => SOCIAL_AUTH_OPTIONS.filter((option) => providers.includes(option.provider)),
 		[providers],
 	);
 
@@ -150,9 +140,7 @@ export default function LoginForm({ oauthError, returnTo }: LoginFormProps) {
 					noValidate
 				>
 					<div className="mb-6 text-center">
-						<h1 className="text-3xl font-somerton uppercase text-wheat">
-							{messages.login.title}
-						</h1>
+						<h1 className="text-3xl font-somerton uppercase text-wheat">{messages.login.title}</h1>
 					</div>
 
 					<div className="space-y-4">
@@ -161,10 +149,7 @@ export default function LoginForm({ oauthError, returnTo }: LoginFormProps) {
 								const errorMessage = firstErrorMessage(field.state.meta.errors);
 								return (
 									<div>
-										<label
-											htmlFor="email"
-											className="mb-2 block text-sm text-zinc-300"
-										>
+										<label htmlFor="email" className="mb-2 block text-sm text-zinc-300">
 											{messages.login.email}
 										</label>
 										<input
@@ -196,10 +181,7 @@ export default function LoginForm({ oauthError, returnTo }: LoginFormProps) {
 								const errorMessage = firstErrorMessage(field.state.meta.errors);
 								return (
 									<div>
-										<label
-											htmlFor="password"
-											className="mb-2 block text-sm text-zinc-300"
-										>
+										<label htmlFor="password" className="mb-2 block text-sm text-zinc-300">
 											{messages.login.password}
 										</label>
 										<div className="relative flex items-center rounded-xl border border-zinc-500/45 bg-darkBg/75">
@@ -221,9 +203,7 @@ export default function LoginForm({ oauthError, returnTo }: LoginFormProps) {
 												onClick={() => setShowPassword((value) => !value)}
 												className="absolute right-3 text-zinc-400 transition-colors hover:text-zinc-200"
 												aria-label={
-													showPassword
-														? messages.login.hidePassword
-														: messages.login.showPassword
+													showPassword ? messages.login.hidePassword : messages.login.showPassword
 												}
 											>
 												{showPassword ? <FaEye /> : <FaEyeSlash />}

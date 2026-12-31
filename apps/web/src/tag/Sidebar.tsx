@@ -27,21 +27,13 @@ interface TagGroupProps {
 	onSelectTag: (tag: string) => void;
 }
 
-function TagGroup({
-	title,
-	description,
-	tags,
-	selectedTags,
-	onSelectTag,
-}: TagGroupProps) {
+function TagGroup({ title, description, tags, selectedTags, onSelectTag }: TagGroupProps) {
 	const { messages } = useI18n();
 
 	return (
 		<section>
 			<div className="mb-2">
-				<h3 className="text-xs font-semibold uppercase tracking-[0.16em] text-zinc-300">
-					{title}
-				</h3>
+				<h3 className="text-xs font-semibold uppercase tracking-[0.16em] text-zinc-300">{title}</h3>
 				<p className="mt-0.5 text-xs text-zinc-500">{description}</p>
 			</div>
 			{tags.length > 0 ? (
@@ -61,9 +53,7 @@ function TagGroup({
 								onClick={() => onSelectTag(tag.name)}
 							>
 								<span className="truncate">{tag.name}</span>
-								<span className="ml-2 text-xs tabular-nums text-zinc-500">
-									{tag.count}
-								</span>
+								<span className="ml-2 text-xs tabular-nums text-zinc-500">{tag.count}</span>
 							</button>
 						);
 					})}
@@ -93,9 +83,7 @@ export default function Sidebar({
 	return (
 		<aside className="self-start rounded-2xl border border-zinc-800/90 bg-lessDarkBg/90 p-4 xl:sticky xl:top-20">
 			<div className="flex items-center justify-between gap-2">
-				<h2 className="text-xl font-somerton uppercase text-wheat">
-					{messages.tag.findTopic}
-				</h2>
+				<h2 className="text-xl font-somerton uppercase text-wheat">{messages.tag.findTopic}</h2>
 				<span className="text-xs tabular-nums text-zinc-500">
 					{selectedTags.length}/{maxSelectedTags}
 				</span>
@@ -132,9 +120,7 @@ export default function Sidebar({
 							<h3 className="text-xs font-semibold uppercase tracking-[0.16em] text-zinc-300">
 								{messages.tag.quickPicks}
 							</h3>
-							<p className="mt-0.5 text-xs text-zinc-500">
-								{messages.tag.quickPicksDescription}
-							</p>
+							<p className="mt-0.5 text-xs text-zinc-500">{messages.tag.quickPicksDescription}</p>
 						</div>
 						<div className="flex flex-wrap gap-1.5">
 							{featuredTags.map((tag) => {

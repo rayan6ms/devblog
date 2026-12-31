@@ -38,9 +38,7 @@ export default function SecondSection({ posts }: SecondSectionProps) {
 	];
 
 	const sectionFeaturedPostIds = new Set(
-		[posts.recent[0]?.id, posts.popular[0]?.id].filter(
-			(id): id is string => Boolean(id),
-		),
+		[posts.recent[0]?.id, posts.popular[0]?.id].filter((id): id is string => Boolean(id)),
 	);
 	const trendingSectionPosts = posts.trending.filter(
 		(post) => !sectionFeaturedPostIds.has(post.id),
@@ -50,9 +48,7 @@ export default function SecondSection({ posts }: SecondSectionProps) {
 		<section className="grid w-full gap-5 xl:grid-cols-3">
 			{sections.map((section, index) => {
 				const sectionPosts =
-					index === 0 && trendingSectionPosts.length > 0
-						? trendingSectionPosts
-						: section.posts;
+					index === 0 && trendingSectionPosts.length > 0 ? trendingSectionPosts : section.posts;
 				const [featuredPost, ...calloutPosts] = sectionPosts;
 
 				return (
@@ -61,12 +57,8 @@ export default function SecondSection({ posts }: SecondSectionProps) {
 						className="flex h-full w-full flex-col items-stretch gap-4 rounded-2xl border border-zinc-700/50 bg-greyBg/65 p-5"
 					>
 						<div>
-							<h3 className="text-xl font-somerton uppercase text-wheat">
-								{section.title}
-							</h3>
-							<p className="mt-1.5 text-sm leading-6 text-zinc-400">
-								{section.description}
-							</p>
+							<h3 className="text-xl font-somerton uppercase text-wheat">{section.title}</h3>
+							<p className="mt-1.5 text-sm leading-6 text-zinc-400">{section.description}</p>
 						</div>
 
 						{featuredPost ? (
@@ -79,16 +71,14 @@ export default function SecondSection({ posts }: SecondSectionProps) {
 
 						{calloutPosts.length > 0 ? (
 							<div className="flex flex-col gap-4">
-								{calloutPosts
-									.slice(0, 2)
-									.map((post: IPost, postIndex: number) => (
-										<TrendingItem
-											key={`${section.path}-${post.id}`}
-											post={post}
-											section
-											addSeparation={postIndex > 0}
-										/>
-									))}
+								{calloutPosts.slice(0, 2).map((post: IPost, postIndex: number) => (
+									<TrendingItem
+										key={`${section.path}-${post.id}`}
+										post={post}
+										section
+										addSeparation={postIndex > 0}
+									/>
+								))}
 							</div>
 						) : null}
 

@@ -11,8 +11,7 @@ export const Route = createFileRoute("/search")({
 	validateSearch: (search: Record<string, unknown>) => {
 		const q = typeof search.q === "string" ? search.q.trim() : "";
 		const rawPage = Number(search.page ?? 1);
-		const page =
-			Number.isFinite(rawPage) && rawPage > 0 ? Math.floor(rawPage) : 1;
+		const page = Number.isFinite(rawPage) && rawPage > 0 ? Math.floor(rawPage) : 1;
 		return {
 			q,
 			page,
@@ -68,8 +67,7 @@ export const Route = createFileRoute("/search")({
 });
 
 function SearchPage() {
-	const { currentPage, posts, q, totalPages, totalResults } =
-		Route.useLoaderData();
+	const { currentPage, posts, q, totalPages, totalResults } = Route.useLoaderData();
 	return (
 		<SearchPageClient
 			currentPage={currentPage}

@@ -1,10 +1,4 @@
-import {
-	useCallback,
-	useEffect,
-	useLayoutEffect,
-	useRef,
-	useState,
-} from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
 	FaCrosshairs,
 	FaGem,
@@ -39,11 +33,7 @@ import {
 	spawnPickupsAndEnemies,
 	worldToCell,
 } from "./maze";
-import {
-	computeHorizonY,
-	computeProjScale,
-	renderLabyrinthFrame,
-} from "./renderer";
+import { computeHorizonY, computeProjScale, renderLabyrinthFrame } from "./renderer";
 import {
 	BEST_SCORE_KEY,
 	ENEMY_RADIUS,
@@ -270,9 +260,7 @@ function snapshotHud(s: SimState, pointerLocked: boolean): HudSnapshot {
 		magSize: s.magSize,
 		reloading: s.reloading,
 		reloadProgress:
-			s.reloading && s.reloadDuration > 0
-				? clamp(1 - s.reloadTimer / s.reloadDuration, 0, 1)
-				: 0,
+			s.reloading && s.reloadDuration > 0 ? clamp(1 - s.reloadTimer / s.reloadDuration, 0, 1) : 0,
 		shardsCollected,
 		shardsTotal: shards.length,
 		totalShardsRun: s.totalShardsRun,
@@ -292,15 +280,7 @@ export default function LabyrinthExplorer() {
 
 	const initialBest = useRef(loadBestScore());
 	const simRef = useRef<SimState>(
-		createFloorState(
-			1,
-			(Date.now() ^ 0x9e3779b9) >>> 0,
-			0,
-			initialBest.current,
-			0,
-			null,
-			"intro",
-		),
+		createFloorState(1, (Date.now() ^ 0x9e3779b9) >>> 0, 0, initialBest.current, 0, null, "intro"),
 	);
 	const viewportRef = useRef({ width: 640, height: 420, dpr: 1 });
 	const soundRef = useRef(true);
@@ -328,9 +308,7 @@ export default function LabyrinthExplorer() {
 	const [soundOn, setSoundOn] = useState(true);
 	const [sensitivity, setSensitivity] = useState(sensRef.current);
 	const [joyKnob, setJoyKnob] = useState({ x: 0, y: 0, active: false });
-	const [hud, setHud] = useState<HudSnapshot>(() =>
-		snapshotHud(simRef.current, false),
-	);
+	const [hud, setHud] = useState<HudSnapshot>(() => snapshotHud(simRef.current, false));
 
 	const syncHud = useCallback(() => {
 		setHud(snapshotHud(simRef.current, pointerLockedRef.current));
@@ -343,15 +321,7 @@ export default function LabyrinthExplorer() {
 
 	const startNewRun = useCallback(() => {
 		const nextSeed = ((simRef.current.seed * 1_664_525 + 1_013_904_223) ^ Date.now()) >>> 0;
-		simRef.current = createFloorState(
-			1,
-			nextSeed,
-			0,
-			simRef.current.bestScore,
-			0,
-			null,
-			"playing",
-		);
+		simRef.current = createFloorState(1, nextSeed, 0, simRef.current.bestScore, 0, null, "playing");
 		fireHeldRef.current = false;
 		touchMoveRef.current = { x: 0, y: 0 };
 		showBanner(`Floor 1 · ${simRef.current.theme.name}`, 2.0);
@@ -438,13 +408,7 @@ export default function LabyrinthExplorer() {
 		s.muzzleFlash = 1;
 		playShootSound(soundRef.current);
 
-		const wallHit = castRay(
-			s.maze,
-			s.playerX,
-			s.playerY,
-			s.playerAngle,
-			s.playerAngle,
-		);
+		const wallHit = castRay(s.maze, s.playerX, s.playerY, s.playerAngle, s.playerAngle);
 
 		// Check enemy hit along center aim ray
 		let hitEnemy: Enemy | null = null;
@@ -509,13 +473,7 @@ export default function LabyrinthExplorer() {
 					vx: Math.cos(a) * spd,
 					vy: Math.sin(a) * spd,
 					vz: (Math.random() - 0.6) * 2.4,
-					color: killed
-						? i % 2 === 0
-							? "#fb7185"
-							: "#fde047"
-						: isCrit
-							? "#fde047"
-							: "#f8fafc",
+					color: killed ? (i % 2 === 0 ? "#fb7185" : "#fde047") : isCrit ? "#fde047" : "#f8fafc",
 					life: 0.28 + Math.random() * 0.26,
 					maxLife: 0.54,
 					size: killed ? 3.5 : 2.5,
@@ -524,8 +482,7 @@ export default function LabyrinthExplorer() {
 
 			if (killed) {
 				const pts =
-					(hitEnemy.kind === "brute" ? 220 : hitEnemy.kind === "wraith" ? 150 : 110) +
-					s.floor * 15;
+					(hitEnemy.kind === "brute" ? 220 : hitEnemy.kind === "wraith" ? 150 : 110) + s.floor * 15;
 				s.score += pts;
 				if (s.score > s.bestScore) {
 					s.bestScore = s.score;
@@ -664,8 +621,7 @@ export default function LabyrinthExplorer() {
 	// Pointer lock + keyboard listeners
 	useEffect(() => {
 		const onLockChange = () => {
-			pointerLockedRef.current =
-				document.pointerLockElement === canvasRef.current;
+			pointerLockedRef.current = document.pointerLockElement === canvasRef.current;
 			syncHud();
 		};
 
@@ -688,8 +644,7 @@ export default function LabyrinthExplorer() {
 			const target = event.target;
 			if (
 				target instanceof HTMLElement &&
-				(target.isContentEditable ||
-					target.closest("input, textarea, select, button, a"))
+				(target.isContentEditable || target.closest("input, textarea, select, button, a"))
 			) {
 				return;
 			}
@@ -697,15 +652,7 @@ export default function LabyrinthExplorer() {
 			const key = event.key.toLowerCase();
 			keysRef.current.add(code);
 
-			if (
-				[
-					"ArrowUp",
-					"ArrowDown",
-					"ArrowLeft",
-					"ArrowRight",
-					"Space",
-				].includes(code)
-			) {
+			if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(code)) {
 				event.preventDefault();
 			}
 
@@ -879,14 +826,10 @@ export default function LabyrinthExplorer() {
 				(keys.has("KeyW") || keys.has("ArrowUp") ? 1 : 0) -
 				(keys.has("KeyS") || keys.has("ArrowDown") ? 1 : 0) +
 				touchMoveRef.current.y;
-			let strafe =
-				(keys.has("KeyD") ? 1 : 0) -
-				(keys.has("KeyA") ? 1 : 0) +
-				touchMoveRef.current.x;
+			let strafe = (keys.has("KeyD") ? 1 : 0) - (keys.has("KeyA") ? 1 : 0) + touchMoveRef.current.x;
 
 			// Keyboard turn with ArrowLeft / ArrowRight
-			const keyTurn =
-				(keys.has("ArrowRight") ? 1 : 0) - (keys.has("ArrowLeft") ? 1 : 0);
+			const keyTurn = (keys.has("ArrowRight") ? 1 : 0) - (keys.has("ArrowLeft") ? 1 : 0);
 			if (keyTurn !== 0) {
 				s.playerAngle = wrapAngle(s.playerAngle + keyTurn * 2.2 * dt);
 			}
@@ -898,22 +841,14 @@ export default function LabyrinthExplorer() {
 			}
 
 			const sprint = keys.has("ShiftLeft") || keys.has("ShiftRight") ? 1.24 : 1;
-			const moveSpeed =
-				(3.25 + Math.min(0.75, s.totalShardsRun * 0.08)) * sprint;
+			const moveSpeed = (3.25 + Math.min(0.75, s.totalShardsRun * 0.08)) * sprint;
 
 			if (mag > 0.04) {
 				const cosA = Math.cos(s.playerAngle);
 				const sinA = Math.sin(s.playerAngle);
 				const dx = (cosA * fwd - sinA * strafe) * moveSpeed * dt;
 				const dy = (sinA * fwd + cosA * strafe) * moveSpeed * dt;
-				const next = moveWithSlide(
-					s.maze,
-					s.playerX,
-					s.playerY,
-					dx,
-					dy,
-					PLAYER_RADIUS,
-				);
+				const next = moveWithSlide(s.maze, s.playerX, s.playerY, dx, dy, PLAYER_RADIUS);
 				s.playerX = next.x;
 				s.playerY = next.y;
 				s.walkBob += dt * (sprint > 1 ? 12 : 9) * Math.min(1, mag);
@@ -953,9 +888,7 @@ export default function LabyrinthExplorer() {
 						showBanner("All Shards Collected! +400 Bonus", 2.4);
 					} else {
 						showBanner(
-							magUp
-								? "Energy Shard · +12s · Mag Upgraded!"
-								: "Energy Shard · +12s · +1 HP",
+							magUp ? "Energy Shard · +12s · Mag Upgraded!" : "Energy Shard · +12s · +1 HP",
 							1.8,
 						);
 					}
@@ -969,12 +902,7 @@ export default function LabyrinthExplorer() {
 
 			// Update enemies (patrol + BFS chase + telegraphed melee & Wraith plasma bolts!)
 			const playerCell = worldToCell(s.maze, s.playerX, s.playerY);
-			const bfs = computeBfsDistances(
-				s.maze.cells,
-				s.maze.cols,
-				s.maze.rows,
-				playerCell,
-			);
+			const bfs = computeBfsDistances(s.maze.cells, s.maze.cols, s.maze.rows, playerCell);
 
 			for (const enemy of s.enemies) {
 				if (enemy.hp <= 0) continue;
@@ -983,8 +911,7 @@ export default function LabyrinthExplorer() {
 
 				const dToPlayer = dist2D(enemy.x, enemy.y, s.playerX, s.playerY);
 				const seesPlayer =
-					dToPlayer <= 11.5 &&
-					hasLineOfSight(s.maze, enemy.x, enemy.y, s.playerX, s.playerY);
+					dToPlayer <= 11.5 && hasLineOfSight(s.maze, enemy.x, enemy.y, s.playerX, s.playerY);
 
 				if (seesPlayer) {
 					enemy.alert = true;
@@ -1096,8 +1023,7 @@ export default function LabyrinthExplorer() {
 					// Gentle corridor patrol when not alerted
 					if (
 						!enemy.patrolTarget ||
-						dist2D(enemy.x, enemy.y, enemy.patrolTarget.x, enemy.patrolTarget.y) <
-							0.35
+						dist2D(enemy.x, enemy.y, enemy.patrolTarget.x, enemy.patrolTarget.y) < 0.35
 					) {
 						const curCell = worldToCell(s.maze, enemy.x, enemy.y);
 						const cx = curCell % s.maze.cols;
@@ -1111,8 +1037,7 @@ export default function LabyrinthExplorer() {
 						].filter((n) => n.open && n.idx >= 0);
 
 						if (openNeighbors.length > 0) {
-							const pick =
-								openNeighbors[Math.floor(Math.random() * openNeighbors.length)];
+							const pick = openNeighbors[Math.floor(Math.random() * openNeighbors.length)];
 							enemy.patrolTarget = {
 								x: cellCenter(pick.idx % s.maze.cols),
 								y: cellCenter(Math.floor(pick.idx / s.maze.cols)),
@@ -1162,10 +1087,7 @@ export default function LabyrinthExplorer() {
 					});
 				}
 
-				if (
-					proj.life <= 0 ||
-					readGrid(s.maze, Math.floor(proj.x), Math.floor(proj.y)) !== 0
-				) {
+				if (proj.life <= 0 || readGrid(s.maze, Math.floor(proj.x), Math.floor(proj.y)) !== 0) {
 					s.projectiles.splice(i, 1);
 					continue;
 				}
@@ -1299,9 +1221,7 @@ export default function LabyrinthExplorer() {
 	}, [fireShot, showBanner, syncHud]);
 
 	// Canvas pointer handlers (Desktop Pointer Lock OR drag-to-look + click-to-shoot, Mobile touch-look!)
-	const handleCanvasPointerDown = (
-		event: React.PointerEvent<HTMLCanvasElement>,
-	) => {
+	const handleCanvasPointerDown = (event: React.PointerEvent<HTMLCanvasElement>) => {
 		const s = simRef.current;
 		if (s.phase !== "playing") return;
 
@@ -1314,9 +1234,7 @@ export default function LabyrinthExplorer() {
 			}
 			// Try requesting pointer lock on desktop mouse; also allow drag-to-look seamlessly if declined
 			try {
-				const lockPromise = event.currentTarget.requestPointerLock?.() as
-					| Promise<void>
-					| undefined;
+				const lockPromise = event.currentTarget.requestPointerLock?.() as Promise<void> | undefined;
 				if (lockPromise && typeof lockPromise.catch === "function") {
 					void lockPromise.catch(() => {});
 				}
@@ -1345,9 +1263,7 @@ export default function LabyrinthExplorer() {
 		};
 	};
 
-	const handleCanvasPointerMove = (
-		event: React.PointerEvent<HTMLCanvasElement>,
-	) => {
+	const handleCanvasPointerMove = (event: React.PointerEvent<HTMLCanvasElement>) => {
 		const drag = lookDragRef.current;
 		if (!drag.active || drag.pointerId !== event.pointerId) return;
 		if (pointerLockedRef.current) return;
@@ -1362,16 +1278,10 @@ export default function LabyrinthExplorer() {
 		if (s.phase !== "playing") return;
 		const sens = sensRef.current * (event.pointerType === "touch" ? 1.45 : 1.15);
 		s.playerAngle = wrapAngle(s.playerAngle + dx * 0.0046 * sens);
-		s.playerPitch = clamp(
-			s.playerPitch - dy * 0.0028 * sens,
-			-LOOK_PITCH_LIMIT,
-			LOOK_PITCH_LIMIT,
-		);
+		s.playerPitch = clamp(s.playerPitch - dy * 0.0028 * sens, -LOOK_PITCH_LIMIT, LOOK_PITCH_LIMIT);
 	};
 
-	const handleCanvasPointerUp = (
-		event: React.PointerEvent<HTMLCanvasElement>,
-	) => {
+	const handleCanvasPointerUp = (event: React.PointerEvent<HTMLCanvasElement>) => {
 		if (event.pointerType === "mouse") {
 			fireHeldRef.current = false;
 		}
@@ -1445,10 +1355,7 @@ export default function LabyrinthExplorer() {
 	const lowTime = hud.timeLeft <= 15;
 	const lowHp = hud.hp <= 2;
 	const isRunActive = hud.phase !== "intro";
-	const showOverlay =
-		hud.phase === "intro" ||
-		hud.phase === "paused" ||
-		hud.phase === "gameover";
+	const showOverlay = hud.phase === "intro" || hud.phase === "paused" || hud.phase === "gameover";
 
 	const hudBtnClass =
 		"inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-[10px] border border-zinc-800 bg-darkBg text-zinc-200 transition-colors hover:border-zinc-700 hover:bg-greyBg hover:text-wheat focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a99bff] @[640px]:h-9 @[640px]:w-9";
@@ -1529,10 +1436,7 @@ export default function LabyrinthExplorer() {
 							{soundOn ? (
 								<FaVolumeHigh className="h-3.5 w-3.5" aria-hidden="true" />
 							) : (
-								<FaVolumeXmark
-									className="h-3.5 w-3.5 text-zinc-500"
-									aria-hidden="true"
-								/>
+								<FaVolumeXmark className="h-3.5 w-3.5 text-zinc-500" aria-hidden="true" />
 							)}
 						</button>
 
@@ -1545,9 +1449,7 @@ export default function LabyrinthExplorer() {
 										togglePause();
 									}}
 									disabled={hud.phase === "gameover"}
-									aria-label={
-										hud.phase === "paused" ? "Resume game" : "Pause game"
-									}
+									aria-label={hud.phase === "paused" ? "Resume game" : "Pause game"}
 									className={`${hudBtnClass} disabled:opacity-40`}
 								>
 									{hud.phase === "paused" ? (
@@ -1707,11 +1609,7 @@ export default function LabyrinthExplorer() {
 									<span className="font-mono text-zinc-200">WASD</span> move
 								</span>
 								<span className="text-zinc-600">·</span>
-								<span>
-									{hud.pointerLocked
-										? "Mouse aim · Click fire"
-										: "Click to lock aim"}
-								</span>
+								<span>{hud.pointerLocked ? "Mouse aim · Click fire" : "Click to lock aim"}</span>
 								<span className="text-zinc-600">·</span>
 								<span>
 									<span className="font-mono text-zinc-200">R</span> reload
@@ -1743,9 +1641,8 @@ export default function LabyrinthExplorer() {
 							{hud.phase === "intro" ? (
 								<>
 									<p className="mt-2 text-xs leading-relaxed text-zinc-400 [@media(max-height:460px)]:hidden">
-										Collect Energy Shards for permanent upgrades, clear
-										patrolling sentinels, and reach the exit portal before time
-										runs out.
+										Collect Energy Shards for permanent upgrades, clear patrolling sentinels, and
+										reach the exit portal before time runs out.
 									</p>
 									{hud.bestScore > 0 ? (
 										<p className="mt-2 font-mono text-xs tabular-nums text-[#a99bff]">
@@ -1778,9 +1675,7 @@ export default function LabyrinthExplorer() {
 
 							{/* Look sensitivity slider */}
 							<div className="mt-3.5 flex items-center gap-3 rounded-[10px] border border-zinc-800 bg-darkBg px-3 py-1 [@media(max-height:460px)]:mt-2">
-								<span className="shrink-0 text-xs font-medium text-zinc-400">
-									Sensitivity
-								</span>
+								<span className="shrink-0 text-xs font-medium text-zinc-400">Sensitivity</span>
 								<input
 									type="range"
 									aria-label="Look sensitivity"
@@ -1788,9 +1683,7 @@ export default function LabyrinthExplorer() {
 									max={MAX_SENS}
 									step={0.05}
 									value={sensitivity}
-									onChange={(e) =>
-										handleSensitivityChange(Number.parseFloat(e.target.value))
-									}
+									onChange={(e) => handleSensitivityChange(Number.parseFloat(e.target.value))}
 									className="h-11 min-w-0 flex-1 cursor-pointer accent-[#a99bff] @[640px]:h-8"
 								/>
 								<span className="w-10 text-right font-mono text-xs font-semibold tabular-nums text-wheat">
@@ -1828,9 +1721,8 @@ export default function LabyrinthExplorer() {
 
 							<p className="mt-3 text-[11px] leading-snug text-zinc-500 [@media(max-height:460px)]:hidden">
 								<span className="hidden @[1024px]:inline">
-									<span className="font-mono text-zinc-400">WASD</span> move ·
-									Click aim &amp; fire ·{" "}
-									<span className="font-mono text-zinc-400">R</span> reload ·{" "}
+									<span className="font-mono text-zinc-400">WASD</span> move · Click aim &amp; fire
+									· <span className="font-mono text-zinc-400">R</span> reload ·{" "}
 									<span className="font-mono text-zinc-400">Q</span> radar
 								</span>
 								<span className="@[1024px]:hidden">

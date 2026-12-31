@@ -54,9 +54,7 @@ function safeSessionRemove(key: string): void {
 	}
 }
 
-export function getCachedGameComponent(
-	gameId: string,
-): React.ComponentType<any> | null {
+export function getCachedGameComponent(gameId: string): React.ComponentType<any> | null {
 	return loadedGameCache.get(gameId) ?? null;
 }
 
@@ -108,10 +106,7 @@ function clearReloadGuardIfExpired(): void {
 	if (!raw) return;
 	try {
 		const parsed = JSON.parse(raw) as { at?: unknown };
-		if (
-			typeof parsed.at !== "number" ||
-			Date.now() - parsed.at >= RELOAD_COOLDOWN_MS
-		) {
+		if (typeof parsed.at !== "number" || Date.now() - parsed.at >= RELOAD_COOLDOWN_MS) {
 			safeSessionRemove(RELOAD_GUARD_KEY);
 		}
 	} catch {
@@ -287,10 +282,7 @@ function invokeGameImporterOnce(game: LoadableGame): Promise<React.ComponentType
 		.then(() => game.importer())
 		.then((mod) => {
 			const component = mod?.default;
-			if (
-				!component ||
-				(typeof component !== "function" && typeof component !== "object")
-			) {
+			if (!component || (typeof component !== "function" && typeof component !== "object")) {
 				throw new Error(`Invalid game module export for "${game.id}"`);
 			}
 			loadedGameCache.set(game.id, component);
@@ -353,9 +345,7 @@ export async function loadGameModule(
 
 		try {
 			const loaderPromise =
-				attempt === 1
-					? invokeGameImporterOnce(game)
-					: invokeFreshGameImporter(game);
+				attempt === 1 ? invokeGameImporterOnce(game) : invokeFreshGameImporter(game);
 			return await raceWithTimeoutAndAbort(loaderPromise, timeoutMs, signal);
 		} catch (error) {
 			if (isAbortError(error) || signal?.aborted) {
@@ -463,19 +453,14 @@ export async function loadPhaserModule(options?: {
 			}
 
 			if (onlineFailures === 2 && options?.gameId) {
-				const reloaded = await recoverGameFromStaleBuild(
-					options.gameId,
-					signal,
-				);
+				const reloaded = await recoverGameFromStaleBuild(options.gameId, signal);
 				if (reloaded) {
 					return new Promise<never>(() => {});
 				}
 			}
 
 			const delayMs =
-				navigator.onLine === false
-					? 3_000
-					: Math.min(400 * 2 ** Math.min(attempt - 1, 3), 3_500);
+				navigator.onLine === false ? 3_000 : Math.min(400 * 2 ** Math.min(attempt - 1, 3), 3_500);
 			await waitForRetryDelay(delayMs, signal);
 		}
 	}
@@ -511,10 +496,7 @@ export function scheduleIdleGamePreloads(games: LoadableGame[]): () => void {
 	let timerHandle: number | null = null;
 
 	const win = window as Window & {
-		requestIdleCallback?: (
-			cb: () => void,
-			opts?: { timeout?: number },
-		) => number;
+		requestIdleCallback?: (cb: () => void, opts?: { timeout?: number }) => number;
 		cancelIdleCallback?: (id: number) => void;
 	};
 
@@ -540,9 +522,7 @@ export function scheduleIdleGamePreloads(games: LoadableGame[]): () => void {
 		const batch = queue.slice(index, index + 2);
 		index += batch.length;
 
-		void Promise.allSettled(
-			batch.map((game) => invokeGameImporterOnce(game)),
-		).finally(() => {
+		void Promise.allSettled(batch.map((game) => invokeGameImporterOnce(game))).finally(() => {
 			scheduleNext(250);
 		});
 	};

@@ -1,12 +1,5 @@
 import type { IconType } from "react-icons";
-import {
-	FaGithub,
-	FaLinkedin,
-	FaPaperPlane,
-	FaRss,
-	FaTwitter,
-	FaYoutube,
-} from "react-icons/fa6";
+import { FaGithub, FaLinkedin, FaPaperPlane, FaRss, FaTwitter, FaYoutube } from "react-icons/fa6";
 import { useI18n } from "./LocaleProvider";
 import LocalizedLink from "./LocalizedLink";
 
@@ -64,11 +57,7 @@ export default function Footer() {
 								href={item.href}
 								className="transition-colors hover:text-wheat"
 							>
-								{
-									messages.common[
-										item.key as keyof typeof messages.common
-									] as string
-								}
+								{messages.common[item.key as keyof typeof messages.common] as string}
 							</LocalizedLink>
 						))}
 						<a

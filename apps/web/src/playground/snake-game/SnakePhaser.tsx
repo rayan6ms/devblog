@@ -148,12 +148,7 @@ const DIRS = {
 	RIGHT: { x: 1, y: 0 },
 } as const;
 
-const CARDINAL_DIRS: readonly Dir[] = [
-	DIRS.RIGHT,
-	DIRS.LEFT,
-	DIRS.DOWN,
-	DIRS.UP,
-];
+const CARDINAL_DIRS: readonly Dir[] = [DIRS.RIGHT, DIRS.LEFT, DIRS.DOWN, DIRS.UP];
 
 const SNAKE_THEMES: readonly SnakeTheme[] = [
 	{
@@ -486,8 +481,7 @@ function drawCornerRoundedRect(
 	if (tr > 0) context.quadraticCurveTo(x + width, y, x + width, y + tr);
 	else context.lineTo(x + width, y);
 	context.lineTo(x + width, y + height - br);
-	if (br > 0)
-		context.quadraticCurveTo(x + width, y + height, x + width - br, y + height);
+	if (br > 0) context.quadraticCurveTo(x + width, y + height, x + width - br, y + height);
 	else context.lineTo(x + width, y + height);
 	context.lineTo(x + bl, y + height);
 	if (bl > 0) context.quadraticCurveTo(x, y + height, x, y + height - bl);
@@ -649,13 +643,7 @@ function createAppleSprite(cell: number, boardTheme: BoardTheme): HTMLCanvasElem
 			boardTheme.appleBody,
 			boardTheme.appleBody,
 		],
-		[
-			null,
-			boardTheme.appleShadow,
-			boardTheme.appleShadow,
-			boardTheme.appleShadow,
-			null,
-		],
+		[null, boardTheme.appleShadow, boardTheme.appleShadow, boardTheme.appleShadow, null],
 	];
 
 	const rows = art.length;
@@ -780,18 +768,11 @@ function mountSnakeGame(
 	let accumulator = 0;
 	let lastFrameAt = performance.now();
 	const renderScale =
-		typeof window === "undefined"
-			? 1
-			: Math.min(2, Math.max(1, window.devicePixelRatio || 1));
+		typeof window === "undefined" ? 1 : Math.min(2, Math.max(1, window.devicePixelRatio || 1));
 	let activeTheme = themeRef.current;
 	let activeBoardTheme = boardThemeRef.current;
 	let boardLayer = createBoardLayer(boardSize, cellPx, activeBoardTheme);
-	let arrowsLayer = createDirectionHintsLayer(
-		boardSize,
-		cellPx,
-		graph.dirmat,
-		activeBoardTheme,
-	);
+	let arrowsLayer = createDirectionHintsLayer(boardSize, cellPx, graph.dirmat, activeBoardTheme);
 	let appleSprite = createAppleSprite(cellPx, activeBoardTheme);
 
 	function refreshThemeAssets(theme: SnakeTheme) {
@@ -805,10 +786,7 @@ function mountSnakeGame(
 		appleSprite = createAppleSprite(cellPx, theme);
 	}
 
-	function drawPathOverlay(
-		context: CanvasRenderingContext2D,
-		pathIds: readonly number[] | null,
-	) {
+	function drawPathOverlay(context: CanvasRenderingContext2D, pathIds: readonly number[] | null) {
 		if (!arrowsRef.current || overRef.current || winRef.current) return;
 		if (!pathIds || pathIds.length <= 1) return;
 
@@ -846,20 +824,14 @@ function mountSnakeGame(
 		const dir = engine.getDir();
 		const lastIndex = Math.max(1, snakeIds.length - 1);
 		const occupied = new Set(snakeIds);
-		const inBounds = (x: number, y: number) =>
-			x >= 0 && y >= 0 && x < boardSize && y < boardSize;
+		const inBounds = (x: number, y: number) => x >= 0 && y >= 0 && x < boardSize && y < boardSize;
 
 		for (let i = 0; i < snakeIds.length; i++) {
 			const id = snakeIds[i];
 			const x = id % boardSize;
 			const y = (id / boardSize) | 0;
-			const progress =
-				(i / Math.max(lastIndex, SNAKE_COLOR_INTERVALS)) * SNAKE_COLOR_SOFT_END;
-			const segmentColor = mixColor(
-				activeTheme.snakeHead,
-				activeTheme.snakeTail,
-				progress,
-			);
+			const progress = (i / Math.max(lastIndex, SNAKE_COLOR_INTERVALS)) * SNAKE_COLOR_SOFT_END;
+			const segmentColor = mixColor(activeTheme.snakeHead, activeTheme.snakeTail, progress);
 			const inset = bodyGapRef.current ? Math.max(1, Math.floor(cellPx * 0.06)) : 0;
 			const isHead = i === 0;
 			const isTail = i === snakeIds.length - 1;
@@ -876,14 +848,7 @@ function mountSnakeGame(
 			context.fillStyle = colorToCss(segmentColor, i === 0 ? 1 : 0.96);
 
 			if (bodyGapRef.current) {
-				drawRoundedRect(
-					context,
-					drawX,
-					drawY,
-					drawSize,
-					drawSize,
-					segmentRadius,
-				);
+				drawRoundedRect(context, drawX, drawY, drawSize, drawSize, segmentRadius);
 			} else {
 				let cornerRadii = { tl: 0, tr: 0, br: 0, bl: 0 };
 
@@ -895,10 +860,9 @@ function mountSnakeGame(
 						bl: segmentRadius,
 					};
 				} else if (isHead || isTail) {
-					const exposedDir =
-						isHead
-							? dir
-							: (() => {
+					const exposedDir = isHead
+						? dir
+						: (() => {
 								const prev = snakeIds[snakeIds.length - 2] ?? id;
 								const prevX = prev % boardSize;
 								const prevY = (prev / boardSize) | 0;
@@ -932,8 +896,7 @@ function mountSnakeGame(
 						const diagonalX = x + exposedX;
 						const diagonalY = y + exposedY;
 						const diagonalBlocked =
-							inBounds(diagonalX, diagonalY) &&
-							occupied.has(diagonalY * boardSize + diagonalX);
+							inBounds(diagonalX, diagonalY) && occupied.has(diagonalY * boardSize + diagonalX);
 
 						if (!diagonalBlocked) {
 							if (exposedX === -1 && exposedY === -1) {
@@ -962,14 +925,7 @@ function mountSnakeGame(
 						snapToDevicePixels(cellPx, renderScale),
 					);
 				} else {
-					drawCornerRoundedRect(
-						context,
-						drawX,
-						drawY,
-						drawSize,
-						drawSize,
-						cornerRadii,
-					);
+					drawCornerRoundedRect(context, drawX, drawY, drawSize, drawSize, cornerRadii);
 				}
 			}
 
@@ -1080,8 +1036,7 @@ function mountSnakeGame(
 		const target = event.target;
 		if (
 			target instanceof HTMLElement &&
-			(target.isContentEditable ||
-				target.closest("input, textarea, select, button, a"))
+			(target.isContentEditable || target.closest("input, textarea, select, button, a"))
 		) {
 			return;
 		}
@@ -1306,11 +1261,7 @@ function createSnakeEngine({
 		const lastNode = search.heapNodes.pop();
 		const lastScore = search.heapScores.pop();
 
-		if (
-			lastNode === undefined ||
-			lastScore === undefined ||
-			search.heapNodes.length === 0
-		) {
+		if (lastNode === undefined || lastScore === undefined || search.heapNodes.length === 0) {
 			return top;
 		}
 
@@ -1323,10 +1274,7 @@ function createSnakeEngine({
 			if (left >= length) break;
 
 			let child = left;
-			if (
-				right < length &&
-				search.heapScores[right] < search.heapScores[left]
-			) {
+			if (right < length && search.heapScores[right] < search.heapScores[left]) {
 				child = right;
 			}
 
@@ -1445,13 +1393,7 @@ function createSnakeEngine({
 
 	function pathToApple() {
 		if (snakeIds.length === 0 || appleId < 0) return null;
-		return bfsPath(
-			snakeIds[0],
-			appleId,
-			graph.adjAllowed,
-			buildBlocked(true),
-			true,
-		);
+		return bfsPath(snakeIds[0], appleId, graph.adjAllowed, buildBlocked(true), true);
 	}
 
 	function rightOf(direction: Dir): Dir {
@@ -1485,7 +1427,7 @@ function createSnakeEngine({
 
 	function cellId(id: number) {
 		const point = idToPoint(id);
-		return ((point.y >> 1) * cellWidth) + (point.x >> 1);
+		return (point.y >> 1) * cellWidth + (point.x >> 1);
 	}
 
 	function buildCellTreeParents(ids = snakeIds) {
@@ -1531,9 +1473,7 @@ function createSnakeEngine({
 		const heuristic = (id: number) => {
 			const point = idToPoint(id);
 			const goal = idToPoint(goalId);
-			return (
-				(Math.abs(point.x - goal.x) + Math.abs(point.y - goal.y)) * A_STAR_STEP
-			);
+			return (Math.abs(point.x - goal.x) + Math.abs(point.y - goal.y)) * A_STAR_STEP;
 		};
 
 		search.dist[startId] = 0;
@@ -1560,10 +1500,7 @@ function createSnakeEngine({
 
 			for (const candidate of CARDINAL_DIRS) {
 				const nextId = moveId(currentId, candidate);
-				if (
-					nextId === -1 ||
-					!canMoveInCellTree(parents, currentId, nextId, candidate, blocked)
-				) {
+				if (nextId === -1 || !canMoveInCellTree(parents, currentId, nextId, candidate, blocked)) {
 					continue;
 				}
 
@@ -1579,11 +1516,7 @@ function createSnakeEngine({
 
 				let cost =
 					A_STAR_STEP +
-					(toParent
-						? penaltyCfg.parent
-						: toSame
-							? penaltyCfg.same
-							: penaltyCfg.nuovo) +
+					(toParent ? penaltyCfg.parent : toSame ? penaltyCfg.same : penaltyCfg.nuovo) +
 					(toSame
 						? hugsEdge
 							? penaltyCfg.edgeIn
@@ -1625,11 +1558,7 @@ function createSnakeEngine({
 		return { path, dist: search.dist, came: search.came };
 	}
 
-	function firstStepToward(
-		came: Int32Array,
-		startId: number,
-		targetId: number,
-	) {
+	function firstStepToward(came: Int32Array, startId: number, targetId: number) {
 		let current = targetId;
 		let previous = came[current];
 
@@ -1732,19 +1661,11 @@ function createSnakeEngine({
 		}
 		search.scratchGrid[nextId] = 1;
 
-		const futureTailId = willGrow
-			? snakeIds[snakeIds.length - 1]
-			: snakeIds[snakeIds.length - 2];
+		const futureTailId = willGrow ? snakeIds[snakeIds.length - 1] : snakeIds[snakeIds.length - 2];
 
 		search.scratchGrid[futureTailId] = 0;
 
-		const path = bfsPath(
-			nextId,
-			futureTailId,
-			graph.nbr4,
-			search.scratchGrid,
-			false,
-		);
+		const path = bfsPath(nextId, futureTailId, graph.nbr4, search.scratchGrid, false);
 
 		search.scratchGrid[futureTailId] = 1;
 		return path !== null;
@@ -1767,8 +1688,7 @@ function createSnakeEngine({
 			const distanceToApple = applePoint
 				? Math.abs(nextPoint.x - applePoint.x) + Math.abs(nextPoint.y - applePoint.y)
 				: 0;
-			const turnPenalty =
-				candidate.x === dir.x && candidate.y === dir.y ? 0 : 0.25;
+			const turnPenalty = candidate.x === dir.x && candidate.y === dir.y ? 0 : 0.25;
 
 			safeMoves.push({
 				dir: candidate,
@@ -1779,8 +1699,7 @@ function createSnakeEngine({
 		if (
 			preferredDir &&
 			safeMoves.some(
-				(candidate) =>
-					candidate.dir.x === preferredDir.x && candidate.dir.y === preferredDir.y,
+				(candidate) => candidate.dir.x === preferredDir.x && candidate.dir.y === preferredDir.y,
 			)
 		) {
 			return preferredDir;
@@ -1897,10 +1816,8 @@ function createSnakeEngine({
 		reseed();
 		resetFreeCells();
 
-		const x =
-			Math.floor(rng.next() * Math.max(4, boardSize - 10)) + 3;
-		const y =
-			Math.floor(rng.next() * Math.max(4, boardSize - 10)) + 3;
+		const x = Math.floor(rng.next() * Math.max(4, boardSize - 10)) + 3;
+		const y = Math.floor(rng.next() * Math.max(4, boardSize - 10)) + 3;
 		const headId = y * boardSize + x;
 
 		snakeIds = [headId];
@@ -2045,9 +1962,7 @@ export default function SnakePhaser({
 	const [status, setStatus] = useState<LoadStatus>("loading");
 	const [score, setScore] = useState(0);
 	const [steps, setSteps] = useState(0);
-	const [speed, setSpeed] = useState(
-		Math.min(SPEED_MAX, Math.max(SPEED_MIN, initialSpeed)),
-	);
+	const [speed, setSpeed] = useState(Math.min(SPEED_MAX, Math.max(SPEED_MIN, initialSpeed)));
 	const [paused, setPaused] = useState(false);
 	const [gameOver, setGameOver] = useState(false);
 	const [win, setWin] = useState(false);
@@ -2059,9 +1974,7 @@ export default function SnakePhaser({
 	const [theme, setTheme] = useState<SnakeTheme>(SNAKE_THEMES[0]);
 	const [stageSize, setStageSize] = useState({ width: 0, height: 0 });
 	const [mobileOptionsOpen, setMobileOptionsOpen] = useState(false);
-	useRegisterPlaygroundDismiss(mobileOptionsOpen, () =>
-		setMobileOptionsOpen(false),
-	);
+	useRegisterPlaygroundDismiss(mobileOptionsOpen, () => setMobileOptionsOpen(false));
 
 	const speedRef = useRef(speed);
 	const pausedRef = useRef(paused);
@@ -2088,10 +2001,7 @@ export default function SnakePhaser({
 		safeBoardWidth > 0 && safeBoardHeight > 0
 			? Math.max(120, Math.floor(Math.min(safeBoardWidth, safeBoardHeight)))
 			: 0;
-	const internalCellPx = Math.max(
-		18,
-		Math.min(cellPx, Math.floor(640 / boardDimension)),
-	);
+	const internalCellPx = Math.max(18, Math.min(cellPx, Math.floor(640 / boardDimension)));
 	const length = score + 1;
 	const snakeSwatch = `linear-gradient(135deg, ${colorToCss(theme.snakeHead)}, ${colorToCss(theme.snakeTail)})`;
 	const togglePause = () => {
@@ -2162,9 +2072,7 @@ export default function SnakePhaser({
 				height: Math.max(0, Math.floor(node.clientHeight || rect.height)),
 			};
 			setStageSize((current) =>
-				current.width === next.width && current.height === next.height
-					? current
-					: next,
+				current.width === next.width && current.height === next.height ? current : next,
 			);
 		};
 
@@ -2570,9 +2478,7 @@ export default function SnakePhaser({
 							</span>
 							<span
 								className={`rounded-md px-1.5 py-0.5 text-[11px] font-semibold ${
-									autoPlay
-										? "bg-purpleContrast/25 text-[#c8c0ff]"
-										: "bg-greyBg text-zinc-400"
+									autoPlay ? "bg-purpleContrast/25 text-[#c8c0ff]" : "bg-greyBg text-zinc-400"
 								}`}
 							>
 								{autoPlay ? "On" : "Off"}
@@ -2638,9 +2544,7 @@ export default function SnakePhaser({
 
 						<div>
 							<div className="flex items-baseline justify-between gap-2">
-								<span className="text-xs font-medium text-zinc-300">
-									Board size
-								</span>
+								<span className="text-xs font-medium text-zinc-300">Board size</span>
 								<span className="font-mono text-xs font-semibold tabular-nums text-wheat">
 									{boardDimension} × {boardDimension}
 								</span>
@@ -2713,9 +2617,7 @@ export default function SnakePhaser({
 								}}
 							>
 								<span>Path hints</span>
-								<span className="font-mono text-[11px]">
-									{showArrows ? "On" : "Off"}
-								</span>
+								<span className="font-mono text-[11px]">{showArrows ? "On" : "Off"}</span>
 							</button>
 							<button
 								type="button"
@@ -2731,9 +2633,7 @@ export default function SnakePhaser({
 								}}
 							>
 								<span>Body gap</span>
-								<span className="font-mono text-[11px]">
-									{showBodyGap ? "On" : "Off"}
-								</span>
+								<span className="font-mono text-[11px]">{showBodyGap ? "On" : "Off"}</span>
 							</button>
 						</div>
 					</div>
@@ -2794,10 +2694,7 @@ export default function SnakePhaser({
 								>
 									{gameOver ? (
 										<>
-											<FaArrowRotateRight
-												className="h-3.5 w-3.5"
-												aria-hidden="true"
-											/>
+											<FaArrowRotateRight className="h-3.5 w-3.5" aria-hidden="true" />
 											<span>Play Again</span>
 										</>
 									) : (

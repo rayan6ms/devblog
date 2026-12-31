@@ -1,10 +1,4 @@
-import {
-	useCallback,
-	useEffect,
-	useLayoutEffect,
-	useRef,
-	useState,
-} from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
 	FaChevronDown,
 	FaChevronUp,
@@ -114,9 +108,7 @@ export default function TankShooter({ className = "" }: { className?: string }) 
 	});
 	const lastAimAngleRef = useRef(0);
 
-	const [hud, setHud] = useState<HudSnapshot>(() =>
-		engineRef.current!.getHudSnapshot(),
-	);
+	const [hud, setHud] = useState<HudSnapshot>(() => engineRef.current!.getHudSnapshot());
 	const [nameDraft, setNameDraft] = useState("Hunter");
 	const [selectedTeam, setSelectedTeam] = useState<TeamId>(0);
 	const [statsExpanded, setStatsExpanded] = useState(false);
@@ -243,8 +235,7 @@ export default function TankShooter({ className = "" }: { className?: string }) 
 			const target = event.target;
 			if (
 				target instanceof HTMLElement &&
-				(target.isContentEditable ||
-					target.closest("input, textarea, select, button, a"))
+				(target.isContentEditable || target.closest("input, textarea, select, button, a"))
 			) {
 				return;
 			}
@@ -255,11 +246,7 @@ export default function TankShooter({ className = "" }: { className?: string }) 
 			const key = event.key.toLowerCase();
 			keysRef.current.add(code);
 
-			if (
-				["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(
-					code,
-				)
-			) {
+			if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(code)) {
 				event.preventDefault();
 			}
 
@@ -403,15 +390,7 @@ export default function TankShooter({ className = "" }: { className?: string }) 
 			};
 
 			eng.step(rawDt, input);
-			renderTankArena(
-				ctx,
-				eng,
-				vp.width,
-				vp.height,
-				vp.dpr,
-				lStick,
-				rStick,
-			);
+			renderTankArena(ctx, eng, vp.width, vp.height, vp.dpr, lStick, rStick);
 
 			if (now - lastHudPush > 110) {
 				lastHudPush = now;
@@ -478,17 +457,11 @@ export default function TankShooter({ className = "" }: { className?: string }) 
 	const handlePointerMove = (event: React.PointerEvent<HTMLCanvasElement>) => {
 		const pos = toLocal(event);
 		if (event.pointerType === "touch") {
-			if (
-				leftStickRef.current.active &&
-				leftStickRef.current.pointerId === event.pointerId
-			) {
+			if (leftStickRef.current.active && leftStickRef.current.pointerId === event.pointerId) {
 				leftStickRef.current.curX = pos.x;
 				leftStickRef.current.curY = pos.y;
 			}
-			if (
-				rightStickRef.current.active &&
-				rightStickRef.current.pointerId === event.pointerId
-			) {
+			if (rightStickRef.current.active && rightStickRef.current.pointerId === event.pointerId) {
 				rightStickRef.current.curX = pos.x;
 				rightStickRef.current.curY = pos.y;
 			}
@@ -599,9 +572,7 @@ export default function TankShooter({ className = "" }: { className?: string }) 
 								) : (
 									<div className="rounded-xl border border-zinc-800 bg-lessDarkBg/94 p-2.5 shadow-xl backdrop-blur-sm">
 										<div className="mb-2 flex items-center justify-between gap-2">
-											<span className="text-xs font-semibold text-wheat">
-												Class Upgrades
-											</span>
+											<span className="text-xs font-semibold text-wheat">Class Upgrades</span>
 											<button
 												type="button"
 												onClick={() => setUpgradesHidden(true)}
@@ -621,11 +592,7 @@ export default function TankShooter({ className = "" }: { className?: string }) 
 														onClick={() => handleUpgrade(clsId)}
 														className="group flex cursor-pointer flex-col items-center justify-center rounded-[10px] border border-zinc-800 bg-darkBg p-2 transition-colors hover:border-[#a99bff]/70 hover:bg-greyBg active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a99bff]"
 													>
-														<TankPreviewBadge
-															classId={clsId}
-															team={hud.playerTeam}
-															size={44}
-														/>
+														<TankPreviewBadge classId={clsId} team={hud.playerTeam} size={44} />
 														<span className="mt-1 truncate text-[11px] font-semibold leading-tight text-wheat">
 															{def.name}
 														</span>
@@ -679,11 +646,7 @@ export default function TankShooter({ className = "" }: { className?: string }) 
 								<FaTrophy className="h-3 w-3 text-[#a99bff]" aria-hidden="true" />
 							</div>
 							{hud.leaderboard.slice(0, 6).map((row) => {
-								const pct = clamp(
-									(row.score / Math.max(1, topLeaderScore)) * 100,
-									10,
-									100,
-								);
+								const pct = clamp((row.score / Math.max(1, topLeaderScore)) * 100, 10, 100);
 								return (
 									<div
 										key={row.id}
@@ -697,9 +660,7 @@ export default function TankShooter({ className = "" }: { className?: string }) 
 											}}
 										/>
 										<div className="absolute inset-0 flex items-center justify-between px-2 text-[11px] font-semibold leading-none text-white [text-shadow:0_1px_2px_rgba(0,0,0,0.85)]">
-											<span className="truncate">
-												{row.isPlayer ? `${row.name} ★` : row.name}
-											</span>
+											<span className="truncate">{row.isPlayer ? `${row.name} ★` : row.name}</span>
 											<span className="ml-1 shrink-0 font-mono text-[10px] tabular-nums">
 												{formatScore(row.score)}
 											</span>
@@ -755,10 +716,7 @@ export default function TankShooter({ className = "" }: { className?: string }) 
 													key={seg}
 													className="h-full flex-1 rounded-[3px]"
 													style={{
-														backgroundColor:
-															seg < val
-																? meta.color
-																: "rgba(255,255,255,0.06)",
+														backgroundColor: seg < val ? meta.color : "rgba(255,255,255,0.06)",
 													}}
 												/>
 											))}
@@ -794,9 +752,7 @@ export default function TankShooter({ className = "" }: { className?: string }) 
 							}`}
 						>
 							<FaPlus className="h-3 w-3" aria-hidden="true" />
-							<span>
-								Stats{hud.statPoints > 0 ? ` (${hud.statPoints})` : ""}
-							</span>
+							<span>Stats{hud.statPoints > 0 ? ` (${hud.statPoints})` : ""}</span>
 						</button>
 					</div>
 				) : null}
@@ -806,9 +762,7 @@ export default function TankShooter({ className = "" }: { className?: string }) 
 					<div className="pointer-events-none absolute inset-x-0 bottom-[max(0.625rem,env(safe-area-inset-bottom))] z-10 flex justify-center pl-[104px] pr-[92px] @[420px]:pl-[112px] @[420px]:pr-[104px] @[680px]:px-64">
 						<div className="flex w-full max-w-[200px] flex-col gap-1.5 rounded-xl border border-zinc-800 bg-lessDarkBg/92 px-3 py-2 shadow-lg backdrop-blur-sm @[460px]:max-w-xs @[680px]:max-w-sm">
 							<div className="flex items-baseline justify-between gap-2 text-xs">
-								<span className="truncate font-semibold text-wheat">
-									{hud.playerName}
-								</span>
+								<span className="truncate font-semibold text-wheat">{hud.playerName}</span>
 								<span className="shrink-0 font-mono text-[11px] tabular-nums text-zinc-300">
 									Score {formatScore(hud.score)}
 								</span>
@@ -834,11 +788,7 @@ export default function TankShooter({ className = "" }: { className?: string }) 
 						<div className="flex max-h-full w-full max-w-sm flex-col overflow-y-auto rounded-2xl border border-zinc-800 bg-lessDarkBg/96 p-5 text-center shadow-2xl shadow-black/70 [@media(max-height:460px)]:max-w-md [@media(max-height:460px)]:p-3.5">
 							<div className="mx-auto mb-2 flex h-14 w-14 items-center justify-center rounded-xl border border-zinc-800 bg-darkBg [@media(max-height:460px)]:hidden">
 								<TankPreviewBadge
-									classId={
-										hud.phase === "dead" && hud.death
-											? hud.death.classId
-											: "twin"
-									}
+									classId={hud.phase === "dead" && hud.death ? hud.death.classId : "twin"}
 									team={selectedTeam}
 									size={48}
 								/>
@@ -852,12 +802,8 @@ export default function TankShooter({ className = "" }: { className?: string }) 
 								<>
 									<p className="mt-1 text-xs text-zinc-400">
 										Destroyed by{" "}
-										<span className="font-semibold text-wheat">
-											{hud.death.killerName}
-										</span>
-										{hud.death.killerClass
-											? ` (${TANK_CLASSES[hud.death.killerClass].name})`
-											: ""}
+										<span className="font-semibold text-wheat">{hud.death.killerName}</span>
+										{hud.death.killerClass ? ` (${TANK_CLASSES[hud.death.killerClass].name})` : ""}
 									</p>
 
 									<div className="mt-3 grid grid-cols-4 gap-1.5 text-center [@media(max-height:460px)]:mt-2">
@@ -889,8 +835,7 @@ export default function TankShooter({ className = "" }: { className?: string }) 
 								</>
 							) : (
 								<p className="mt-1.5 text-xs leading-relaxed text-zinc-400 [@media(max-height:460px)]:hidden">
-									Blast shapes and rival tanks to level up, upgrade stats, and
-									evolve your class.
+									Blast shapes and rival tanks to level up, upgrade stats, and evolve your class.
 								</p>
 							)}
 
@@ -946,16 +891,13 @@ export default function TankShooter({ className = "" }: { className?: string }) 
 								) : (
 									<FaPlay className="h-3.5 w-3.5" aria-hidden="true" />
 								)}
-								<span>
-									{hud.phase === "dead" ? "Respawn" : "Enter Arena"}
-								</span>
+								<span>{hud.phase === "dead" ? "Respawn" : "Enter Arena"}</span>
 							</button>
 
 							<p className="mt-3 text-[11px] leading-snug text-zinc-500 [@media(max-height:460px)]:hidden">
 								<span className="hidden @[760px]:inline">
-									<span className="font-mono text-zinc-400">WASD</span> move ·
-									Mouse aim &amp; fire ·{" "}
-									<span className="font-mono text-zinc-400">E</span> auto ·{" "}
+									<span className="font-mono text-zinc-400">WASD</span> move · Mouse aim &amp; fire
+									· <span className="font-mono text-zinc-400">E</span> auto ·{" "}
 									<span className="font-mono text-zinc-400">1–8</span> stats
 								</span>
 								<span className="@[760px]:hidden">

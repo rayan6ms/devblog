@@ -50,9 +50,7 @@ export default function CommentSection({
 				return;
 			}
 			setSubmitError(
-				err instanceof Error && err.message !== "FAILED"
-					? err.message
-					: messages.profile.loadError,
+				err instanceof Error && err.message !== "FAILED" ? err.message : messages.profile.loadError,
 			);
 		},
 	});
@@ -125,9 +123,7 @@ export default function CommentSection({
 									className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none"
 								/>
 							) : null}
-							<span>
-								{isSubmitting ? messages.post.submitting : messages.post.comment}
-							</span>
+							<span>{isSubmitting ? messages.post.submitting : messages.post.comment}</span>
 						</button>
 					</div>
 				</div>

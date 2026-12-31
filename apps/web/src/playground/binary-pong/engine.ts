@@ -120,10 +120,7 @@ function spawnBall(
 	angle?: number,
 ): Ball {
 	const a =
-		angle ??
-		(team === 0
-			? (Math.random() - 0.5) * 1.15
-			: Math.PI + (Math.random() - 0.5) * 1.15);
+		angle ?? (team === 0 ? (Math.random() - 0.5) * 1.15 : Math.PI + (Math.random() - 0.5) * 1.15);
 	const ball: Ball = {
 		id: world.nextEntityId++,
 		team,
@@ -169,10 +166,7 @@ export function createWorld(): BinaryPongWorld {
 	return world;
 }
 
-export function resetRound(
-	world: BinaryPongWorld,
-	resetSeries: boolean,
-): void {
+export function resetRound(world: BinaryPongWorld, resetSeries: boolean): void {
 	if (resetSeries) {
 		world.round = 1;
 		world.wins = [0, 0];
@@ -311,11 +305,7 @@ function spawnBorderOrb(world: BinaryPongWorld): void {
 }
 
 /** Optional playful interaction: tapping/clicking the board drops a power orb at that spot */
-export function dropOrbAt(
-	world: BinaryPongWorld,
-	gridX: number,
-	gridY: number,
-): void {
+export function dropOrbAt(world: BinaryPongWorld, gridX: number, gridY: number): void {
 	if (world.phase !== "playing") return;
 	const x = clamp(gridX, 1.5, GRID_SIZE - 1.5);
 	const y = clamp(gridY, 1.5, GRID_SIZE - 1.5);
@@ -344,11 +334,7 @@ function applyBlast(
 	const centerCol = Math.floor(cx);
 	const centerRow = Math.floor(cy);
 	const span = Math.ceil(radius);
-	for (
-		let r = Math.max(0, centerRow - span);
-		r <= Math.min(GRID_SIZE - 1, centerRow + span);
-		r++
-	) {
+	for (let r = Math.max(0, centerRow - span); r <= Math.min(GRID_SIZE - 1, centerRow + span); r++) {
 		for (
 			let c = Math.max(0, centerCol - span);
 			c <= Math.min(GRID_SIZE - 1, centerCol + span);
@@ -376,11 +362,7 @@ function applyBlast(
 	emitWave(world, cx, cy, team, radius + 1.4, 0.45, true);
 }
 
-function activatePower(
-	world: BinaryPongWorld,
-	ball: Ball,
-	orb: PowerOrb,
-): void {
+function activatePower(world: BinaryPongWorld, ball: Ball, orb: PowerOrb): void {
 	ball.pop = 1;
 	if (orb.kind === "split") {
 		if (teamBallCount(world, ball.team) < MAX_BALLS_PER_TEAM) {
@@ -445,9 +427,7 @@ function advanceBall(world: BinaryPongWorld, ball: Ball, dt: number): void {
 	// Escalating pace: balls build run-up kinetic energy over friendly territory,
 	// while a cornered side slows slightly instead of hyper-bouncing
 	const share = world.counts[ball.team] / TOTAL_CELLS;
-	const odLevel = world.suddenDeath
-		? Math.min(2.2, (world.elapsed - SUDDEN_DEATH_TIME) / 10)
-		: 0;
+	const odLevel = world.suddenDeath ? Math.min(2.2, (world.elapsed - SUDDEN_DEATH_TIME) / 10) : 0;
 	const territoryTempo = (share - 0.5) * (18 + odLevel * 8);
 	const timeRamp = Math.min(5.2, world.elapsed * 0.17);
 	const sdBoost = world.suddenDeath ? 3.2 + odLevel * 0.9 : 0;
@@ -466,11 +446,8 @@ function advanceBall(world: BinaryPongWorld, ball: Ball, dt: number): void {
 	// Build kinetic run-up charge proportional to distance traveled before hitting enemy tiles;
 	// during Overdrive, whoever holds a territory edge charges noticeably faster to close out the round!
 	const leadChargeBonus =
-		world.suddenDeath && share > 0.53
-			? (share - 0.53) * (0.35 + odLevel * 0.25)
-			: 0;
-	const chargeRate =
-		(world.suddenDeath ? 0.09 + odLevel * 0.03 : 0.06) + leadChargeBonus;
+		world.suddenDeath && share > 0.53 ? (share - 0.53) * (0.35 + odLevel * 0.25) : 0;
+	const chargeRate = (world.suddenDeath ? 0.09 + odLevel * 0.03 : 0.06) + leadChargeBonus;
 	ball.charge = Math.min(1, ball.charge + dist * chargeRate);
 
 	const subSteps = Math.max(1, Math.ceil(dist / 0.22));
@@ -562,9 +539,7 @@ function advanceBall(world: BinaryPongWorld, ball: Ball, dt: number): void {
 			ball.charge = 0;
 
 			if (impactCharge >= 0.58) {
-				const cleaveR = world.suddenDeath
-					? 2.25 + odLevel * 0.72
-					: 1.75;
+				const cleaveR = world.suddenDeath ? 2.25 + odLevel * 0.72 : 1.75;
 				applyBlast(world, hitCol + 0.5, hitRow + 0.5, ball.team, cleaveR);
 				if (world.suddenDeath && impactCharge >= 0.82 && ball.pierceLeft === 0) {
 					ball.pierceLeft = 1;
@@ -736,9 +711,7 @@ export function stepWorld(
 		world.orbCooldown -= step;
 		if (world.orbCooldown <= 0) {
 			spawnBorderOrb(world);
-			world.orbCooldown = world.suddenDeath
-				? 1.9 + Math.random() * 1.1
-				: 3.1 + Math.random() * 1.8;
+			world.orbCooldown = world.suddenDeath ? 1.9 + Math.random() * 1.1 : 3.1 + Math.random() * 1.8;
 		}
 
 		// Clean up isolated 1-tile specks periodically

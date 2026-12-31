@@ -61,12 +61,7 @@ export class SpatialHash {
 		}
 	}
 
-	query(
-		x: number,
-		y: number,
-		radius: number,
-		visit: (index: number) => boolean | void,
-	): void {
+	query(x: number, y: number, radius: number, visit: (index: number) => boolean | void): void {
 		const inv = 1 / this.cellSize;
 		const minCX = Math.max(0, Math.min(this.cols - 1, Math.floor((x - radius) * inv)));
 		const maxCX = Math.max(0, Math.min(this.cols - 1, Math.floor((x + radius) * inv)));

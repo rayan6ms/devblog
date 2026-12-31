@@ -1,11 +1,6 @@
 import { castRay, readGrid } from "./maze";
 import { getLabyrinthAtlas } from "./sprites";
-import {
-	TEX_MASK,
-	TEX_SIZE,
-	type TextureBuffer,
-	getThemeTextures,
-} from "./textures";
+import { TEX_MASK, TEX_SIZE, type TextureBuffer, getThemeTextures } from "./textures";
 import {
 	type Enemy,
 	FOV,
@@ -125,11 +120,7 @@ function getFramebuffer(width: number, height: number): FramebufferCache {
 }
 
 export function computeHorizonY(height: number, pitch: number): number {
-	return clamp(
-		height * 0.5 + pitch * height * 0.34,
-		height * 0.22,
-		height * 0.78,
-	);
+	return clamp(height * 0.5 + pitch * height * 0.34, height * 0.22, height * 0.78);
 }
 
 function visibleClipRange(
@@ -152,23 +143,11 @@ function visibleClipRange(
 		}
 	}
 	if (visStart === -1) return null;
-	return [
-		Math.max(0, visStart * scaleX),
-		Math.min(width, (visEnd + 1) * scaleX),
-	];
+	return [Math.max(0, visStart * scaleX), Math.min(width, (visEnd + 1) * scaleX)];
 }
 
 function collectDynamicLights(input: RenderInput): DynamicLight[] {
-	const {
-		maze,
-		theme,
-		playerX,
-		playerY,
-		playerAngle,
-		projectiles,
-		muzzleFlash,
-		clock,
-	} = input;
+	const { maze, theme, playerX, playerY, playerAngle, projectiles, muzzleFlash, clock } = input;
 	const lights: DynamicLight[] = [];
 
 	// 1. Muzzle flash illuminates nearby walls, floor, and ceiling in real time!
@@ -273,13 +252,10 @@ function computeWeaponPose(input: RenderInput) {
 		: clamp(Math.min(width, height) / 128, 3.0, 5.2);
 	const bobX = Math.sin(walkBob) * 7.5 * (scale / 3.8);
 	const bobY = Math.abs(Math.cos(walkBob)) * 6.5 * (scale / 3.8);
-	const reloadDip = reloading
-		? Math.sin(reloadProgress * Math.PI) * 58 * (scale / 3.8)
-		: 0;
+	const reloadDip = reloading ? Math.sin(reloadProgress * Math.PI) * 58 * (scale / 3.8) : 0;
 	const kickX = recoil * 6 * (scale / 3.8);
 	const kickY = recoil * 20 * (scale / 3.8);
-	const rot =
-		-recoil * 0.055 + (reloading ? 0.22 * Math.sin(reloadProgress * Math.PI) : 0);
+	const rot = -recoil * 0.055 + (reloading ? 0.22 * Math.sin(reloadProgress * Math.PI) : 0);
 
 	// Classic Doom/Hexen lower center-right placement (centered enough on mobile to sit between thumbstick & fire button!)
 	const drawW = sprite.width * scale;
@@ -388,21 +364,9 @@ function drawWeaponAndCrosshair(
 	);
 
 	// 3. Live crystalline energy charge strip embedded along top barrel spine!
-	const ammoRatio = reloading
-		? reloadProgress
-		: magSize > 0
-			? ammo / magSize
-			: 0;
-	const stripColor = reloading
-		? "#fbbf24"
-		: ammoRatio <= 0.25
-			? "#fb7185"
-			: "#56ccf2";
-	const coreColor = reloading
-		? "#fef3c7"
-		: ammoRatio <= 0.25
-			? "#ffe4e6"
-			: "#e0f2fe";
+	const ammoRatio = reloading ? reloadProgress : magSize > 0 ? ammo / magSize : 0;
+	const stripColor = reloading ? "#fbbf24" : ammoRatio <= 0.25 ? "#fb7185" : "#56ccf2";
+	const coreColor = reloading ? "#fef3c7" : ammoRatio <= 0.25 ? "#ffe4e6" : "#e0f2fe";
 
 	if (ammoRatio > 0.01) {
 		// Foreshortened barrel spine channel runs from local (32.4, 30.0) -> (26.8, 13.0)
@@ -467,11 +431,7 @@ function drawWeaponAndCrosshair(
 		const len = hitMarker.kind === "kill" ? 9 : 7;
 		ctx.globalAlpha = a;
 		ctx.strokeStyle =
-			hitMarker.kind === "kill"
-				? "#f43f5e"
-				: hitMarker.kind === "crit"
-					? "#fde047"
-					: "#ffffff";
+			hitMarker.kind === "kill" ? "#f43f5e" : hitMarker.kind === "crit" ? "#fde047" : "#ffffff";
 		ctx.lineWidth = hitMarker.kind === "kill" ? 2.6 : 2;
 		ctx.beginPath();
 		for (const [sx, sy] of [
@@ -491,13 +451,7 @@ function drawWeaponAndCrosshair(
 		ctx.strokeStyle = "#fbbf24";
 		ctx.lineWidth = 2;
 		ctx.beginPath();
-		ctx.arc(
-			cx,
-			cy,
-			16,
-			-Math.PI * 0.5,
-			-Math.PI * 0.5 + reloadProgress * TAU,
-		);
+		ctx.arc(cx, cy, 16, -Math.PI * 0.5, -Math.PI * 0.5 + reloadProgress * TAU);
 		ctx.stroke();
 	}
 	ctx.restore();
@@ -521,11 +475,7 @@ function drawMinimap(input: RenderInput): void {
 	} = input;
 
 	const maxSize = width < 420 ? 92 : height < 340 ? 88 : 132;
-	const tilePx = clamp(
-		Math.floor(maxSize / Math.max(maze.mapWidth, maze.mapHeight)),
-		3,
-		6,
-	);
+	const tilePx = clamp(Math.floor(maxSize / Math.max(maze.mapWidth, maze.mapHeight)), 3, 6);
 	const mapW = maze.mapWidth * tilePx;
 	const mapH = maze.mapHeight * tilePx;
 	const pad = 8;
@@ -644,13 +594,7 @@ function drawMinimap(input: RenderInput): void {
 		ctx.strokeStyle = "rgba(86, 204, 242, 0.72)";
 		ctx.lineWidth = 1.6;
 		ctx.beginPath();
-		ctx.arc(
-			ox + playerX * tilePx,
-			oy + playerY * tilePx,
-			radarPulse * tilePx,
-			0,
-			TAU,
-		);
+		ctx.arc(ox + playerX * tilePx, oy + playerY * tilePx, radarPulse * tilePx, 0, TAU);
 		ctx.stroke();
 		ctx.restore();
 	}
@@ -662,11 +606,7 @@ function drawMinimap(input: RenderInput): void {
 		const ex = ox + enemy.x * tilePx;
 		const ey = oy + enemy.y * tilePx;
 		ctx.fillStyle =
-			enemy.kind === "wraith"
-				? "#e879f9"
-				: enemy.kind === "brute"
-					? "#fb923c"
-					: "#f43f5e";
+			enemy.kind === "wraith" ? "#e879f9" : enemy.kind === "brute" ? "#fb923c" : "#f43f5e";
 		ctx.beginPath();
 		ctx.arc(ex, ey, Math.max(2.1, tilePx * 0.46), 0, TAU);
 		ctx.fill();
@@ -813,8 +753,8 @@ export function renderLabyrinthFrame(input: RenderInput): void {
 		const fogMulG = fogG * fog;
 		const fogMulB = fogB * fog;
 
-		const stepX = (rowDist * (rayDirX1 - rayDirX0)) * invFbW;
-		const stepY = (rowDist * (rayDirY1 - rayDirY0)) * invFbW;
+		const stepX = rowDist * (rayDirX1 - rayDirX0) * invFbW;
+		const stepY = rowDist * (rayDirY1 - rayDirY0) * invFbW;
 		let wx = playerX + rowDist * rayDirX0;
 		let wy = playerY + rowDist * rayDirY0;
 
@@ -837,7 +777,7 @@ export function renderLabyrinthFrame(input: RenderInput): void {
 					const ldy = wy - lt.y;
 					const d2 = ldx * ldx + ldy * ldy;
 					if (d2 < lt.radiusSq) {
-						const att = (1 - d2 * lt.invRadiusSq);
+						const att = 1 - d2 * lt.invRadiusSq;
 						const w = att * att * lt.intensity * (isFloor ? 0.82 : 0.45);
 						lr += (lt.r / 255) * w;
 						lg += (lt.g / 255) * w;
@@ -865,7 +805,7 @@ export function renderLabyrinthFrame(input: RenderInput): void {
 	const sconceTex = textures.sconceFrames[sconceFrame];
 
 	for (let x = 0; x < fbW; x += 1) {
-		const camX = ((x + 0.5) * invFbW) * 2 - 1;
+		const camX = (x + 0.5) * invFbW * 2 - 1;
 		const rayAngle = playerAngle + Math.atan(camX * tanHalfFov);
 		const hit = castRay(maze, playerX, playerY, rayAngle, playerAngle);
 		zBuffer[x] = hit.perpDist;
@@ -975,9 +915,7 @@ export function renderLabyrinthFrame(input: RenderInput): void {
 		const wallH = projScale / perpDist;
 		const sy = horizon - wallH * 0.5 + wallH * decal.heightRatio;
 
-		const viewCos = Math.abs(
-			decal.side === 0 ? Math.cos(angleToDecal) : Math.sin(angleToDecal),
-		);
+		const viewCos = Math.abs(decal.side === 0 ? Math.cos(angleToDecal) : Math.sin(angleToDecal));
 		const radiusY = clamp(wallH * 0.032, 1.8, 14);
 		const radiusX = Math.max(1.1, radiusY * clamp(viewCos, 0.22, 1));
 
@@ -1072,15 +1010,7 @@ export function renderLabyrinthFrame(input: RenderInput): void {
 						g.addColorStop(1, "rgba(52, 211, 153, 0)");
 						ctx.fillStyle = g;
 						ctx.beginPath();
-						ctx.ellipse(
-							sx,
-							baseY - drawH * 0.02,
-							drawW * 0.68,
-							drawH * 0.12,
-							0,
-							0,
-							TAU,
-						);
+						ctx.ellipse(sx, baseY - drawH * 0.02, drawW * 0.68, drawH * 0.12, 0, 0, TAU);
 						ctx.fill();
 
 						ctx.imageSmoothingEnabled = false;
@@ -1097,8 +1027,7 @@ export function renderLabyrinthFrame(input: RenderInput): void {
 						const moteSz = Math.max(2, Math.round(drawH * 0.026));
 						for (let m = 0; m < 4; m += 1) {
 							const phase = (clock * 0.7 + m * 0.27) % 1;
-							const mx =
-								sx + Math.sin(clock * 3.5 + m * 2.1) * drawW * 0.22;
+							const mx = sx + Math.sin(clock * 3.5 + m * 2.1) * drawW * 0.22;
 							const my = baseY - drawH * (0.14 + phase * 0.66);
 							ctx.globalAlpha = (1 - phase) * 0.85;
 							ctx.fillRect(Math.round(mx), Math.round(my), moteSz, moteSz);
@@ -1124,9 +1053,7 @@ export function renderLabyrinthFrame(input: RenderInput): void {
 		const sx = width * 0.5 + Math.tan(rel) * projPlane;
 		const unitH = projScale / perpDist;
 		const sprite =
-			pickup.kind === "medkit"
-				? atlas.medkit
-				: atlas.shard[Math.floor(clock * 4 + pickup.id) % 2];
+			pickup.kind === "medkit" ? atlas.medkit : atlas.shard[Math.floor(clock * 4 + pickup.id) % 2];
 		const drawH = unitH * (pickup.kind === "medkit" ? 0.36 : 0.42);
 		const drawW = drawH * (sprite.width / sprite.height);
 		const baseY = horizon + unitH * 0.5;
@@ -1186,14 +1113,8 @@ export function renderLabyrinthFrame(input: RenderInput): void {
 		const sx = width * 0.5 + Math.tan(rel) * projPlane;
 		const unitH = projScale / perpDist;
 		const set =
-			enemy.kind === "brute"
-				? atlas.brute
-				: enemy.kind === "wraith"
-					? atlas.wraith
-					: atlas.stalker;
-		const drawH =
-			unitH *
-			(enemy.kind === "brute" ? 0.94 : enemy.kind === "wraith" ? 0.8 : 0.86);
+			enemy.kind === "brute" ? atlas.brute : enemy.kind === "wraith" ? atlas.wraith : atlas.stalker;
+		const drawH = unitH * (enemy.kind === "brute" ? 0.94 : enemy.kind === "wraith" ? 0.8 : 0.86);
 		const drawW = drawH * (set.width / set.height);
 		const baseY = horizon + unitH * 0.5;
 		const hover =
@@ -1231,15 +1152,7 @@ export function renderLabyrinthFrame(input: RenderInput): void {
 				// Ground contact shadow anchoring enemy onto flagstones
 				ctx.fillStyle = "rgba(4, 6, 10, 0.56)";
 				ctx.beginPath();
-				ctx.ellipse(
-					sx,
-					baseY - unitH * 0.02,
-					drawW * 0.42,
-					unitH * 0.065,
-					0,
-					0,
-					TAU,
-				);
+				ctx.ellipse(sx, baseY - unitH * 0.02, drawW * 0.42, unitH * 0.065, 0, 0, TAU);
 				ctx.fill();
 
 				// Subtle telegraph warning aura when enemy winds up an attack
@@ -1282,12 +1195,7 @@ export function renderLabyrinthFrame(input: RenderInput): void {
 					ctx.fillStyle = "#2b1d28";
 					ctx.fillRect(barX, barY, barW, barH);
 					ctx.fillStyle = "#e0465c";
-					ctx.fillRect(
-						barX,
-						barY,
-						Math.max(1, Math.round(barW * (enemy.hp / enemy.maxHp))),
-						barH,
-					);
+					ctx.fillRect(barX, barY, Math.max(1, Math.round(barW * (enemy.hp / enemy.maxHp))), barH);
 				}
 				ctx.restore();
 			},
@@ -1344,14 +1252,7 @@ export function renderLabyrinthFrame(input: RenderInput): void {
 
 	sprites.sort((a, b) => b.perpDist - a.perpDist);
 	for (const sp of sprites) {
-		const clip = visibleClipRange(
-			zBuffer,
-			scaleX,
-			sp.left,
-			sp.right,
-			sp.perpDist,
-			width,
-		);
+		const clip = visibleClipRange(zBuffer, scaleX, sp.left, sp.right, sp.perpDist, width);
 		if (!clip) continue;
 		sp.draw(clip[0], clip[1]);
 	}
@@ -1466,10 +1367,7 @@ export function renderLabyrinthFrame(input: RenderInput): void {
 			Math.max(width, height) * 0.7,
 		);
 		hurtVig.addColorStop(0, "rgba(239, 68, 68, 0)");
-		hurtVig.addColorStop(
-			1,
-			`rgba(205, 32, 48, ${(hurtFlash * 0.5).toFixed(3)})`,
-		);
+		hurtVig.addColorStop(1, `rgba(205, 32, 48, ${(hurtFlash * 0.5).toFixed(3)})`);
 		ctx.fillStyle = hurtVig;
 		ctx.fillRect(0, 0, width, height);
 	}

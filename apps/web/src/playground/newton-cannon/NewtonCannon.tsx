@@ -1,11 +1,4 @@
-import {
-	useCallback,
-	useEffect,
-	useLayoutEffect,
-	useMemo,
-	useRef,
-	useState,
-} from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
 	FaBackward,
 	FaCheck,
@@ -142,14 +135,7 @@ type CameraState = {
 };
 
 const TIME_SCALES: readonly TimeScale[] = [1, 2, 4, 8];
-const PROBE_COLORS = [
-	"#38bdf8",
-	"#fbbf24",
-	"#c084fc",
-	"#34d399",
-	"#fb7185",
-	"#f97316",
-];
+const PROBE_COLORS = ["#38bdf8", "#fbbf24", "#c084fc", "#34d399", "#fb7185", "#f97316"];
 const MAX_PROBES = 12;
 const MAX_TRAIL_POINTS = 640;
 const MIN_ZOOM = 0.14;
@@ -198,11 +184,7 @@ function presetCameraTarget(
 	const minDim = Math.max(180, Math.min(width, height));
 	if (preset === "follow" && latestProbe) {
 		const distFromEarth = Math.hypot(latestProbe.pos.x, latestProbe.pos.y);
-		const desiredZoom = clamp(
-			minDim / Math.max(440, distFromEarth * 1.25),
-			0.26,
-			1.2,
-		);
+		const desiredZoom = clamp(minDim / Math.max(440, distFromEarth * 1.25), 0.26, 1.2);
 		return {
 			x: latestProbe.pos.x,
 			y: latestProbe.pos.y,
@@ -252,10 +234,7 @@ function trajectoryBadge(pred: PredictionResult): {
 			};
 		case "escape":
 			return {
-				label:
-					pred.closestMoonDist < MOON_SOI_RADIUS
-						? "Slingshot Escape"
-						: "Escape Trajectory",
+				label: pred.closestMoonDist < MOON_SOI_RADIUS ? "Slingshot Escape" : "Escape Trajectory",
 				tone: "border-rose-400/50 bg-rose-500/20 text-rose-200",
 				stroke: "#fb7185",
 			};
@@ -303,9 +282,7 @@ export default function NewtonCannon() {
 	const [toast, setToast] = useState<string | null>(null);
 	const [probeCount, setProbeCount] = useState(0);
 	const [activeInMoonSoi, setActiveInMoonSoi] = useState(false);
-	const [activePredKind, setActivePredKind] = useState<PredictionResult | null>(
-		null,
-	);
+	const [activePredKind, setActivePredKind] = useState<PredictionResult | null>(null);
 	const [thrustUi, setThrustUi] = useState<-1 | 0 | 1>(0);
 	const [unlockedIds, setUnlockedIds] = useState<DiscoveryId[]>([]);
 	const [moonPhaseTick, setMoonPhaseTick] = useState(-10 * (Math.PI / 180));
@@ -408,14 +385,7 @@ export default function NewtonCannon() {
 	}, []);
 
 	const prediction = useMemo<PredictionResult>(
-		() =>
-			predictTrajectory(
-				speedPct,
-				aimDeg,
-				moonPhaseTick,
-				moonMode,
-				atmosphere,
-			),
+		() => predictTrajectory(speedPct, aimDeg, moonPhaseTick, moonMode, atmosphere),
 		[speedPct, aimDeg, moonPhaseTick, moonMode, atmosphere],
 	);
 	const predictionRef = useRef(prediction);
@@ -426,26 +396,23 @@ export default function NewtonCannon() {
 		setThrustUi(dir);
 	}, []);
 
-	const snapCamera = useCallback(
-		(nextMode: CameraPreset, overrideMoonMode?: MoonMode) => {
-			setCameraMode(nextMode);
-			const vp = viewportRef.current;
-			const probes = simRef.current.probes;
-			const latest = probes.length > 0 ? probes[probes.length - 1] : null;
-			const target = presetCameraTarget(
-				nextMode,
-				vp.width,
-				vp.height,
-				overrideMoonMode ?? settingsRef.current.moonMode,
-				latest,
-			);
-			camRef.current.targetX = target.x;
-			camRef.current.targetY = target.y;
-			camRef.current.targetZoom = target.zoom;
-			camRef.current.manual = false;
-		},
-		[],
-	);
+	const snapCamera = useCallback((nextMode: CameraPreset, overrideMoonMode?: MoonMode) => {
+		setCameraMode(nextMode);
+		const vp = viewportRef.current;
+		const probes = simRef.current.probes;
+		const latest = probes.length > 0 ? probes[probes.length - 1] : null;
+		const target = presetCameraTarget(
+			nextMode,
+			vp.width,
+			vp.height,
+			overrideMoonMode ?? settingsRef.current.moonMode,
+			latest,
+		);
+		camRef.current.targetX = target.x;
+		camRef.current.targetY = target.y;
+		camRef.current.targetZoom = target.zoom;
+		camRef.current.manual = false;
+	}, []);
 
 	const zoomBy = useCallback((factor: number, screenAnchor?: Vec2) => {
 		const cam = camRef.current;
@@ -536,10 +503,7 @@ export default function NewtonCannon() {
 		if (cfg.paused) {
 			setPaused(false);
 		}
-		playLaunchSound(
-			cfg.soundOn,
-			(cfg.speedPct - MIN_SPEED_PCT) / (MAX_SPEED_PCT - MIN_SPEED_PCT),
-		);
+		playLaunchSound(cfg.soundOn, (cfg.speedPct - MIN_SPEED_PCT) / (MAX_SPEED_PCT - MIN_SPEED_PCT));
 	}, []);
 
 	const clearProbes = useCallback(() => {
@@ -569,9 +533,7 @@ export default function NewtonCannon() {
 				const targetRad = (preset.moonPhaseDeg * Math.PI) / 180;
 				const sim = simRef.current;
 				sim.moonTheta0 =
-					nextMoonMode === "orbit"
-						? targetRad - MOON_OMEGA * sim.simTime
-						: targetRad;
+					nextMoonMode === "orbit" ? targetRad - MOON_OMEGA * sim.simTime : targetRad;
 				setMoonPhaseTick(targetRad);
 			}
 			snapCamera(preset.camera, nextMoonMode);
@@ -661,16 +623,10 @@ export default function NewtonCannon() {
 		const onKeyDown = (event: KeyboardEvent) => {
 			const target = event.target;
 			if (target instanceof HTMLElement) {
-				if (
-					target.isContentEditable ||
-					target.closest("input, textarea, select")
-				) {
+				if (target.isContentEditable || target.closest("input, textarea, select")) {
 					return;
 				}
-				if (
-					(event.code === "Space" || event.code === "Enter") &&
-					target.closest("button, a")
-				) {
+				if ((event.code === "Space" || event.code === "Enter") && target.closest("button, a")) {
 					return;
 				}
 			}
@@ -709,15 +665,9 @@ export default function NewtonCannon() {
 
 		const onKeyUp = (event: KeyboardEvent) => {
 			const key = event.key.toLowerCase();
-			if (
-				(key === "a" || event.key === "ArrowLeft") &&
-				thrustRef.current === -1
-			) {
+			if ((key === "a" || event.key === "ArrowLeft") && thrustRef.current === -1) {
 				setThrustDir(0);
-			} else if (
-				(key === "d" || event.key === "ArrowRight") &&
-				thrustRef.current === 1
-			) {
+			} else if ((key === "d" || event.key === "ArrowRight") && thrustRef.current === 1) {
 				setThrustDir(0);
 			}
 		};
@@ -903,8 +853,7 @@ export default function NewtonCannon() {
 				}
 
 				// Atmospheric glow & reentry sparks
-				probe.inAtmo =
-					cfg.atmosphere && rE < EARTH_RADIUS + ATMOSPHERE_HEIGHT;
+				probe.inAtmo = cfg.atmosphere && rE < EARTH_RADIUS + ATMOSPHERE_HEIGHT;
 				if (probe.inAtmo && Math.random() < 0.25) {
 					sim.sparks.push({
 						pos: { x: probe.pos.x, y: probe.pos.y },
@@ -944,10 +893,7 @@ export default function NewtonCannon() {
 				if (rE > ESCAPE_BOUNDARY * 1.35) {
 					const speed2 = probe.vel.x ** 2 + probe.vel.y ** 2;
 					const energy = 0.5 * speed2 - EARTH_MU / rE;
-					if (
-						energy > 0 &&
-						probe.pos.x * probe.vel.x + probe.pos.y * probe.vel.y > 0
-					) {
+					if (energy > 0 && probe.pos.x * probe.vel.x + probe.pos.y * probe.vel.y > 0) {
 						if (!probe.escaped) {
 							probe.escaped = true;
 							if (probe.visitedMoon && probe.launchSpeedPct < 140) {
@@ -1031,10 +977,7 @@ export default function NewtonCannon() {
 
 			// Fixed-step RK4 physics
 			if (!cfg.paused) {
-				sim.accumulator = Math.min(
-					0.16,
-					sim.accumulator + rawDt * cfg.timeScale,
-				);
+				sim.accumulator = Math.min(0.16, sim.accumulator + rawDt * cfg.timeScale);
 				while (sim.accumulator >= FIXED_DT) {
 					stepPhysics(FIXED_DT);
 					sim.accumulator -= FIXED_DT;
@@ -1042,23 +985,14 @@ export default function NewtonCannon() {
 			}
 
 			// Sync Moon angle to prediction state ~6x/sec when Moon is orbiting
-			if (
-				cfg.moonMode === "orbit" &&
-				!cfg.paused &&
-				now - sim.lastTickSyncAt > 160
-			) {
+			if (cfg.moonMode === "orbit" && !cfg.paused && now - sim.lastTickSyncAt > 160) {
 				sim.lastTickSyncAt = now;
-				const currentMoonAngle = moonAngleAt(
-					sim.moonTheta0,
-					cfg.moonMode,
-					sim.simTime,
-				);
+				const currentMoonAngle = moonAngleAt(sim.moonTheta0, cfg.moonMode, sim.simTime);
 				setMoonPhaseTick(currentMoonAngle);
 			}
 
 			// Recompute live future trajectory for latest active probe (faster while thrusting!)
-			const latestProbe =
-				sim.probes.length > 0 ? sim.probes[sim.probes.length - 1] : null;
+			const latestProbe = sim.probes.length > 0 ? sim.probes[sim.probes.length - 1] : null;
 			if (latestProbe) {
 				const predInterval = thrustRef.current !== 0 ? 40 : 120;
 				if (now - sim.lastProbePredAt > predInterval) {
@@ -1083,13 +1017,7 @@ export default function NewtonCannon() {
 
 			// Update follow camera target smoothly
 			if (cfg.cameraMode === "follow" && !cam.manual && latestProbe) {
-				const target = presetCameraTarget(
-					"follow",
-					vp.width,
-					vp.height,
-					cfg.moonMode,
-					latestProbe,
-				);
+				const target = presetCameraTarget("follow", vp.width, vp.height, cfg.moonMode, latestProbe);
 				cam.targetX = target.x;
 				cam.targetY = target.y;
 				cam.targetZoom = target.zoom;
@@ -1122,14 +1050,9 @@ export default function NewtonCannon() {
 			// Twinkling starfield with gentle parallax
 			const stars = starsRef.current ?? [];
 			for (const star of stars) {
-				const sx =
-					(((star.u * vp.width - cam.x * 0.04) % vp.width) + vp.width) %
-					vp.width;
-				const sy =
-					(((star.v * vp.height - cam.y * 0.04) % vp.height) + vp.height) %
-					vp.height;
-				const twinkle =
-					0.55 + 0.45 * Math.sin(sim.animClock * star.speed + star.phase);
+				const sx = (((star.u * vp.width - cam.x * 0.04) % vp.width) + vp.width) % vp.width;
+				const sy = (((star.v * vp.height - cam.y * 0.04) % vp.height) + vp.height) % vp.height;
+				const twinkle = 0.55 + 0.45 * Math.sin(sim.animClock * star.speed + star.phase);
 				ctx.globalAlpha = star.a * twinkle;
 				ctx.fillStyle = star.tint;
 				ctx.beginPath();
@@ -1277,11 +1200,7 @@ export default function NewtonCannon() {
 					ctx.fillStyle = "#e9d5ff";
 					ctx.font = "600 10px ui-monospace, SFMono-Regular, monospace";
 					ctx.textAlign = "center";
-					ctx.fillText(
-						`Moon +${pred.closestMoonTime.toFixed(0)}s`,
-						gm.x,
-						gm.y - gmR - 7,
-					);
+					ctx.fillText(`Moon +${pred.closestMoonTime.toFixed(0)}s`, gm.x, gm.y - gmR - 7);
 					ctx.restore();
 				}
 			}
@@ -1315,14 +1234,7 @@ export default function NewtonCannon() {
 
 				// Translucent Sphere of Influence + inner gravity contour
 				ctx.save();
-				const soiGrad = ctx.createRadialGradient(
-					ms.x,
-					ms.y,
-					mR,
-					ms.x,
-					ms.y,
-					soiR,
-				);
+				const soiGrad = ctx.createRadialGradient(ms.x, ms.y, mR, ms.x, ms.y, soiR);
 				soiGrad.addColorStop(0, "rgba(167, 139, 250, 0.14)");
 				soiGrad.addColorStop(1, "rgba(167, 139, 250, 0)");
 				ctx.fillStyle = soiGrad;
@@ -1382,9 +1294,7 @@ export default function NewtonCannon() {
 			);
 			atmoGrad.addColorStop(
 				0,
-				cfg.atmosphere
-					? "rgba(56, 189, 248, 0.48)"
-					: "rgba(56, 189, 248, 0.28)",
+				cfg.atmosphere ? "rgba(56, 189, 248, 0.48)" : "rgba(56, 189, 248, 0.28)",
 			);
 			atmoGrad.addColorStop(0.55, "rgba(56, 189, 248, 0.11)");
 			atmoGrad.addColorStop(1, "rgba(56, 189, 248, 0)");
@@ -1508,24 +1418,13 @@ export default function NewtonCannon() {
 
 			ctx.save();
 			// Sunlit west alpine slope following Earth's curvature at the base
-			const leftSlopeGrad = ctx.createLinearGradient(
-				mBaseL.x,
-				mSummitL.y,
-				mBaseMid.x,
-				mBaseL.y,
-			);
+			const leftSlopeGrad = ctx.createLinearGradient(mBaseL.x, mSummitL.y, mBaseMid.x, mBaseL.y);
 			leftSlopeGrad.addColorStop(0, "#cbd5e1");
 			leftSlopeGrad.addColorStop(0.5, "#64748b");
 			leftSlopeGrad.addColorStop(1, "#334155");
 			ctx.fillStyle = leftSlopeGrad;
 			ctx.beginPath();
-			ctx.arc(
-				earthCenter.x,
-				earthCenter.y,
-				baseArcR * z,
-				arcLeftAngle,
-				arcMidAngle,
-			);
+			ctx.arc(earthCenter.x, earthCenter.y, baseArcR * z, arcLeftAngle, arcMidAngle);
 			ctx.lineTo(mSummitR.x, mSummitR.y);
 			ctx.lineTo(mSummitL.x, mSummitL.y);
 			ctx.lineTo(mSpurL.x, mSpurL.y);
@@ -1533,23 +1432,12 @@ export default function NewtonCannon() {
 			ctx.fill();
 
 			// Shadowed east crag face following Earth's curvature at the base
-			const rightSlopeGrad = ctx.createLinearGradient(
-				mSummitR.x,
-				mSummitR.y,
-				mBaseR.x,
-				mBaseR.y,
-			);
+			const rightSlopeGrad = ctx.createLinearGradient(mSummitR.x, mSummitR.y, mBaseR.x, mBaseR.y);
 			rightSlopeGrad.addColorStop(0, "#334155");
 			rightSlopeGrad.addColorStop(1, "#0f172a");
 			ctx.fillStyle = rightSlopeGrad;
 			ctx.beginPath();
-			ctx.arc(
-				earthCenter.x,
-				earthCenter.y,
-				baseArcR * z,
-				arcMidAngle,
-				arcRightAngle,
-			);
+			ctx.arc(earthCenter.x, earthCenter.y, baseArcR * z, arcMidAngle, arcRightAngle);
 			ctx.lineTo(mSpurR.x, mSpurR.y);
 			ctx.lineTo(mSummitR.x, mSummitR.y);
 			ctx.lineTo(mSummitL.x, mSummitL.y);
@@ -1688,13 +1576,7 @@ export default function NewtonCannon() {
 			ctx.shadowColor = chargeColor;
 			ctx.shadowBlur = 7;
 			ctx.beginPath();
-			ctx.roundRect(
-				chargeX,
-				-muzzleHalfH * 0.62,
-				chargeW,
-				muzzleHalfH * 1.24,
-				2,
-			);
+			ctx.roundRect(chargeX, -muzzleHalfH * 0.62, chargeW, muzzleHalfH * 1.24, 2);
 			ctx.fill();
 			ctx.restore();
 
@@ -1702,14 +1584,7 @@ export default function NewtonCannon() {
 			if (sim.muzzleFlash > 0.04) {
 				const fLen = (14 + sim.muzzleFlash * 18) * cannonScale;
 				const fRad = (5 + sim.muzzleFlash * 7) * cannonScale;
-				const fGrad = ctx.createRadialGradient(
-					bx1 + fLen * 0.25,
-					0,
-					1,
-					bx1 + fLen * 0.35,
-					0,
-					fLen,
-				);
+				const fGrad = ctx.createRadialGradient(bx1 + fLen * 0.25, 0, 1, bx1 + fLen * 0.35, 0, fLen);
 				fGrad.addColorStop(0, `rgba(255, 255, 255, ${sim.muzzleFlash})`);
 				fGrad.addColorStop(0.35, `rgba(253, 224, 71, ${sim.muzzleFlash * 0.9})`);
 				fGrad.addColorStop(1, "rgba(251, 146, 60, 0)");
@@ -1753,9 +1628,7 @@ export default function NewtonCannon() {
 			// Sleek concentric aim vector reticle (touch/mouse drag handle)
 			const handleLen = Math.max(
 				40,
-				(48 +
-					((cfg.speedPct - MIN_SPEED_PCT) / (MAX_SPEED_PCT - MIN_SPEED_PCT)) *
-						54) *
+				(48 + ((cfg.speedPct - MIN_SPEED_PCT) / (MAX_SPEED_PCT - MIN_SPEED_PCT)) * 54) *
 					Math.max(0.55, Math.min(1.15, cam.zoom)),
 			);
 			const muzzleScreen = {
@@ -1828,9 +1701,7 @@ export default function NewtonCannon() {
 				const glow = ctx.createRadialGradient(ps.x, ps.y, 1, ps.x, ps.y, glowR);
 				glow.addColorStop(
 					0,
-					probe.inAtmo
-						? "#fb923c"
-						: speedToColor(Math.hypot(probe.vel.x, probe.vel.y)),
+					probe.inAtmo ? "#fb923c" : speedToColor(Math.hypot(probe.vel.x, probe.vel.y)),
 				);
 				glow.addColorStop(1, "rgba(0,0,0,0)");
 				ctx.fillStyle = glow;
@@ -1840,24 +1711,16 @@ export default function NewtonCannon() {
 
 				// Active thruster burn plume on latest probe
 				if (isLatest && thrustRef.current !== 0) {
-					const rvx = probe.inMoonSoi
-						? probe.vel.x - currentMoonVel.x
-						: probe.vel.x;
-					const rvy = probe.inMoonSoi
-						? probe.vel.y - currentMoonVel.y
-						: probe.vel.y;
-					const burnAngle =
-						Math.atan2(rvy, rvx) + (thrustRef.current > 0 ? Math.PI : 0);
+					const rvx = probe.inMoonSoi ? probe.vel.x - currentMoonVel.x : probe.vel.x;
+					const rvy = probe.inMoonSoi ? probe.vel.y - currentMoonVel.y : probe.vel.y;
+					const burnAngle = Math.atan2(rvy, rvx) + (thrustRef.current > 0 ? Math.PI : 0);
 					ctx.save();
 					ctx.translate(ps.x, ps.y);
 					ctx.rotate(burnAngle);
 					const flameLen = 11 + Math.sin(sim.animClock * 45) * 3.5;
 					const flameGrad = ctx.createLinearGradient(0, 0, flameLen, 0);
 					flameGrad.addColorStop(0, "#ffffff");
-					flameGrad.addColorStop(
-						0.45,
-						thrustRef.current > 0 ? "#38bdf8" : "#fb923c",
-					);
+					flameGrad.addColorStop(0.45, thrustRef.current > 0 ? "#38bdf8" : "#fb923c");
 					flameGrad.addColorStop(1, "rgba(251, 146, 60, 0)");
 					ctx.fillStyle = flameGrad;
 					ctx.beginPath();
@@ -1897,16 +1760,9 @@ export default function NewtonCannon() {
 			// Offscreen Moon indicator arrow
 			if (currentMoonPos) {
 				const ms = screenOf(currentMoonPos, cam, vp);
-				const outOfView =
-					ms.x < 16 ||
-					ms.x > vp.width - 16 ||
-					ms.y < 16 ||
-					ms.y > vp.height - 16;
+				const outOfView = ms.x < 16 || ms.x > vp.width - 16 || ms.y < 16 || ms.y > vp.height - 16;
 				if (outOfView) {
-					const angle = Math.atan2(
-						ms.y - vp.height * 0.5,
-						ms.x - vp.width * 0.5,
-					);
+					const angle = Math.atan2(ms.y - vp.height * 0.5, ms.x - vp.width * 0.5);
 					const edgeX = clamp(
 						vp.width * 0.5 + Math.cos(angle) * (vp.width * 0.44),
 						28,
@@ -1939,9 +1795,7 @@ export default function NewtonCannon() {
 	}, [setThrustDir, showToast, unlockDiscovery]);
 
 	// Interactive pointer handlers: aim reticle, Moon drag, 1-finger pan, 2-finger pinch zoom
-	const toScreenLocal = (
-		event: React.PointerEvent<HTMLCanvasElement>,
-	): Vec2 => {
+	const toScreenLocal = (event: React.PointerEvent<HTMLCanvasElement>): Vec2 => {
 		const rect = event.currentTarget.getBoundingClientRect();
 		return { x: event.clientX - rect.left, y: event.clientY - rect.top };
 	};
@@ -1981,10 +1835,7 @@ export default function NewtonCannon() {
 				y: (pts[0].y + pts[1].y) * 0.5,
 			};
 			g.mode = "pinch";
-			g.pinchStartDist = Math.max(
-				10,
-				Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y),
-			);
+			g.pinchStartDist = Math.max(10, Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y));
 			g.pinchStartZoom = camRef.current.zoom;
 			g.pinchWorldMid = toWorldFromScreen(mid);
 			camRef.current.manual = true;
@@ -2001,24 +1852,15 @@ export default function NewtonCannon() {
 			const aimRad = aimRadFromDeg(cfg.aimDeg);
 			const handleLen = Math.max(
 				40,
-				(48 +
-					((cfg.speedPct - MIN_SPEED_PCT) /
-						(MAX_SPEED_PCT - MIN_SPEED_PCT)) *
-						54) *
+				(48 + ((cfg.speedPct - MIN_SPEED_PCT) / (MAX_SPEED_PCT - MIN_SPEED_PCT)) * 54) *
 					Math.max(0.55, Math.min(1.15, cam.zoom)),
 			);
 			const handleScreen = {
 				x: peakScreen.x + Math.cos(aimRad) * handleLen,
 				y: peakScreen.y + Math.sin(aimRad) * handleLen,
 			};
-			const distToHandle = Math.hypot(
-				local.x - handleScreen.x,
-				local.y - handleScreen.y,
-			);
-			const distToCannon = Math.hypot(
-				local.x - peakScreen.x,
-				local.y - peakScreen.y,
-			);
+			const distToHandle = Math.hypot(local.x - handleScreen.x, local.y - handleScreen.y);
+			const distToCannon = Math.hypot(local.x - peakScreen.x, local.y - peakScreen.y);
 
 			if (distToHandle <= 30 || distToCannon <= 28) {
 				g.mode = "aim";
@@ -2026,17 +1868,11 @@ export default function NewtonCannon() {
 				return;
 			}
 
-			const moonPos = moonPosAt(
-				simRef.current.moonTheta0,
-				cfg.moonMode,
-				simRef.current.simTime,
-			);
+			const moonPos = moonPosAt(simRef.current.moonTheta0, cfg.moonMode, simRef.current.simTime);
 			if (moonPos) {
 				const moonScreen = toScreenFromWorld(moonPos);
 				const moonHitR = Math.max(28, MOON_RADIUS * cam.zoom + 14);
-				if (
-					Math.hypot(local.x - moonScreen.x, local.y - moonScreen.y) <= moonHitR
-				) {
+				if (Math.hypot(local.x - moonScreen.x, local.y - moonScreen.y) <= moonHitR) {
 					g.mode = "moon";
 					setActivePreset(null);
 					return;
@@ -2055,26 +1891,17 @@ export default function NewtonCannon() {
 
 		if (g.mode === "pinch" && g.pointers.size >= 2) {
 			const pts = Array.from(g.pointers.values());
-			const curDist = Math.max(
-				10,
-				Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y),
-			);
+			const curDist = Math.max(10, Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y));
 			const mid = {
 				x: (pts[0].x + pts[1].x) * 0.5,
 				y: (pts[0].y + pts[1].y) * 0.5,
 			};
-			const nextZoom = clamp(
-				g.pinchStartZoom * (curDist / g.pinchStartDist),
-				MIN_ZOOM,
-				MAX_ZOOM,
-			);
+			const nextZoom = clamp(g.pinchStartZoom * (curDist / g.pinchStartDist), MIN_ZOOM, MAX_ZOOM);
 			const vp = viewportRef.current;
 			camRef.current.targetZoom = nextZoom;
 			camRef.current.zoom = nextZoom;
-			camRef.current.targetX =
-				g.pinchWorldMid.x - (mid.x - vp.width * 0.5) / nextZoom;
-			camRef.current.targetY =
-				g.pinchWorldMid.y - (mid.y - vp.height * 0.5) / nextZoom;
+			camRef.current.targetX = g.pinchWorldMid.x - (mid.x - vp.width * 0.5) / nextZoom;
+			camRef.current.targetY = g.pinchWorldMid.y - (mid.y - vp.height * 0.5) / nextZoom;
 			camRef.current.x = camRef.current.targetX;
 			camRef.current.y = camRef.current.targetY;
 			return;
@@ -2088,22 +1915,12 @@ export default function NewtonCannon() {
 			const dy = local.y - peakScreen.y;
 			const distPx = Math.hypot(dx, dy);
 			if (distPx > 8) {
-				const deg = clamp(
-					(-Math.atan2(dy, dx) * 180) / Math.PI,
-					MIN_AIM_DEG,
-					MAX_AIM_DEG,
-				);
+				const deg = clamp((-Math.atan2(dy, dx) * 180) / Math.PI, MIN_AIM_DEG, MAX_AIM_DEG);
 				setAimDeg(Math.round(deg));
 				const zoomScale = Math.max(0.55, Math.min(1.15, camRef.current.zoom));
-				const normPower = clamp(
-					(distPx - 38 * zoomScale) / (76 * zoomScale),
-					0,
-					1,
-				);
+				const normPower = clamp((distPx - 38 * zoomScale) / (76 * zoomScale), 0, 1);
 				const nextSpeed =
-					Math.round(
-						(MIN_SPEED_PCT + normPower * (MAX_SPEED_PCT - MIN_SPEED_PCT)) * 2,
-					) / 2;
+					Math.round((MIN_SPEED_PCT + normPower * (MAX_SPEED_PCT - MIN_SPEED_PCT)) * 2) / 2;
 				setSpeedPct(clamp(nextSpeed, MIN_SPEED_PCT, MAX_SPEED_PCT));
 			}
 			return;
@@ -2114,9 +1931,7 @@ export default function NewtonCannon() {
 			const angle = Math.atan2(world.y, world.x);
 			const sim = simRef.current;
 			sim.moonTheta0 =
-				settingsRef.current.moonMode === "orbit"
-					? angle - MOON_OMEGA * sim.simTime
-					: angle;
+				settingsRef.current.moonMode === "orbit" ? angle - MOON_OMEGA * sim.simTime : angle;
 			setMoonPhaseTick(angle);
 			return;
 		}
@@ -2229,12 +2044,7 @@ export default function NewtonCannon() {
 								moonMode === "off" ? topBtnSurfaceBase : topBtnSurfaceActive
 							}`}
 						>
-							Moon:{" "}
-							{moonMode === "orbit"
-								? "Orbit"
-								: moonMode === "static"
-									? "Static"
-									: "Off"}
+							Moon: {moonMode === "orbit" ? "Orbit" : moonMode === "static" ? "Static" : "Off"}
 						</button>
 						<button
 							type="button"
@@ -2354,10 +2164,7 @@ export default function NewtonCannon() {
 							{soundOn ? (
 								<FaVolumeHigh className="h-3.5 w-3.5" aria-hidden="true" />
 							) : (
-								<FaVolumeXmark
-									className="h-3.5 w-3.5 text-zinc-500"
-									aria-hidden="true"
-								/>
+								<FaVolumeXmark className="h-3.5 w-3.5 text-zinc-500" aria-hidden="true" />
 							)}
 						</button>
 
@@ -2432,9 +2239,7 @@ export default function NewtonCannon() {
 						/>
 						<div className="absolute inset-x-3 top-3 z-30 flex flex-col gap-2.5 rounded-2xl border border-zinc-800 bg-lessDarkBg/96 p-3.5 shadow-2xl shadow-black/60 backdrop-blur-md @[820px]:hidden">
 							<div className="flex items-center justify-between border-b border-zinc-800/80 pb-2">
-								<span className="text-xs font-semibold text-wheat">
-									Simulation Options
-								</span>
+								<span className="text-xs font-semibold text-wheat">Simulation Options</span>
 								<button
 									type="button"
 									onClick={() => setSimMenuOpen(false)}
@@ -2444,48 +2249,43 @@ export default function NewtonCannon() {
 								</button>
 							</div>
 							<div className="grid grid-cols-2 gap-2">
-							<button
-								type="button"
-								aria-pressed={moonMode !== "off"}
-								onClick={cycleMoonMode}
-								className={moonMode === "off" ? topBtnBase : topBtnActive}
-							>
-								Moon:{" "}
-								{moonMode === "orbit"
-									? "Orbit"
-									: moonMode === "static"
-										? "Static"
-										: "Off"}
-							</button>
-							<button
-								type="button"
-								aria-pressed={atmosphere}
-								onClick={() => setAtmosphere((v) => !v)}
-								className={atmosphere ? topBtnActive : topBtnBase}
-							>
-								Atmo {atmosphere ? "On" : "Off"}
-							</button>
-							<button
-								type="button"
-								aria-pressed={showGravity}
-								onClick={() => setShowGravity((v) => !v)}
-								className={showGravity ? topBtnActive : topBtnBase}
-							>
-								Wells {showGravity ? "On" : "Off"}
-							</button>
-							<button
-								type="button"
-								aria-pressed={soundOn}
-								onClick={() => setSoundOn((v) => !v)}
-								className={soundOn ? topBtnActive : topBtnBase}
-							>
-								Sound {soundOn ? "On" : "Off"}
-							</button>
-						</div>
-						<p className="text-xs leading-relaxed text-zinc-400">
-							Drag the reticle to aim, drag the Moon to align transfers, or hold
-							Brake/Boost in flight to capture into lunar orbit.
-						</p>
+								<button
+									type="button"
+									aria-pressed={moonMode !== "off"}
+									onClick={cycleMoonMode}
+									className={moonMode === "off" ? topBtnBase : topBtnActive}
+								>
+									Moon: {moonMode === "orbit" ? "Orbit" : moonMode === "static" ? "Static" : "Off"}
+								</button>
+								<button
+									type="button"
+									aria-pressed={atmosphere}
+									onClick={() => setAtmosphere((v) => !v)}
+									className={atmosphere ? topBtnActive : topBtnBase}
+								>
+									Atmo {atmosphere ? "On" : "Off"}
+								</button>
+								<button
+									type="button"
+									aria-pressed={showGravity}
+									onClick={() => setShowGravity((v) => !v)}
+									className={showGravity ? topBtnActive : topBtnBase}
+								>
+									Wells {showGravity ? "On" : "Off"}
+								</button>
+								<button
+									type="button"
+									aria-pressed={soundOn}
+									onClick={() => setSoundOn((v) => !v)}
+									className={soundOn ? topBtnActive : topBtnBase}
+								>
+									Sound {soundOn ? "On" : "Off"}
+								</button>
+							</div>
+							<p className="text-xs leading-relaxed text-zinc-400">
+								Drag the reticle to aim, drag the Moon to align transfers, or hold Brake/Boost in
+								flight to capture into lunar orbit.
+							</p>
 						</div>
 					</>
 				) : null}
@@ -2501,9 +2301,7 @@ export default function NewtonCannon() {
 						<div className="absolute right-3 top-3 z-30 w-[min(19.5rem,calc(100%-1.5rem))] rounded-2xl border border-zinc-800 bg-lessDarkBg/96 p-3.5 shadow-2xl shadow-black/60 backdrop-blur-md">
 							<div className="mb-2.5 flex items-center justify-between gap-2">
 								<div className="flex items-center gap-2">
-									<span className="text-xs font-semibold text-wheat">
-										Orbital Discoveries
-									</span>
+									<span className="text-xs font-semibold text-wheat">Orbital Discoveries</span>
 									<span className="font-mono text-xs tabular-nums text-zinc-400">
 										{unlockedIds.length}/{DISCOVERIES.length}
 									</span>
@@ -2516,39 +2314,39 @@ export default function NewtonCannon() {
 									Done
 								</button>
 							</div>
-						<ul className="space-y-1.5">
-							{DISCOVERIES.map((item) => {
-								const done = unlockedIds.includes(item.id);
-								return (
-									<li
-										key={item.id}
-										className={`flex items-start gap-2.5 rounded-xl border px-2.5 py-2 ${
-											done
-												? "border-emerald-500/35 bg-emerald-500/10 text-emerald-100"
-												: "border-zinc-800 bg-darkBg/70 text-zinc-300"
-										}`}
-									>
-										<span
-											className={`mt-0.5 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full ${
+							<ul className="space-y-1.5">
+								{DISCOVERIES.map((item) => {
+									const done = unlockedIds.includes(item.id);
+									return (
+										<li
+											key={item.id}
+											className={`flex items-start gap-2.5 rounded-xl border px-2.5 py-2 ${
 												done
-													? "bg-emerald-400 text-zinc-950"
-													: "border border-zinc-600 text-transparent"
+													? "border-emerald-500/35 bg-emerald-500/10 text-emerald-100"
+													: "border-zinc-800 bg-darkBg/70 text-zinc-300"
 											}`}
 										>
-											<FaCheck className="h-2.5 w-2.5" aria-hidden="true" />
-										</span>
-										<div className="min-w-0">
-											<div className="text-xs font-semibold leading-tight text-wheat">
-												{item.label}
+											<span
+												className={`mt-0.5 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full ${
+													done
+														? "bg-emerald-400 text-zinc-950"
+														: "border border-zinc-600 text-transparent"
+												}`}
+											>
+												<FaCheck className="h-2.5 w-2.5" aria-hidden="true" />
+											</span>
+											<div className="min-w-0">
+												<div className="text-xs font-semibold leading-tight text-wheat">
+													{item.label}
+												</div>
+												<div className="mt-0.5 text-[11px] leading-snug text-zinc-400">
+													{item.hint}
+												</div>
 											</div>
-											<div className="mt-0.5 text-[11px] leading-snug text-zinc-400">
-												{item.hint}
-											</div>
-										</div>
-									</li>
-								);
-							})}
-						</ul>
+										</li>
+									);
+								})}
+							</ul>
 						</div>
 					</>
 				) : null}
@@ -2563,8 +2361,7 @@ export default function NewtonCannon() {
 					<span className="hidden h-7 items-center justify-center rounded-lg border border-zinc-800/90 bg-lessDarkBg/85 px-2.5 font-mono text-[11px] leading-none tabular-nums text-zinc-300 backdrop-blur-sm @[520px]:inline-flex">
 						Ap {shownPred.apoapsisAlt} · Pe {shownPred.periapsisAlt}
 					</span>
-					{moonDistAlt !== null &&
-					shownPred.closestMoonDist < MOON_SOI_RADIUS * 1.45 ? (
+					{moonDistAlt !== null && shownPred.closestMoonDist < MOON_SOI_RADIUS * 1.45 ? (
 						<span className="inline-flex h-7 items-center justify-center rounded-lg border border-purpleContrast/50 bg-lessDarkBg/85 px-2.5 font-mono text-[11px] leading-none tabular-nums text-[#c8c0ff] backdrop-blur-sm">
 							Moon CA {moonDistAlt}
 						</span>
@@ -2668,20 +2465,14 @@ export default function NewtonCannon() {
 					<div className="grid flex-1 grid-cols-1 gap-2 @[480px]:grid-cols-2 @[680px]:gap-6">
 						{/* Power control with 0.5% fine nudge */}
 						<div className="flex items-center gap-2">
-							<span className="w-11 shrink-0 text-xs text-zinc-400">
-								Power
-							</span>
+							<span className="w-11 shrink-0 text-xs text-zinc-400">Power</span>
 							<button
 								type="button"
 								aria-label="Decrease power"
 								onClick={() => {
 									setActivePreset(null);
 									setSpeedPct((v) =>
-										clamp(
-											Math.round((v - 0.5) * 2) / 2,
-											MIN_SPEED_PCT,
-											MAX_SPEED_PCT,
-										),
+										clamp(Math.round((v - 0.5) * 2) / 2, MIN_SPEED_PCT, MAX_SPEED_PCT),
 									);
 								}}
 								className={`inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-[10px] border border-zinc-800 bg-darkBg/80 text-wheat transition-colors hover:border-zinc-600 hover:bg-greyBg @[680px]:h-9 @[680px]:w-9 ${focusRing}`}
@@ -2707,11 +2498,7 @@ export default function NewtonCannon() {
 								onClick={() => {
 									setActivePreset(null);
 									setSpeedPct((v) =>
-										clamp(
-											Math.round((v + 0.5) * 2) / 2,
-											MIN_SPEED_PCT,
-											MAX_SPEED_PCT,
-										),
+										clamp(Math.round((v + 0.5) * 2) / 2, MIN_SPEED_PCT, MAX_SPEED_PCT),
 									);
 								}}
 								className={`inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-[10px] border border-zinc-800 bg-darkBg/80 text-wheat transition-colors hover:border-zinc-600 hover:bg-greyBg @[680px]:h-9 @[680px]:w-9 ${focusRing}`}
@@ -2725,9 +2512,7 @@ export default function NewtonCannon() {
 
 						{/* Angle control */}
 						<div className="flex items-center gap-2">
-							<span className="w-11 shrink-0 text-xs text-zinc-400">
-								Angle
-							</span>
+							<span className="w-11 shrink-0 text-xs text-zinc-400">Angle</span>
 							<input
 								type="range"
 								aria-label="Launch angle degrees"

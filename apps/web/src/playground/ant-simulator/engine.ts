@@ -25,18 +25,13 @@ const MAX_SANDBOX_SPIDERS = 6;
 const MAX_PARTICLES = 120;
 const MAX_FALLEN_ANTS = 24;
 
-function makeRockVertices(
-	radius: number,
-	seed: number,
-): Array<{ x: number; y: number }> {
+function makeRockVertices(radius: number, seed: number): Array<{ x: number; y: number }> {
 	const count = 9;
 	const pts: Array<{ x: number; y: number }> = [];
 	for (let i = 0; i < count; i += 1) {
 		const a = (i / count) * TAU;
 		const wobble =
-			0.82 +
-			0.16 * Math.sin(a * 3 + seed * 11.3) +
-			0.08 * Math.cos(a * 5 + seed * 7.1);
+			0.82 + 0.16 * Math.sin(a * 3 + seed * 11.3) + 0.08 * Math.cos(a * 5 + seed * 7.1);
 		pts.push({
 			x: Math.cos(a) * radius * wobble,
 			y: Math.sin(a) * radius * wobble,
@@ -108,11 +103,7 @@ export class AntColonyEngine {
 		this.eventTimer = duration;
 	}
 
-	reset(
-		worldW = this.worldW,
-		worldH = this.worldH,
-		biomeIdx = this.biomeIdx,
-	): void {
+	reset(worldW = this.worldW, worldH = this.worldH, biomeIdx = this.biomeIdx): void {
 		this.worldW = clamp(Math.round(worldW), 680, 1520);
 		this.worldH = clamp(Math.round(worldH), 560, 1260);
 		this.biomeIdx = ((biomeIdx % BIOMES.length) + BIOMES.length) % BIOMES.length;
@@ -170,18 +161,9 @@ export class AntColonyEngine {
 			for (let tries = 0; tries < 28; tries += 1) {
 				const rx = 95 + Math.random() * (this.worldW - 190);
 				const ry = 95 + Math.random() * (this.worldH - 190);
-				if (Math.hypot(rx - this.antNest.x, ry - this.antNest.y) < 175 + radius)
-					continue;
-				if (
-					Math.hypot(rx - this.spiderDen.x, ry - this.spiderDen.y) <
-					175 + radius
-				)
-					continue;
-				if (
-					this.rocks.some(
-						(r) => Math.hypot(r.x - rx, r.y - ry) < r.radius + radius + 72,
-					)
-				) {
+				if (Math.hypot(rx - this.antNest.x, ry - this.antNest.y) < 175 + radius) continue;
+				if (Math.hypot(rx - this.spiderDen.x, ry - this.spiderDen.y) < 175 + radius) continue;
+				if (this.rocks.some((r) => Math.hypot(r.x - rx, r.y - ry) < r.radius + radius + 72)) {
 					continue;
 				}
 				this.rocks.push({
@@ -198,13 +180,7 @@ export class AntColonyEngine {
 		}
 
 		// Seed 5 varied natural food patches: 1 near anthill, 2 mid-valley, 2 richer patches closer to spider territory
-		const kinds: readonly FoodKind[] = [
-			"apple",
-			"berry",
-			"seeds",
-			"apple",
-			"berry",
-		];
+		const kinds: readonly FoodKind[] = ["apple", "berry", "seeds", "apple", "berry"];
 		for (let i = 0; i < kinds.length; i += 1) {
 			this.spawnNaturalFoodPatch(kinds[i], i === 0 ? "near" : i < 3 ? "mid" : "far");
 		}
@@ -219,13 +195,7 @@ export class AntColonyEngine {
 		this.spawnSpider();
 
 		// Pre-warm soft home scent halo around the anthill
-		this.depositPheromone(
-			this.pheromones.home,
-			this.antNest.x,
-			this.antNest.y,
-			1.0,
-			5,
-		);
+		this.depositPheromone(this.pheromones.home, this.antNest.x, this.antNest.y, 1.0, 5);
 		this.setEvent(`${this.biome.name} · Colony foraging`, 3.0);
 	}
 
@@ -237,9 +207,7 @@ export class AntColonyEngine {
 	dropFoodAt(x: number, y: number, kind: FoodKind = "berry"): boolean {
 		const cx = clamp(x, 48, this.worldW - 48);
 		const cy = clamp(y, 48, this.worldH - 48);
-		if (
-			this.rocks.some((r) => Math.hypot(r.x - cx, r.y - cy) < r.radius + 22)
-		) {
+		if (this.rocks.some((r) => Math.hypot(r.x - cx, r.y - cy) < r.radius + 22)) {
 			return false;
 		}
 		const nearby = this.foods.find((f) => Math.hypot(f.x - cx, f.y - cy) < 52);
@@ -273,10 +241,7 @@ export class AntColonyEngine {
 		const cx = clamp(x, 48, this.worldW - 48);
 		const cy = clamp(y, 48, this.worldH - 48);
 		const radius = 24 + Math.random() * 10;
-		if (
-			Math.hypot(cx - this.antNest.x, cy - this.antNest.y) <
-			this.antNest.radius + radius + 40
-		) {
+		if (Math.hypot(cx - this.antNest.x, cy - this.antNest.y) < this.antNest.radius + radius + 40) {
 			return false;
 		}
 		if (
@@ -285,11 +250,7 @@ export class AntColonyEngine {
 		) {
 			return false;
 		}
-		if (
-			this.rocks.some(
-				(r) => Math.hypot(r.x - cx, r.y - cy) < r.radius + radius - 6,
-			)
-		) {
+		if (this.rocks.some((r) => Math.hypot(r.x - cx, r.y - cy) < r.radius + radius - 6)) {
 			return false;
 		}
 		if (this.rocks.length >= 24) {
@@ -315,10 +276,8 @@ export class AntColonyEngine {
 
 	spawnSpiderAt(x?: number, y?: number): boolean {
 		if (this.spiders.length >= MAX_SANDBOX_SPIDERS) return false;
-		const sx =
-			x !== undefined ? clamp(x, 56, this.worldW - 56) : this.spiderDen.x;
-		const sy =
-			y !== undefined ? clamp(y, 56, this.worldH - 56) : this.spiderDen.y;
+		const sx = x !== undefined ? clamp(x, 56, this.worldW - 56) : this.spiderDen.x;
+		const sy = y !== undefined ? clamp(y, 56, this.worldH - 56) : this.spiderDen.y;
 		if (Math.hypot(sx - this.antNest.x, sy - this.antNest.y) < 150) return false;
 		this.spawnSpider(sx, sy);
 		this.emitParticles(sx, sy, "#8a745f", 7, 36);
@@ -327,12 +286,7 @@ export class AntColonyEngine {
 	}
 
 	// ---- Entity Creation ----
-	private createFoodPatch(
-		kind: FoodKind,
-		x: number,
-		y: number,
-		crumbCount: number,
-	): FoodPatch {
+	private createFoodPatch(kind: FoodKind, x: number, y: number, crumbCount: number): FoodPatch {
 		const paletteMap: Record<
 			FoodKind,
 			{ color: string; highlight: string; stroke: string; crumbAmt: number }
@@ -419,10 +373,7 @@ export class AntColonyEngine {
 		};
 	}
 
-	private spawnNaturalFoodPatch(
-		kind: FoodKind,
-		zone: "near" | "mid" | "far",
-	): void {
+	private spawnNaturalFoodPatch(kind: FoodKind, zone: "near" | "mid" | "far"): void {
 		const nestDistTotal = Math.hypot(
 			this.spiderDen.x - this.antNest.x,
 			this.spiderDen.y - this.antNest.y,
@@ -440,27 +391,11 @@ export class AntColonyEngine {
 				x = clamp(this.antNest.x + Math.cos(a) * d, 76, this.worldW - 76);
 				y = clamp(this.antNest.y + Math.sin(a) * d, 76, this.worldH - 76);
 			} else if (zone === "mid") {
-				x = clamp(
-					this.worldW * (0.28 + Math.random() * 0.44),
-					82,
-					this.worldW - 82,
-				);
-				y = clamp(
-					this.worldH * (0.24 + Math.random() * 0.52),
-					82,
-					this.worldH - 82,
-				);
+				x = clamp(this.worldW * (0.28 + Math.random() * 0.44), 82, this.worldW - 82);
+				y = clamp(this.worldH * (0.24 + Math.random() * 0.52), 82, this.worldH - 82);
 			} else {
-				x = clamp(
-					this.worldW * (0.45 + Math.random() * 0.42),
-					82,
-					this.worldW - 82,
-				);
-				y = clamp(
-					this.worldH * (0.16 + Math.random() * 0.54),
-					82,
-					this.worldH - 82,
-				);
+				x = clamp(this.worldW * (0.45 + Math.random() * 0.42), 82, this.worldW - 82);
+				y = clamp(this.worldH * (0.16 + Math.random() * 0.54), 82, this.worldH - 82);
 			}
 
 			const dNest = Math.hypot(x - this.antNest.x, y - this.antNest.y);
@@ -468,10 +403,7 @@ export class AntColonyEngine {
 			if (dNest < 165) continue;
 			if (dDen < 160) continue;
 			if (zone === "near" && dNest > nestDistTotal * 0.42) continue;
-			if (
-				this.rocks.some((r) => Math.hypot(r.x - x, r.y - y) < r.radius + 44)
-			)
-				continue;
+			if (this.rocks.some((r) => Math.hypot(r.x - x, r.y - y) < r.radius + 44)) continue;
 			if (this.foods.some((f) => Math.hypot(f.x - x, f.y - y) < 145)) continue;
 
 			const count = kind === "apple" ? 9 : kind === "berry" ? 8 : 9;
@@ -527,8 +459,7 @@ export class AntColonyEngine {
 
 	private spawnSpider(x = this.spiderDen.x, y = this.spiderDen.y): void {
 		const ang =
-			Math.atan2(this.worldH * 0.5 - y, this.worldW * 0.5 - x) +
-			(Math.random() - 0.5) * 0.9;
+			Math.atan2(this.worldH * 0.5 - y, this.worldW * 0.5 - x) + (Math.random() - 0.5) * 0.9;
 		const dist = 20 + Math.random() * 28;
 		const sx = clamp(x + Math.cos(ang) * dist, 48, this.worldW - 48);
 		const sy = clamp(y + Math.sin(ang) * dist, 48, this.worldH - 48);
@@ -583,13 +514,7 @@ export class AntColonyEngine {
 		}
 	}
 
-	private emitParticles(
-		x: number,
-		y: number,
-		color: string,
-		count: number,
-		speed: number,
-	): void {
+	private emitParticles(x: number, y: number, color: string, count: number, speed: number): void {
 		for (let i = 0; i < count; i += 1) {
 			if (this.particles.length >= MAX_PARTICLES) this.particles.shift();
 			const a = Math.random() * TAU;
@@ -645,11 +570,7 @@ export class AntColonyEngine {
 		}
 	}
 
-	private diffuseChannel(
-		buf: Float32Array,
-		decay: number,
-		diffuseRate: number,
-	): void {
+	private diffuseChannel(buf: Float32Array, decay: number, diffuseRate: number): void {
 		const g = this.pheromones;
 		const { cols, rows, scratch } = g;
 		const keep = 1 - diffuseRate;
@@ -674,11 +595,7 @@ export class AntColonyEngine {
 	}
 
 	// ---- Obstacle Avoidance & Sliding ----
-	private rockAvoidanceVector(
-		x: number,
-		y: number,
-		entityR: number,
-	): { x: number; y: number } {
+	private rockAvoidanceVector(x: number, y: number, entityR: number): { x: number; y: number } {
 		let ax = 0;
 		let ay = 0;
 		for (const rock of this.rocks) {
@@ -778,10 +695,7 @@ export class AntColonyEngine {
 			return;
 		}
 
-		const distNest = Math.hypot(
-			ant.x - this.antNest.x,
-			ant.y - this.antNest.y,
-		);
+		const distNest = Math.hypot(ant.x - this.antNest.x, ant.y - this.antNest.y);
 		if (distNest < this.antNest.radius + 16 && ant.hp < ant.maxHp) {
 			ant.hp = Math.min(ant.maxHp, ant.hp + 10 * dt);
 		}
@@ -799,35 +713,20 @@ export class AntColonyEngine {
 
 		let desiredAngle = ant.angle;
 		let speedMul = 1;
-		const distDen = Math.hypot(
-			ant.x - this.spiderDen.x,
-			ant.y - this.spiderDen.y,
-		);
+		const distDen = Math.hypot(ant.x - this.spiderDen.x, ant.y - this.spiderDen.y);
 
 		// 1. MAJOR SOLDIER AI: Guard colony perimeter & food corridors; never recklessly siege Spider Den!
 		if (ant.caste === "soldier") {
 			const spiderSense = 150;
 			const spiderNearDen =
 				nearestSpider !== null &&
-				Math.hypot(
-					nearestSpider.x - this.spiderDen.x,
-					nearestSpider.y - this.spiderDen.y,
-				) < 155;
+				Math.hypot(nearestSpider.x - this.spiderDen.x, nearestSpider.y - this.spiderDen.y) < 155;
 
 			if (nearestSpider && nearestSpiderDist < spiderSense && !spiderNearDen) {
 				ant.state = "defend";
-				desiredAngle = Math.atan2(
-					nearestSpider.y - ant.y,
-					nearestSpider.x - ant.x,
-				);
+				desiredAngle = Math.atan2(nearestSpider.y - ant.y, nearestSpider.x - ant.x);
 				speedMul = 1.15;
-				this.depositPheromone(
-					this.pheromones.alarm,
-					ant.x,
-					ant.y,
-					0.24 * dt * 12,
-					2,
-				);
+				this.depositPheromone(this.pheromones.alarm, ant.x, ant.y, 0.24 * dt * 12, 2);
 
 				if (nearestSpiderDist <= nearestSpider.size + ant.size + 6) {
 					ant.jawPhase = 1;
@@ -870,24 +769,15 @@ export class AntColonyEngine {
 						36,
 						0.58,
 					);
-					const maxPatrolRange = Math.hypot(
-						this.spiderDen.x - this.antNest.x,
-						this.spiderDen.y - this.antNest.y,
-					) * 0.52;
+					const maxPatrolRange =
+						Math.hypot(this.spiderDen.x - this.antNest.x, this.spiderDen.y - this.antNest.y) * 0.52;
 					if (distNest < this.antNest.radius + 78) {
-						const outAng = Math.atan2(
-							ant.y - this.antNest.y,
-							ant.x - this.antNest.x,
-						);
+						const outAng = Math.atan2(ant.y - this.antNest.y, ant.x - this.antNest.x);
 						desiredAngle = outAng + ant.wanderTurn * 0.6;
 					} else if (distNest > maxPatrolRange) {
-						desiredAngle = Math.atan2(
-							this.antNest.y - ant.y,
-							this.antNest.x - ant.x,
-						);
+						desiredAngle = Math.atan2(this.antNest.y - ant.y, this.antNest.x - ant.x);
 					} else if (foodSense.strength > 0.03) {
-						desiredAngle =
-							ant.angle + foodSense.turn * 0.72 + ant.wanderTurn * 0.25;
+						desiredAngle = ant.angle + foodSense.turn * 0.72 + ant.wanderTurn * 0.25;
 					} else {
 						desiredAngle = ant.angle + ant.wanderTurn * 0.75;
 					}
@@ -905,27 +795,15 @@ export class AntColonyEngine {
 				1,
 			);
 
-			const homeAngle = Math.atan2(
-				this.antNest.y - ant.y,
-				this.antNest.x - ant.x,
-			);
+			const homeAngle = Math.atan2(this.antNest.y - ant.y, this.antNest.x - ant.x);
 			desiredAngle = homeAngle;
 			speedMul = 0.88;
 
 			if (nearestSpider && nearestSpiderDist < 96) {
-				const awayAngle = Math.atan2(
-					ant.y - nearestSpider.y,
-					ant.x - nearestSpider.x,
-				);
+				const awayAngle = Math.atan2(ant.y - nearestSpider.y, ant.x - nearestSpider.x);
 				desiredAngle = homeAngle + angleDiff(homeAngle, awayAngle) * 0.72;
 				speedMul = 1.16;
-				this.depositPheromone(
-					this.pheromones.alarm,
-					ant.x,
-					ant.y,
-					0.32 * dt * 12,
-					2,
-				);
+				this.depositPheromone(this.pheromones.alarm, ant.x, ant.y, 0.32 * dt * 12, 2);
 			}
 
 			if (distNest <= this.antNest.radius + 8) {
@@ -952,18 +830,9 @@ export class AntColonyEngine {
 			if (nearestSpider && nearestSpiderDist < 106) {
 				ant.state = "flee";
 				ant.panicTimer = 1.2;
-				desiredAngle = Math.atan2(
-					ant.y - nearestSpider.y,
-					ant.x - nearestSpider.x,
-				);
+				desiredAngle = Math.atan2(ant.y - nearestSpider.y, ant.x - nearestSpider.x);
 				speedMul = 1.22;
-				this.depositPheromone(
-					this.pheromones.alarm,
-					ant.x,
-					ant.y,
-					0.36 * dt * 14,
-					2,
-				);
+				this.depositPheromone(this.pheromones.alarm, ant.x, ant.y, 0.36 * dt * 14, 2);
 			} else {
 				ant.state = "forage";
 
@@ -979,38 +848,20 @@ export class AntColonyEngine {
 				}
 
 				if (visibleFood) {
-					desiredAngle = Math.atan2(
-						visibleFood.y - ant.y,
-						visibleFood.x - ant.x,
-					);
+					desiredAngle = Math.atan2(visibleFood.y - ant.y, visibleFood.x - ant.x);
 					if (bestFoodDist <= visibleFood.radius + ant.size + 4) {
 						const crumb = visibleFood.crumbs.find((c) => c.amount > 0.05);
 						if (crumb) {
-							const bite = Math.min(
-								crumb.amount,
-								ant.caste === "worker" ? 1.5 : 1.0,
-							);
+							const bite = Math.min(crumb.amount, ant.caste === "worker" ? 1.5 : 1.0);
 							crumb.amount -= bite;
-							visibleFood.totalAmount = Math.max(
-								0,
-								visibleFood.totalAmount - bite,
-							);
+							visibleFood.totalAmount = Math.max(0, visibleFood.totalAmount - bite);
 							ant.carrying = bite;
 							ant.carryColor = visibleFood.color;
 							ant.state = "return";
 							ant.trailBudget = 1;
 							ant.jawPhase = 1;
-							this.depositPheromone(
-								this.pheromones.food,
-								ant.x,
-								ant.y,
-								0.85,
-								2,
-							);
-							ant.angle = Math.atan2(
-								this.antNest.y - ant.y,
-								this.antNest.x - ant.x,
-							);
+							this.depositPheromone(this.pheromones.food, ant.x, ant.y, 0.85, 2);
+							ant.angle = Math.atan2(this.antNest.y - ant.y, this.antNest.x - ant.x);
 							this.emitParticles(ant.x, ant.y, visibleFood.highlight, 3, 22);
 							return;
 						}
@@ -1046,10 +897,7 @@ export class AntColonyEngine {
 					} else {
 						desiredAngle = ant.angle + ant.wanderTurn;
 						if (distNest < this.antNest.radius + 42) {
-							const outAng = Math.atan2(
-								ant.y - this.antNest.y,
-								ant.x - this.antNest.x,
-							);
+							const outAng = Math.atan2(ant.y - this.antNest.y, ant.x - this.antNest.x);
 							desiredAngle = outAng + ant.wanderTurn * 0.65;
 						}
 					}
@@ -1059,14 +907,9 @@ export class AntColonyEngine {
 
 		// Respectful wide avoidance around the Spider Den for all ants
 		const denAvoidRadius =
-			ant.caste === "soldier"
-				? this.spiderDen.radius + 115
-				: this.spiderDen.radius + 95;
+			ant.caste === "soldier" ? this.spiderDen.radius + 115 : this.spiderDen.radius + 95;
 		if (distDen < denAvoidRadius) {
-			const awayDen = Math.atan2(
-				ant.y - this.spiderDen.y,
-				ant.x - this.spiderDen.x,
-			);
+			const awayDen = Math.atan2(ant.y - this.spiderDen.y, ant.x - this.spiderDen.x);
 			desiredAngle += angleDiff(desiredAngle, awayDen) * 0.85;
 		}
 
@@ -1088,9 +931,7 @@ export class AntColonyEngine {
 				const d2 = dx * dx + dy * dy;
 				if (d2 > 0.01 && d2 < sep * sep) {
 					const d = Math.sqrt(d2);
-					const push =
-						((sep - d) / sep) *
-						(isSoldier && other.caste === "soldier" ? 1.45 : 1.0);
+					const push = ((sep - d) / sep) * (isSoldier && other.caste === "soldier" ? 1.45 : 1.0);
 					steerX += (dx / d) * push;
 					steerY += (dy / d) * push;
 					if (ant.carrying > 0 !== other.carrying > 0) {
@@ -1107,11 +948,9 @@ export class AntColonyEngine {
 
 		const pad = 48;
 		if (ant.x < pad) steerX += ((pad - ant.x) / pad) * 2.4;
-		else if (ant.x > this.worldW - pad)
-			steerX -= ((ant.x - (this.worldW - pad)) / pad) * 2.4;
+		else if (ant.x > this.worldW - pad) steerX -= ((ant.x - (this.worldW - pad)) / pad) * 2.4;
 		if (ant.y < pad) steerY += ((pad - ant.y) / pad) * 2.4;
-		else if (ant.y > this.worldH - pad)
-			steerY -= ((ant.y - (this.worldH - pad)) / pad) * 2.4;
+		else if (ant.y > this.worldH - pad) steerY -= ((ant.y - (this.worldH - pad)) / pad) * 2.4;
 
 		const finalAngle = Math.atan2(steerY, steerX);
 		const maxTurn = (ant.state === "flee" ? 6.2 : 4.2) * dt;
@@ -1142,10 +981,7 @@ export class AntColonyEngine {
 		spider.sweepCooldown = Math.max(0, spider.sweepCooldown - dt);
 		spider.stateTimer = Math.max(0, spider.stateTimer - dt);
 
-		const distDen = Math.hypot(
-			spider.x - this.spiderDen.x,
-			spider.y - this.spiderDen.y,
-		);
+		const distDen = Math.hypot(spider.x - this.spiderDen.x, spider.y - this.spiderDen.y);
 		// Rest and recover rapidly inside the silk den!
 		if (distDen < this.spiderDen.radius + 36 && spider.hp < spider.maxHp) {
 			spider.hp = Math.min(spider.maxHp, spider.hp + 28 * dt);
@@ -1171,14 +1007,10 @@ export class AntColonyEngine {
 					closestSoldier = ant;
 				}
 			}
-			const antFromNest = Math.hypot(
-				ant.x - this.antNest.x,
-				ant.y - this.antNest.y,
-			);
+			const antFromNest = Math.hypot(ant.x - this.antNest.x, ant.y - this.antNest.y);
 			if (antFromNest < this.antNest.radius + 115) continue;
 
-			const effD =
-				ant.carrying > 0 ? d * 0.72 : ant.caste === "soldier" ? d * 1.25 : d;
+			const effD = ant.carrying > 0 ? d * 0.72 : ant.caste === "soldier" ? d * 1.25 : d;
 			if (d < 230 && effD < closestPreyD) {
 				closestPreyD = effD;
 				closestPrey = ant;
@@ -1245,10 +1077,7 @@ export class AntColonyEngine {
 		let speedMul = 1;
 
 		if (spider.state === "return" || spider.state === "flee") {
-			desiredAngle = Math.atan2(
-				this.spiderDen.y - spider.y,
-				this.spiderDen.x - spider.x,
-			);
+			desiredAngle = Math.atan2(this.spiderDen.y - spider.y, this.spiderDen.x - spider.x);
 			// Fleeing spider bursts faster than soldiers so it genuinely survives & retreats!
 			speedMul = spider.state === "flee" ? 1.56 : 1.15;
 			if (spider.carryingPrey && distDen <= this.spiderDen.radius + 16) {
@@ -1257,57 +1086,29 @@ export class AntColonyEngine {
 				spider.state = "patrol";
 				this.emitParticles(this.spiderDen.x, this.spiderDen.y, "#8a745f", 6, 30);
 			}
-		} else if (
-			(spider.state === "stalk" || spider.state === "lunge") &&
-			closestPrey
-		) {
+		} else if ((spider.state === "stalk" || spider.state === "lunge") && closestPrey) {
 			const prey = closestPrey as AntEntity;
 			desiredAngle = Math.atan2(prey.y - spider.y, prey.x - spider.x);
 			speedMul = spider.state === "lunge" ? 1.62 : 1.05;
 		} else {
-			const dPatrol = Math.hypot(
-				spider.patrolX - spider.x,
-				spider.patrolY - spider.y,
-			);
+			const dPatrol = Math.hypot(spider.patrolX - spider.x, spider.patrolY - spider.y);
 			if (dPatrol < 48 || spider.stateTimer <= 0) {
 				spider.stateTimer = 4.2 + Math.random() * 4.0;
 				const candidates = this.foods.filter(
-					(f) =>
-						f.totalAmount > 2 &&
-						Math.hypot(f.x - this.antNest.x, f.y - this.antNest.y) > 260,
+					(f) => f.totalAmount > 2 && Math.hypot(f.x - this.antNest.x, f.y - this.antNest.y) > 260,
 				);
 				if (candidates.length > 0 && Math.random() < 0.62) {
-					const pick =
-						candidates[Math.floor(Math.random() * candidates.length)];
+					const pick = candidates[Math.floor(Math.random() * candidates.length)];
 					const a = Math.random() * TAU;
-					spider.patrolX = clamp(
-						pick.x + Math.cos(a) * 76,
-						75,
-						this.worldW - 75,
-					);
-					spider.patrolY = clamp(
-						pick.y + Math.sin(a) * 76,
-						75,
-						this.worldH - 75,
-					);
+					spider.patrolX = clamp(pick.x + Math.cos(a) * 76, 75, this.worldW - 75);
+					spider.patrolY = clamp(pick.y + Math.sin(a) * 76, 75, this.worldH - 75);
 				} else {
 					// Patrol outer & mid-valley hunting grounds
-					spider.patrolX = clamp(
-						this.worldW * (0.34 + Math.random() * 0.56),
-						80,
-						this.worldW - 80,
-					);
-					spider.patrolY = clamp(
-						this.worldH * (0.14 + Math.random() * 0.64),
-						80,
-						this.worldH - 80,
-					);
+					spider.patrolX = clamp(this.worldW * (0.34 + Math.random() * 0.56), 80, this.worldW - 80);
+					spider.patrolY = clamp(this.worldH * (0.14 + Math.random() * 0.64), 80, this.worldH - 80);
 				}
 			}
-			desiredAngle = Math.atan2(
-				spider.patrolY - spider.y,
-				spider.patrolX - spider.x,
-			);
+			desiredAngle = Math.atan2(spider.patrolY - spider.y, spider.patrolX - spider.x);
 			speedMul = 0.82;
 		}
 
@@ -1319,10 +1120,7 @@ export class AntColonyEngine {
 		steerY += rockAvoid.y * 1.1;
 
 		// Strict anthill safe perimeter so spiders hunt trails rather than spawn-camping the anthill
-		const distNest = Math.hypot(
-			spider.x - this.antNest.x,
-			spider.y - this.antNest.y,
-		);
+		const distNest = Math.hypot(spider.x - this.antNest.x, spider.y - this.antNest.y);
 		const nestSafe = this.antNest.radius + 135;
 		if (distNest < nestSafe) {
 			const push = ((nestSafe - distNest) / nestSafe) * 4.2;
@@ -1360,9 +1158,7 @@ export class AntColonyEngine {
 
 		// Venomous fang strike (even while retreating if a soldier blocks its escape!)
 		if (spider.biteCooldown <= 0 && distNest > this.antNest.radius + 90) {
-			const victim = spider.carryingPrey
-				? closestSoldier
-				: (closestPrey ?? closestSoldier);
+			const victim = spider.carryingPrey ? closestSoldier : (closestPrey ?? closestSoldier);
 			if (victim) {
 				const d = Math.hypot(victim.x - spider.x, victim.y - spider.y);
 				if (d <= spider.size + victim.size + 6) {
@@ -1447,13 +1243,7 @@ export class AntColonyEngine {
 			this.diffuseChannel(this.pheromones.food, 0.982, 0.15);
 			this.diffuseChannel(this.pheromones.home, 0.97, 0.18);
 			this.diffuseChannel(this.pheromones.alarm, 0.925, 0.24);
-			this.depositPheromone(
-				this.pheromones.home,
-				this.antNest.x,
-				this.antNest.y,
-				0.26,
-				3,
-			);
+			this.depositPheromone(this.pheromones.home, this.antNest.x, this.antNest.y, 0.26, 3);
 		}
 
 		// 2. Update Ants

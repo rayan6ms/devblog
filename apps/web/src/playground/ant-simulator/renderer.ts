@@ -76,10 +76,7 @@ export class AntTerrariumRenderer {
 			const r = 45 + hr * 120;
 			const g = ctx.createRadialGradient(px, py, 6, px, py, r);
 			const isLight = i % 3 === 0;
-			g.addColorStop(
-				0,
-				isLight ? "rgba(218, 178, 128, 0.055)" : "rgba(12, 8, 5, 0.14)",
-			);
+			g.addColorStop(0, isLight ? "rgba(218, 178, 128, 0.055)" : "rgba(12, 8, 5, 0.14)");
 			g.addColorStop(1, "rgba(0, 0, 0, 0)");
 			ctx.fillStyle = g;
 			ctx.beginPath();
@@ -184,10 +181,7 @@ export class AntTerrariumRenderer {
 		ctx.restore();
 	}
 
-	private drawAnthillMound(
-		ctx: CanvasRenderingContext2D,
-		engine: AntColonyEngine,
-	): void {
+	private drawAnthillMound(ctx: CanvasRenderingContext2D, engine: AntColonyEngine): void {
 		const { x, y, radius: r } = engine.antNest;
 		const b = engine.biome;
 
@@ -254,10 +248,7 @@ export class AntTerrariumRenderer {
 		ctx.restore();
 	}
 
-	private drawSpiderBurrow(
-		ctx: CanvasRenderingContext2D,
-		engine: AntColonyEngine,
-	): void {
+	private drawSpiderBurrow(ctx: CanvasRenderingContext2D, engine: AntColonyEngine): void {
 		const { x, y, radius: r } = engine.spiderDen;
 		ctx.save();
 		ctx.translate(x, y);
@@ -332,12 +323,7 @@ export class AntTerrariumRenderer {
 		ctx.restore();
 
 		// Rock volume gradient (sunlit top-left -> shaded bottom-right)
-		const rGrad = ctx.createLinearGradient(
-			-rock.radius,
-			-rock.radius,
-			rock.radius,
-			rock.radius,
-		);
+		const rGrad = ctx.createLinearGradient(-rock.radius, -rock.radius, rock.radius, rock.radius);
 		rGrad.addColorStop(0, b.rockHighlight);
 		rGrad.addColorStop(0.55, b.rockFill);
 		rGrad.addColorStop(1, b.rockShadow);
@@ -437,10 +423,7 @@ export class AntTerrariumRenderer {
 	}
 
 	// ---- Silky Smooth Pheromone Ribbon Layer ----
-	private renderPheromones(
-		ctx: CanvasRenderingContext2D,
-		engine: AntColonyEngine,
-	): void {
+	private renderPheromones(ctx: CanvasRenderingContext2D, engine: AntColonyEngine): void {
 		const g = engine.pheromones;
 		if (
 			!this.pheroCanvas ||
@@ -597,7 +580,10 @@ export class AntTerrariumRenderer {
 			ctx.fillStyle = "#4a6e36";
 			ctx.strokeStyle = "#243819";
 			ctx.lineWidth = 0.9;
-			for (const [lx, ly, la] of [[-8, -11, -0.6], [-2, -13, 0.5]] as const) {
+			for (const [lx, ly, la] of [
+				[-8, -11, -0.6],
+				[-2, -13, 0.5],
+			] as const) {
 				ctx.save();
 				ctx.translate(lx, ly);
 				ctx.rotate(la);
@@ -822,21 +808,9 @@ export class AntTerrariumRenderer {
 		const isSoldier = ant.caste === "soldier";
 		const isScout = ant.caste === "scout";
 
-		const bodyDark = isSoldier
-			? "#3d120d"
-			: isScout
-				? "#6e3e12"
-				: "#52210e";
-		const bodyMain = isSoldier
-			? "#912c20"
-			: isScout
-				? "#d48a37"
-				: "#b55528";
-		const bodyHighlight = isSoldier
-			? "#cc5743"
-			: isScout
-				? "#f5be6b"
-				: "#e0854a";
+		const bodyDark = isSoldier ? "#3d120d" : isScout ? "#6e3e12" : "#52210e";
+		const bodyMain = isSoldier ? "#912c20" : isScout ? "#d48a37" : "#b55528";
+		const bodyHighlight = isSoldier ? "#cc5743" : isScout ? "#f5be6b" : "#e0854a";
 		const legColor = isSoldier ? "#6e291e" : isScout ? "#9c682e" : "#804523";
 
 		ctx.save();

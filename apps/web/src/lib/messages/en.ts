@@ -45,8 +45,7 @@ export const enMessages = {
 	},
 	header: {
 		eyebrow: "Personal dev blog",
-		description:
-			"Posts about frontend development, UI, and small side projects.",
+		description: "Posts about frontend development, UI, and small side projects.",
 		suggestTitle: "Suggest a post (review required)",
 		homeAria: "Home",
 	},
@@ -83,12 +82,10 @@ export const enMessages = {
 		recommended: "Recommended",
 		trendingSnapshot: "Trending now",
 		trendingTitle: "Posts getting attention right now",
-		trendingDescription:
-			"A quick look at the posts people are reading the most right now.",
+		trendingDescription: "A quick look at the posts people are reading the most right now.",
 		exploreFurther: "Explore more",
 		exploreTitle: "More ways to browse",
-		exploreDescription:
-			"Browse recent posts, trending posts, or all-time popular posts.",
+		exploreDescription: "Browse recent posts, trending posts, or all-time popular posts.",
 		editorPicks: "Editor picks",
 		noRecommended:
 			"No recommended posts yet. This section will update once more posts are published.",
@@ -104,8 +101,7 @@ export const enMessages = {
 		browseByTag: "Popular posts",
 		browseByTagDescription: "Read the posts with the most all-time views.",
 		noSectionPost: "No posts available in this section yet.",
-		noRecommendedCallouts:
-			"Recommended posts will appear here once more content is published.",
+		noRecommendedCallouts: "Recommended posts will appear here once more content is published.",
 		viewSection: "View section",
 	},
 	notFound: {
@@ -125,15 +121,13 @@ export const enMessages = {
 		fieldTitle: "Title",
 		titlePlaceholder: "e.g. Understanding React Server Components in Next 14",
 		fieldIdea: "What is the idea?",
-		ideaPlaceholder:
-			"Add a short outline, bullet points, or links for context (optional).",
+		ideaPlaceholder: "Add a short outline, bullet points, or links for context (optional).",
 		reviewNote:
 			"Suggestions are reviewed before publishing. Please do not include sensitive or personal information.",
 		submitted: "Submitted!",
 		submitting: "Submitting...",
 		submit: "Submit suggestion",
-		titleTooShort: (min: number) =>
-			`Title must be at least ${min} characters.`,
+		titleTooShort: (min: number) => `Title must be at least ${min} characters.`,
 		maxChars: (max: number) => `Max ${max} characters.`,
 	},
 	about: {
@@ -168,8 +162,7 @@ export const enMessages = {
 		playableTitle: "Playable",
 		playableDescription: "Projects you can interact with directly.",
 		watchOnlyTitle: "Watch-only",
-		watchOnlyDescription:
-			"Visual experiments that are more for looking at than playing.",
+		watchOnlyDescription: "Visual experiments that are more for looking at than playing.",
 		mode: "Mode",
 		loading: "Loading...",
 		closeGame: "Close game",
@@ -249,8 +242,7 @@ export const enMessages = {
 	recent: {
 		eyebrow: "Latest posts",
 		title: "Newest posts",
-		description:
-			"This page shows posts in publish order, with the newest first.",
+		description: "This page shows posts in publish order, with the newest first.",
 		postCount: "Post count",
 		currentPage: "Current page",
 		totalViews: "Total views",
@@ -263,15 +255,13 @@ export const enMessages = {
 		showingNow: "Showing now",
 		pageControls: "Page controls",
 		freshTopics: "Recent topics",
-		topicCountsLater:
-			"Topic counts will appear here once posts are published.",
+		topicCountsLater: "Topic counts will appear here once posts are published.",
 		recentPosts: "Recent posts",
 		recentPostsTitle: "Newest posts on DevBlog",
 		recentPostsDescription: "Posts sorted by publish date.",
 		noPosts: "No posts available yet.",
 		noPublishedShort: "No published posts yet",
-		relatedTags: (count: number) =>
-			`${count} related ${count === 1 ? "tag" : "tags"}`,
+		relatedTags: (count: number) => `${count} related ${count === 1 ? "tag" : "tags"}`,
 		visibleRange: (start: number, end: number, total: number) =>
 			`Posts ${start}-${end} of ${total}`,
 		pageOf: (page: number, total: number) => `Page ${page} of ${total}`,
@@ -279,8 +269,7 @@ export const enMessages = {
 	trending: {
 		eyebrow: "Trending now",
 		title: "Posts readers are paying attention to",
-		description:
-			"This page shows the posts getting the most views right now.",
+		description: "This page shows the posts getting the most views right now.",
 		trackedPosts: "Tracked posts",
 		topPost: "Top post",
 		totalViews: "Total views",
@@ -288,10 +277,8 @@ export const enMessages = {
 			"No trending posts yet. This section will update once published posts start getting views.",
 		trendSignals: "Trend signals",
 		topicRadar: "Popular topics",
-		topicRadarDescription:
-			"Topics showing up most often in the current trending posts.",
-		topicSignalsLater:
-			"Topic data will appear here once posts are published.",
+		topicRadarDescription: "Topics showing up most often in the current trending posts.",
+		topicSignalsLater: "Topic data will appear here once posts are published.",
 		leadingPost: "Leading post",
 		leadingPostEmpty: "No leading post yet.",
 		ranking: "Ranking",
@@ -299,8 +286,7 @@ export const enMessages = {
 		topMomentumDescription: "The most-read posts right now, sorted by views.",
 		moreToWatch: "More to watch",
 		risingPosts: "Rising posts",
-		risingPostsDescription:
-			"Posts that are also doing well, just below the top spots.",
+		risingPostsDescription: "Posts that are also doing well, just below the top spots.",
 		notEnoughPosts: "There are not enough posts yet for a second list.",
 		readPost: "Read post",
 		focusPost: (title: string) => `Focus ${title}`,
@@ -330,14 +316,11 @@ export const enMessages = {
 		supportingTags: "Supporting tags",
 		supportingTagsDescription: "Use these to narrow the results further.",
 		noPostsYet: "No posts yet",
-		unlockAfterFirstPost:
-			"Tag browsing will be available after the first published post.",
-		tagBrowsingDescription:
-			"This page will stay empty until posts and tags have been published.",
+		unlockAfterFirstPost: "Tag browsing will be available after the first published post.",
+		tagBrowsingDescription: "This page will stay empty until posts and tags have been published.",
 		noMatches: "No matches",
 		noPostsFit: "No posts match these tags",
-		noPostsFitDescription:
-			"Try removing one of the selected tags or switching to a broader topic.",
+		noPostsFitDescription: "Try removing one of the selected tags or switching to a broader topic.",
 		viewsSuffix: (count: string) => `${count} views`,
 		filterPosts: "Filter posts",
 		findTopic: "Find a topic",
@@ -345,10 +328,8 @@ export const enMessages = {
 			`Search tags, combine up to ${max}, and filter the post list.`,
 		searchTags: "Search tags",
 		selectedTags: "Selected tags",
-		selectedTagsHint:
-			"Add another tag to narrow the results, or reset to see more posts.",
-		selectedTagsEmpty:
-			"Start with a broad topic, then add more tags to narrow the results.",
+		selectedTagsHint: "Add another tag to narrow the results, or reset to see more posts.",
+		selectedTagsEmpty: "Start with a broad topic, then add more tags to narrow the results.",
 		clearFilters: "Clear filters",
 		quickPicks: "Quick picks",
 		quickPicksDescription: "Popular tags to get started.",
@@ -361,8 +342,7 @@ export const enMessages = {
 			`Showing all ${resultsCount} ${resultsCount === 1 ? "post" : "posts"}`,
 		resultsDescription:
 			"Remove a tag to broaden the results, or keep adding tags to narrow them down.",
-		resultsDescriptionEmpty:
-			"Use the quick picks or filter panel to browse by topic.",
+		resultsDescriptionEmpty: "Use the quick picks or filter panel to browse by topic.",
 		resetAll: "Reset all",
 		removeTag: (label: string) => `Remove ${label}`,
 		noActiveFilters: "No active tag filters.",
@@ -383,7 +363,8 @@ export const enMessages = {
 		oauthNotConfigured: "That social login provider is not configured.",
 		oauthCallbackFailed: "Social sign-in could not be verified. Please try again.",
 		oauthExchangeFailed: "Unable to complete sign-in with the provider. Please try again.",
-		oauthAccountConflict: "An account with this email already exists. Please sign in with your email and password.",
+		oauthAccountConflict:
+			"An account with this email already exists. Please sign in with your email and password.",
 		oauthAccountFailed: "Unable to link your social account right now.",
 	},
 	register: {
@@ -405,8 +386,7 @@ export const enMessages = {
 	profile: {
 		overview: "Profile overview",
 		yourProfile: "Your profile",
-		description:
-			"Your account details, activity, and connected sign-in methods.",
+		description: "Your account details, activity, and connected sign-in methods.",
 		loadingTitle: "Loading page",
 		unavailable: "Profile unavailable",
 		goToLogin: "Go to login",
@@ -427,8 +407,7 @@ export const enMessages = {
 		recentActivity: "Recent activity",
 		noCommentsYet: "No comments to show yet.",
 		editedOn: (date: string) => `Edited ${date}`,
-		itemCount: (count: number) =>
-			`${count} ${count === 1 ? "item" : "items"}`,
+		itemCount: (count: number) => `${count} ${count === 1 ? "item" : "items"}`,
 		loadLoginRequired: "Please login to access your profile.",
 		loadNotFound: "This profile could not be found.",
 		loadError: "Unable to load this profile right now.",
@@ -453,10 +432,8 @@ export const enMessages = {
 		description: "Description",
 		changePassword: "Change password",
 		createPassword: "Create password",
-		changePasswordDescription:
-			"Update your password without removing social login access.",
-		createPasswordDescription:
-			"Add a password so you can also log in with email.",
+		changePasswordDescription: "Update your password without removing social login access.",
+		createPasswordDescription: "Add a password so you can also log in with email.",
 		optional: "Optional",
 		currentPassword: "Current password",
 		newPassword: "New password",
@@ -487,14 +464,12 @@ export const enMessages = {
 		createPageTitle: "Create a post",
 		createPageDescription: "Write your post, add media, and save it here.",
 		accessRequiredTitle: "Author access required",
-		accessRequiredDescription:
-			"This page is only available to contributor accounts.",
+		accessRequiredDescription: "This page is only available to contributor accounts.",
 		editPageEyebrow: "Edit Post",
 		editPageTitle: "Edit post",
 		editPageDescription: "Update the post content, metadata, or media.",
 		editAccessDeniedTitle: "Access denied",
-		editAccessDeniedDescription:
-			"Only the author or site administrators can edit this post.",
+		editAccessDeniedDescription: "Only the author or site administrators can edit this post.",
 		role: "Role",
 		author: "Author",
 		defaultAuthor: "Author",
@@ -523,8 +498,7 @@ export const enMessages = {
 		visualsEyebrow: "Visuals",
 		visualsTitle: "Post thumbnail",
 		thumbnail: "Thumbnail",
-		thumbnailDescription:
-			"This image is used on the post page and in post cards.",
+		thumbnailDescription: "This image is used on the post page and in post cards.",
 		upload: "Upload",
 		uploading: "Uploading...",
 		thumbnailPreviewAlt: "Post thumbnail",
@@ -535,8 +509,7 @@ export const enMessages = {
 		thumbnailAltPlaceholder: "Describe the thumbnail image",
 		bodyEyebrow: "Body",
 		bodyTitle: "Write and preview",
-		bodyDescription:
-			"Write in markdown and preview the final result before saving.",
+		bodyDescription: "Write in markdown and preview the final result before saving.",
 		readTime: "Read time",
 		taxonomyEyebrow: "Tags",
 		taxonomyTitle: "Categorize the post",
@@ -553,8 +526,7 @@ export const enMessages = {
 		ready: "Ready",
 		missing: "Missing",
 		wordCount: (count: number) => `${count} words`,
-		tagCount: (count: number) =>
-			`${count} tag${count === 1 ? "" : "s"} attached`,
+		tagCount: (count: number) => `${count} tag${count === 1 ? "" : "s"} attached`,
 		currentTarget: (status: string) => `Current target: ${status}`,
 		currentLanguage: (language: string) => `Original language: ${language}`,
 		publishEyebrow: "Publish",
@@ -578,8 +550,7 @@ export const enMessages = {
 		tagSlotsLeft: (count: number) => `${count} tag slots left.`,
 		editorControlsEyebrow: "Editor controls",
 		editorControlsTitle: "Markdown tools",
-		editorControlsDescription:
-			"Use the toolbar to format content and insert images.",
+		editorControlsDescription: "Use the toolbar to format content and insert images.",
 		modeWrite: "Write",
 		modeWriteDescription: "Edit the markdown.",
 		modePreview: "Preview",
@@ -612,8 +583,7 @@ export const enMessages = {
 		emptyPreview: "Start writing to preview the post.",
 		editorWordCount: (count: number) => `${count} words`,
 		editorReadTime: (count: number) => `${count} min read`,
-		editorCharacters: (used: number, max: number) =>
-			`${used}/${max} characters`,
+		editorCharacters: (used: number, max: number) => `${used}/${max} characters`,
 		imagesInserted: (count: number) =>
 			`${count} ${count === 1 ? "image" : "images"} inserted into the markdown.`,
 		imageDefaultAlt: "Image",
@@ -625,25 +595,20 @@ export const enMessages = {
 		translationOriginalLanguage: "Original post language",
 		translationNoLocales: "All supported site languages are already covered.",
 		translationLanguage: "Translation language",
-		translationLanguageHelp:
-			"Choose which site language this translation should be used for.",
+		translationLanguageHelp: "Choose which site language this translation should be used for.",
 		translationExisting: "Saved translations",
 		translationNoneYet: "No translations saved yet.",
 		translationStatusExisting: "Editing saved translation",
 		translationStatusNew: "Creating new translation",
 		translationCopyFromOriginal: "Copy original text",
-		translationCopiedFromOriginal:
-			"Original post content copied into the translation editor.",
-		translationBodyDescription:
-			"Write the translated markdown for this language.",
+		translationCopiedFromOriginal: "Original post content copied into the translation editor.",
+		translationBodyDescription: "Write the translated markdown for this language.",
 		translationSave: "Save translation",
 		translationBackToPost: "Go back to post",
 		translationSaving: "Saving translation...",
 		translationSaveSuccess: "Translation saved.",
-		translationSaveError:
-			"Unable to save the translation right now. Please try again.",
-		translationMustDiffer:
-			"Choose a language different from the original post.",
+		translationSaveError: "Unable to save the translation right now. Please try again.",
+		translationMustDiffer: "Choose a language different from the original post.",
 		progressAria: (progress: number, remaining: number) =>
 			`${progress}% progress, ${remaining} minutes remaining`,
 	},
@@ -656,19 +621,15 @@ export const enMessages = {
 		titleMin: "Title must be at least 3 characters.",
 		titleMax: (max: number) => `Title must be ${max} characters or fewer.`,
 		slugMax: (max: number) => `Slug must be ${max} characters or fewer.`,
-		slugInvalid:
-			"Slug can only contain lowercase letters, numbers, and hyphens.",
+		slugInvalid: "Slug can only contain lowercase letters, numbers, and hyphens.",
 		contentMin: "Content must be at least 30 characters.",
-		contentMax: (max: number) =>
-			`Content must be ${max} characters or fewer.`,
-		thumbnailAltMax: (max: number) =>
-			`Thumbnail alt text must be ${max} characters or fewer.`,
+		contentMax: (max: number) => `Content must be ${max} characters or fewer.`,
+		thumbnailAltMax: (max: number) => `Thumbnail alt text must be ${max} characters or fewer.`,
 		mainTagRequired: "Main tag is required.",
 		tagsRequired: "At least one tag is required.",
 		tagsMaxItems: (max: number) => `Tags must contain ${max} items or fewer.`,
 		tagsUnique: "Tags must be unique.",
-		descriptionMax: (max: number) =>
-			`Description must be ${max} characters or fewer.`,
+		descriptionMax: (max: number) => `Description must be ${max} characters or fewer.`,
 	},
 	post: {
 		relatedReading: "Related reading",
@@ -677,18 +638,13 @@ export const enMessages = {
 		statusPendingReview: "Pending review",
 		statusDraft: "Draft",
 		translatedToCurrentLanguage: "Translated to your current language",
-		translationFromLanguage: (language: string) =>
-			`Originally written in ${language}`,
+		translationFromLanguage: (language: string) => `Originally written in ${language}`,
 		writtenBy: "Written by",
 		editPost: "Edit post",
 		edit: "Edit",
 		authorProfile: "Author profile",
 		moreIn: (tag: string) => `More in ${tag}`,
-		authorDescription: (
-			name: string,
-			mainTag: string,
-			relatedTopics: string[],
-		) =>
+		authorDescription: (name: string, mainTag: string, relatedTopics: string[]) =>
 			relatedTopics.length > 0
 				? `${name} writes mostly about ${mainTag}, with posts on ${relatedTopics.join(" and ")} too.`
 				: `${name} writes mostly about ${mainTag}.`,
@@ -714,8 +670,7 @@ export const enMessages = {
 		submitting: "Submitting...",
 		reportValidation: "Please complete all required fields.",
 		galleryLabel: "Gallery",
-		galleryImageCounter: (current: number, total: number) =>
-			`Image ${current} of ${total}`,
+		galleryImageCounter: (current: number, total: number) => `Image ${current} of ${total}`,
 		galleryOpenImage: "Open image in gallery",
 		galleryZoomIn: "Zoom in",
 		galleryZoomOut: "Zoom out",
@@ -726,8 +681,7 @@ export const enMessages = {
 	authValidation: {
 		emailRequired: "Email is required.",
 		emailInvalid: "Enter a valid email address.",
-		passwordTooLong: (max: number) =>
-			`Password must be ${max} characters or fewer.`,
+		passwordTooLong: (max: number) => `Password must be ${max} characters or fewer.`,
 		passwordRequired: "Password is required.",
 		passwordTooShort: "Password must be at least 8 characters.",
 		nameTooShort: "Name must be at least 2 characters.",

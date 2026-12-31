@@ -1,17 +1,9 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState } from "react";
-import {
-	FaBookmark,
-	FaCheck,
-	FaEllipsisVertical,
-	FaShareNodes,
-} from "react-icons/fa6";
+import { FaBookmark, FaCheck, FaEllipsisVertical, FaShareNodes } from "react-icons/fa6";
 import { apiFetchJson } from "@/api/client";
 import { useLocaleNavigation } from "@/hooks/useLocaleNavigation";
-import {
-	CURRENT_PROFILE_QUERY_KEY,
-	useClientAuth,
-} from "@/lib/auth-client";
+import { CURRENT_PROFILE_QUERY_KEY, useClientAuth } from "@/lib/auth-client";
 import { getPostHref, type IPost } from "@/lib/posts-client";
 import { useI18n } from "./LocaleProvider";
 
@@ -21,11 +13,7 @@ type PopoverProps = {
 	hoverBg?: string;
 };
 
-export default function Popover({
-	post,
-	iconSize,
-	hoverBg = "greyBg",
-}: PopoverProps) {
+export default function Popover({ post, iconSize, hoverBg = "greyBg" }: PopoverProps) {
 	const { messages } = useI18n();
 	const { isAuthed } = useClientAuth();
 	const { push } = useLocaleNavigation();
@@ -79,8 +67,7 @@ export default function Popover({
 			: hoverBg === "greyBg"
 				? "hover:bg-greyBg/95"
 				: "";
-	const baseBgClass =
-		hoverBg === "[#34373d]" ? "bg-[#34373d]/80" : "bg-lessDarkBg/85";
+	const baseBgClass = hoverBg === "[#34373d]" ? "bg-[#34373d]/80" : "bg-lessDarkBg/85";
 
 	useEffect(() => {
 		return () => {
@@ -96,9 +83,7 @@ export default function Popover({
 		setIsOpen((prev) => !prev);
 	}
 
-	function handleBookmark(
-		e: React.MouseEvent<HTMLButtonElement, MouseEvent>,
-	) {
+	function handleBookmark(e: React.MouseEvent<HTMLButtonElement, MouseEvent>) {
 		e.preventDefault();
 		e.stopPropagation();
 
@@ -216,9 +201,7 @@ export default function Popover({
 						>
 							<span
 								className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-zinc-700/70 bg-darkBg/80 text-zinc-200 ${
-									isBookmarked
-										? "border-purpleContrast/60 text-purpleContrast"
-										: ""
+									isBookmarked ? "border-purpleContrast/60 text-purpleContrast" : ""
 								}`}
 							>
 								<FaBookmark aria-hidden="true" className="shrink-0" />
@@ -236,9 +219,7 @@ export default function Popover({
 						>
 							<span
 								className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-zinc-700/70 bg-darkBg/80 ${
-									copied
-										? "border-emerald-400/50 text-emerald-300"
-										: "text-zinc-200"
+									copied ? "border-emerald-400/50 text-emerald-300" : "text-zinc-200"
 								}`}
 							>
 								{copied ? (
@@ -247,10 +228,7 @@ export default function Popover({
 									<FaShareNodes aria-hidden="true" className="shrink-0" />
 								)}
 							</span>
-							<span
-								aria-live="polite"
-								className="min-w-0 text-sm font-medium text-wheat"
-							>
+							<span aria-live="polite" className="min-w-0 text-sm font-medium text-wheat">
 								{copied ? messages.popover.linkCopied : messages.popover.share}
 							</span>
 						</button>

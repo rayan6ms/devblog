@@ -29,10 +29,7 @@ export default function HamburgerMenu({
 			aria-expanded={isMenuOpen}
 			aria-controls={controlsId}
 		>
-			<span
-				aria-hidden="true"
-				className="relative flex h-3.5 w-4 flex-col justify-between"
-			>
+			<span aria-hidden="true" className="relative flex h-3.5 w-4 flex-col justify-between">
 				<span
 					className={`block h-[2px] w-full origin-center rounded-full bg-current transition-transform duration-200 ease-out motion-reduce:transition-none ${
 						isMenuOpen ? "translate-y-[6px] rotate-45" : ""

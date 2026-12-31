@@ -23,8 +23,7 @@ import { useI18n } from "@/components/LocaleProvider";
 const MIN_ZOOM = 1;
 const MAX_ZOOM = 4;
 
-const clamp = (value: number, min: number, max: number) =>
-	Math.min(max, Math.max(min, value));
+const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 
 type GalleryImage = {
 	id: string;
@@ -40,11 +39,7 @@ type DragState = {
 	scrollTop: number;
 };
 
-export default function PostImageGallery({
-	children,
-}: {
-	children: ReactNode;
-}) {
+export default function PostImageGallery({ children }: { children: ReactNode }) {
 	const { messages } = useI18n();
 	const titleId = useId();
 	const containerRef = useRef<HTMLDivElement>(null);
@@ -117,24 +112,15 @@ export default function PostImageGallery({
 
 	const goToPrev = useCallback(() => {
 		if (total <= 1) return;
-		setActiveIndex(
-			(prev) => ((((prev % total) + total) % total) - 1 + total) % total,
-		);
+		setActiveIndex((prev) => ((((prev % total) + total) % total) - 1 + total) % total);
 		resetViewState();
 	}, [resetViewState, total]);
 
 	const updateZoom = useCallback(
-		(
-			getNextZoom: (prev: number) => number,
-			focal?: { clientX: number; clientY: number },
-		) => {
+		(getNextZoom: (prev: number) => number, focal?: { clientX: number; clientY: number }) => {
 			const stage = stageRef.current;
 			setZoom((prev) => {
-				const next = clamp(
-					Number(getNextZoom(prev).toFixed(2)),
-					MIN_ZOOM,
-					MAX_ZOOM,
-				);
+				const next = clamp(Number(getNextZoom(prev).toFixed(2)), MIN_ZOOM, MAX_ZOOM);
 				if (next === prev || !stage) {
 					return next;
 				}
@@ -149,12 +135,8 @@ export default function PostImageGallery({
 
 				const ratio = next / prev;
 				const rect = stage.getBoundingClientRect();
-				const focusX = focal
-					? focal.clientX - rect.left
-					: stage.clientWidth / 2;
-				const focusY = focal
-					? focal.clientY - rect.top
-					: stage.clientHeight / 2;
+				const focusX = focal ? focal.clientX - rect.left : stage.clientWidth / 2;
+				const focusY = focal ? focal.clientY - rect.top : stage.clientHeight / 2;
 				const contentX = stage.scrollLeft + focusX;
 				const contentY = stage.scrollTop + focusY;
 
@@ -193,17 +175,13 @@ export default function PostImageGallery({
 
 		const handleClick = (event: MouseEvent) => {
 			const target = event.target as HTMLElement | null;
-			const trigger = target?.closest<HTMLButtonElement>(
-				"[data-post-gallery-trigger='true']",
-			);
+			const trigger = target?.closest<HTMLButtonElement>("[data-post-gallery-trigger='true']");
 			if (!trigger) {
 				return;
 			}
 
 			const triggers = Array.from(
-				container.querySelectorAll<HTMLButtonElement>(
-					"[data-post-gallery-trigger='true']",
-				),
+				container.querySelectorAll<HTMLButtonElement>("[data-post-gallery-trigger='true']"),
 			);
 			const collected: GalleryImage[] = [];
 			const seenCount = new Map<string, number>();
@@ -365,9 +343,7 @@ export default function PostImageGallery({
 		const activeThumb = thumbRefs.current.get(safeIndex);
 		if (!activeThumb) return;
 
-		const reducedMotion = window.matchMedia(
-			"(prefers-reduced-motion: reduce)",
-		).matches;
+		const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 		activeThumb.scrollIntoView({
 			behavior: reducedMotion ? "auto" : "smooth",
 			inline: "center",
@@ -376,12 +352,7 @@ export default function PostImageGallery({
 	}, [open, safeIndex, total]);
 
 	const baseSize = useMemo(() => {
-		if (
-			!naturalSize ||
-			!stageSize ||
-			stageSize.width <= 0 ||
-			stageSize.height <= 0
-		) {
+		if (!naturalSize || !stageSize || stageSize.width <= 0 || stageSize.height <= 0) {
 			return null;
 		}
 
@@ -401,9 +372,7 @@ export default function PostImageGallery({
 	}, [naturalSize, stageSize]);
 
 	const displayWidth = baseSize ? Math.round(baseSize.width * zoom) : undefined;
-	const displayHeight = baseSize
-		? Math.round(baseSize.height * zoom)
-		: undefined;
+	const displayHeight = baseSize ? Math.round(baseSize.height * zoom) : undefined;
 	const canZoomOut = zoom > MIN_ZOOM;
 	const canZoomIn = zoom < MAX_ZOOM;
 	const zoomPercent = Math.round(zoom * 100);
@@ -430,19 +399,16 @@ export default function PostImageGallery({
 		[zoom],
 	);
 
-	const handleStagePointerMove = useCallback(
-		(event: PointerEvent<HTMLDivElement>) => {
-			const drag = dragRef.current;
-			const stage = stageRef.current;
-			if (!drag || !stage || drag.pointerId !== event.pointerId) {
-				return;
-			}
+	const handleStagePointerMove = useCallback((event: PointerEvent<HTMLDivElement>) => {
+		const drag = dragRef.current;
+		const stage = stageRef.current;
+		if (!drag || !stage || drag.pointerId !== event.pointerId) {
+			return;
+		}
 
-			stage.scrollLeft = drag.scrollLeft - (event.clientX - drag.startX);
-			stage.scrollTop = drag.scrollTop - (event.clientY - drag.startY);
-		},
-		[],
-	);
+		stage.scrollLeft = drag.scrollLeft - (event.clientX - drag.startX);
+		stage.scrollTop = drag.scrollTop - (event.clientY - drag.startY);
+	}, []);
 
 	const endDrag = useCallback((event: PointerEvent<HTMLDivElement>) => {
 		const drag = dragRef.current;
@@ -494,13 +460,8 @@ export default function PostImageGallery({
 										title={messages.post.galleryZoomOut}
 										className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-zinc-700/70 bg-darkBg/60 text-zinc-200 transition-colors hover:border-zinc-500 hover:text-wheat disabled:cursor-not-allowed disabled:opacity-40 sm:h-10 sm:w-10"
 									>
-										<FaMagnifyingGlassMinus
-											className="h-4 w-4"
-											aria-hidden="true"
-										/>
-										<span className="sr-only">
-											{messages.post.galleryZoomOut}
-										</span>
+										<FaMagnifyingGlassMinus className="h-4 w-4" aria-hidden="true" />
+										<span className="sr-only">{messages.post.galleryZoomOut}</span>
 									</button>
 
 									<span
@@ -517,13 +478,8 @@ export default function PostImageGallery({
 										title={messages.post.galleryZoomIn}
 										className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-zinc-700/70 bg-darkBg/60 text-zinc-200 transition-colors hover:border-zinc-500 hover:text-wheat disabled:cursor-not-allowed disabled:opacity-40 sm:h-10 sm:w-10"
 									>
-										<FaMagnifyingGlassPlus
-											className="h-4 w-4"
-											aria-hidden="true"
-										/>
-										<span className="sr-only">
-											{messages.post.galleryZoomIn}
-										</span>
+										<FaMagnifyingGlassPlus className="h-4 w-4" aria-hidden="true" />
+										<span className="sr-only">{messages.post.galleryZoomIn}</span>
 									</button>
 
 									<button
@@ -534,9 +490,7 @@ export default function PostImageGallery({
 										className="inline-flex h-9 items-center justify-center gap-1.5 rounded-full border border-zinc-700/70 bg-darkBg/60 px-3 text-xs font-semibold text-zinc-200 transition-colors hover:border-zinc-500 hover:text-wheat disabled:cursor-not-allowed disabled:opacity-40 sm:h-10"
 									>
 										<FaRotateLeft className="h-3.5 w-3.5" aria-hidden="true" />
-										<span className="hidden xs:inline">
-											{messages.post.galleryResetZoom}
-										</span>
+										<span className="hidden xs:inline">{messages.post.galleryResetZoom}</span>
 									</button>
 
 									<button
@@ -545,13 +499,8 @@ export default function PostImageGallery({
 										title={messages.post.galleryOpenNewTab}
 										className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-zinc-700/70 bg-darkBg/60 text-zinc-200 transition-colors hover:border-zinc-500 hover:text-wheat sm:h-10 sm:w-10"
 									>
-										<FaArrowUpRightFromSquare
-											className="h-3.5 w-3.5"
-											aria-hidden="true"
-										/>
-										<span className="sr-only">
-											{messages.post.galleryOpenNewTab}
-										</span>
+										<FaArrowUpRightFromSquare className="h-3.5 w-3.5" aria-hidden="true" />
+										<span className="sr-only">{messages.post.galleryOpenNewTab}</span>
 									</button>
 
 									<button
@@ -643,10 +592,7 @@ export default function PostImageGallery({
 										className="inline-flex items-center gap-2 rounded-full border border-zinc-600/70 bg-darkBg/65 px-4 py-2 text-sm font-semibold text-zinc-200 transition-colors hover:border-purpleContrast/70 hover:text-wheat"
 									>
 										<span>{messages.common.next}</span>
-										<FaChevronRight
-											className="h-3.5 w-3.5"
-											aria-hidden="true"
-										/>
+										<FaChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
 									</button>
 								</div>
 							) : null}
@@ -686,9 +632,7 @@ export default function PostImageGallery({
 												<span className="pointer-events-none absolute left-1.5 top-1.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-darkBg/80 px-1.5 text-[10px] font-semibold text-wheat">
 													{index + 1}
 												</span>
-												<span className="sr-only">
-													{messages.post.galleryThumbnail(index + 1)}
-												</span>
+												<span className="sr-only">{messages.post.galleryThumbnail(index + 1)}</span>
 											</button>
 										);
 									})}

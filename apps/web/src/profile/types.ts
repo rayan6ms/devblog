@@ -1,12 +1,6 @@
 import type { SocialLinks } from "@/lib/social-links";
 
-export type UserRole =
-	| "member"
-	| "volunteer"
-	| "writer"
-	| "vip"
-	| "admin"
-	| "owner";
+export type UserRole = "member" | "volunteer" | "writer" | "vip" | "admin" | "owner";
 
 export type ProfileAvatarMode = "provider" | "generated" | "custom";
 

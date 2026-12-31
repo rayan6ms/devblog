@@ -39,10 +39,7 @@ export default function Comment({ author, postedAt, score, text }: PostComment) 
 	return (
 		<article className="mt-7 min-w-0 rounded-[24px] border border-zinc-700/50 bg-greyBg/55 p-5">
 			<div className="flex flex-wrap items-start justify-between gap-4">
-				<LocalizedLink
-					href={`/profile/${author.slug}`}
-					className="flex min-w-0 items-center gap-3"
-				>
+				<LocalizedLink href={`/profile/${author.slug}`} className="flex min-w-0 items-center gap-3">
 					{author.profilePicture ? (
 						<img
 							className="h-11 w-11 shrink-0 rounded-full border border-zinc-700/60 object-cover"

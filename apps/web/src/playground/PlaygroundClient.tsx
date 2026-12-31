@@ -273,10 +273,7 @@ type GameErrorBoundaryState = {
 	retryCount: number;
 };
 
-class GameErrorBoundary extends React.Component<
-	GameErrorBoundaryProps,
-	GameErrorBoundaryState
-> {
+class GameErrorBoundary extends React.Component<GameErrorBoundaryProps, GameErrorBoundaryState> {
 	private retryTimer: number | null = null;
 
 	override state: GameErrorBoundaryState = {
@@ -339,11 +336,7 @@ class GameErrorBoundary extends React.Component<
 			);
 		}
 
-		return (
-			<React.Fragment key={this.state.retryCount}>
-				{this.props.children}
-			</React.Fragment>
-		);
+		return <React.Fragment key={this.state.retryCount}>{this.props.children}</React.Fragment>;
 	}
 }
 
@@ -357,13 +350,8 @@ const GameCard = memo(function GameCard({
 	tiltEnabled: boolean;
 }) {
 	const { messages } = useI18n();
-	const {
-		containerRef,
-		innerRef,
-		handlePointerEnter,
-		handlePointerMove,
-		handlePointerLeave,
-	} = useCardTilt(9, 1.025);
+	const { containerRef, innerRef, handlePointerEnter, handlePointerMove, handlePointerLeave } =
+		useCardTilt(9, 1.025);
 	const gameText = messages.playgroundPage.games[game.id];
 
 	const warmGame = () => {
@@ -446,24 +434,15 @@ const GameShelf: React.FC<{
 		<section>
 			<div className="mb-4 flex flex-col gap-1 sm:flex-row sm:items-baseline sm:justify-between">
 				<div className="flex items-baseline gap-2.5">
-					<h2 className="text-2xl font-somerton uppercase text-wheat">
-						{title}
-					</h2>
-					<span className="text-xs font-medium tabular-nums text-zinc-500">
-						{games.length}
-					</span>
+					<h2 className="text-2xl font-somerton uppercase text-wheat">{title}</h2>
+					<span className="text-xs font-medium tabular-nums text-zinc-500">{games.length}</span>
 				</div>
 				<p className="text-sm text-zinc-400">{description}</p>
 			</div>
 
 			<div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
 				{games.map((game) => (
-					<GameCard
-						key={game.id}
-						game={game}
-						onClick={onOpen}
-						tiltEnabled={tiltEnabled}
-					/>
+					<GameCard key={game.id} game={game} onClick={onOpen} tiltEnabled={tiltEnabled} />
 				))}
 			</div>
 		</section>
@@ -474,8 +453,7 @@ const Playground: React.FC = () => {
 	const { messages } = useI18n();
 	const [modeFilter, setModeFilter] = useState<ModeFilter>("all");
 	const [selectedGame, setSelectedGame] = useState<Game | null>(null);
-	const [SelectedComponent, setSelectedComponent] =
-		useState<React.ComponentType | null>(null);
+	const [SelectedComponent, setSelectedComponent] = useState<React.ComponentType | null>(null);
 	const [isMobileViewport, setIsMobileViewport] = useState(false);
 	const [isCardTiltEnabled, setIsCardTiltEnabled] = useState(false);
 	const [isGameMountReady, setIsGameMountReady] = useState(false);
@@ -560,9 +538,7 @@ const Playground: React.FC = () => {
 			return;
 		}
 
-		const motionQuery = window.matchMedia(
-			"(prefers-reduced-motion: no-preference)",
-		);
+		const motionQuery = window.matchMedia("(prefers-reduced-motion: no-preference)");
 		const syncTilt = () => setIsCardTiltEnabled(motionQuery.matches);
 
 		syncTilt();
@@ -629,9 +605,7 @@ const Playground: React.FC = () => {
 		}
 		requestExitGame();
 	}, [clearExitArm, requestExitGame]);
-	const selectedGameText = selectedGame
-		? messages.playgroundPage.games[selectedGame.id]
-		: null;
+	const selectedGameText = selectedGame ? messages.playgroundPage.games[selectedGame.id] : null;
 
 	const isOpen = !!selectedGame;
 	const gameComponentKey = selectedGame
@@ -657,8 +631,7 @@ const Playground: React.FC = () => {
 			rafId = window.requestAnimationFrame(() => {
 				const h = Math.round(vv.height);
 				const top = Math.max(0, Math.round(vv.offsetTop));
-				const keyboardOrShiftActive =
-					Math.abs(window.innerHeight - h) > 24 || top > 0;
+				const keyboardOrShiftActive = Math.abs(window.innerHeight - h) > 24 || top > 0;
 				setMobileViewportBox((prev) => {
 					if (!keyboardOrShiftActive) {
 						return prev === null ? prev : null;
@@ -762,8 +735,7 @@ const Playground: React.FC = () => {
 			const width = Math.round(viewport.clientWidth || rect.width);
 			const height = Math.round(viewport.clientHeight || rect.height);
 			const hasAnySize = width > 0 && height > 0;
-			const hasUsableSize =
-				width >= MIN_VIEWPORT_WIDTH && height >= MIN_VIEWPORT_HEIGHT;
+			const hasUsableSize = width >= MIN_VIEWPORT_WIDTH && height >= MIN_VIEWPORT_HEIGHT;
 
 			if (elapsed >= MAX_WAIT_MS) {
 				markReady();
@@ -820,9 +792,7 @@ const Playground: React.FC = () => {
 				return true;
 			}
 			return Boolean(
-				target.closest(
-					"input, textarea, select, button, a, [contenteditable='true']",
-				),
+				target.closest("input, textarea, select, button, a, [contenteditable='true']"),
 			);
 		};
 
@@ -878,67 +848,64 @@ const Playground: React.FC = () => {
 					tabIndex={-1}
 					className="mx-auto w-full max-w-[1440px] px-4 pb-12 pt-6 sm:px-6 lg:px-8"
 				>
-						<div className="flex flex-col gap-4 border-b border-zinc-800/80 pb-5 lg:flex-row lg:items-end lg:justify-between">
-							<div className="max-w-2xl">
-								<h1 className="text-3xl font-somerton uppercase text-wheat sm:text-4xl">
-									{messages.playgroundPage.title}
-								</h1>
-								<p className="mt-1.5 text-sm leading-6 text-zinc-400">
-									{messages.playgroundPage.description}
-								</p>
-							</div>
-
-							<div
-								role="tablist"
-								aria-label={messages.common.playground}
-								className="inline-flex w-fit flex-wrap items-center gap-1 rounded-xl border border-zinc-800 bg-lessDarkBg/90 p-1"
-							>
-								{filterTabs.map((tab) => {
-									const active = modeFilter === tab.id;
-									return (
-										<button
-											key={tab.id}
-											type="button"
-											role="tab"
-											aria-selected={active}
-											onClick={() => setModeFilter(tab.id)}
-											className={`inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
-												active
-													? "bg-purpleContrast/18 text-wheat ring-1 ring-inset ring-purpleContrast/45"
-													: "text-zinc-400 hover:bg-greyBg/70 hover:text-wheat"
-											}`}
-										>
-											<span>{tab.label}</span>
-											<span className="tabular-nums text-zinc-500">
-												{tab.count}
-											</span>
-										</button>
-									);
-								})}
-							</div>
+					<div className="flex flex-col gap-4 border-b border-zinc-800/80 pb-5 lg:flex-row lg:items-end lg:justify-between">
+						<div className="max-w-2xl">
+							<h1 className="text-3xl font-somerton uppercase text-wheat sm:text-4xl">
+								{messages.playgroundPage.title}
+							</h1>
+							<p className="mt-1.5 text-sm leading-6 text-zinc-400">
+								{messages.playgroundPage.description}
+							</p>
 						</div>
 
-						<div className="mt-6 space-y-10">
-							{(modeFilter === "all" || modeFilter === "play") && (
-								<GameShelf
-									title={messages.playgroundPage.playableTitle}
-									description={messages.playgroundPage.playableDescription}
-									games={playable}
-									onOpen={openGame}
-									tiltEnabled={isCardTiltEnabled}
-								/>
-							)}
-							{(modeFilter === "all" || modeFilter === "watch") &&
-								watchOnly.length > 0 && (
-									<GameShelf
-										title={messages.playgroundPage.watchOnlyTitle}
-										description={messages.playgroundPage.watchOnlyDescription}
-										games={watchOnly}
-										onOpen={openGame}
-										tiltEnabled={isCardTiltEnabled}
-									/>
-								)}
+						<div
+							role="tablist"
+							aria-label={messages.common.playground}
+							className="inline-flex w-fit flex-wrap items-center gap-1 rounded-xl border border-zinc-800 bg-lessDarkBg/90 p-1"
+						>
+							{filterTabs.map((tab) => {
+								const active = modeFilter === tab.id;
+								return (
+									<button
+										key={tab.id}
+										type="button"
+										role="tab"
+										aria-selected={active}
+										onClick={() => setModeFilter(tab.id)}
+										className={`inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
+											active
+												? "bg-purpleContrast/18 text-wheat ring-1 ring-inset ring-purpleContrast/45"
+												: "text-zinc-400 hover:bg-greyBg/70 hover:text-wheat"
+										}`}
+									>
+										<span>{tab.label}</span>
+										<span className="tabular-nums text-zinc-500">{tab.count}</span>
+									</button>
+								);
+							})}
 						</div>
+					</div>
+
+					<div className="mt-6 space-y-10">
+						{(modeFilter === "all" || modeFilter === "play") && (
+							<GameShelf
+								title={messages.playgroundPage.playableTitle}
+								description={messages.playgroundPage.playableDescription}
+								games={playable}
+								onOpen={openGame}
+								tiltEnabled={isCardTiltEnabled}
+							/>
+						)}
+						{(modeFilter === "all" || modeFilter === "watch") && watchOnly.length > 0 && (
+							<GameShelf
+								title={messages.playgroundPage.watchOnlyTitle}
+								description={messages.playgroundPage.watchOnlyDescription}
+								games={watchOnly}
+								onOpen={openGame}
+								tiltEnabled={isCardTiltEnabled}
+							/>
+						)}
+					</div>
 				</main>
 			</div>
 
@@ -997,10 +964,7 @@ const Playground: React.FC = () => {
 									</span>
 								</button>
 
-								<span
-									aria-hidden="true"
-									className="h-5 w-px shrink-0 bg-zinc-800"
-								/>
+								<span aria-hidden="true" className="h-5 w-px shrink-0 bg-zinc-800" />
 
 								<div className="min-w-0">
 									<div className="flex items-center gap-2">
@@ -1073,9 +1037,7 @@ const Playground: React.FC = () => {
 											aria-hidden="true"
 											className="h-7 w-7 animate-spin rounded-full border-2 border-zinc-700 border-t-purpleContrast"
 										/>
-										<p className="text-sm text-zinc-300">
-											{messages.playgroundPage.loading}
-										</p>
+										<p className="text-sm text-zinc-300">{messages.playgroundPage.loading}</p>
 									</div>
 								)}
 							</PlaygroundDismissProvider>

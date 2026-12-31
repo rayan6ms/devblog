@@ -51,8 +51,7 @@ export const planets: PlanetDef[] = [
 		name: "Mercury",
 		textureUrl: "/textures/mercury.jpg",
 		accent: "#c9b7a8",
-		summary:
-			"Cratered iron-rich innermost planet whipping around the Sun every 88 Earth days.",
+		summary: "Cratered iron-rich innermost planet whipping around the Sun every 88 Earth days.",
 		axialTiltDeg: 0.03,
 		rotationPeriodHours: 1407.6,
 		orbitalPeriodDays: 87.97,
@@ -67,8 +66,7 @@ export const planets: PlanetDef[] = [
 		textureUrl: "/textures/venus.jpg",
 		accent: "#e9c07a",
 		atmosphereColor: "#f0c984",
-		summary:
-			"Shrouded in dense sulfuric clouds and spinning slowly backwards in retrograde.",
+		summary: "Shrouded in dense sulfuric clouds and spinning slowly backwards in retrograde.",
 		axialTiltDeg: 177.36,
 		rotationPeriodHours: -5832.5,
 		orbitalPeriodDays: 224.7,
@@ -99,8 +97,7 @@ export const planets: PlanetDef[] = [
 		textureUrl: "/textures/mars.jpg",
 		accent: "#ff8b6e",
 		atmosphereColor: "#e88b6b",
-		summary:
-			"Iron-oxide desert world home to Olympus Mons and deep canyon systems.",
+		summary: "Iron-oxide desert world home to Olympus Mons and deep canyon systems.",
 		axialTiltDeg: 25.19,
 		rotationPeriodHours: 24.62,
 		orbitalPeriodDays: 686.98,
@@ -114,8 +111,7 @@ export const planets: PlanetDef[] = [
 		name: "Jupiter",
 		textureUrl: "/textures/jupiter.jpg",
 		accent: "#d8a46b",
-		summary:
-			"Colossal banded gas giant with supersonic storms and the Great Red Spot.",
+		summary: "Colossal banded gas giant with supersonic storms and the Great Red Spot.",
 		axialTiltDeg: 3.13,
 		rotationPeriodHours: 9.93,
 		orbitalPeriodDays: 4332.59,
@@ -129,8 +125,7 @@ export const planets: PlanetDef[] = [
 		name: "Saturn",
 		textureUrl: "/textures/saturn.jpg",
 		accent: "#efd7a6",
-		summary:
-			"Golden gas giant crowned by expansive icy rings divided by the Cassini Division.",
+		summary: "Golden gas giant crowned by expansive icy rings divided by the Cassini Division.",
 		axialTiltDeg: 26.73,
 		rotationPeriodHours: 10.7,
 		orbitalPeriodDays: 10759,
@@ -152,8 +147,7 @@ export const planets: PlanetDef[] = [
 		textureUrl: "/textures/uranus.jpg",
 		accent: "#8dd8dd",
 		atmosphereColor: "#9ee6eb",
-		summary:
-			"Pale cyan ice giant rolling sideways on an extreme 97.8° axial tilt.",
+		summary: "Pale cyan ice giant rolling sideways on an extreme 97.8° axial tilt.",
 		axialTiltDeg: 97.77,
 		rotationPeriodHours: -17.24,
 		orbitalPeriodDays: 30688.5,
@@ -174,8 +168,7 @@ export const planets: PlanetDef[] = [
 		textureUrl: "/textures/neptune.jpg",
 		accent: "#6a8fff",
 		atmosphereColor: "#638dff",
-		summary:
-			"Deep azure ice giant swept by the fastest winds in the Solar System.",
+		summary: "Deep azure ice giant swept by the fastest winds in the Solar System.",
 		axialTiltDeg: 28.32,
 		rotationPeriodHours: 16.11,
 		orbitalPeriodDays: 60182,

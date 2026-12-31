@@ -55,11 +55,8 @@ export default function Accordion({ posts }: AccordionProps) {
 	}, [locale, posts]);
 
 	const currentPanel =
-		visiblePosts.length === 0
-			? 0
-			: Math.min(activePanel, visiblePosts.length - 1);
-	const autoRotatePaused =
-		isUserPaused || isHoverOrFocusPaused || prefersReducedMotion;
+		visiblePosts.length === 0 ? 0 : Math.min(activePanel, visiblePosts.length - 1);
+	const autoRotatePaused = isUserPaused || isHoverOrFocusPaused || prefersReducedMotion;
 
 	useEffect(() => {
 		if (visiblePosts.length <= 1 || autoRotatePaused) {
@@ -92,17 +89,7 @@ export default function Accordion({ posts }: AccordionProps) {
 		>
 			<div className="trending-accordion" style={containerStyle}>
 				{visiblePosts.map(
-					(
-						{
-							post,
-							postHref,
-							authorHref,
-							tagSlug,
-							formattedDate,
-							formattedViews,
-						},
-						index,
-					) => {
+					({ post, postHref, authorHref, tagSlug, formattedDate, formattedViews }, index) => {
 						const isActive = currentPanel === index;
 						const cardY =
 							index <= currentPanel
@@ -137,10 +124,7 @@ export default function Accordion({ posts }: AccordionProps) {
 										aria-hidden="true"
 										className="pointer-events-none absolute inset-0 bg-darkBg/25"
 									/>
-									<div
-										aria-hidden="true"
-										className="trending-accordion__scrim"
-									/>
+									<div aria-hidden="true" className="trending-accordion__scrim" />
 
 									{!isActive && (
 										<button
@@ -210,10 +194,7 @@ export default function Accordion({ posts }: AccordionProps) {
 												>
 													{post.author}
 												</LocalizedLink>
-												<span
-													className="h-1 w-1 rounded-full bg-zinc-500/80"
-													aria-hidden="true"
-												/>
+												<span className="h-1 w-1 rounded-full bg-zinc-500/80" aria-hidden="true" />
 												<time dateTime={post.date}>{formattedDate}</time>
 											</div>
 
@@ -247,9 +228,7 @@ export default function Accordion({ posts }: AccordionProps) {
 									aria-label={messages.trending.focusPost(post.title)}
 									aria-current={isActive ? "true" : undefined}
 									className={`h-2.5 rounded-full transition-[width,background-color] duration-200 motion-reduce:transition-none ${
-										isActive
-											? "w-7 bg-purpleContrast"
-											: "w-2.5 bg-zinc-700 hover:bg-zinc-500"
+										isActive ? "w-7 bg-purpleContrast" : "w-2.5 bg-zinc-700 hover:bg-zinc-500"
 									}`}
 								/>
 							);
@@ -261,15 +240,9 @@ export default function Accordion({ posts }: AccordionProps) {
 							type="button"
 							onClick={() => setIsUserPaused((current) => !current)}
 							aria-label={
-								isUserPaused
-									? messages.common.playAnimation
-									: messages.common.pauseAnimation
+								isUserPaused ? messages.common.playAnimation : messages.common.pauseAnimation
 							}
-							title={
-								isUserPaused
-									? messages.common.playAnimation
-									: messages.common.pauseAnimation
-							}
+							title={isUserPaused ? messages.common.playAnimation : messages.common.pauseAnimation}
 							className="inline-flex h-8 items-center gap-1.5 rounded-xl border border-zinc-800 bg-lessDarkBg/90 px-3 text-xs font-medium text-zinc-300 transition-colors hover:border-zinc-600 hover:text-wheat"
 						>
 							{isUserPaused ? (
@@ -278,9 +251,7 @@ export default function Accordion({ posts }: AccordionProps) {
 								<FaPause className="h-2.5 w-2.5" aria-hidden="true" />
 							)}
 							<span>
-								{isUserPaused
-									? messages.common.playAnimation
-									: messages.common.pauseAnimation}
+								{isUserPaused ? messages.common.playAnimation : messages.common.pauseAnimation}
 							</span>
 						</button>
 					) : null}

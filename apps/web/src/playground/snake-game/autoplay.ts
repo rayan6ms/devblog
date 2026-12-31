@@ -190,9 +190,7 @@ export class CertifiedSnakeAutoplay {
 					const nx = x + DX[d];
 					const ny = y + DY[d];
 					this.moveTbl[sq * 4 + d] =
-						nx >= 0 && ny >= 0 && nx < boardSize && ny < boardSize
-							? ny * boardSize + nx
-							: -1;
+						nx >= 0 && ny >= 0 && nx < boardSize && ny < boardSize ? ny * boardSize + nx : -1;
 				}
 				const lx = x & 1;
 				const ly = y & 1;
@@ -380,12 +378,7 @@ export class CertifiedSnakeAutoplay {
 		return e >= 0 && tree[e] !== 0 ? this.outsideNext[s] : this.insideNext[s];
 	}
 
-	private cycleWalk(
-		tree: Uint8Array,
-		head: number,
-		apple: number,
-		out: Int32Array,
-	): number {
+	private cycleWalk(tree: Uint8Array, head: number, apple: number, out: Int32Array): number {
 		let c = head;
 		let len = 0;
 		const limit = this.size;
@@ -397,12 +390,7 @@ export class CertifiedSnakeAutoplay {
 		return len;
 	}
 
-	private walkLenCap(
-		tree: Uint8Array,
-		head: number,
-		apple: number,
-		cap: number,
-	): number {
+	private walkLenCap(tree: Uint8Array, head: number, apple: number, cap: number): number {
 		let c = head;
 		let len = 0;
 		while (c !== apple) {
@@ -412,11 +400,7 @@ export class CertifiedSnakeAutoplay {
 		return len;
 	}
 
-	private bodyConstraints(
-		body: ArrayLike<number>,
-		L: number,
-		st: Uint8Array,
-	): number {
+	private bodyConstraints(body: ArrayLike<number>, L: number, st: Uint8Array): number {
 		st.fill(0);
 		this.lastConflictEdge = -1;
 		const insideNext = this.insideNext;
@@ -443,11 +427,7 @@ export class CertifiedSnakeAutoplay {
 	}
 
 	// Returns 0 = spanning tree built, 1 = required edges form a cycle, 2 = disconnected (fills compOut if provided)
-	private buildSpanningTree(
-		st: Uint8Array,
-		tree: Uint8Array,
-		compOut: Int32Array | null,
-	): number {
+	private buildSpanningTree(st: Uint8Array, tree: Uint8Array, compOut: Int32Array | null): number {
 		const cs = this.cs;
 		const ne = this.ne;
 		const p = this.ufParent;
@@ -568,10 +548,7 @@ export class CertifiedSnakeAutoplay {
 			if (run === 0 && initTree) {
 				ok = true;
 				for (let e = 0; e < ne; e++) {
-					if (
-						(st[e] === 1 && initTree[e] === 0) ||
-						(st[e] === 2 && initTree[e] !== 0)
-					) {
+					if ((st[e] === 1 && initTree[e] === 0) || (st[e] === 2 && initTree[e] !== 0)) {
 						ok = false;
 						break;
 					}
@@ -620,20 +597,12 @@ export class CertifiedSnakeAutoplay {
 							pe[x - 1] = cy * C + cx - 1;
 							q[qt++] = x - 1;
 						}
-						if (
-							cy + 1 < C &&
-							tree[cs + cy * C + cx] !== 0 &&
-							prev[x + C] === -1
-						) {
+						if (cy + 1 < C && tree[cs + cy * C + cx] !== 0 && prev[x + C] === -1) {
 							prev[x + C] = x;
 							pe[x + C] = cs + cy * C + cx;
 							q[qt++] = x + C;
 						}
-						if (
-							cy > 0 &&
-							tree[cs + (cy - 1) * C + cx] !== 0 &&
-							prev[x - C] === -1
-						) {
+						if (cy > 0 && tree[cs + (cy - 1) * C + cx] !== 0 && prev[x - C] === -1) {
 							prev[x - C] = x;
 							pe[x - C] = cs + (cy - 1) * C + cx;
 							q[qt++] = x - C;
@@ -736,10 +705,7 @@ export class CertifiedSnakeAutoplay {
 		this.heapSize = 0;
 
 		gCost[start] = 0;
-		this.heapPush(
-			(Math.abs((start % n) - gx) + Math.abs(((start / n) | 0) - gy)) * minStep,
-			start,
-		);
+		this.heapPush((Math.abs((start % n) - gx) + Math.abs(((start / n) | 0) - gy)) * minStep, start);
 
 		while (this.heapSize > 0) {
 			const cur = this.heapPop();
@@ -766,14 +732,12 @@ export class CertifiedSnakeAutoplay {
 				if (wTurn !== 0 && d !== pd) stepC += wTurn;
 				if (wOpenR !== 0) {
 					const rsq = moveTbl[nx * 4 + ((d + 1) & 3)];
-					const isOpen =
-						rsq >= 0 && !(bidx[rsq] >= 0 && tt + 1 < L - bidx[rsq]);
+					const isOpen = rsq >= 0 && !(bidx[rsq] >= 0 && tt + 1 < L - bidx[rsq]);
 					if (isOpen) stepC += wOpenR;
 				}
 				if (wOpenL !== 0) {
 					const lsq = moveTbl[nx * 4 + ((d + 3) & 3)];
-					const isOpen =
-						lsq >= 0 && !(bidx[lsq] >= 0 && tt + 1 < L - bidx[lsq]);
+					const isOpen = lsq >= 0 && !(bidx[lsq] >= 0 && tt + 1 < L - bidx[lsq]);
 					if (isOpen) stepC += wOpenL;
 				}
 				if (wHugAll !== 0) {
@@ -790,9 +754,7 @@ export class CertifiedSnakeAutoplay {
 					if (cellMaxVac[cellOf[nx]] > tt) stepC += wSameCell;
 				}
 				if (noiseAmp > 0) {
-					const h =
-						(hash32((cur * 4 + kind) ^ noiseSeed) % (2 * noiseAmp + 1)) -
-						noiseAmp;
+					const h = (hash32((cur * 4 + kind) ^ noiseSeed) % (2 * noiseAmp + 1)) - noiseAmp;
 					stepC += h;
 				}
 				if (stepC < minStep) stepC = minStep;
@@ -804,8 +766,7 @@ export class CertifiedSnakeAutoplay {
 					gCost[nx] = ng;
 					gStep[nx] = tt;
 					aPar[nx] = cur;
-					const h =
-						(Math.abs((nx % n) - gx) + Math.abs(((nx / n) | 0) - gy)) * minStep;
+					const h = (Math.abs((nx % n) - gx) + Math.abs(((nx / n) | 0) - gy)) * minStep;
 					this.heapPush(ng + h, nx);
 				}
 			}
@@ -974,10 +935,7 @@ export class CertifiedSnakeAutoplay {
 		const L1 = this.lastSimLen;
 		const prev = preLen >= 2 ? pre[preLen - 2] : head;
 		const start2 = pre[preLen - 1];
-		const d1 =
-			start2 === this.insideNext[prev]
-				? this.insideDir[prev]
-				: this.outsideDir[prev];
+		const d1 = start2 === this.insideNext[prev] ? this.insideDir[prev] : this.outsideDir[prev];
 
 		this.penIn.fill(0);
 		this.penOut.fill(0);
@@ -1042,10 +1000,7 @@ export class CertifiedSnakeAutoplay {
 							if (c === this.insideNext[pv]) {
 								const e = this.sideEdge[pv];
 								if (e >= 0) {
-									const other =
-										this.edgeA[e] === this.cellOf[pv]
-											? this.edgeB[e]
-											: this.edgeA[e];
+									const other = this.edgeA[e] === this.cellOf[pv] ? this.edgeB[e] : this.edgeA[e];
 									if (this.compBuf[other] !== hc) {
 										this.penIn[pv] += 10000;
 										added = true;
@@ -1152,10 +1107,8 @@ export class CertifiedSnakeAutoplay {
 		const cfg = this.cfg;
 
 		const frac = L / size;
-		const alpha =
-			frac < 0.05 ? 0 : frac < 0.78 ? cfg.alphaMid : cfg.alphaMid * 0.3;
-		const lam =
-			frac < 0.12 ? 0 : frac < 0.75 ? cfg.lamMid : cfg.lamMid * 0.25;
+		const alpha = frac < 0.05 ? 0 : frac < 0.78 ? cfg.alphaMid : cfg.alphaMid * 0.3;
+		const lam = frac < 0.12 ? 0 : frac < 0.75 ? cfg.lamMid : cfg.lamMid * 0.25;
 
 		const st = this.stBuf;
 		const candTree = this.candTree;
@@ -1172,9 +1125,7 @@ export class CertifiedSnakeAutoplay {
 		let haveAlt = false;
 		let bestSc = 1e15;
 		let bestLen = 0;
-		const man =
-			Math.abs((head % n) - (apple % n)) +
-			Math.abs(((head / n) | 0) - ((apple / n) | 0));
+		const man = Math.abs((head % n) - (apple % n)) + Math.abs(((head / n) | 0) - ((apple / n) | 0));
 
 		const consider = (
 			pBuf: Int32Array,
@@ -1234,17 +1185,7 @@ export class CertifiedSnakeAutoplay {
 				if (se >= 0 && st[se] === 0) {
 					this.st2Buf.set(st);
 					this.st2Buf[se] = baseTree[se] !== 0 ? 2 : 1;
-					if (
-						this.optSpanningTreeSweep(
-							this.st2Buf,
-							null,
-							head,
-							apple,
-							passes,
-							0,
-							altTree,
-						)
-					) {
+					if (this.optSpanningTreeSweep(this.st2Buf, null, head, apple, passes, 0, altTree)) {
 						haveAlt = true;
 						const cwl = this.cycleWalk(altTree, head, apple, cw);
 						if (this.simPath(snake, L, occ, apple, cw, 0, cwl, sb, so)) {
@@ -1254,9 +1195,7 @@ export class CertifiedSnakeAutoplay {
 				}
 				if (n <= 22) {
 					for (let mt = 0; mt < 2; mt++) {
-						if (
-							this.optSpanningTreeSweep(st, null, head, apple, 1, 1, this.tmpTree)
-						) {
+						if (this.optSpanningTreeSweep(st, null, head, apple, 1, 1, this.tmpTree)) {
 							const cwl = this.cycleWalk(this.tmpTree, head, apple, cw);
 							if (this.simPath(snake, L, occ, apple, cw, 0, cwl, sb, so)) {
 								consider(cw, 0, cwl, sb, this.lastSimLen, so, this.tmpTree);
@@ -1277,16 +1216,12 @@ export class CertifiedSnakeAutoplay {
 			const wOl = p < 8 ? PROF_OPEN_L[p] : 0;
 			const wHg = p < 8 ? PROF_HUG[p] : 140;
 			const wSm = p < 8 ? PROF_SAME[p] : 0;
-			const nseed =
-				p < 8
-					? 0
-					: (Math.imul(p - 7, 2654435761) ^ (stepCount * 97 + apple)) >>> 0;
+			const nseed = p < 8 ? 0 : (Math.imul(p - 7, 2654435761) ^ (stepCount * 97 + apple)) >>> 0;
 			const namp = p < 8 ? 0 : 280;
 
 			this.penIn.fill(0);
 			this.penOut.fill(0);
-			const rounds =
-				needInit && p < 5 ? 1 + cfg.unsealRounds : p < 2 || p >= 8 ? 3 : 1;
+			const rounds = needInit && p < 5 ? 1 + cfg.unsealRounds : p < 2 || p >= 8 ? 3 : 1;
 
 			for (let r = 0; r < rounds; r++) {
 				const plen = this.msnAStar(
@@ -1328,9 +1263,7 @@ export class CertifiedSnakeAutoplay {
 						for (let ci = 0; ci < 3; ci++) {
 							const k = cuts[ci];
 							if (k < 2 || k >= plen) continue;
-							if (
-								!this.simPath(snake, L, occ, apple, tp, 0, k, this.psbBuf, this.psoBuf)
-							) {
+							if (!this.simPath(snake, L, occ, apple, tp, 0, k, this.psbBuf, this.psoBuf)) {
 								continue;
 							}
 							const psL = this.lastSimLen;
@@ -1347,12 +1280,7 @@ export class CertifiedSnakeAutoplay {
 								) &&
 								k + this.lastWalkLen < size
 							) {
-								const cwl = this.cycleWalk(
-									this.tmpTree,
-									this.psbBuf[0],
-									apple,
-									cw,
-								);
+								const cwl = this.cycleWalk(this.tmpTree, this.psbBuf[0], apple, cw);
 								for (let i = 0; i < k; i++) fp[i] = tp[i];
 								for (let i = 0; i < cwl; i++) fp[k + i] = cw[i];
 								if (this.simPath(snake, L, occ, apple, fp, 0, k + cwl, sb, so)) {
@@ -1394,9 +1322,7 @@ export class CertifiedSnakeAutoplay {
 									const e = this.sideEdge[prev];
 									if (e >= 0) {
 										const other =
-											this.edgeA[e] === this.cellOf[prev]
-												? this.edgeB[e]
-												: this.edgeA[e];
+											this.edgeA[e] === this.cellOf[prev] ? this.edgeB[e] : this.edgeA[e];
 										if (this.compBuf[other] !== hc) {
 											this.penIn[prev] += 10000;
 											added = true;
@@ -1446,20 +1372,12 @@ export class CertifiedSnakeAutoplay {
 				let bw = -1;
 				let bd = 1000000;
 				for (let sq = 0; sq < size; sq++) {
-					if (
-						occ[sq] !== 0 ||
-						sq === apple ||
-						this.firstSealedComp[this.cellOf[sq]] !== k
-					) {
+					if (occ[sq] !== 0 || sq === apple || this.firstSealedComp[this.cellOf[sq]] !== k) {
 						continue;
 					}
 					const x = sq % n;
 					const y = (sq / n) | 0;
-					const d =
-						Math.abs(x - hx) +
-						Math.abs(y - hy) +
-						Math.abs(x - ax) +
-						Math.abs(y - ay);
+					const d = Math.abs(x - hx) + Math.abs(y - hy) + Math.abs(x - ax) + Math.abs(y - ay);
 					if (d < bd) {
 						bd = d;
 						bw = sq;
@@ -1493,18 +1411,7 @@ export class CertifiedSnakeAutoplay {
 					}
 				}
 				if (hitA) continue;
-				const fl = this.tryLeg2Unsealed(
-					snake,
-					L,
-					occ,
-					head,
-					apple,
-					this.p1Buf,
-					l1,
-					2,
-					100,
-					120,
-				);
+				const fl = this.tryLeg2Unsealed(snake, L, occ, head, apple, this.p1Buf, l1, 2, 100, 120);
 				if (fl > 0) consider(fp, 0, fl, sb, this.lastSimLen, so, candTree);
 			}
 		}
@@ -1518,33 +1425,11 @@ export class CertifiedSnakeAutoplay {
 				for (let wi = 0; wi < WAIT_GO_STEPS.length; wi++) {
 					const w = WAIT_GO_STEPS[wi];
 					if (w >= cwl) break;
-					let fl = this.tryLeg2Unsealed(
-						snake,
-						L,
-						occ,
-						head,
-						apple,
-						cw,
-						w,
-						2,
-						100,
-						120,
-					);
+					let fl = this.tryLeg2Unsealed(snake, L, occ, head, apple, cw, w, 2, 100, 120);
 					if (fl > 0) {
 						consider(fp, 0, fl, sb, this.lastSimLen, so, candTree);
 					} else if (bestLen > man + 14) {
-						fl = this.tryLeg2Unsealed(
-							snake,
-							L,
-							occ,
-							head,
-							apple,
-							cw,
-							w,
-							2,
-							0,
-							0,
-						);
+						fl = this.tryLeg2Unsealed(snake, L, occ, head, apple, cw, w, 2, 0, 0);
 						if (fl > 0) consider(fp, 0, fl, sb, this.lastSimLen, so, candTree);
 					}
 				}
@@ -1585,18 +1470,7 @@ export class CertifiedSnakeAutoplay {
 						if (ti === 0 && maxW >= 2) w = maxW;
 						else break;
 					}
-					const fl = this.tryLeg2Unsealed(
-						snake,
-						L,
-						occ,
-						head,
-						apple,
-						tp,
-						w,
-						2,
-						100,
-						120,
-					);
+					const fl = this.tryLeg2Unsealed(snake, L, occ, head, apple, tp, w, 2, 100, 120);
 					if (fl > 0) consider(fp, 0, fl, sb, this.lastSimLen, so, candTree);
 				}
 			}
@@ -1635,18 +1509,7 @@ export class CertifiedSnakeAutoplay {
 					}
 				}
 				if (hitA) continue;
-				const fl = this.tryLeg2Unsealed(
-					snake,
-					L,
-					occ,
-					head,
-					apple,
-					this.p1Buf,
-					l1,
-					1,
-					100,
-					120,
-				);
+				const fl = this.tryLeg2Unsealed(snake, L, occ, head, apple, this.p1Buf, l1, 1, 100, 120);
 				if (fl > 0) consider(fp, 0, fl, sb, this.lastSimLen, so, candTree);
 			}
 		}

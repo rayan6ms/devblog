@@ -73,12 +73,7 @@ export const STAT_KEYS: readonly StatKey[] = [
 	"moveSpd",
 ];
 
-export const MELEE_STAT_KEYS: readonly StatKey[] = [
-	"regen",
-	"maxHp",
-	"bodyDmg",
-	"moveSpd",
-];
+export const MELEE_STAT_KEYS: readonly StatKey[] = ["regen", "maxHp", "bodyDmg", "moveSpd"];
 
 export type StatMeta = {
 	key: StatKey;
@@ -187,12 +182,7 @@ export type TankClassDef = {
 	cardBottom: string;
 };
 
-export type ShapeKind =
-	| "square"
-	| "triangle"
-	| "pentagon"
-	| "alphaPentagon"
-	| "crasher";
+export type ShapeKind = "square" | "triangle" | "pentagon" | "alphaPentagon" | "crasher";
 
 export type ShapeEntity = {
 	id: number;
@@ -439,11 +429,7 @@ export function getTeamBaseBounds(team: TeamId): {
  * Exact Euclidean distance outside a team's colored safe base box.
  * Returns 0 when inside the base box.
  */
-export function distanceOutsideTeamBase(
-	team: TeamId,
-	x: number,
-	y: number,
-): number {
+export function distanceOutsideTeamBase(team: TeamId, x: number, y: number): number {
 	const b = getTeamBaseBounds(team);
 	const dx = x < b.minX ? b.minX - x : x > b.maxX ? x - b.maxX : 0;
 	const dy = y < b.minY ? b.minY - y : y > b.maxY ? y - b.maxY : 0;

@@ -66,10 +66,7 @@ export default function BinaryPong() {
 			const rect = stage.getBoundingClientRect();
 			// Reserve 48px inside the stage column for the scoreboard directly above the board.
 			const availableHeight = Math.max(140, rect.height - 48);
-			const side = Math.max(
-				140,
-				Math.floor(Math.min(rect.width, availableHeight)),
-			);
+			const side = Math.max(140, Math.floor(Math.min(rect.width, availableHeight)));
 			const dpr = Math.min(window.devicePixelRatio || 1, 2);
 			const targetBuf = Math.round(side * dpr);
 
@@ -111,12 +108,7 @@ export default function BinaryPong() {
 
 			const w = worldRef.current;
 			if (w) {
-				stepWorld(
-					w,
-					dt,
-					settingsRef.current.speed,
-					settingsRef.current.paused,
-				);
+				stepWorld(w, dt, settingsRef.current.speed, settingsRef.current.paused);
 				const dpr = Math.min(window.devicePixelRatio || 1, 2);
 				renderBinaryPong(
 					ctx,
@@ -150,8 +142,7 @@ export default function BinaryPong() {
 			const target = event.target;
 			if (
 				target instanceof HTMLElement &&
-				(target.isContentEditable ||
-					target.closest("input, textarea, select, button, a"))
+				(target.isContentEditable || target.closest("input, textarea, select, button, a"))
 			) {
 				return;
 			}
@@ -192,10 +183,7 @@ export default function BinaryPong() {
 	};
 
 	const cycleSpeed = () => {
-		setSpeed(
-			(prev) =>
-				SPEED_PRESETS[(SPEED_PRESETS.indexOf(prev) + 1) % SPEED_PRESETS.length],
-		);
+		setSpeed((prev) => SPEED_PRESETS[(SPEED_PRESETS.indexOf(prev) + 1) % SPEED_PRESETS.length]);
 	};
 
 	const controlBtnClass =
@@ -222,12 +210,8 @@ export default function BinaryPong() {
 									className="h-2.5 w-2.5 shrink-0 rounded-[3px] border border-white/25"
 									style={{ backgroundColor: theme.teams[0].tileHex }}
 								/>
-								<span className="truncate font-semibold text-wheat">
-									{theme.teams[0].name}
-								</span>
-								<span className="font-mono text-zinc-400 tabular-nums">
-									{pct0}%
-								</span>
+								<span className="truncate font-semibold text-wheat">{theme.teams[0].name}</span>
+								<span className="font-mono text-zinc-400 tabular-nums">{pct0}%</span>
 							</div>
 
 							{/* Center series score & overdrive badge */}
@@ -244,12 +228,8 @@ export default function BinaryPong() {
 
 							{/* Team 1 */}
 							<div className="flex min-w-0 items-center justify-end gap-1.5">
-								<span className="font-mono text-zinc-400 tabular-nums">
-									{pct1}%
-								</span>
-								<span className="truncate font-semibold text-wheat">
-									{theme.teams[1].name}
-								</span>
+								<span className="font-mono text-zinc-400 tabular-nums">{pct1}%</span>
+								<span className="truncate font-semibold text-wheat">{theme.teams[1].name}</span>
 								<span
 									aria-hidden="true"
 									className="h-2.5 w-2.5 shrink-0 rounded-[3px] border border-white/25"
@@ -329,9 +309,8 @@ export default function BinaryPong() {
 			<div className="shrink-0 border-t border-zinc-800 bg-lessDarkBg px-3 pt-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] @[560px]:px-5 @[560px]:py-2.5">
 				<div className="mx-auto flex w-full max-w-[680px] items-center justify-between gap-2">
 					<p className="hidden text-xs text-zinc-500 @[720px]:block">
-						Click board to drop an orb ·{" "}
-						<span className="font-mono text-zinc-400">Space</span> pause ·{" "}
-						<span className="font-mono text-zinc-400">R</span> reset
+						Click board to drop an orb · <span className="font-mono text-zinc-400">Space</span>{" "}
+						pause · <span className="font-mono text-zinc-400">R</span> reset
 					</p>
 
 					<div className="flex flex-1 items-center justify-between gap-1.5 @[720px]:flex-none @[720px]:justify-end">
@@ -378,9 +357,7 @@ export default function BinaryPong() {
 							) : (
 								<FaPause className="h-3 w-3" aria-hidden="true" />
 							)}
-							<span className="hidden @[440px]:inline">
-								{paused ? "Resume" : "Pause"}
-							</span>
+							<span className="hidden @[440px]:inline">{paused ? "Resume" : "Pause"}</span>
 						</button>
 
 						<button

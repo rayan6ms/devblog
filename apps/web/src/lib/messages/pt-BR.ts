@@ -84,12 +84,10 @@ export const ptBrMessages: MessageDictionary = {
 		recommended: "Recomendados",
 		trendingSnapshot: "Em alta agora",
 		trendingTitle: "Posts chamando atenção agora",
-		trendingDescription:
-			"Uma visão rápida dos posts que as pessoas mais estão lendo agora.",
+		trendingDescription: "Uma visão rápida dos posts que as pessoas mais estão lendo agora.",
 		exploreFurther: "Explore mais",
 		exploreTitle: "Mais formas de navegar",
-		exploreDescription:
-			"Veja posts recentes, em alta ou populares de todos os tempos.",
+		exploreDescription: "Veja posts recentes, em alta ou populares de todos os tempos.",
 		editorPicks: "Escolhas do editor",
 		noRecommended:
 			"Ainda não há posts recomendados. Esta seção será atualizada quando mais posts forem publicados.",
@@ -103,8 +101,7 @@ export const ptBrMessages: MessageDictionary = {
 		recentPosts: "Posts recentes",
 		recentPostsDescription: "Comece pelos posts mais novos.",
 		browseByTag: "Posts populares",
-		browseByTagDescription:
-			"Leia os posts com mais visualizações de todos os tempos.",
+		browseByTagDescription: "Leia os posts com mais visualizações de todos os tempos.",
 		noSectionPost: "Ainda não há posts nesta seção.",
 		noRecommendedCallouts:
 			"Os posts recomendados aparecerão aqui quando mais conteúdo for publicado.",
@@ -127,15 +124,13 @@ export const ptBrMessages: MessageDictionary = {
 		fieldTitle: "Título",
 		titlePlaceholder: "ex.: Entendendo React Server Components no Next 14",
 		fieldIdea: "Qual é a ideia?",
-		ideaPlaceholder:
-			"Adicione um pequeno esboço, tópicos ou links para contexto (opcional).",
+		ideaPlaceholder: "Adicione um pequeno esboço, tópicos ou links para contexto (opcional).",
 		reviewNote:
 			"As sugestões passam por revisão antes de serem publicadas. Não inclua dados sensíveis nem informações pessoais.",
 		submitted: "Enviado!",
 		submitting: "Enviando...",
 		submit: "Enviar sugestão",
-		titleTooShort: (min: number) =>
-			`O título deve ter pelo menos ${min} caracteres.`,
+		titleTooShort: (min: number) => `O título deve ter pelo menos ${min} caracteres.`,
 		maxChars: (max: number) => `Máximo de ${max} caracteres.`,
 	},
 	about: {
@@ -168,11 +163,9 @@ export const ptBrMessages: MessageDictionary = {
 		totalProjects: "Total de projetos",
 		projects: "Projetos",
 		playableTitle: "Jogáveis",
-		playableDescription:
-			"Projetos com os quais você pode interagir diretamente.",
+		playableDescription: "Projetos com os quais você pode interagir diretamente.",
 		watchOnlyTitle: "Só para assistir",
-		watchOnlyDescription:
-			"Experimentos visuais mais para ver do que para jogar.",
+		watchOnlyDescription: "Experimentos visuais mais para ver do que para jogar.",
 		mode: "Modo",
 		loading: "Carregando...",
 		closeGame: "Fechar jogo",
@@ -252,14 +245,12 @@ export const ptBrMessages: MessageDictionary = {
 	recent: {
 		eyebrow: "Posts mais recentes",
 		title: "Posts mais novos",
-		description:
-			"Esta página mostra os posts por ordem de publicação, com os mais novos primeiro.",
+		description: "Esta página mostra os posts por ordem de publicação, com os mais novos primeiro.",
 		postCount: "Quantidade de posts",
 		currentPage: "Página atual",
 		totalViews: "Total de visualizações",
 		latestArrival: "Post mais recente",
-		noPublished:
-			"Ainda não há posts publicados. Seu primeiro post aparecerá aqui.",
+		noPublished: "Ainda não há posts publicados. Seu primeiro post aparecerá aqui.",
 		readingGuide: "Guia de leitura",
 		stayOriented: "Navegue por página",
 		stayOrientedDescription:
@@ -267,8 +258,7 @@ export const ptBrMessages: MessageDictionary = {
 		showingNow: "Exibindo agora",
 		pageControls: "Controles de página",
 		freshTopics: "Tópicos recentes",
-		topicCountsLater:
-			"As contagens de tópicos aparecerão aqui quando houver posts publicados.",
+		topicCountsLater: "As contagens de tópicos aparecerão aqui quando houver posts publicados.",
 		recentPosts: "Posts recentes",
 		recentPostsTitle: "Posts mais novos do DevBlog",
 		recentPostsDescription: "Posts ordenados por data de publicação.",
@@ -283,8 +273,7 @@ export const ptBrMessages: MessageDictionary = {
 	trending: {
 		eyebrow: "Em alta agora",
 		title: "Posts que os leitores estão acompanhando",
-		description:
-			"Esta página mostra os posts que estão recebendo mais visualizações agora.",
+		description: "Esta página mostra os posts que estão recebendo mais visualizações agora.",
 		trackedPosts: "Posts rastreados",
 		topPost: "Post líder",
 		totalViews: "Total de visualizações",
@@ -292,20 +281,16 @@ export const ptBrMessages: MessageDictionary = {
 			"Ainda não há posts em alta. Esta seção será atualizada quando os posts publicados começarem a receber visualizações.",
 		trendSignals: "Sinais de tendência",
 		topicRadar: "Tópicos populares",
-		topicRadarDescription:
-			"Os tópicos que mais aparecem entre os posts em alta no momento.",
-		topicSignalsLater:
-			"Os dados de tópicos aparecerão aqui quando houver posts publicados.",
+		topicRadarDescription: "Os tópicos que mais aparecem entre os posts em alta no momento.",
+		topicSignalsLater: "Os dados de tópicos aparecerão aqui quando houver posts publicados.",
 		leadingPost: "Post líder",
 		leadingPostEmpty: "Ainda não há um post líder.",
 		ranking: "Ranking",
 		topMomentum: "Mais lidos",
-		topMomentumDescription:
-			"Os posts mais lidos agora, ordenados por visualizações.",
+		topMomentumDescription: "Os posts mais lidos agora, ordenados por visualizações.",
 		moreToWatch: "Mais para acompanhar",
 		risingPosts: "Posts em ascensão",
-		risingPostsDescription:
-			"Posts que também estão indo bem, logo abaixo do topo.",
+		risingPostsDescription: "Posts que também estão indo bem, logo abaixo do topo.",
 		notEnoughPosts: "Ainda não há posts suficientes para uma segunda lista.",
 		readPost: "Ler post",
 		focusPost: (title: string) => `Focar em ${title}`,
@@ -333,13 +318,10 @@ export const ptBrMessages: MessageDictionary = {
 		mainTopics: "Tópicos principais",
 		mainTopicsDescription: "A categoria principal de cada post.",
 		supportingTags: "Tags de apoio",
-		supportingTagsDescription:
-			"Use estas para afunilar ainda mais os resultados.",
+		supportingTagsDescription: "Use estas para afunilar ainda mais os resultados.",
 		noPostsYet: "Ainda não há posts",
-		unlockAfterFirstPost:
-			"A navegação por tags ficará disponível após o primeiro post publicado.",
-		tagBrowsingDescription:
-			"Esta página ficará vazia até que posts e tags sejam publicados.",
+		unlockAfterFirstPost: "A navegação por tags ficará disponível após o primeiro post publicado.",
+		tagBrowsingDescription: "Esta página ficará vazia até que posts e tags sejam publicados.",
 		noMatches: "Sem resultados",
 		noPostsFit: "Nenhum post corresponde a essas tags",
 		noPostsFitDescription:
@@ -411,8 +393,7 @@ export const ptBrMessages: MessageDictionary = {
 	profile: {
 		overview: "Visão geral do perfil",
 		yourProfile: "Seu perfil",
-		description:
-			"Os detalhes da sua conta, sua atividade e seus métodos de login conectados.",
+		description: "Os detalhes da sua conta, sua atividade e seus métodos de login conectados.",
 		loadingTitle: "Carregando página",
 		unavailable: "Perfil indisponível",
 		goToLogin: "Ir para o login",
@@ -433,8 +414,7 @@ export const ptBrMessages: MessageDictionary = {
 		recentActivity: "Atividade recente",
 		noCommentsYet: "Ainda não há comentários para mostrar.",
 		editedOn: (date: string) => `Editado em ${date}`,
-		itemCount: (count: number) =>
-			`${count} ${count === 1 ? "item" : "itens"}`,
+		itemCount: (count: number) => `${count} ${count === 1 ? "item" : "itens"}`,
 		loadLoginRequired: "Faça login para acessar seu perfil.",
 		loadNotFound: "Este perfil não pôde ser encontrado.",
 		loadError: "Não foi possível carregar este perfil agora.",
@@ -459,10 +439,8 @@ export const ptBrMessages: MessageDictionary = {
 		description: "Descrição",
 		changePassword: "Alterar senha",
 		createPassword: "Criar senha",
-		changePasswordDescription:
-			"Atualize sua senha sem perder o acesso por login social.",
-		createPasswordDescription:
-			"Adicione uma senha para também poder entrar por email.",
+		changePasswordDescription: "Atualize sua senha sem perder o acesso por login social.",
+		createPasswordDescription: "Adicione uma senha para também poder entrar por email.",
 		optional: "Opcional",
 		currentPassword: "Senha atual",
 		newPassword: "Nova senha",
@@ -478,15 +456,12 @@ export const ptBrMessages: MessageDictionary = {
 		maxChars: (max: number) => `Máximo de ${max} caracteres.`,
 		handleRequired: "Usuário é obrigatório.",
 		handleLettersNumbersOnly: "Use apenas letras e números.",
-		handleMin: (min: number) =>
-			`O usuário deve ter pelo menos ${min} caracteres.`,
-		handleMax: (max: number) =>
-			`O usuário deve ter ${max} caracteres ou menos.`,
+		handleMin: (min: number) => `O usuário deve ter pelo menos ${min} caracteres.`,
+		handleMax: (max: number) => `O usuário deve ter ${max} caracteres ou menos.`,
 		uploadRequired: "Envie uma imagem JPG, PNG ou WEBP.",
 		uploadAllowed: "Somente imagens JPG, PNG ou WEBP são permitidas.",
 		uploadMaxSize: "O tamanho máximo da imagem é 2MB.",
-		invalidProviderUrl: (provider: string) =>
-			`URL inválida para ${provider}.`,
+		invalidProviderUrl: (provider: string) => `URL inválida para ${provider}.`,
 		currentPasswordIncorrect: "A senha atual está incorreta.",
 		handleTaken: "Esse usuário já está em uso.",
 		unableToSave: "Não foi possível salvar o perfil.",
@@ -496,12 +471,10 @@ export const ptBrMessages: MessageDictionary = {
 		createPageTitle: "Criar post",
 		createPageDescription: "Escreva o post, adicione mídia e salve por aqui.",
 		accessRequiredTitle: "Acesso de autor obrigatório",
-		accessRequiredDescription:
-			"Esta página está disponível apenas para contas de colaboradores.",
+		accessRequiredDescription: "Esta página está disponível apenas para contas de colaboradores.",
 		editPageEyebrow: "Editar post",
 		editPageTitle: "Editar post",
-		editPageDescription:
-			"Atualize o conteúdo, os metadados ou a mídia do post.",
+		editPageDescription: "Atualize o conteúdo, os metadados ou a mídia do post.",
 		editAccessDeniedTitle: "Acesso negado",
 		editAccessDeniedDescription:
 			"Apenas o autor ou administradores do site podem editar este post.",
@@ -518,8 +491,7 @@ export const ptBrMessages: MessageDictionary = {
 		editorEyebrowEdit: "Editar post",
 		editorTitleCreate: "Escreva seu post",
 		editorTitleEdit: "Atualize seu post",
-		editorDescription:
-			"Use o editor para escrever, visualizar e salvar o post.",
+		editorDescription: "Use o editor para escrever, visualizar e salvar o post.",
 		storySetupEyebrow: "Configuração do post",
 		storySetupTitle: "Preencha o básico",
 		title: "Título",
@@ -534,8 +506,7 @@ export const ptBrMessages: MessageDictionary = {
 		visualsEyebrow: "Visual",
 		visualsTitle: "Miniatura do post",
 		thumbnail: "Miniatura",
-		thumbnailDescription:
-			"Esta imagem é usada na página do post e nos cards.",
+		thumbnailDescription: "Esta imagem é usada na página do post e nos cards.",
 		upload: "Enviar",
 		uploading: "Enviando...",
 		thumbnailPreviewAlt: "Miniatura do post",
@@ -546,8 +517,7 @@ export const ptBrMessages: MessageDictionary = {
 		thumbnailAltPlaceholder: "Descreva a imagem da miniatura",
 		bodyEyebrow: "Corpo",
 		bodyTitle: "Escreva e visualize",
-		bodyDescription:
-			"Escreva em markdown e veja o resultado final antes de salvar.",
+		bodyDescription: "Escreva em markdown e veja o resultado final antes de salvar.",
 		readTime: "Tempo de leitura",
 		taxonomyEyebrow: "Tags",
 		taxonomyTitle: "Categorize o post",
@@ -583,15 +553,13 @@ export const ptBrMessages: MessageDictionary = {
 		submitSuccessReview: "Post enviado para revisão.",
 		submitSuccessDraft: "Rascunho salvo.",
 		mainTagPlaceholder: "Escolha uma tag principal",
-		mainTagHelp:
-			"As tags principais são usadas em listagens e recomendações.",
+		mainTagHelp: "As tags principais são usadas em listagens e recomendações.",
 		tagsPlaceholder: "Adicione tags e pressione Enter",
 		tagsLimitReached: "Limite de tags atingido",
 		tagSlotsLeft: (count: number) => `Restam ${count} espaços para tags.`,
 		editorControlsEyebrow: "Controles do editor",
 		editorControlsTitle: "Ferramentas de markdown",
-		editorControlsDescription:
-			"Use a barra para formatar o conteúdo e inserir imagens.",
+		editorControlsDescription: "Use a barra para formatar o conteúdo e inserir imagens.",
 		modeWrite: "Escrever",
 		modeWriteDescription: "Edite o markdown.",
 		modePreview: "Prévia",
@@ -624,8 +592,7 @@ export const ptBrMessages: MessageDictionary = {
 		emptyPreview: "Comece a escrever para visualizar o post.",
 		editorWordCount: (count: number) => `${count} palavras`,
 		editorReadTime: (count: number) => `${count} min de leitura`,
-		editorCharacters: (used: number, max: number) =>
-			`${used}/${max} caracteres`,
+		editorCharacters: (used: number, max: number) => `${used}/${max} caracteres`,
 		imagesInserted: (count: number) =>
 			`${count} ${count === 1 ? "imagem inserida" : "imagens inseridas"} no markdown.`,
 		imageDefaultAlt: "Imagem",
@@ -637,8 +604,7 @@ export const ptBrMessages: MessageDictionary = {
 		translationOriginalLanguage: "Idioma do post original",
 		translationNoLocales: "Todos os idiomas suportados já estão cobertos.",
 		translationLanguage: "Idioma da tradução",
-		translationLanguageHelp:
-			"Escolha em qual idioma do site esta tradução será usada.",
+		translationLanguageHelp: "Escolha em qual idioma do site esta tradução será usada.",
 		translationExisting: "Traduções salvas",
 		translationNoneYet: "Ainda não há traduções salvas.",
 		translationStatusExisting: "Editando tradução salva",
@@ -646,14 +612,12 @@ export const ptBrMessages: MessageDictionary = {
 		translationCopyFromOriginal: "Copiar texto original",
 		translationCopiedFromOriginal:
 			"O conteúdo do post original foi copiado para o editor de tradução.",
-		translationBodyDescription:
-			"Escreva o markdown traduzido para este idioma.",
+		translationBodyDescription: "Escreva o markdown traduzido para este idioma.",
 		translationSave: "Salvar tradução",
 		translationBackToPost: "Voltar ao post",
 		translationSaving: "Salvando tradução...",
 		translationSaveSuccess: "Tradução salva.",
-		translationSaveError:
-			"Não foi possível salvar a tradução agora. Tente novamente.",
+		translationSaveError: "Não foi possível salvar a tradução agora. Tente novamente.",
 		translationMustDiffer: "Escolha um idioma diferente do post original.",
 		progressAria: (progress: number, remaining: number) =>
 			`${progress}% de progresso, ${remaining} minutos restantes`,
@@ -661,28 +625,22 @@ export const ptBrMessages: MessageDictionary = {
 	postValidation: {
 		localeRequired: "O idioma do post é obrigatório.",
 		imageRequired: "A imagem é obrigatória.",
-		imageInvalid:
-			"A imagem deve ser um caminho de arquivo enviado ou uma URL válida.",
+		imageInvalid: "A imagem deve ser um caminho de arquivo enviado ou uma URL válida.",
 		tagEmpty: "As tags não podem ficar vazias.",
-		tagMaxLength: (max: number) =>
-			`As tags devem ter ${max} caracteres ou menos.`,
+		tagMaxLength: (max: number) => `As tags devem ter ${max} caracteres ou menos.`,
 		titleMin: "O título deve ter pelo menos 3 caracteres.",
-		titleMax: (max: number) =>
-			`O título deve ter ${max} caracteres ou menos.`,
+		titleMax: (max: number) => `O título deve ter ${max} caracteres ou menos.`,
 		slugMax: (max: number) => `O slug deve ter ${max} caracteres ou menos.`,
 		slugInvalid: "O slug só pode conter letras minúsculas, números e hífens.",
 		contentMin: "O conteúdo deve ter pelo menos 30 caracteres.",
-		contentMax: (max: number) =>
-			`O conteúdo deve ter ${max} caracteres ou menos.`,
+		contentMax: (max: number) => `O conteúdo deve ter ${max} caracteres ou menos.`,
 		thumbnailAltMax: (max: number) =>
 			`O texto alternativo da miniatura deve ter ${max} caracteres ou menos.`,
 		mainTagRequired: "A tag principal é obrigatória.",
 		tagsRequired: "Pelo menos uma tag é obrigatória.",
-		tagsMaxItems: (max: number) =>
-			`As tags devem conter ${max} itens ou menos.`,
+		tagsMaxItems: (max: number) => `As tags devem conter ${max} itens ou menos.`,
 		tagsUnique: "As tags devem ser únicas.",
-		descriptionMax: (max: number) =>
-			`A descrição deve ter ${max} caracteres ou menos.`,
+		descriptionMax: (max: number) => `A descrição deve ter ${max} caracteres ou menos.`,
 	},
 	post: {
 		relatedReading: "Leitura relacionada",
@@ -691,18 +649,13 @@ export const ptBrMessages: MessageDictionary = {
 		statusPendingReview: "Aguardando revisão",
 		statusDraft: "Rascunho",
 		translatedToCurrentLanguage: "Traduzido para o seu idioma atual",
-		translationFromLanguage: (language: string) =>
-			`Escrito originalmente em ${language}`,
+		translationFromLanguage: (language: string) => `Escrito originalmente em ${language}`,
 		writtenBy: "Escrito por",
 		editPost: "Editar post",
 		edit: "Editar",
 		authorProfile: "Perfil do autor",
 		moreIn: (tag: string) => `Mais em ${tag}`,
-		authorDescription: (
-			name: string,
-			mainTag: string,
-			relatedTopics: string[],
-		) =>
+		authorDescription: (name: string, mainTag: string, relatedTopics: string[]) =>
 			relatedTopics.length > 0
 				? `${name} escreve principalmente sobre ${mainTag}, com posts sobre ${relatedTopics.join(" e ")} também.`
 				: `${name} escreve principalmente sobre ${mainTag}.`,
@@ -716,8 +669,7 @@ export const ptBrMessages: MessageDictionary = {
 		loginModalTitle: "Você precisa estar logado para fazer isso.",
 		loginModalDescription: "Entre para continuar.",
 		reportCommentTitle: "Reportar comentário",
-		reportingCommentBy: (author: string) =>
-			`Reportando comentário de ${author}:`,
+		reportingCommentBy: (author: string) => `Reportando comentário de ${author}:`,
 		reason: "Motivo",
 		chooseReason: "Escolha um motivo...",
 		details: "Detalhes",
@@ -729,8 +681,7 @@ export const ptBrMessages: MessageDictionary = {
 		submitting: "Enviando...",
 		reportValidation: "Preencha todos os campos obrigatórios.",
 		galleryLabel: "Galeria",
-		galleryImageCounter: (current: number, total: number) =>
-			`Imagem ${current} de ${total}`,
+		galleryImageCounter: (current: number, total: number) => `Imagem ${current} de ${total}`,
 		galleryOpenImage: "Abrir imagem na galeria",
 		galleryZoomIn: "Aumentar zoom",
 		galleryZoomOut: "Diminuir zoom",
@@ -741,8 +692,7 @@ export const ptBrMessages: MessageDictionary = {
 	authValidation: {
 		emailRequired: "Email é obrigatório.",
 		emailInvalid: "Digite um endereço de email válido.",
-		passwordTooLong: (max: number) =>
-			`A senha deve ter ${max} caracteres ou menos.`,
+		passwordTooLong: (max: number) => `A senha deve ter ${max} caracteres ou menos.`,
 		passwordRequired: "Senha é obrigatória.",
 		passwordTooShort: "A senha deve ter pelo menos 8 caracteres.",
 		nameTooShort: "O nome deve ter pelo menos 2 caracteres.",

@@ -58,11 +58,7 @@ function renderPixelGrid(
 				ctx.fillStyle = ch === "k" ? "#cbd5e1" : "#ffffff";
 			} else if (tintMode === "chill") {
 				ctx.fillStyle =
-					ch === "k"
-						? "#0c2238"
-						: ch === "w" || ch === "e" || ch === "W"
-							? "#e0f2fe"
-							: "#67c6e3";
+					ch === "k" ? "#0c2238" : ch === "w" || ch === "e" || ch === "W" ? "#e0f2fe" : "#67c6e3";
 			} else {
 				ctx.fillStyle = col;
 			}
@@ -736,13 +732,7 @@ function buildGothicFloorTile(): HTMLCanvasElement {
 			const isSunken = h < 0.06;
 
 			// Helper to draw a rect wrapped horizontally across x = 0..256
-			const fillWrapped = (
-				rx: number,
-				ry: number,
-				w: number,
-				hh: number,
-				color: string,
-			) => {
+			const fillWrapped = (rx: number, ry: number, w: number, hh: number, color: string) => {
 				if (w <= 0 || hh <= 0) return;
 				ctx.fillStyle = color;
 				const wx = ((rx % size) + size) % size;
@@ -775,20 +765,8 @@ function buildGothicFloorTile(): HTMLCanvasElement {
 				fillWrapped(x + 1, y + 1, rw - 2, rh - 2, `rgb(${cr}, ${cg}, ${cb})`);
 
 				// Subtle weathered top highlight & bottom lip (gentle contrast, no harsh bathroom grid!)
-				fillWrapped(
-					x + 3,
-					y + 1,
-					rw - 6,
-					1,
-					`rgb(${cr + 5}, ${cg + 5}, ${cb + 6})`,
-				);
-				fillWrapped(
-					x + 2,
-					y + rh - 2,
-					rw - 4,
-					1,
-					`rgb(${cr - 5}, ${cg - 5}, ${cb - 6})`,
-				);
+				fillWrapped(x + 3, y + 1, rw - 6, 1, `rgb(${cr + 5}, ${cg + 5}, ${cb + 6})`);
+				fillWrapped(x + 2, y + rh - 2, rw - 4, 1, `rgb(${cr - 5}, ${cg - 5}, ${cb - 6})`);
 
 				// Subtle chipped corner on select slabs
 				if (h > 0.45 && h < 0.62) {
@@ -797,10 +775,8 @@ function buildGothicFloorTile(): HTMLCanvasElement {
 
 				// Subtle organic pixel speckles & pitting
 				for (let s = 0; s < 6; s += 1) {
-					const sx =
-						x + 3 + Math.floor(hash2(rIdx * 17 + s, cIdx * 13 + 9) * (rw - 7));
-					const sy =
-						y + 3 + Math.floor(hash2(cIdx * 23 + s, rIdx * 7 + 5) * (rh - 7));
+					const sx = x + 3 + Math.floor(hash2(rIdx * 17 + s, cIdx * 13 + 9) * (rw - 7));
+					const sy = y + 3 + Math.floor(hash2(cIdx * 23 + s, rIdx * 7 + 5) * (rh - 7));
 					fillWrapped(
 						sx,
 						sy,

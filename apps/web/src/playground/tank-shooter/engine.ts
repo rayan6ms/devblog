@@ -47,8 +47,8 @@ const XP_TABLE: number[] = (() => {
 })();
 
 const LEVEL_TO_STAT_POINT = new Set<number>([
-	2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22,
-	23, 24, 25, 26, 27, 28, 30, 33, 36, 39, 42, 45,
+	2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27,
+	28, 30, 33, 36, 39, 42, 45,
 ]);
 
 const BOTS_PER_TEAM = 5; // 20 total tanks (player replaces 1 slot on player's team)
@@ -251,9 +251,7 @@ export class TankEngine {
 		this.lastDeath = null;
 		this.phase = "playing";
 		this.showBanner(
-			respawnLevel > 1
-				? `Respawned at Level ${respawnLevel}!`
-				: "Back in the Arena!",
+			respawnLevel > 1 ? `Respawned at Level ${respawnLevel}!` : "Back in the Arena!",
 			2.4,
 		);
 	}
@@ -407,11 +405,7 @@ export class TankEngine {
 	spendStat(tank: TankEntity, key: StatKey): boolean {
 		if (tank.dead || tank.statPoints <= 0) return false;
 		const def = TANK_CLASSES[tank.classId];
-		const isBodyKey =
-			key === "regen" ||
-			key === "maxHp" ||
-			key === "bodyDmg" ||
-			key === "moveSpd";
+		const isBodyKey = key === "regen" || key === "maxHp" || key === "bodyDmg" || key === "moveSpd";
 		if (def.meleeOnly && !isBodyKey) return false;
 		const cap = def.meleeOnly ? 10 : 7;
 		if (tank.stats[key] >= cap) return false;
@@ -429,22 +423,14 @@ export class TankEngine {
 		const prevDef = TANK_CLASSES[tank.classId];
 		const nextDef = TANK_CLASSES[nextClass];
 
-		if (
-			(prevDef.droneCap ?? 0) > 0 &&
-			nextDef.droneShape !== prevDef.droneShape
-		) {
+		if ((prevDef.droneCap ?? 0) > 0 && nextDef.droneShape !== prevDef.droneShape) {
 			this.clearOwnedDrones(tank.id);
 		}
 
 		tank.classId = nextClass;
 		// Refund bullet stats into statPoints if switching to Melee-only Smasher!
 		if (nextDef.meleeOnly) {
-			const refundKeys: readonly StatKey[] = [
-				"bulletSpd",
-				"bulletPen",
-				"bulletDmg",
-				"reload",
-			];
+			const refundKeys: readonly StatKey[] = ["bulletSpd", "bulletPen", "bulletDmg", "reload"];
 			for (const k of refundKeys) {
 				tank.statPoints += tank.stats[k];
 				tank.stats[k] = 0;
@@ -464,19 +450,13 @@ export class TankEngine {
 		tank.xp += amount;
 		tank.score += Math.round(amount);
 
-		while (
-			tank.level < LEVEL_CAP &&
-			tank.xp >= XP_TABLE[tank.level]
-		) {
+		while (tank.level < LEVEL_CAP && tank.xp >= XP_TABLE[tank.level]) {
 			tank.level += 1;
 			if (LEVEL_TO_STAT_POINT.has(tank.level)) {
 				tank.statPoints += 1;
 			}
 			this.syncTankDerived(tank, false);
-			if (
-				tank.isPlayer &&
-				(tank.level === 15 || tank.level === 30 || tank.level === 45)
-			) {
+			if (tank.isPlayer && (tank.level === 15 || tank.level === 30 || tank.level === 45)) {
 				this.showBanner(`Level ${tank.level}! New Tank Upgrades Available!`, 3.2);
 			}
 		}
@@ -514,13 +494,7 @@ export class TankEngine {
 		return n;
 	}
 
-	private spawnParticles(
-		x: number,
-		y: number,
-		color: string,
-		count: number,
-		speed = 140,
-	): void {
+	private spawnParticles(x: number, y: number, color: string, count: number, speed = 140): void {
 		for (let i = 0; i < count; i += 1) {
 			if (this.particles.length >= MAX_PARTICLES) this.particles.shift();
 			const a = Math.random() * TAU;
@@ -658,8 +632,7 @@ export class TankEngine {
 			const y = 140 + Math.random() * (WORLD_SIZE - 280);
 			if (this.isInAnyBase(x, y, 80) || this.isInNest(x, y)) continue;
 			const roll = Math.random();
-			const kind: ShapeKind =
-				roll < 0.58 ? "square" : roll < 0.88 ? "triangle" : "pentagon";
+			const kind: ShapeKind = roll < 0.58 ? "square" : roll < 0.88 ? "triangle" : "pentagon";
 			this.shapes.push(this.createShape(kind, x, y, false));
 			return;
 		}
@@ -743,7 +716,7 @@ export class TankEngine {
 		this.spawnParticles(victim.x, victim.y, TEAMS[victim.team].fill, 18, 210);
 
 		const killer = victim.lastDamagedById
-			? this.tanks.find((t) => t.id === victim.lastDamagedById && !t.dead) ?? null
+			? (this.tanks.find((t) => t.id === victim.lastDamagedById && !t.dead) ?? null)
 			: null;
 		if (killer) {
 			killer.kills += 1;
@@ -796,10 +769,7 @@ export class TankEngine {
 		if (killerTank && !killerTank.dead) {
 			this.grantXp(killerTank, sh.xp);
 			// Necromancer converts destroyed Yellow Squares into loyal Square Drones!
-			if (
-				sh.kind === "square" &&
-				TANK_CLASSES[killerTank.classId].infectSquares
-			) {
+			if (sh.kind === "square" && TANK_CLASSES[killerTank.classId].infectSquares) {
 				const cap = TANK_CLASSES[killerTank.classId].droneCap ?? 24;
 				if (this.countOwnedDrones(killerTank.id) < cap) {
 					this.spawnDroneAt(killerTank, sh.x, sh.y, sh.rot, false);
@@ -816,12 +786,9 @@ export class TankEngine {
 		autoDrone: boolean,
 	): void {
 		const def = TANK_CLASSES[owner.classId];
-		const spd =
-			(340 + owner.stats.bulletSpd * 42) * (def.droneSpeedMul ?? 1);
-		const hp =
-			(16 + owner.stats.bulletPen * 7.5) * (def.droneHpMul ?? 1);
-		const dmg =
-			(12 + owner.stats.bulletDmg * 4.2) * (def.droneDmgMul ?? 1);
+		const spd = (340 + owner.stats.bulletSpd * 42) * (def.droneSpeedMul ?? 1);
+		const hp = (16 + owner.stats.bulletPen * 7.5) * (def.droneHpMul ?? 1);
+		const dmg = (12 + owner.stats.bulletDmg * 4.2) * (def.droneDmgMul ?? 1);
 		const shape = def.droneShape ?? "triangle";
 		this.projectiles.push({
 			id: this.nextId++,
@@ -885,10 +852,8 @@ export class TankEngine {
 				const spd = bulletSpeedForTank(tank) * (spec.speedMul ?? 1);
 				const dmg = bulletDamageForTank(tank) * (spec.damageMul ?? 1);
 				const hp = bulletHpForTank(tank) * (spec.penMul ?? 1);
-				const bRadius =
-					tank.radius * spec.width * 0.48 * (spec.bulletSizeMul ?? 1);
-				const life =
-					(1.85 + tank.stats.bulletSpd * 0.05) * (spec.lifeMul ?? 1);
+				const bRadius = tank.radius * spec.width * 0.48 * (spec.bulletSizeMul ?? 1);
+				const life = (1.85 + tank.stats.bulletSpd * 0.05) * (spec.lifeMul ?? 1);
 
 				this.projectiles.push({
 					id: this.nextId++,
@@ -1044,9 +1009,7 @@ export class TankEngine {
 					tank.repelling = false;
 				}
 			} else if (tank.bot) {
-				const ownedDrones = isManualDroneClass(tank.classId)
-					? this.countOwnedDrones(tank.id)
-					: 0;
+				const ownedDrones = isManualDroneClass(tank.classId) ? this.countOwnedDrones(tank.id) : 0;
 				const ctrl = updateBotAI(
 					tank,
 					dt,
@@ -1283,12 +1246,7 @@ export class TankEngine {
 				pr.vy *= drag;
 				pr.x += pr.vx * dt;
 				pr.y += pr.vy * dt;
-				if (
-					pr.x < -40 ||
-					pr.x > WORLD_SIZE + 40 ||
-					pr.y < -40 ||
-					pr.y > WORLD_SIZE + 40
-				) {
+				if (pr.x < -40 || pr.x > WORLD_SIZE + 40 || pr.y < -40 || pr.y > WORLD_SIZE + 40) {
 					this.projectiles.splice(i, 1);
 				}
 			} else if (pr.kind === "drone") {
@@ -1349,7 +1307,14 @@ export class TankEngine {
 				// Soft separation between sibling drones so swarms spread cleanly instead of stacking into 1 pixel
 				this.projGrid.query(pr.x, pr.y, 44, (otherIdx) => {
 					const o = this.projectiles[otherIdx];
-					if (!o || o.id === pr.id || o.dead || o.dying || o.kind !== "drone" || o.ownerId !== pr.ownerId) {
+					if (
+						!o ||
+						o.id === pr.id ||
+						o.dead ||
+						o.dying ||
+						o.kind !== "drone" ||
+						o.ownerId !== pr.ownerId
+					) {
 						return;
 					}
 					const sx = pr.x - o.x;
@@ -1435,16 +1400,8 @@ export class TankEngine {
 					// Smooth animated patrol hovering inside the outer half of the team's colored base
 					const phase = (pr.patrolPhase ?? 0) + this.clock * 0.55;
 					const orbitR = BASE_SIZE * 0.34;
-					targetX = clamp(
-						baseC.x + Math.cos(phase) * orbitR,
-						bounds.minX + 55,
-						bounds.maxX - 55,
-					);
-					targetY = clamp(
-						baseC.y + Math.sin(phase) * orbitR,
-						bounds.minY + 55,
-						bounds.maxY - 55,
-					);
+					targetX = clamp(baseC.x + Math.cos(phase) * orbitR, bounds.minX + 55, bounds.maxX - 55);
+					targetY = clamp(baseC.y + Math.sin(phase) * orbitR, bounds.minY + 55, bounds.maxY - 55);
 				}
 
 				const dx = targetX - pr.x;
@@ -1619,8 +1576,7 @@ export class TankEngine {
 			if (s.kind === "alphaPentagon" && s.hp > s.maxHp * 0.3) return;
 			const d = Math.hypot(s.x - owner.x, s.y - owner.y);
 			if (d > shapeRange) return;
-			const score =
-				(isNecro && s.kind === "square" ? 420 : s.kind === "pentagon" ? 120 : 60) - d;
+			const score = (isNecro && s.kind === "square" ? 420 : s.kind === "pentagon" ? 120 : 60) - d;
 			if (score > bestShapeScore) {
 				bestShapeScore = score;
 				bestShape = s;
@@ -1753,7 +1709,7 @@ export class TankEngine {
 		for (let i = 0; i < this.projectiles.length; i += 1) {
 			const pr = this.projectiles[i];
 			if (pr.dead || pr.dying) continue;
-			const owner = pr.ownerId ? tankById.get(pr.ownerId) ?? null : null;
+			const owner = pr.ownerId ? (tankById.get(pr.ownerId) ?? null) : null;
 
 			// D1. Projectile vs Enemy Tanks
 			this.tankGrid.query(pr.x, pr.y, pr.radius + 42, (tIdx) => {

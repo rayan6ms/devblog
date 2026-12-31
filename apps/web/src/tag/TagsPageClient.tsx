@@ -7,12 +7,7 @@ import LocalizedLink from "@/components/LocalizedLink";
 import { useLocaleNavigation } from "@/hooks/useLocaleNavigation";
 import { getIntlLocale } from "@/lib/i18n-shared";
 import { slugifyPostValue } from "@/lib/post-shared";
-import {
-	getAuthorHref,
-	getPostHref,
-	type IPost,
-	type TagCatalog,
-} from "@/lib/posts-client";
+import { getAuthorHref, getPostHref, type IPost, type TagCatalog } from "@/lib/posts-client";
 import InfiniteScroller from "./InfiniteScroller";
 import Sidebar, { type TagOption } from "./Sidebar";
 
@@ -20,9 +15,7 @@ const MAX_SELECTED_TAGS = 5;
 
 function isValidTag(tag: string, allTags: string[]) {
 	const normalizedTag = slugifyPostValue(tag);
-	return allTags.some(
-		(validTag) => slugifyPostValue(validTag) === normalizedTag,
-	);
+	return allTags.some((validTag) => slugifyPostValue(validTag) === normalizedTag);
 }
 
 function matchesTagSearch(tag: TagOption, query: string) {
@@ -30,10 +23,7 @@ function matchesTagSearch(tag: TagOption, query: string) {
 		return true;
 	}
 
-	return (
-		tag.slug.includes(query) ||
-		tag.name.toLowerCase().includes(query.toLowerCase())
-	);
+	return tag.slug.includes(query) || tag.name.toLowerCase().includes(query.toLowerCase());
 }
 
 function dedupeTagOptions(tags: TagOption[]) {
@@ -41,11 +31,7 @@ function dedupeTagOptions(tags: TagOption[]) {
 
 	for (const tag of tags) {
 		const existing = uniqueBySlug.get(tag.slug);
-		if (
-			!existing ||
-			tag.count > existing.count ||
-			tag.name.localeCompare(existing.name) < 0
-		) {
+		if (!existing || tag.count > existing.count || tag.name.localeCompare(existing.name) < 0) {
 			uniqueBySlug.set(tag.slug, tag);
 		}
 	}
@@ -53,13 +39,7 @@ function dedupeTagOptions(tags: TagOption[]) {
 	return Array.from(uniqueBySlug.values());
 }
 
-function TagPostCard({
-	post,
-	onSelectTag,
-}: {
-	post: IPost;
-	onSelectTag: (tag: string) => void;
-}) {
+function TagPostCard({ post, onSelectTag }: { post: IPost; onSelectTag: (tag: string) => void }) {
 	const { locale } = useI18n();
 	const postHref = getPostHref(post);
 	const dateFormatter = useMemo(
@@ -96,9 +76,7 @@ function TagPostCard({
 					>
 						{post.mainTag}
 					</button>
-					<time dateTime={post.date}>
-						{dateFormatter.format(new Date(post.date))}
-					</time>
+					<time dateTime={post.date}>{dateFormatter.format(new Date(post.date))}</time>
 				</div>
 
 				<LocalizedLink href={postHref} className="mt-2.5 block">
@@ -112,17 +90,12 @@ function TagPostCard({
 				</p>
 
 				<div className="mt-auto flex flex-wrap items-center justify-between gap-2 pt-4 text-xs text-zinc-500">
-					<LocalizedLink
-						href={getAuthorHref(post)}
-						className="transition-colors hover:text-wheat"
-					>
+					<LocalizedLink href={getAuthorHref(post)} className="transition-colors hover:text-wheat">
 						{post.author}
 					</LocalizedLink>
 
 					<div className="flex flex-wrap gap-1.5">
-						{Array.from(
-							new Set(post.tags.map((tag) => tag.trim()).filter(Boolean)),
-						)
+						{Array.from(new Set(post.tags.map((tag) => tag.trim()).filter(Boolean)))
 							.slice(0, 3)
 							.map((tag) => (
 								<button
@@ -154,17 +127,10 @@ export default function TagsPageClient({
 	const { push } = useLocaleNavigation();
 	const [tagQuery, setTagQuery] = useState("");
 	const deferredTagQuery = useDeferredValue(tagQuery);
-	const mainTags = useMemo(
-		() => dedupeTagOptions(tagCatalog.mainTags),
-		[tagCatalog.mainTags],
-	);
-	const otherTags = useMemo(
-		() => dedupeTagOptions(tagCatalog.otherTags),
-		[tagCatalog.otherTags],
-	);
+	const mainTags = useMemo(() => dedupeTagOptions(tagCatalog.mainTags), [tagCatalog.mainTags]);
+	const otherTags = useMemo(() => dedupeTagOptions(tagCatalog.otherTags), [tagCatalog.otherTags]);
 	const allTags = useMemo(
-		() =>
-			Array.from(new Set([...mainTags, ...otherTags].map((tag) => tag.name))),
+		() => Array.from(new Set([...mainTags, ...otherTags].map((tag) => tag.name))),
 		[mainTags, otherTags],
 	);
 
@@ -194,8 +160,7 @@ export default function TagsPageClient({
 			const normalizedMainTag = slugifyPostValue(post.mainTag);
 			const normalizedPostTags = post.tags.map((tag) => slugifyPostValue(tag));
 			return selectedTags.some(
-				(tagSlug) =>
-					tagSlug === normalizedMainTag || normalizedPostTags.includes(tagSlug),
+				(tagSlug) => tagSlug === normalizedMainTag || normalizedPostTags.includes(tagSlug),
 			);
 		});
 	}, [allPosts, selectedTags]);
@@ -245,8 +210,7 @@ export default function TagsPageClient({
 		[mainTags, otherTags],
 	);
 	const tagLabelMap = useMemo(
-		() =>
-			new Map([...mainTags, ...otherTags].map((tag) => [tag.slug, tag.name])),
+		() => new Map([...mainTags, ...otherTags].map((tag) => [tag.slug, tag.name])),
 		[mainTags, otherTags],
 	);
 	const selectedTagDetails = useMemo(
@@ -274,8 +238,7 @@ export default function TagsPageClient({
 								{messages.tag.title}
 							</h1>
 							<p className="mt-1.5 text-sm leading-6 text-zinc-400">
-								{messages.tag.description}{" "}
-								<span className="text-zinc-500">· {summaryLabel}</span>
+								{messages.tag.description} <span className="text-zinc-500">· {summaryLabel}</span>
 							</p>
 						</div>
 
@@ -346,11 +309,7 @@ export default function TagsPageClient({
 							) : posts.length > 0 ? (
 								<div className="grid gap-5 md:grid-cols-2 xxl:grid-cols-3">
 									{posts.map((post) => (
-										<TagPostCard
-											key={post.id}
-											post={post}
-											onSelectTag={handleSelectTag}
-										/>
+										<TagPostCard key={post.id} post={post} onSelectTag={handleSelectTag} />
 									))}
 								</div>
 							) : (

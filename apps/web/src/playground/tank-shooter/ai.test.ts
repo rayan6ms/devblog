@@ -1,12 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { getTeamBaseCenter, updateBotAI } from "./ai";
 import { TankEngine, bulletSpeedForTank } from "./engine";
-import {
-	BASE_SIZE,
-	WORLD_SIZE,
-	angleDiff,
-	distanceOutsideTeamBase,
-} from "./types";
+import { BASE_SIZE, WORLD_SIZE, angleDiff, distanceOutsideTeamBase } from "./types";
 
 describe("Tank Shooter human-like bot AI", () => {
 	it("aims toward home on Booster retreat (rear thrusters) and away on Destroyer retreat (front recoil)", () => {
@@ -43,10 +38,7 @@ describe("Tank Shooter human-like bot AI", () => {
 		engine.shapes = [];
 
 		const toHomeFromBooster = Math.atan2(home.y - booster.y, home.x - booster.x);
-		const awayHomeFromDestroyer = Math.atan2(
-			destroyer.y - home.y,
-			destroyer.x - home.x,
-		);
+		const awayHomeFromDestroyer = Math.atan2(destroyer.y - home.y, destroyer.x - home.x);
 
 		// Step a few ticks so smooth barrel rotation converges
 		let boosterOut = updateBotAI(
@@ -100,9 +92,7 @@ describe("Tank Shooter human-like bot AI", () => {
 		expect(Math.abs(angleDiff(boosterOut.aimAngle, toHomeFromBooster))).toBeLessThan(0.25);
 
 		expect(destroyerOut.firing).toBe(true);
-		expect(
-			Math.abs(angleDiff(destroyerOut.aimAngle, awayHomeFromDestroyer)),
-		).toBeLessThan(0.25);
+		expect(Math.abs(angleDiff(destroyerOut.aimAngle, awayHomeFromDestroyer))).toBeLessThan(0.25);
 	});
 
 	it("steers away from Alpha Pentagons and enemy team bases", () => {
@@ -327,8 +317,6 @@ describe("Tank Shooter human-like bot AI", () => {
 			});
 		}
 		const invadingDrone = engine.projectiles.find((pr) => pr.id === 99999);
-		expect(invadingDrone === undefined || invadingDrone.dead || invadingDrone.dying).toBe(
-			true,
-		);
+		expect(invadingDrone === undefined || invadingDrone.dead || invadingDrone.dying).toBe(true);
 	});
 });

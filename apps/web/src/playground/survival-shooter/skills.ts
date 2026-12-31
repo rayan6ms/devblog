@@ -132,10 +132,7 @@ export const PASSIVE_IDS: readonly PassiveId[] = [
 	"focusLens",
 ];
 
-export const ALL_SKILL_IDS: readonly SkillId[] = [
-	...WEAPON_IDS,
-	...PASSIVE_IDS,
-];
+export const ALL_SKILL_IDS: readonly SkillId[] = [...WEAPON_IDS, ...PASSIVE_IDS];
 
 // --- Single-source-of-truth stat calculators used by both simulation & draft cards ---
 
@@ -243,10 +240,7 @@ function fmtSec(sec: number): string {
 	return `${sec.toFixed(2).replace(/0$/, "").replace(/\.$/, "")}s`;
 }
 
-export function describeSkillStats(
-	id: SkillId,
-	nextLevel: number,
-): SkillStatDelta[] {
+export function describeSkillStats(id: SkillId, nextLevel: number): SkillStatDelta[] {
 	const isNew = nextLevel <= 1;
 	const prev = Math.max(0, nextLevel - 1);
 
@@ -262,10 +256,14 @@ export function describeSkillStats(
 			}
 			const p = getArcBoltStats(prev);
 			const out: SkillStatDelta[] = [];
-			if (n.count !== p.count) out.push({ label: "Bolts", before: `${p.count}`, value: `${n.count}` });
-			if (n.damage !== p.damage) out.push({ label: "Damage", before: `${p.damage}`, value: `${n.damage}` });
-			if (n.pierce !== p.pierce) out.push({ label: "Pierce", before: `${p.pierce}`, value: `${n.pierce}` });
-			if (n.cooldown !== p.cooldown) out.push({ label: "Cooldown", before: fmtSec(p.cooldown), value: fmtSec(n.cooldown) });
+			if (n.count !== p.count)
+				out.push({ label: "Bolts", before: `${p.count}`, value: `${n.count}` });
+			if (n.damage !== p.damage)
+				out.push({ label: "Damage", before: `${p.damage}`, value: `${n.damage}` });
+			if (n.pierce !== p.pierce)
+				out.push({ label: "Pierce", before: `${p.pierce}`, value: `${n.pierce}` });
+			if (n.cooldown !== p.cooldown)
+				out.push({ label: "Cooldown", before: fmtSec(p.cooldown), value: fmtSec(n.cooldown) });
 			return out;
 		}
 		case "solarBlades": {
@@ -279,8 +277,10 @@ export function describeSkillStats(
 			}
 			const p = getSolarBladesStats(prev);
 			const out: SkillStatDelta[] = [];
-			if (n.count !== p.count) out.push({ label: "Scythes", before: `${p.count}`, value: `${n.count}` });
-			if (n.damage !== p.damage) out.push({ label: "Damage", before: `${p.damage}`, value: `${n.damage}` });
+			if (n.count !== p.count)
+				out.push({ label: "Scythes", before: `${p.count}`, value: `${n.count}` });
+			if (n.damage !== p.damage)
+				out.push({ label: "Damage", before: `${p.damage}`, value: `${n.damage}` });
 			out.push({
 				label: "Spin Speed",
 				value: `+${Math.round(((n.rotSpeed - p.rotSpeed) / p.rotSpeed) * 100)}%`,
@@ -299,9 +299,12 @@ export function describeSkillStats(
 			const p = getStormCoilStats(prev);
 			const out: SkillStatDelta[] = [];
 			if (n.arcs !== p.arcs) out.push({ label: "Bolts", before: `${p.arcs}`, value: `${n.arcs}` });
-			if (n.jumps !== p.jumps) out.push({ label: "Chains", before: `${p.jumps}`, value: `${n.jumps}` });
-			if (n.damage !== p.damage) out.push({ label: "Damage", before: `${p.damage}`, value: `${n.damage}` });
-			if (n.cooldown !== p.cooldown) out.push({ label: "Cooldown", before: fmtSec(p.cooldown), value: fmtSec(n.cooldown) });
+			if (n.jumps !== p.jumps)
+				out.push({ label: "Chains", before: `${p.jumps}`, value: `${n.jumps}` });
+			if (n.damage !== p.damage)
+				out.push({ label: "Damage", before: `${p.damage}`, value: `${n.damage}` });
+			if (n.cooldown !== p.cooldown)
+				out.push({ label: "Cooldown", before: fmtSec(p.cooldown), value: fmtSec(n.cooldown) });
 			return out;
 		}
 		case "frostNova": {
@@ -315,14 +318,16 @@ export function describeSkillStats(
 			}
 			const p = getFrostNovaStats(prev);
 			const out: SkillStatDelta[] = [];
-			if (n.damage !== p.damage) out.push({ label: "Damage", before: `${p.damage}`, value: `${n.damage}` });
+			if (n.damage !== p.damage)
+				out.push({ label: "Damage", before: `${p.damage}`, value: `${n.damage}` });
 			if (n.radius !== p.radius) {
 				out.push({
 					label: "Area",
 					value: `+${Math.round(((n.radius - p.radius) / p.radius) * 100)}%`,
 				});
 			}
-			if (n.cooldown !== p.cooldown) out.push({ label: "Cooldown", before: fmtSec(p.cooldown), value: fmtSec(n.cooldown) });
+			if (n.cooldown !== p.cooldown)
+				out.push({ label: "Cooldown", before: fmtSec(p.cooldown), value: fmtSec(n.cooldown) });
 			return out;
 		}
 		case "blightFlask": {
@@ -336,15 +341,18 @@ export function describeSkillStats(
 			}
 			const p = getBlightFlaskStats(prev);
 			const out: SkillStatDelta[] = [];
-			if (n.count !== p.count) out.push({ label: "Flasks", before: `${p.count}`, value: `${n.count}` });
-			if (n.poolDps !== p.poolDps) out.push({ label: "Poison", before: `${p.poolDps}/s`, value: `${n.poolDps}/s` });
+			if (n.count !== p.count)
+				out.push({ label: "Flasks", before: `${p.count}`, value: `${n.count}` });
+			if (n.poolDps !== p.poolDps)
+				out.push({ label: "Poison", before: `${p.poolDps}/s`, value: `${n.poolDps}/s` });
 			if (n.poolRadius !== p.poolRadius) {
 				out.push({
 					label: "Pool Area",
 					value: `+${Math.round(((n.poolRadius - p.poolRadius) / p.poolRadius) * 100)}%`,
 				});
 			}
-			if (n.cooldown !== p.cooldown) out.push({ label: "Cooldown", before: fmtSec(p.cooldown), value: fmtSec(n.cooldown) });
+			if (n.cooldown !== p.cooldown)
+				out.push({ label: "Cooldown", before: fmtSec(p.cooldown), value: fmtSec(n.cooldown) });
 			return out;
 		}
 		case "phantomDaggers": {
@@ -358,10 +366,14 @@ export function describeSkillStats(
 			}
 			const p = getPhantomDaggersStats(prev);
 			const out: SkillStatDelta[] = [];
-			if (n.count !== p.count) out.push({ label: "Daggers", before: `${p.count}`, value: `${n.count}` });
-			if (n.damage !== p.damage) out.push({ label: "Damage", before: `${p.damage}`, value: `${n.damage}` });
-			if (n.pierce !== p.pierce) out.push({ label: "Pierce", before: `${p.pierce}`, value: `${n.pierce}` });
-			if (n.cooldown !== p.cooldown) out.push({ label: "Cooldown", before: fmtSec(p.cooldown), value: fmtSec(n.cooldown) });
+			if (n.count !== p.count)
+				out.push({ label: "Daggers", before: `${p.count}`, value: `${n.count}` });
+			if (n.damage !== p.damage)
+				out.push({ label: "Damage", before: `${p.damage}`, value: `${n.damage}` });
+			if (n.pierce !== p.pierce)
+				out.push({ label: "Pierce", before: `${p.pierce}`, value: `${n.pierce}` });
+			if (n.cooldown !== p.cooldown)
+				out.push({ label: "Cooldown", before: fmtSec(p.cooldown), value: fmtSec(n.cooldown) });
 			return out;
 		}
 		case "swiftBoots": {
@@ -437,8 +449,7 @@ export function buildDraftChoices(
 	owned: Partial<Record<SkillId, number>>,
 	playerLevel: number,
 ): DraftChoice[] {
-	const available: Array<{ id: SkillId; nextLevel: number; weight: number }> =
-		[];
+	const available: Array<{ id: SkillId; nextLevel: number; weight: number }> = [];
 
 	const ownedWeapons = WEAPON_IDS.filter((id) => (owned[id] ?? 0) > 0).length;
 

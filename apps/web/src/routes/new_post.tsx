@@ -2,10 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import Footer from "@/components/Footer";
 import { useI18n } from "@/components/LocaleProvider";
 import LocalizedLink from "@/components/LocalizedLink";
-import {
-	AUTH_SESSION_QUERY_KEY,
-	type AuthSessionState,
-} from "@/lib/auth-client";
+import { AUTH_SESSION_QUERY_KEY, type AuthSessionState } from "@/lib/auth-client";
 import { getLoadedMessages } from "@/lib/i18n-loader";
 import { DEFAULT_LOCALE } from "@/lib/i18n-shared";
 import { canWriteRole } from "@/lib/post-shared";
@@ -16,9 +13,7 @@ import Form from "@/new_post/Form";
 export const Route = createFileRoute("/new_post")({
 	loader: async ({ context }) => {
 		const locale = context.locale ?? DEFAULT_LOCALE;
-		const session = context.queryClient.getQueryData<AuthSessionState>(
-			AUTH_SESSION_QUERY_KEY,
-		);
+		const session = context.queryClient.getQueryData<AuthSessionState>(AUTH_SESSION_QUERY_KEY);
 		const role = (session?.user?.role || "member").toLowerCase();
 		const canWrite = Boolean(session?.authenticated && canWriteRole(role));
 		const mainTags = canWrite ? await getPostMainTagsServerFn() : [];
@@ -46,18 +41,14 @@ export const Route = createFileRoute("/new_post")({
 });
 
 function NewPostPage() {
-	const { locale, role, canWrite, isAuthed, authorName, mainTags } =
-		Route.useLoaderData();
+	const { locale, role, canWrite, isAuthed, authorName, mainTags } = Route.useLoaderData();
 	const { messages } = useI18n();
 	const resolvedAuthor = authorName || messages.newPost.defaultAuthor;
 
 	if (!canWrite) {
 		return (
 			<>
-				<main
-				id="main-content"
-				className="min-h-screen bg-darkBg px-4 pb-12 pt-6 sm:px-6 lg:px-8"
-			>
+				<main id="main-content" className="min-h-screen bg-darkBg px-4 pb-12 pt-6 sm:px-6 lg:px-8">
 					<div className="mx-auto flex w-full max-w-[1440px] flex-col gap-8">
 						<section className="rounded-[30px] border border-zinc-700/50 bg-lessDarkBg/90 px-6 py-8 shadow-xl shadow-zinc-950/20 sm:px-8">
 							<p className="text-xs uppercase tracking-[0.24em] text-zinc-500">
@@ -111,17 +102,13 @@ function NewPostPage() {
 									<p className="text-[11px] uppercase tracking-[0.18em] text-zinc-500">
 										{messages.newPost.role}
 									</p>
-									<p className="mt-1 text-lg font-semibold capitalize text-zinc-100">
-										{role}
-									</p>
+									<p className="mt-1 text-lg font-semibold capitalize text-zinc-100">{role}</p>
 								</div>
 								<div className="rounded-2xl border border-zinc-700/60 bg-greyBg/70 px-4 py-3">
 									<p className="text-[11px] uppercase tracking-[0.18em] text-zinc-500">
 										{messages.newPost.author}
 									</p>
-									<p className="mt-1 text-lg font-semibold text-zinc-100">
-										{resolvedAuthor}
-									</p>
+									<p className="mt-1 text-lg font-semibold text-zinc-100">{resolvedAuthor}</p>
 								</div>
 							</div>
 						</div>

@@ -110,9 +110,7 @@ export const STD_KICKS: ReadonlyArray<{ x: number; y: number }> = [
 function rotateMatrix(matrix: number[][]): number[][] {
 	const height = matrix.length;
 	const width = matrix[0]?.length ?? 0;
-	const rotated: number[][] = Array.from({ length: width }, () =>
-		Array(height).fill(0),
-	);
+	const rotated: number[][] = Array.from({ length: width }, () => Array(height).fill(0));
 	for (let y = 0; y < height; y += 1) {
 		for (let x = 0; x < width; x += 1) {
 			rotated[x][height - 1 - y] = matrix[y][x];
@@ -375,14 +373,7 @@ const ACT_D = 3;
 const ACT_CW = 4;
 const ACT_CCW = 5;
 
-const ACT_TO_MOVE: readonly PlanMove[] = [
-	"DROP",
-	"L",
-	"R",
-	"D",
-	"CW",
-	"CCW",
-];
+const ACT_TO_MOVE: readonly PlanMove[] = ["DROP", "L", "R", "D", "CW", "CCW"];
 
 function bfsStateId(x: number, y: number, r: number): number {
 	return ((y + BFS_Y_OFF) * BFS_X_DIM + (x + BFS_X_OFF)) * 4 + r;
@@ -533,11 +524,7 @@ export function findActionPath(
 	if (collidesBitboard(b, p, startRot, startX, startY)) return null;
 
 	// Helper: can we simply hard-drop straight from (x, y, r) and land EXACTLY on target?
-	const dropsDirectlyToTarget = (
-		x: number,
-		y: number,
-		r: Rotation,
-	): boolean => {
+	const dropsDirectlyToTarget = (x: number, y: number, r: Rotation): boolean => {
 		if (x !== target.x || r !== target.rotation || y > target.y) return false;
 		let cy = y;
 		while (!collidesBitboard(b, p, r, x, cy + 1)) cy += 1;

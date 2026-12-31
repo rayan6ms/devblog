@@ -25,30 +25,15 @@ export default function RecentItem({
 	cardRadius,
 }: RecentItemProps) {
 	const { locale } = useI18n();
-	const {
-		image,
-		imageAlt,
-		mainTag,
-		title,
-		author,
-		date,
-		hasStartedReading,
-		percentRead,
-	} = post;
+	const { image, imageAlt, mainTag, title, author, date, hasStartedReading, percentRead } = post;
 
-	const formattedDate = new Date(date).toLocaleDateString(
-		getIntlLocale(locale),
-		{
-			day: "2-digit",
-			month: "short",
-			year: "numeric",
-		},
-	);
-	let formattedAuthor =
-		author.length > 20 ? `${author.slice(0, 20)}...` : author;
-	formattedAuthor = formattedAuthor
-		.toLowerCase()
-		.replace(/(^|\s)\S/g, (l) => l.toUpperCase());
+	const formattedDate = new Date(date).toLocaleDateString(getIntlLocale(locale), {
+		day: "2-digit",
+		month: "short",
+		year: "numeric",
+	});
+	let formattedAuthor = author.length > 20 ? `${author.slice(0, 20)}...` : author;
+	formattedAuthor = formattedAuthor.toLowerCase().replace(/(^|\s)\S/g, (l) => l.toUpperCase());
 
 	const fullFormattedDate = (value: string) =>
 		new Date(value).toLocaleDateString(getIntlLocale(locale), {
@@ -60,8 +45,7 @@ export default function RecentItem({
 
 	const radius = cardRadius ?? (compact || isBig ? "lg" : "sm");
 	const cardRadiusClass = radius === "lg" ? "rounded-[24px]" : "rounded-lg";
-	const imageRadiusClass =
-		radius === "lg" ? "rounded-t-[24px]" : "rounded-t-lg";
+	const imageRadiusClass = radius === "lg" ? "rounded-t-[24px]" : "rounded-t-lg";
 	const tagHref = `/tag?selected=${slugify(mainTag, { lower: true, strict: true })}`;
 	const postHref = getPostHref(post);
 
@@ -135,9 +119,7 @@ export default function RecentItem({
 					</div>
 				</div>
 			)}
-			<div
-				className={`flex px-4 ${isBig ? "mt-8 items-start" : "items-start"}`}
-			>
+			<div className={`flex px-4 ${isBig ? "mt-8 items-start" : "items-start"}`}>
 				<h3
 					className={`max-h-28 ${isBig ? "mx-auto w-full pl-10 pr-2 text-center text-2xl xxl:text-3xl" : "mt-2 w-fit text-xl"} line-clamp-3 font-semibold text-wheat`}
 					title={title}

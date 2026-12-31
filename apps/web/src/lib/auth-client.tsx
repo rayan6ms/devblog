@@ -15,10 +15,7 @@ export type AuthSessionState = {
 export const AUTH_SESSION_QUERY_KEY = ["auth", "session"] as const;
 export const CURRENT_PROFILE_QUERY_KEY = ["auth", "profile"] as const;
 
-export function sanitizeReturnTo(
-	raw?: string | null,
-	fallback = "/profile/me",
-): string {
+export function sanitizeReturnTo(raw?: string | null, fallback = "/profile/me"): string {
 	const trimmed = raw?.trim() ?? "";
 	if (
 		!trimmed ||
@@ -83,43 +80,29 @@ export type ClientAuthState = {
 	logout: () => Promise<void>;
 };
 
-export function getOAuthStartUrl(
-	provider: "github" | "google",
-	callbackUrl = "/",
-) {
+export function getOAuthStartUrl(provider: "github" | "google", callbackUrl = "/") {
 	return `/api/auth/oauth/${provider}?callbackUrl=${encodeURIComponent(callbackUrl)}`;
 }
 
-export function useClientAuth(options?: {
-	includeProfile?: boolean;
-}): ClientAuthState {
+export function useClientAuth(options?: { includeProfile?: boolean }): ClientAuthState {
 	const queryClient = useQueryClient();
 	const includeProfile = options?.includeProfile ?? false;
 	const sessionQuery = useQuery(authSessionQueryOptions());
-	const isAuthed = Boolean(
-		sessionQuery.data?.authenticated && sessionQuery.data.user?.id,
-	);
-	const profileQuery = useQuery(
-		currentUserProfileQueryOptions(includeProfile && isAuthed),
-	);
+	const isAuthed = Boolean(sessionQuery.data?.authenticated && sessionQuery.data.user?.id);
+	const profileQuery = useQuery(currentUserProfileQueryOptions(includeProfile && isAuthed));
 
 	const setSession = useCallback(
 		(next: AuthSessionState) => {
-			queryClient.setQueryData<AuthSessionState>(
-				AUTH_SESSION_QUERY_KEY,
-				(prev) => ({
-					authenticated: Boolean(next.authenticated),
-					user: next.user ?? null,
-					providers:
-						next.providers && next.providers.length > 0
-							? next.providers
-							: (prev?.providers ?? []),
-					providersLoaded:
-						next.providersLoaded ??
-						(Boolean(next.providers?.length) || prev?.providersLoaded) ??
-						true,
-				}),
-			);
+			queryClient.setQueryData<AuthSessionState>(AUTH_SESSION_QUERY_KEY, (prev) => ({
+				authenticated: Boolean(next.authenticated),
+				user: next.user ?? null,
+				providers:
+					next.providers && next.providers.length > 0 ? next.providers : (prev?.providers ?? []),
+				providersLoaded:
+					next.providersLoaded ??
+					(Boolean(next.providers?.length) || prev?.providersLoaded) ??
+					true,
+			}));
 			void queryClient.invalidateQueries({
 				queryKey: CURRENT_PROFILE_QUERY_KEY,
 			});
@@ -139,15 +122,12 @@ export function useClientAuth(options?: {
 		if (!res.ok) {
 			return;
 		}
-		queryClient.setQueryData<AuthSessionState>(
-			AUTH_SESSION_QUERY_KEY,
-			(prev) => ({
-				authenticated: false,
-				user: null,
-				providers: prev?.providers ?? [],
-				providersLoaded: prev?.providersLoaded ?? false,
-			}),
-		);
+		queryClient.setQueryData<AuthSessionState>(AUTH_SESSION_QUERY_KEY, (prev) => ({
+			authenticated: false,
+			user: null,
+			providers: prev?.providers ?? [],
+			providersLoaded: prev?.providersLoaded ?? false,
+		}));
 		queryClient.removeQueries({ queryKey: CURRENT_PROFILE_QUERY_KEY });
 		void queryClient.invalidateQueries({ queryKey: ["search-suggestions"] });
 	}, [queryClient]);
@@ -157,8 +137,7 @@ export function useClientAuth(options?: {
 	const role = (profile?.role || sessionUser?.role || "member").toLowerCase();
 	const activeUser = profile?.slug || sessionUser?.slug || null;
 	const isLoading =
-		sessionQuery.isPending ||
-		(includeProfile && isAuthed && profileQuery.isPending);
+		sessionQuery.isPending || (includeProfile && isAuthed && profileQuery.isPending);
 
 	return useMemo(
 		() => ({

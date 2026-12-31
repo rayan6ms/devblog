@@ -19,20 +19,10 @@ export default function OrbitPath({
 		const arr: THREE.Vector3[] = [];
 		for (let i = 0; i <= segments; i++) {
 			const t = (i / segments) * Math.PI * 2;
-			arr.push(
-				new THREE.Vector3(Math.cos(t) * radius, 0, Math.sin(t) * radius),
-			);
+			arr.push(new THREE.Vector3(Math.cos(t) * radius, 0, Math.sin(t) * radius));
 		}
 		return arr;
 	}, [radius, segments]);
 
-	return (
-		<Line
-			points={points}
-			color={color}
-			transparent
-			opacity={opacity}
-			linewidth={1}
-		/>
-	);
+	return <Line points={points} color={color} transparent opacity={opacity} linewidth={1} />;
 }

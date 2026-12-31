@@ -20,11 +20,7 @@ export type FileSystemTree = {
 	root: DirectoryNode;
 };
 
-function file(
-	content: string,
-	permissions = "rw-",
-	hidden = false,
-): FileNode {
+function file(content: string, permissions = "rw-", hidden = false): FileNode {
 	return {
 		type: "file",
 		permissions,
@@ -191,7 +187,9 @@ const initialFileSystem: FileSystemTree = {
 						Videos: directory({
 							"render-queue.txt": file("intro-cut.mov\nshell-tour.mp4\nbinary-pong-teaser.webm"),
 							clips: directory({
-								"demo-reel.txt": file("Scene list:\n- terminal zoom\n- neon prompt\n- fake deployment"),
+								"demo-reel.txt": file(
+									"Scene list:\n- terminal zoom\n- neon prompt\n- fake deployment",
+								),
 							}),
 						}),
 						Workspace: directory({
@@ -216,7 +214,11 @@ const initialFileSystem: FileSystemTree = {
 							"rw-",
 							true,
 						),
-						".profile": file("# User specific environment\nexport TERMINAL_THEME=green", "rw-", true),
+						".profile": file(
+							"# User specific environment\nexport TERMINAL_THEME=green",
+							"rw-",
+							true,
+						),
 						".vimrc": file("syntax on\nset number", "rw-", true),
 						".gitconfig": file("[user]\n\tname = Rayan\n\temail = rayan@example.dev", "rw-", true),
 						".ssh": directory(
@@ -276,16 +278,12 @@ const initialFileSystem: FileSystemTree = {
 			),
 			var: directory(
 				{
-					log: directory(
-						{
-							"system.log": file(
-								"[info] shell booted\n[info] transcript initialized\n[warn] user keeps asking for more realism",
-							),
-							"deploy.log": file(
-								"build 18: success\nbuild 19: success\nbuild 20: success",
-							),
-						},
-					),
+					log: directory({
+						"system.log": file(
+							"[info] shell booted\n[info] transcript initialized\n[warn] user keeps asking for more realism",
+						),
+						"deploy.log": file("build 18: success\nbuild 19: success\nbuild 20: success"),
+					}),
 					tmp: directory({}),
 				},
 				"rw-",

@@ -35,11 +35,5 @@ export const Route = createFileRoute("/profile/$id")({
 
 function ProfilePage() {
 	const { profileId, initialStatus, user } = Route.useLoaderData();
-	return (
-		<ProfileClient
-			profileId={profileId}
-			initialStatus={initialStatus}
-			initialUser={user}
-		/>
-	);
+	return <ProfileClient profileId={profileId} initialStatus={initialStatus} initialUser={user} />;
 }

@@ -45,13 +45,7 @@ export type DraftChoice = {
 	stats: SkillStatDelta[];
 };
 
-export type EnemyKind =
-	| "swarmer"
-	| "ghoul"
-	| "charger"
-	| "spitter"
-	| "golem"
-	| "boss";
+export type EnemyKind = "swarmer" | "ghoul" | "charger" | "spitter" | "golem" | "boss";
 
 export type PlayerState = {
 	x: number;
@@ -204,13 +198,7 @@ export type FloatingText = {
 	maxLife: number;
 };
 
-export type GamePhase =
-	| "intro"
-	| "playing"
-	| "levelUp"
-	| "paused"
-	| "victory"
-	| "gameover";
+export type GamePhase = "intro" | "playing" | "levelUp" | "paused" | "victory" | "gameover";
 
 export type HudSnapshot = {
 	phase: GamePhase;

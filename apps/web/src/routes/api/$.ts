@@ -5,10 +5,7 @@ async function proxyToGoApi(request: Request): Promise<Response> {
 	const incomingUrl = new URL(request.url);
 	const apiBase = getServerApiBaseUrl();
 	if (new URL(apiBase).origin === incomingUrl.origin) {
-		return Response.json(
-			{ error: "API upstream is not configured." },
-			{ status: 502 },
-		);
+		return Response.json({ error: "API upstream is not configured." }, { status: 502 });
 	}
 
 	const targetUrl = `${apiBase}${incomingUrl.pathname}${incomingUrl.search}`;
@@ -17,10 +14,7 @@ async function proxyToGoApi(request: Request): Promise<Response> {
 	headers.delete("host");
 	headers.delete("connection");
 
-	const hasBody =
-		request.method !== "GET" &&
-		request.method !== "HEAD" &&
-		request.body != null;
+	const hasBody = request.method !== "GET" && request.method !== "HEAD" && request.body != null;
 
 	let upstream: Response;
 	try {
@@ -32,10 +26,7 @@ async function proxyToGoApi(request: Request): Promise<Response> {
 			...(hasBody ? { duplex: "half" as const } : {}),
 		} as RequestInit);
 	} catch {
-		return Response.json(
-			{ error: "Upstream API unavailable." },
-			{ status: 502 },
-		);
+		return Response.json({ error: "Upstream API unavailable." }, { status: 502 });
 	}
 
 	const outHeaders = new Headers(upstream.headers);

@@ -3,10 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { FaBookmark, FaCheck, FaShareNodes } from "react-icons/fa6";
 import { apiFetchJson } from "@/api/client";
 import { useI18n } from "@/components/LocaleProvider";
-import {
-	CURRENT_PROFILE_QUERY_KEY,
-	useClientAuth,
-} from "@/lib/auth-client";
+import { CURRENT_PROFILE_QUERY_KEY, useClientAuth } from "@/lib/auth-client";
 import LoginModal from "./LoginModal";
 
 function formatCount(value: number) {
@@ -36,10 +33,7 @@ export default function PostActions({
 	const copyTimerRef = useRef<number | null>(null);
 
 	const profileBookmarked = Boolean(
-		isAuthed &&
-			profile?.bookmarks?.some(
-				(item) => item.id === postId || item.slug === slug,
-			),
+		isAuthed && profile?.bookmarks?.some((item) => item.id === postId || item.slug === slug),
 	);
 	const isBookmarked = bookmarkState?.bookmarked ?? profileBookmarked;
 	const bookmarkCount = Math.max(0, bookmarkState?.count ?? initialBookmarks);
@@ -71,10 +65,7 @@ export default function PostActions({
 		onMutate: () => {
 			const previous = bookmarkState;
 			const nextBookmarked = !isBookmarked;
-			const nextCount = Math.max(
-				0,
-				bookmarkCount + (nextBookmarked ? 1 : -1),
-			);
+			const nextCount = Math.max(0, bookmarkCount + (nextBookmarked ? 1 : -1));
 			setBookmarkState({ bookmarked: nextBookmarked, count: nextCount });
 			return { previous };
 		},
@@ -132,9 +123,7 @@ export default function PostActions({
 					type="button"
 					onClick={handleBookmark}
 					aria-pressed={isBookmarked}
-					aria-label={
-						isBookmarked ? messages.popover.saved : messages.popover.save
-					}
+					aria-label={isBookmarked ? messages.popover.saved : messages.popover.save}
 					title={isBookmarked ? messages.popover.saved : messages.popover.save}
 					className={`inline-flex h-9 items-center gap-2 rounded-xl border px-3 text-xs font-semibold transition-colors ${
 						isBookmarked
@@ -163,10 +152,7 @@ export default function PostActions({
 					{copied ? (
 						<FaCheck aria-hidden="true" className="h-3.5 w-3.5" />
 					) : (
-						<FaShareNodes
-							aria-hidden="true"
-							className="h-3.5 w-3.5 text-zinc-400"
-						/>
+						<FaShareNodes aria-hidden="true" className="h-3.5 w-3.5 text-zinc-400" />
 					)}
 					<span aria-live="polite">
 						{copied ? messages.popover.linkCopied : messages.popover.share}

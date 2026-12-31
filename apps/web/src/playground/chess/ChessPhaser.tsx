@@ -1,12 +1,5 @@
 import { Chess, type Color, type PieceSymbol, type Square } from "chess.js";
-import {
-	useCallback,
-	useEffect,
-	useLayoutEffect,
-	useMemo,
-	useRef,
-	useState,
-} from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
 	FaArrowRotateRight,
 	FaFlag,
@@ -17,11 +10,7 @@ import {
 	FaRotateRight,
 } from "react-icons/fa6";
 import { loadPhaserModule } from "../gameLoader";
-import {
-	bindPhaserResize,
-	measureHostMetrics,
-	type PhaserResizeHandle,
-} from "../phaserResize";
+import { bindPhaserResize, measureHostMetrics, type PhaserResizeHandle } from "../phaserResize";
 
 type PhaserModule = typeof import("phaser");
 type PhaserGame = import("phaser").Game;
@@ -183,9 +172,7 @@ function parseUCIMove(uci: string) {
 }
 
 function normalizePromotion(value: string | undefined): PromotionPiece | undefined {
-	return value === "q" || value === "r" || value === "b" || value === "n"
-		? value
-		: undefined;
+	return value === "q" || value === "r" || value === "b" || value === "n" ? value : undefined;
 }
 
 function findCheckedKingSquare(game: Chess): Square | null {
@@ -218,12 +205,7 @@ function squareToDisplay(square: Square, flipped: boolean) {
 	};
 }
 
-function squareFromPoint(
-	x: number,
-	y: number,
-	boardSize: number,
-	flipped: boolean,
-): Square | null {
+function squareFromPoint(x: number, y: number, boardSize: number, flipped: boolean): Square | null {
 	if (x < 0 || y < 0 || x >= boardSize || y >= boardSize) return null;
 	const cell = boardSize / 8;
 	const displayFile = Math.floor(x / cell);
@@ -312,11 +294,7 @@ function drawArrow(
 	context.restore();
 }
 
-function drawBoardFrame(
-	context: CanvasRenderingContext2D,
-	size: number,
-	state: BoardSnapshot,
-) {
+function drawBoardFrame(context: CanvasRenderingContext2D, size: number, state: BoardSnapshot) {
 	const { game, flip, lastMove, selected, moves, hintMove } = state;
 	const cell = size / 8;
 
@@ -621,9 +599,7 @@ function useStockfish() {
 		const onMessage = (event: MessageEvent<unknown>) => {
 			const payload = event.data;
 			const line =
-				typeof payload === "string"
-					? payload
-					: String((payload as { type?: string })?.type || "");
+				typeof payload === "string" ? payload : String((payload as { type?: string })?.type || "");
 			if (line.includes("uciok") || line === "uciok" || line === "readyok") {
 				setReady(true);
 			}
@@ -646,16 +622,13 @@ function useStockfish() {
 		};
 	}, []);
 
-	const setOptions = useCallback(
-		(options: Record<string, string | number | boolean>) => {
-			const worker = workerRef.current;
-			if (!worker) return;
-			for (const [key, value] of Object.entries(options)) {
-				worker.postMessage(`setoption name ${key} value ${value}`);
-			}
-		},
-		[],
-	);
+	const setOptions = useCallback((options: Record<string, string | number | boolean>) => {
+		const worker = workerRef.current;
+		if (!worker) return;
+		for (const [key, value] of Object.entries(options)) {
+			worker.postMessage(`setoption name ${key} value ${value}`);
+		}
+	}, []);
 
 	const go = useCallback(
 		(
@@ -752,9 +725,7 @@ export default function ChessPhaser() {
 	const [depth, setDepth] = useState(DEFAULT_DEPTH);
 	const [selected, setSelected] = useState<Square | null>(null);
 	const [moves, setMoves] = useState<Square[]>([]);
-	const [lastMove, setLastMove] = useState<{ from: Square; to: Square } | null>(
-		null,
-	);
+	const [lastMove, setLastMove] = useState<{ from: Square; to: Square } | null>(null);
 	const [overlay, setOverlay] = useState<string | null>(null);
 	const [thinking, setThinking] = useState(false);
 	const [paused, setPaused] = useState(false);
@@ -764,16 +735,10 @@ export default function ChessPhaser() {
 	});
 	const [pairs, setPairs] = useState<MovePair[]>([]);
 	const [hintsMode, setHintsMode] = useState<HintsMode>("off");
-	const [hintMove, setHintMove] = useState<{ from: Square; to: Square } | null>(
-		null,
-	);
+	const [hintMove, setHintMove] = useState<{ from: Square; to: Square } | null>(null);
 	const [redoCount, setRedoCount] = useState(0);
 
-	const {
-		ready: engineReady,
-		go: engineGo,
-		setOptions: engineSetOptions,
-	} = useStockfish();
+	const { ready: engineReady, go: engineGo, setOptions: engineSetOptions } = useStockfish();
 
 	const gameFen = game.fen();
 	const totals = useMemo(() => materialTotals(game), [gameFen]);
@@ -788,7 +753,10 @@ export default function ChessPhaser() {
 		try {
 			const threads = Math.max(
 				1,
-				Math.min(4, (navigator as Navigator & { hardwareConcurrency?: number }).hardwareConcurrency || 2),
+				Math.min(
+					4,
+					(navigator as Navigator & { hardwareConcurrency?: number }).hardwareConcurrency || 2,
+				),
 			);
 			engineSetOptions({ Threads: threads, Hash: 32 });
 		} catch {
@@ -844,9 +812,7 @@ export default function ChessPhaser() {
 
 	function gameOutcome(nextGame: Chess): string | null {
 		if (nextGame.isCheckmate()) {
-			return nextGame.turn() === "w"
-				? "Black wins (checkmate)"
-				: "White wins (checkmate)";
+			return nextGame.turn() === "w" ? "Black wins (checkmate)" : "White wins (checkmate)";
 		}
 		if (nextGame.isStalemate()) return "Stalemate";
 		if (nextGame.isThreefoldRepetition()) return "Threefold repetition";
@@ -914,9 +880,7 @@ export default function ChessPhaser() {
 			onBest: (uci) => {
 				const next = parseUCIMove(uci);
 				setHintMove((current) =>
-					current && current.from === next.from && current.to === next.to
-						? current
-						: next,
+					current && current.from === next.from && current.to === next.to ? current : next,
 				);
 			},
 			onTimeout: () => setHintMove(null),
@@ -962,11 +926,7 @@ export default function ChessPhaser() {
 		turnStartRef.current = performance.now();
 	}
 
-	function applyMove(move: {
-		from: Square;
-		to: Square;
-		promotion?: PromotionPiece;
-	}) {
+	function applyMove(move: { from: Square; to: Square; promotion?: PromotionPiece }) {
 		const base = boardStateRef.current.game;
 		const fenBefore = base.fen();
 		const nextGame = new Chess(fenBefore);
@@ -976,14 +936,12 @@ export default function ChessPhaser() {
 			.moves({ verbose: true })
 			.some(
 				(candidate) =>
-					(candidate.from as Square) === move.from &&
-					(candidate.to as Square) === move.to,
+					(candidate.from as Square) === move.from && (candidate.to as Square) === move.to,
 			);
 		if (!legal) return;
 
 		const piece = nextGame.get(move.from);
-		const needsPromotion =
-			piece?.type === "p" && (move.to[1] === "1" || move.to[1] === "8");
+		const needsPromotion = piece?.type === "p" && (move.to[1] === "1" || move.to[1] === "8");
 
 		const result = nextGame.move({
 			from: move.from,
@@ -1113,8 +1071,7 @@ export default function ChessPhaser() {
 	}
 
 	function surrender() {
-		const winner =
-			boardStateRef.current.game.turn() === "w" ? "Black wins" : "White wins";
+		const winner = boardStateRef.current.game.turn() === "w" ? "Black wins" : "White wins";
 		setOverlay(`${winner} (surrender)`);
 	}
 
@@ -1270,8 +1227,7 @@ export default function ChessPhaser() {
 					const fallback = new Chess(boardStateRef.current.game.fen());
 					const legalMoves = fallback.moves({ verbose: true });
 					if (legalMoves.length) {
-						const move =
-							legalMoves[Math.floor(Math.random() * legalMoves.length)];
+						const move = legalMoves[Math.floor(Math.random() * legalMoves.length)];
 						applyMove({
 							from: move.from as Square,
 							to: move.to as Square,
@@ -1388,8 +1344,7 @@ export default function ChessPhaser() {
 
 		setHintMove(null);
 		setHintsMode((current) => {
-			const next: HintsMode =
-				current === "off" ? "once" : current === "once" ? "auto" : "off";
+			const next: HintsMode = current === "off" ? "once" : current === "once" ? "auto" : "off";
 
 			const state = boardStateRef.current;
 			if (
@@ -1409,8 +1364,7 @@ export default function ChessPhaser() {
 	const btnBase = `inline-flex h-11 cursor-pointer items-center justify-center gap-1.5 rounded-[10px] border border-zinc-800 bg-darkBg/80 px-3 text-xs font-medium leading-none text-wheat transition-colors hover:border-zinc-600 hover:bg-greyBg disabled:cursor-not-allowed disabled:opacity-40 @[900px]:h-9 ${focusRing}`;
 	const btnActive = `inline-flex h-11 cursor-pointer items-center justify-center gap-1.5 rounded-[10px] border border-purpleContrast/60 bg-purpleContrast/20 px-3 text-xs font-semibold leading-none text-wheat transition-colors hover:bg-purpleContrast/28 disabled:cursor-not-allowed disabled:opacity-40 @[900px]:h-9 ${focusRing}`;
 
-	const hintsLabel =
-		hintsMode === "off" ? "Off" : hintsMode === "once" ? "Once" : "Always";
+	const hintsLabel = hintsMode === "off" ? "Off" : hintsMode === "once" ? "Once" : "Always";
 
 	const statusBadgeText = overlay
 		? overlay
@@ -1480,10 +1434,7 @@ export default function ChessPhaser() {
 					</div>
 
 					<div className="flex items-center gap-2">
-						<label
-							htmlFor="chess-difficulty-desktop"
-							className="text-xs text-zinc-400"
-						>
+						<label htmlFor="chess-difficulty-desktop" className="text-xs text-zinc-400">
 							Difficulty
 						</label>
 						<select
@@ -1536,31 +1487,17 @@ export default function ChessPhaser() {
 						<span>{paused ? "Resume" : "Pause"}</span>
 					</button>
 
-					<button
-						type="button"
-						onClick={() => startNewGame(playAs)}
-						className={btnBase}
-					>
+					<button type="button" onClick={() => startNewGame(playAs)} className={btnBase}>
 						<FaArrowRotateRight className="h-3 w-3 shrink-0" aria-hidden="true" />
 						<span>New</span>
 					</button>
 
-					<button
-						type="button"
-						onClick={undo}
-						disabled={!canUndo}
-						className={btnBase}
-					>
+					<button type="button" onClick={undo} disabled={!canUndo} className={btnBase}>
 						<FaRotateLeft className="h-3 w-3 shrink-0" aria-hidden="true" />
 						<span>Undo</span>
 					</button>
 
-					<button
-						type="button"
-						onClick={redo}
-						disabled={redoCount === 0}
-						className={btnBase}
-					>
+					<button type="button" onClick={redo} disabled={redoCount === 0} className={btnBase}>
 						<FaRotateRight className="h-3 w-3 shrink-0" aria-hidden="true" />
 						<span>Redo</span>
 					</button>
@@ -1630,20 +1567,14 @@ export default function ChessPhaser() {
 							<span
 								aria-hidden="true"
 								className={`h-2.5 w-2.5 shrink-0 rounded-full border ${
-									topColor === "w"
-										? "border-zinc-500 bg-wheat"
-										: "border-zinc-600 bg-darkBg"
+									topColor === "w" ? "border-zinc-500 bg-wheat" : "border-zinc-600 bg-darkBg"
 								} ${game.turn() === topColor && !overlay && !paused ? "ring-2 ring-purpleContrast/80" : ""}`}
 							/>
-							<span className="truncate text-xs font-semibold text-wheat">
-								{topRoleLabel}
-							</span>
+							<span className="truncate text-xs font-semibold text-wheat">{topRoleLabel}</span>
 							{topTaken.length > 0 ? (
 								<div className="flex min-w-0 flex-wrap items-center gap-0.5 text-sm leading-none text-zinc-300">
 									{topTaken.map((piece, index) => (
-										<span key={index}>
-											{GLYPH[piece][topColor === "w" ? "b" : "w"]}
-										</span>
+										<span key={index}>{GLYPH[piece][topColor === "w" ? "b" : "w"]}</span>
 									))}
 								</div>
 							) : null}
@@ -1680,9 +1611,7 @@ export default function ChessPhaser() {
 									<h3 className="font-somerton text-2xl uppercase tracking-[0.06em] text-wheat">
 										{overlay ? "Game Over" : "Paused"}
 									</h3>
-									<p className="mt-1 text-xs text-zinc-400">
-										{overlay ?? `${turnLabel} to move`}
-									</p>
+									<p className="mt-1 text-xs text-zinc-400">{overlay ?? `${turnLabel} to move`}</p>
 									<div className="mt-4 flex flex-col gap-2">
 										{overlay ? (
 											<>
@@ -1737,20 +1666,14 @@ export default function ChessPhaser() {
 							<span
 								aria-hidden="true"
 								className={`h-2.5 w-2.5 shrink-0 rounded-full border ${
-									bottomColor === "w"
-										? "border-zinc-500 bg-wheat"
-										: "border-zinc-600 bg-darkBg"
+									bottomColor === "w" ? "border-zinc-500 bg-wheat" : "border-zinc-600 bg-darkBg"
 								} ${game.turn() === bottomColor && !overlay && !paused ? "ring-2 ring-purpleContrast/80" : ""}`}
 							/>
-							<span className="truncate text-xs font-semibold text-wheat">
-								{bottomRoleLabel}
-							</span>
+							<span className="truncate text-xs font-semibold text-wheat">{bottomRoleLabel}</span>
 							{bottomTaken.length > 0 ? (
 								<div className="flex min-w-0 flex-wrap items-center gap-0.5 text-sm leading-none text-zinc-300">
 									{bottomTaken.map((piece, index) => (
-										<span key={index}>
-											{GLYPH[piece][bottomColor === "w" ? "b" : "w"]}
-										</span>
+										<span key={index}>{GLYPH[piece][bottomColor === "w" ? "b" : "w"]}</span>
 									))}
 								</div>
 							) : null}
@@ -1779,21 +1702,11 @@ export default function ChessPhaser() {
 						className="grid w-full grid-cols-3 gap-1.5 pt-0.5 @[900px]:hidden"
 						style={{ maxWidth: boardSize }}
 					>
-						<button
-							type="button"
-							onClick={undo}
-							disabled={!canUndo}
-							className={btnBase}
-						>
+						<button type="button" onClick={undo} disabled={!canUndo} className={btnBase}>
 							<FaRotateLeft className="h-3 w-3 shrink-0" aria-hidden="true" />
 							<span>Undo</span>
 						</button>
-						<button
-							type="button"
-							onClick={redo}
-							disabled={redoCount === 0}
-							className={btnBase}
-						>
+						<button type="button" onClick={redo} disabled={redoCount === 0} className={btnBase}>
 							<FaRotateRight className="h-3 w-3 shrink-0" aria-hidden="true" />
 							<span>Redo</span>
 						</button>
@@ -1829,11 +1742,7 @@ export default function ChessPhaser() {
 							)}
 							<span>{paused ? "Resume" : "Pause"}</span>
 						</button>
-						<button
-							type="button"
-							onClick={() => startNewGame(playAs)}
-							className={btnBase}
-						>
+						<button type="button" onClick={() => startNewGame(playAs)} className={btnBase}>
 							<FaArrowRotateRight className="h-3 w-3 shrink-0" aria-hidden="true" />
 							<span>New</span>
 						</button>
@@ -1919,11 +1828,7 @@ export default function ChessPhaser() {
 				{/* Move history & desktop player/opponent sidebar */}
 				<div
 					className="mx-auto flex w-full flex-col overflow-hidden rounded-2xl border border-zinc-800 bg-lessDarkBg/90 @[900px]:mx-0 @[900px]:w-[320px] @[900px]:shrink-0"
-					style={
-						isWideLayout
-							? { height: Math.max(boardSize, 320) }
-							: { maxWidth: boardSize }
-					}
+					style={isWideLayout ? { height: Math.max(boardSize, 320) } : { maxWidth: boardSize }}
 				>
 					{/* Desktop opponent header + captures */}
 					<div className="hidden shrink-0 flex-col gap-1.5 border-b border-zinc-800 px-3.5 py-3 @[900px]:flex">
@@ -1932,14 +1837,10 @@ export default function ChessPhaser() {
 								<span
 									aria-hidden="true"
 									className={`h-2.5 w-2.5 shrink-0 rounded-full border ${
-										topColor === "w"
-											? "border-zinc-500 bg-wheat"
-											: "border-zinc-600 bg-darkBg"
+										topColor === "w" ? "border-zinc-500 bg-wheat" : "border-zinc-600 bg-darkBg"
 									} ${game.turn() === topColor && !overlay && !paused ? "ring-2 ring-purpleContrast/80" : ""}`}
 								/>
-								<span className="text-xs font-semibold text-wheat">
-									{topRoleLabel}
-								</span>
+								<span className="text-xs font-semibold text-wheat">{topRoleLabel}</span>
 							</div>
 							<span className="rounded-md border border-zinc-800 bg-darkBg/80 px-2 py-0.5 font-mono text-xs font-semibold tabular-nums text-zinc-300">
 								{topPct.toFixed(1)}%
@@ -1948,9 +1849,7 @@ export default function ChessPhaser() {
 						<div className="flex min-h-[20px] flex-wrap items-center gap-0.5 text-base leading-none text-zinc-300">
 							{topTaken.length > 0 ? (
 								topTaken.map((piece, index) => (
-									<span key={index}>
-										{GLYPH[piece][topColor === "w" ? "b" : "w"]}
-									</span>
+									<span key={index}>{GLYPH[piece][topColor === "w" ? "b" : "w"]}</span>
 								))
 							) : (
 								<span className="text-[11px] text-zinc-500">No captures</span>
@@ -1960,9 +1859,7 @@ export default function ChessPhaser() {
 
 					{/* Move history header */}
 					<div className="flex shrink-0 items-center justify-between border-b border-zinc-800/80 px-3.5 py-2">
-						<span className="text-xs font-medium text-zinc-400">
-							Move history
-						</span>
+						<span className="text-xs font-medium text-zinc-400">Move history</span>
 						<span className="font-mono text-[11px] tabular-nums text-zinc-500">
 							{pairs.length} {pairs.length === 1 ? "turn" : "turns"}
 						</span>
@@ -1982,9 +1879,7 @@ export default function ChessPhaser() {
 								const even = index % 2 === 1;
 								const rowClass = even ? "bg-greyBg/30" : "bg-transparent";
 								const whiteBar = Math.min(1, row.w.timeMs / MOVE_TIME_LIMIT_MS);
-								const blackBar = row.b
-									? Math.min(1, row.b.timeMs / MOVE_TIME_LIMIT_MS)
-									: 0;
+								const blackBar = row.b ? Math.min(1, row.b.timeMs / MOVE_TIME_LIMIT_MS) : 0;
 
 								return (
 									<div
@@ -1996,20 +1891,14 @@ export default function ChessPhaser() {
 										</span>
 
 										<div className="flex min-w-0 flex-1 items-center gap-1.5 text-wheat">
-											<span className="text-base leading-none">
-												{GLYPH[row.w.piece].b}
-											</span>
-											<span className="truncate font-mono text-xs font-medium">
-												{row.w.san}
-											</span>
+											<span className="text-base leading-none">{GLYPH[row.w.piece].b}</span>
+											<span className="truncate font-mono text-xs font-medium">{row.w.san}</span>
 										</div>
 
 										<div className="flex min-w-0 flex-1 items-center gap-1.5 text-zinc-400">
 											{row.b ? (
 												<>
-													<span className="text-base leading-none">
-														{GLYPH[row.b.piece].w}
-													</span>
+													<span className="text-base leading-none">{GLYPH[row.b.piece].w}</span>
 													<span className="truncate font-mono text-xs font-medium">
 														{row.b.san}
 													</span>
@@ -2058,9 +1947,7 @@ export default function ChessPhaser() {
 						<div className="flex min-h-[20px] flex-wrap items-center gap-0.5 text-base leading-none text-zinc-300">
 							{bottomTaken.length > 0 ? (
 								bottomTaken.map((piece, index) => (
-									<span key={index}>
-										{GLYPH[piece][bottomColor === "w" ? "b" : "w"]}
-									</span>
+									<span key={index}>{GLYPH[piece][bottomColor === "w" ? "b" : "w"]}</span>
 								))
 							) : (
 								<span className="text-[11px] text-zinc-500">No captures</span>
@@ -2071,14 +1958,10 @@ export default function ChessPhaser() {
 								<span
 									aria-hidden="true"
 									className={`h-2.5 w-2.5 shrink-0 rounded-full border ${
-										bottomColor === "w"
-											? "border-zinc-500 bg-wheat"
-											: "border-zinc-600 bg-darkBg"
+										bottomColor === "w" ? "border-zinc-500 bg-wheat" : "border-zinc-600 bg-darkBg"
 									} ${game.turn() === bottomColor && !overlay && !paused ? "ring-2 ring-purpleContrast/80" : ""}`}
 								/>
-								<span className="text-xs font-semibold text-wheat">
-									{bottomRoleLabel}
-								</span>
+								<span className="text-xs font-semibold text-wheat">{bottomRoleLabel}</span>
 							</div>
 							<span className="rounded-md border border-zinc-800 bg-darkBg/80 px-2 py-0.5 font-mono text-xs font-semibold tabular-nums text-wheat">
 								{bottomPct.toFixed(1)}%

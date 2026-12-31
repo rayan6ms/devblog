@@ -57,9 +57,7 @@ export default function Main({ posts }: MainProps) {
 					)}
 				</div>
 			</div>
-			{recentHighlights.length === 0 &&
-			!featuredRecent &&
-			recommendedPosts.length === 0 ? (
+			{recentHighlights.length === 0 && !featuredRecent && recommendedPosts.length === 0 ? (
 				<div className="rounded-2xl border border-dashed border-zinc-800 bg-greyBg/50 px-6 py-10 text-center text-sm leading-7 text-zinc-400 lg:col-span-2 xxl:col-span-3">
 					{messages.home.noPosts}
 				</div>

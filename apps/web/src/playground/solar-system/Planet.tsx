@@ -91,17 +91,12 @@ export default function Planet({
 
 		if (days > 0) {
 			if (data.orbitalPeriodDays > 0) {
-				orbitPivot.current.rotation.y +=
-					Math.PI * 2 * (days / data.orbitalPeriodDays);
+				orbitPivot.current.rotation.y += Math.PI * 2 * (days / data.orbitalPeriodDays);
 			}
 			if (data.rotationPeriodHours !== 0) {
 				const periodDays = data.rotationPeriodHours / 24.0;
 				// Cap super-fast spin at high time scales so visual rotation stays graceful
-				const spinStep = MathUtils.clamp(
-					Math.PI * 2 * (days / periodDays),
-					-2.6 * dt,
-					2.6 * dt,
-				);
+				const spinStep = MathUtils.clamp(Math.PI * 2 * (days / periodDays), -2.6 * dt, 2.6 * dt);
 				planetMesh.current.rotation.y += spinStep;
 			}
 		}
@@ -116,9 +111,7 @@ export default function Planet({
 					? Math.max(24, data.ring.outerUnits * 2.55)
 					: Math.max(12, data.radiusUnits * 4.8);
 				const outDir =
-					tmpPos.current.lengthSq() > 1
-						? tmpPos.current.clone().normalize()
-						: new Vector3(0, 0, 1);
+					tmpPos.current.lengthSq() > 1 ? tmpPos.current.clone().normalize() : new Vector3(0, 0, 1);
 				// Position camera at a flattering sunlit 3/4 angle!
 				const side = new Vector3(-outDir.z, 0, outDir.x);
 				desiredTarget.current.copy(tmpPos.current);
@@ -187,9 +180,7 @@ export default function Planet({
 							/>
 						)}
 
-						{isSun && (
-							<SunHalo accent={data.accent} radiusUnits={data.radiusUnits} />
-						)}
+						{isSun && <SunHalo accent={data.accent} radiusUnits={data.radiusUnits} />}
 
 						<mesh
 							ref={planetMesh}
@@ -202,11 +193,7 @@ export default function Planet({
 							{isSun ? (
 								<meshBasicMaterial map={planetTex} color="#ffefc4" />
 							) : (
-								<meshStandardMaterial
-									map={planetTex}
-									roughness={0.88}
-									metalness={0.04}
-								/>
+								<meshStandardMaterial map={planetTex} roughness={0.88} metalness={0.04} />
 							)}
 						</mesh>
 
@@ -380,12 +367,7 @@ function createSunCoronaTexture(): CanvasTexture {
 	return tex;
 }
 
-function SunHalo({
-	radiusUnits,
-}: {
-	accent: string;
-	radiusUnits: number;
-}) {
+function SunHalo({ radiusUnits }: { accent: string; radiusUnits: number }) {
 	const coronaTex = useMemo(() => createSunCoronaTexture(), []);
 	const spriteRef = useRef<import("three").Sprite>(null!);
 
@@ -402,12 +384,7 @@ function SunHalo({
 
 	return (
 		<sprite ref={spriteRef} scale={[radiusUnits * 4.2, radiusUnits * 4.2, 1]}>
-			<spriteMaterial
-				map={coronaTex}
-				transparent
-				depthWrite={false}
-				blending={AdditiveBlending}
-			/>
+			<spriteMaterial map={coronaTex} transparent depthWrite={false} blending={AdditiveBlending} />
 		</sprite>
 	);
 }

@@ -19,12 +19,7 @@ import type {
 import { apiFetchJson } from "@/api/client";
 import type { AuthSessionState } from "@/lib/auth-client";
 import { loadMessages } from "@/lib/i18n-loader";
-import {
-	DEFAULT_LOCALE,
-	LOCALE_COOKIE,
-	type Locale,
-	resolveLocale,
-} from "@/lib/i18n-shared";
+import { DEFAULT_LOCALE, LOCALE_COOKIE, type Locale, resolveLocale } from "@/lib/i18n-shared";
 import type { IPost } from "@/lib/posts-client";
 import { renderArticleMarkdownHtml } from "@/lib/render-markdown.server";
 
@@ -91,10 +86,7 @@ export const getSessionServerFn = createServerFn({ method: "GET" })
 			};
 		}
 
-		const res = await apiFetchJson<AuthSessionState>(
-			"/api/auth/session",
-			getServerFetchOptions(),
-		);
+		const res = await apiFetchJson<AuthSessionState>("/api/auth/session", getServerFetchOptions());
 		if (res.setCookieHeaders?.length) {
 			for (const cookie of res.setCookieHeaders) {
 				appendResponseHeader("set-cookie", cookie);
@@ -214,37 +206,27 @@ export const getPostBundleServerFn = createServerFn({ method: "GET" })
 
 export const getPostEditBundleServerFn = createServerFn({ method: "GET" })
 	.validator((input: { slug: string }) => input)
-	.handler(
-		async ({
-			data,
-		}): Promise<{ status: number; bundle: PostEditBundle | null }> => {
-			const res = await apiFetchJson<PostEditBundle>(
-				`/api/post/${encodeURIComponent(data.slug)}/edit-bundle`,
-				getServerFetchOptions(),
-			);
-			return { status: res.status, bundle: res.ok ? res.data : null };
-		},
-	);
+	.handler(async ({ data }): Promise<{ status: number; bundle: PostEditBundle | null }> => {
+		const res = await apiFetchJson<PostEditBundle>(
+			`/api/post/${encodeURIComponent(data.slug)}/edit-bundle`,
+			getServerFetchOptions(),
+		);
+		return { status: res.status, bundle: res.ok ? res.data : null };
+	});
 
 export const getUserProfileServerFn = createServerFn({ method: "GET" })
 	.validator((input: { slug: string; lang?: Locale }) => input)
-	.handler(
-		async ({
-			data,
-		}): Promise<{ status: number; user: ProfileUser | null }> => {
-			const langQuery = data.lang
-				? `?lang=${encodeURIComponent(data.lang)}`
-				: "";
-			const res = await apiFetchJson<ProfileUser>(
-				`/api/user/${encodeURIComponent(data.slug)}${langQuery}`,
-				getServerFetchOptions(),
-			);
-			return {
-				status: res.status,
-				user: res.ok ? res.data : null,
-			};
-		},
-	);
+	.handler(async ({ data }): Promise<{ status: number; user: ProfileUser | null }> => {
+		const langQuery = data.lang ? `?lang=${encodeURIComponent(data.lang)}` : "";
+		const res = await apiFetchJson<ProfileUser>(
+			`/api/user/${encodeURIComponent(data.slug)}${langQuery}`,
+			getServerFetchOptions(),
+		);
+		return {
+			status: res.status,
+			user: res.ok ? res.data : null,
+		};
+	});
 
 export const getAdminUsersServerFn = createServerFn({ method: "GET" }).handler(
 	async (): Promise<{
@@ -259,10 +241,7 @@ export const getAdminUsersServerFn = createServerFn({ method: "GET" }).handler(
 		return {
 			status: res.status,
 			users: res.ok && res.data?.users ? res.data.users : [],
-			pendingReviewPosts:
-				res.ok && res.data?.pendingReviewPosts
-					? res.data.pendingReviewPosts
-					: [],
+			pendingReviewPosts: res.ok && res.data?.pendingReviewPosts ? res.data.pendingReviewPosts : [],
 		};
 	},
 );

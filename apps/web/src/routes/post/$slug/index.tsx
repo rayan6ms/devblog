@@ -105,9 +105,7 @@ function PostPage() {
 							key={post.id}
 							post={post}
 							locale={locale as Locale}
-							editAction={
-								<PostEditButton slug={slug} authorId={post.authorId} />
-							}
+							editAction={<PostEditButton slug={slug} authorId={post.authorId} />}
 						/>
 
 						<div className="grid min-w-0 grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">

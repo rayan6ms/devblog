@@ -2,16 +2,12 @@ import { createFileRoute } from "@tanstack/react-router";
 import { getLoadedMessages } from "@/lib/i18n-loader";
 import { DEFAULT_LOCALE } from "@/lib/i18n-shared";
 import { buildPageHead, SITE_DESCRIPTION } from "@/lib/seo";
-import {
-	getPostCatalogServerFn,
-	getTagCatalogServerFn,
-} from "@/lib/server-api";
+import { getPostCatalogServerFn, getTagCatalogServerFn } from "@/lib/server-api";
 import TagsPageClient from "@/tag/TagsPageClient";
 
 export const Route = createFileRoute("/tag")({
 	validateSearch: (search: Record<string, unknown>) => ({
-		selected:
-			typeof search.selected === "string" ? search.selected : undefined,
+		selected: typeof search.selected === "string" ? search.selected : undefined,
 		lang: typeof search.lang === "string" ? search.lang : undefined,
 	}),
 	loaderDeps: ({ search }) => ({
@@ -41,11 +37,5 @@ export const Route = createFileRoute("/tag")({
 function TagsPage() {
 	const { posts, tagCatalog } = Route.useLoaderData();
 	const { selected } = Route.useSearch();
-	return (
-		<TagsPageClient
-			allPosts={posts}
-			tagCatalog={tagCatalog}
-			selectedParam={selected}
-		/>
-	);
+	return <TagsPageClient allPosts={posts} tagCatalog={tagCatalog} selectedParam={selected} />;
 }

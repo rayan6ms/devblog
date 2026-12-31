@@ -21,22 +21,12 @@ function LoginModal({ isOpen, onClose }: LoginModalProps) {
 			: "";
 
 	return (
-		<ModalDialog
-			isOpen={isOpen}
-			onClose={onClose}
-			ariaLabelledBy={titleId}
-			className="max-w-md"
-		>
+		<ModalDialog isOpen={isOpen} onClose={onClose} ariaLabelledBy={titleId} className="max-w-md">
 			<div className="relative flex max-h-[calc(100dvh-2rem)] flex-col overflow-y-auto rounded-[24px] border border-zinc-700/60 bg-lessDarkBg/98 p-6 shadow-2xl shadow-black/50 sm:p-7">
 				<div className="flex items-start justify-between gap-4">
 					<div>
-						<p className="font-somerton text-3xl leading-none text-wheat">
-							devblog
-						</p>
-						<h2
-							id={titleId}
-							className="mt-3 text-lg font-semibold text-zinc-100"
-						>
+						<p className="font-somerton text-3xl leading-none text-wheat">devblog</p>
+						<h2 id={titleId} className="mt-3 text-lg font-semibold text-zinc-100">
 							{messages.post.loginModalTitle}
 						</h2>
 					</div>

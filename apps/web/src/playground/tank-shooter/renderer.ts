@@ -41,11 +41,7 @@ function getGridTile(): HTMLCanvasElement {
 	return c;
 }
 
-function drawPolygonPath(
-	ctx: CanvasRenderingContext2D,
-	sides: number,
-	radius: number,
-): void {
+function drawPolygonPath(ctx: CanvasRenderingContext2D, sides: number, radius: number): void {
 	ctx.beginPath();
 	for (let i = 0; i < sides; i += 1) {
 		const a = (i / sides) * TAU;
@@ -232,9 +228,7 @@ export function drawTankPreview(
 	}
 	if (def.decoration) {
 		const decoR =
-			def.decoration.kind === "hex"
-				? def.decoration.radiusMul
-				: def.decoration.outerMul;
+			def.decoration.kind === "hex" ? def.decoration.radiusMul : def.decoration.outerMul;
 		maxReach = Math.max(maxReach, decoR + 0.12);
 	}
 	const radius = clamp((size * 0.44) / Math.max(1.5, maxReach * 0.85), 8, size * 0.28);
@@ -437,10 +431,7 @@ function drawTankOverhead(ctx: CanvasRenderingContext2D, tank: TankEntity): void
 			3.2,
 		);
 		if (tank.score >= 100) {
-			const label =
-				tank.score >= 1000
-					? `${(tank.score / 1000).toFixed(1)}k`
-					: `${tank.score}`;
+			const label = tank.score >= 1000 ? `${(tank.score / 1000).toFixed(1)}k` : `${tank.score}`;
 			drawOutlinedText(
 				ctx,
 				label,
@@ -595,10 +586,8 @@ export function renderTankArena(
 	const baseScale = clamp(Math.min(width, height) / 760, 0.56, 1.15);
 	const zoom = baseScale * engine.camZoom;
 
-	const shakeX =
-		engine.shakeTime > 0 ? (Math.random() - 0.5) * 2 * engine.shakeMag : 0;
-	const shakeY =
-		engine.shakeTime > 0 ? (Math.random() - 0.5) * 2 * engine.shakeMag : 0;
+	const shakeX = engine.shakeTime > 0 ? (Math.random() - 0.5) * 2 * engine.shakeMag : 0;
+	const shakeY = engine.shakeTime > 0 ? (Math.random() - 0.5) * 2 * engine.shakeMag : 0;
 
 	// Out-of-bounds apron background
 	ctx.fillStyle = "#b8b8b8";
@@ -641,12 +630,7 @@ export function renderTankArena(
 		{ x: 0, y: WORLD_SIZE - BASE_SIZE, team: 3 },
 	];
 	for (const b of bases) {
-		if (
-			b.x + BASE_SIZE < minX ||
-			b.x > maxX ||
-			b.y + BASE_SIZE < minY ||
-			b.y > maxY
-		) {
+		if (b.x + BASE_SIZE < minX || b.x > maxX || b.y + BASE_SIZE < minY || b.y > maxY) {
 			continue;
 		}
 		ctx.fillStyle = TEAMS[b.team].baseFill;

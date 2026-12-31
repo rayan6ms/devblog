@@ -6,11 +6,7 @@ const MAX_PASSWORD_LENGTH = 128;
 export type AuthValidationMessages = MessageDictionary["authValidation"];
 
 function createEmailSchema(messages: AuthValidationMessages) {
-	return z
-		.string()
-		.trim()
-		.min(1, messages.emailRequired)
-		.email(messages.emailInvalid);
+	return z.string().trim().min(1, messages.emailRequired).email(messages.emailInvalid);
 }
 
 export function createPasswordSchema(messages: AuthValidationMessages) {
@@ -47,11 +43,7 @@ export function createLoginSchema(messages: AuthValidationMessages) {
 
 export function createRegisterPayloadSchema(messages: AuthValidationMessages) {
 	return z.object({
-		name: z
-			.string()
-			.trim()
-			.min(2, messages.nameTooShort)
-			.max(60, messages.nameTooLong),
+		name: z.string().trim().min(2, messages.nameTooShort).max(60, messages.nameTooLong),
 		email: createEmailSchema(messages),
 		password: createPasswordSchema(messages),
 	});
@@ -77,8 +69,7 @@ const defaultAuthMessages = enMessages.authValidation;
 
 export const passwordSchema = createPasswordSchema(defaultAuthMessages);
 export const loginSchema = createLoginSchema(defaultAuthMessages);
-export const registerPayloadSchema =
-	createRegisterPayloadSchema(defaultAuthMessages);
+export const registerPayloadSchema = createRegisterPayloadSchema(defaultAuthMessages);
 export const registerFormSchema = createRegisterFormSchema(defaultAuthMessages);
 
 export type LoginFormValues = z.infer<typeof loginSchema>;
@@ -99,9 +90,7 @@ export function getPasswordUpdateErrors(
 	messages: AuthValidationMessages = defaultAuthMessages,
 ) {
 	const errors: Partial<Record<keyof PasswordUpdateValues, string>> = {};
-	const isTryingToUpdatePassword = Object.values(values).some(
-		(value) => value.length > 0,
-	);
+	const isTryingToUpdatePassword = Object.values(values).some((value) => value.length > 0);
 
 	if (!isTryingToUpdatePassword) {
 		return errors;
@@ -114,9 +103,7 @@ export function getPasswordUpdateErrors(
 	if (values.newPassword.length === 0) {
 		errors.newPassword = messages.newPasswordRequired;
 	} else {
-		const parsedPassword = createPasswordSchema(messages).safeParse(
-			values.newPassword,
-		);
+		const parsedPassword = createPasswordSchema(messages).safeParse(values.newPassword);
 		if (!parsedPassword.success) {
 			errors.newPassword = parsedPassword.error.issues[0]?.message;
 		}

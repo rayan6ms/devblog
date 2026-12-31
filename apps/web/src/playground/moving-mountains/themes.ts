@@ -265,22 +265,13 @@ export const STATIC_THEMES: Record<Exclude<TimeMood, "cycle">, MountainTheme> = 
 	},
 };
 
-const CYCLE_ORDER: Exclude<TimeMood, "cycle">[] = [
-	"sunset",
-	"night",
-	"dawn",
-	"day",
-];
+const CYCLE_ORDER: Exclude<TimeMood, "cycle">[] = ["sunset", "night", "dawn", "day"];
 
 function smoothstep(t: number): number {
 	return t * t * (3 - 2 * t);
 }
 
-export function interpolateTheme(
-	a: MountainTheme,
-	b: MountainTheme,
-	rawT: number,
-): MountainTheme {
+export function interpolateTheme(a: MountainTheme, b: MountainTheme, rawT: number): MountainTheme {
 	const t = smoothstep(Math.max(0, Math.min(1, rawT)));
 	return {
 		id: t < 0.5 ? a.id : b.id,

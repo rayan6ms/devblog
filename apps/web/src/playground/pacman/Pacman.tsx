@@ -1,10 +1,4 @@
-import {
-	useCallback,
-	useEffect,
-	useLayoutEffect,
-	useRef,
-	useState,
-} from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
 	FaArrowDown,
 	FaArrowLeft,
@@ -27,13 +21,7 @@ import {
 
 type DirectionName = "left" | "right" | "up" | "down";
 type GhostId = "blinky" | "pinky" | "inky" | "clyde";
-type GhostMode =
-	| "house"
-	| "exiting"
-	| "scatter"
-	| "chase"
-	| "frightened"
-	| "eyes";
+type GhostMode = "house" | "exiting" | "scatter" | "chase" | "frightened" | "eyes";
 type Phase = "ready" | "playing" | "dying" | "levelClear" | "gameOver";
 
 type GridPoint = {
@@ -302,11 +290,7 @@ function isPassableForPlayer(col: number, row: number): boolean {
 	return t !== "#" && t !== "=";
 }
 
-function isPassableForGhost(
-	col: number,
-	row: number,
-	mode: GhostMode,
-): boolean {
+function isPassableForGhost(col: number, row: number, mode: GhostMode): boolean {
 	const t = getMazeTile(col, row);
 	if (t === "#") return false;
 	if (t === "=") return mode === "exiting" || mode === "eyes";
@@ -471,8 +455,7 @@ function createRuntimeState(level = 1, score = 0, lives = 3): RuntimeState {
 }
 
 function globalMode(state: RuntimeState): "scatter" | "chase" {
-	const step =
-		MODE_SCHEDULE[Math.min(state.modeIndex, MODE_SCHEDULE.length - 1)];
+	const step = MODE_SCHEDULE[Math.min(state.modeIndex, MODE_SCHEDULE.length - 1)];
 	return step.mode;
 }
 
@@ -511,11 +494,8 @@ function getGhostTarget(ghost: GhostState, state: RuntimeState): GridPoint {
 				row: player.row + facing.dy * 2,
 			};
 		case "clyde": {
-			const dist =
-				tunnelDistance(ghost.col, player.col) + Math.abs(ghost.row - player.row);
-			return dist > 8
-				? { col: player.col, row: player.row }
-				: ghost.scatterTarget;
+			const dist = tunnelDistance(ghost.col, player.col) + Math.abs(ghost.row - player.row);
+			return dist > 8 ? { col: player.col, row: player.row } : ghost.scatterTarget;
 		}
 	}
 }
@@ -540,9 +520,7 @@ function chooseGhostDirection(
 			: options;
 
 	if (ghost.mode === "frightened") {
-		return (
-			candidates[Math.floor(Math.random() * candidates.length)] ?? candidates[0]
-		);
+		return candidates[Math.floor(Math.random() * candidates.length)] ?? candidates[0];
 	}
 
 	const target = getGhostTarget(ghost, state);
@@ -560,8 +538,7 @@ function chooseGhostDirection(
 		) {
 			continue;
 		}
-		const dist2 =
-			tunnelDistance(next.col, target.col) ** 2 + (next.row - target.row) ** 2;
+		const dist2 = tunnelDistance(next.col, target.col) ** 2 + (next.row - target.row) ** 2;
 		const tie = dir === ghost.dir ? -0.02 : 0;
 		if (dist2 + tie < bestScore) {
 			bestScore = dist2 + tie;
@@ -606,12 +583,7 @@ function buildMazeCache(
 	for (let r = 0; r < ROWS; r += 1) {
 		for (let c = 0; c < COLS; c += 1) {
 			if (!isWall(c, r)) continue;
-			ctx.fillRect(
-				boardX + c * ts,
-				boardY + r * ts,
-				ts + 0.5,
-				ts + 0.5,
-			);
+			ctx.fillRect(boardX + c * ts, boardY + r * ts, ts + 0.5, ts + 0.5);
 		}
 	}
 
@@ -778,11 +750,7 @@ function drawGhostSprite(
 
 	if (ghost.mode !== "eyes") {
 		const bodyColor =
-			ghost.mode === "frightened"
-				? isFlashing
-					? "#f8fafc"
-					: "#2563eb"
-				: ghost.color;
+			ghost.mode === "frightened" ? (isFlashing ? "#f8fafc" : "#2563eb") : ghost.color;
 
 		ctx.save();
 		ctx.fillStyle = bodyColor;
@@ -968,10 +936,7 @@ export default function Pacman() {
 			canvas.style.height = "100%";
 
 			const pad = cssW < 420 || cssH < 300 ? 6 : 12;
-			const tileSize = Math.max(
-				5,
-				Math.min((cssW - pad * 2) / COLS, (cssH - pad * 2) / ROWS),
-			);
+			const tileSize = Math.max(5, Math.min((cssW - pad * 2) / COLS, (cssH - pad * 2) / ROWS));
 			const boardWidth = tileSize * COLS;
 			const boardHeight = tileSize * ROWS;
 			const boardX = (cssW - boardWidth) * 0.5;
@@ -1014,16 +979,10 @@ export default function Pacman() {
 		const onKeyDown = (event: KeyboardEvent) => {
 			const target = event.target;
 			if (target instanceof HTMLElement) {
-				if (
-					target.isContentEditable ||
-					target.closest("input, textarea, select")
-				) {
+				if (target.isContentEditable || target.closest("input, textarea, select")) {
 					return;
 				}
-				if (
-					(event.code === "Space" || event.code === "Enter") &&
-					target.closest("button, a")
-				) {
+				if ((event.code === "Space" || event.code === "Enter") && target.closest("button, a")) {
 					return;
 				}
 			}
@@ -1080,15 +1039,10 @@ export default function Pacman() {
 
 		const checkCollisions = (state: RuntimeState) => {
 			for (const ghost of state.ghosts) {
-				if (
-					ghost.mode === "house" ||
-					ghost.mode === "exiting" ||
-					ghost.mode === "eyes"
-				) {
+				if (ghost.mode === "house" || ghost.mode === "exiting" || ghost.mode === "eyes") {
 					continue;
 				}
-				const sameTile =
-					ghost.col === state.player.col && ghost.row === state.player.row;
+				const sameTile = ghost.col === state.player.col && ghost.row === state.player.row;
 				const swapped =
 					ghost.col === state.player.prevCol &&
 					ghost.row === state.player.prevRow &&
@@ -1133,10 +1087,7 @@ export default function Pacman() {
 			const { player } = state;
 
 			if (player.nextDir) {
-				const candidate = movePoint(
-					{ col: player.col, row: player.row },
-					player.nextDir,
-				);
+				const candidate = movePoint({ col: player.col, row: player.row }, player.nextDir);
 				if (isPassableForPlayer(candidate.col, candidate.row)) {
 					player.dir = player.nextDir;
 					player.lastDir = player.nextDir;
@@ -1186,11 +1137,7 @@ export default function Pacman() {
 				playPowerPelletSound(soundRef.current);
 
 				for (const ghost of state.ghosts) {
-					if (
-						ghost.mode === "house" ||
-						ghost.mode === "exiting" ||
-						ghost.mode === "eyes"
-					) {
+					if (ghost.mode === "house" || ghost.mode === "exiting" || ghost.mode === "eyes") {
 						continue;
 					}
 					ghost.mode = "frightened";
@@ -1216,11 +1163,7 @@ export default function Pacman() {
 			}
 
 			// Collect bonus fruit
-			if (
-				state.fruit &&
-				player.col === state.fruit.col &&
-				player.row === state.fruit.row
-			) {
+			if (state.fruit && player.col === state.fruit.col && player.row === state.fruit.row) {
 				const pts = state.fruit.points;
 				state.score += pts;
 				state.popups.push({
@@ -1253,11 +1196,7 @@ export default function Pacman() {
 			checkCollisions(state);
 		};
 
-		const stepSingleGhost = (
-			ghost: GhostState,
-			state: RuntimeState,
-			reserved: Set<string>,
-		) => {
+		const stepSingleGhost = (ghost: GhostState, state: RuntimeState, reserved: Set<string>) => {
 			if (ghost.mode === "house") {
 				freezeEntity(ghost);
 				if (state.roundTime >= ghost.releaseAt) {
@@ -1271,8 +1210,7 @@ export default function Pacman() {
 				ghost.col === HOUSE_EXIT_TARGET.col &&
 				ghost.row === HOUSE_EXIT_TARGET.row
 			) {
-				ghost.mode =
-					state.frightenedRemaining > 0 ? "frightened" : globalMode(state);
+				ghost.mode = state.frightenedRemaining > 0 ? "frightened" : globalMode(state);
 			}
 
 			if (
@@ -1381,14 +1319,10 @@ export default function Pacman() {
 				}
 			}
 
-			const scheduleStep =
-				MODE_SCHEDULE[Math.min(state.modeIndex, MODE_SCHEDULE.length - 1)];
+			const scheduleStep = MODE_SCHEDULE[Math.min(state.modeIndex, MODE_SCHEDULE.length - 1)];
 			if (state.modeElapsed >= scheduleStep.duration) {
 				state.modeElapsed = 0;
-				state.modeIndex = Math.min(
-					state.modeIndex + 1,
-					MODE_SCHEDULE.length - 1,
-				);
+				state.modeIndex = Math.min(state.modeIndex + 1, MODE_SCHEDULE.length - 1);
 				if (state.frightenedRemaining <= 0) {
 					const nextMode = globalMode(state);
 					for (const g of state.ghosts) {
@@ -1484,9 +1418,7 @@ export default function Pacman() {
 			// Pac-Man
 			const pStep = playerStepSecondsForLevel(state.level);
 			const pProg =
-				state.phase === "ready" || state.phase === "playing"
-					? state.playerStepAcc / pStep
-					: 1;
+				state.phase === "ready" || state.phase === "playing" ? state.playerStepAcc / pStep : 1;
 			const pPt = interpolatedPoint(state.player, pProg);
 			const px = m.boardX + (pPt.col + 0.5) * ts;
 			const py = m.boardY + (pPt.row + 0.5) * ts;
@@ -1508,18 +1440,10 @@ export default function Pacman() {
 					ctx.fill();
 				}
 			} else {
-				const mouthHalf = state.player.dir
-					? state.player.mouth * 0.44
-					: 0.16;
+				const mouthHalf = state.player.dir ? state.player.mouth * 0.44 : 0.16;
 				ctx.beginPath();
 				ctx.moveTo(px, py);
-				ctx.arc(
-					px,
-					py,
-					pr,
-					facingAngle + mouthHalf,
-					facingAngle + TAU - mouthHalf,
-				);
+				ctx.arc(px, py, pr, facingAngle + mouthHalf, facingAngle + TAU - mouthHalf);
 				ctx.closePath();
 				ctx.fill();
 			}
@@ -1536,15 +1460,7 @@ export default function Pacman() {
 					if (ghost.mode === "house") {
 						gy += Math.sin(clock * 6 + ghost.spawn.col) * ts * 0.12;
 					}
-					drawGhostSprite(
-						ctx,
-						gx,
-						gy,
-						ts,
-						ghost,
-						state.frightenedRemaining,
-						clock,
-					);
+					drawGhostSprite(ctx, gx, gy, ts, ghost, state.frightenedRemaining, clock);
 				}
 			}
 
@@ -1552,8 +1468,7 @@ export default function Pacman() {
 			for (const pop of state.popups) {
 				const alpha = Math.max(0, Math.min(1, pop.life / pop.maxLife));
 				const x = m.boardX + (pop.col + 0.5) * ts;
-				const y =
-					m.boardY + (pop.row + 0.5) * ts - (1 - alpha) * ts * 0.9;
+				const y = m.boardY + (pop.row + 0.5) * ts - (1 - alpha) * ts * 0.9;
 				ctx.save();
 				ctx.globalAlpha = alpha;
 				ctx.font = `700 ${Math.max(10, Math.round(ts * 0.65))}px ui-monospace, SFMono-Regular, monospace`;
@@ -1596,9 +1511,7 @@ export default function Pacman() {
 		originY: 0,
 	});
 
-	const handleCanvasPointerDown = (
-		event: React.PointerEvent<HTMLCanvasElement>,
-	) => {
+	const handleCanvasPointerDown = (event: React.PointerEvent<HTMLCanvasElement>) => {
 		if (event.pointerType === "mouse" && event.button !== 0) return;
 		event.currentTarget.setPointerCapture(event.pointerId);
 		swipeRef.current = {
@@ -1609,9 +1522,7 @@ export default function Pacman() {
 		};
 	};
 
-	const handleCanvasPointerMove = (
-		event: React.PointerEvent<HTMLCanvasElement>,
-	) => {
+	const handleCanvasPointerMove = (event: React.PointerEvent<HTMLCanvasElement>) => {
 		const sw = swipeRef.current;
 		if (!sw.active || sw.pointerId !== event.pointerId) return;
 		const dx = event.clientX - sw.originX;
@@ -1628,9 +1539,7 @@ export default function Pacman() {
 		sw.originY = event.clientY;
 	};
 
-	const handleCanvasPointerEnd = (
-		event: React.PointerEvent<HTMLCanvasElement>,
-	) => {
+	const handleCanvasPointerEnd = (event: React.PointerEvent<HTMLCanvasElement>) => {
 		if (swipeRef.current.pointerId === event.pointerId) {
 			swipeRef.current.active = false;
 			swipeRef.current.pointerId = -1;
@@ -1667,10 +1576,7 @@ export default function Pacman() {
 						</span>
 
 						<span className="whitespace-nowrap text-zinc-400">
-							Lv{" "}
-							<strong className="font-mono font-semibold text-[#c8c0ff]">
-								{hud.level}
-							</strong>
+							Lv <strong className="font-mono font-semibold text-[#c8c0ff]">{hud.level}</strong>
 						</span>
 
 						{/* Mini Pac-Man life icons */}
@@ -1685,10 +1591,7 @@ export default function Pacman() {
 									className="h-3.5 w-3.5 text-amber-400"
 									aria-hidden="true"
 								>
-									<path
-										fill="currentColor"
-										d="M8 8 L14.5 4.2 A7 7 0 1 0 14.5 11.8 Z"
-									/>
+									<path fill="currentColor" d="M8 8 L14.5 4.2 A7 7 0 1 0 14.5 11.8 Z" />
 								</svg>
 							))}
 						</div>
@@ -1738,10 +1641,7 @@ export default function Pacman() {
 							{soundOn ? (
 								<FaVolumeHigh className="h-3.5 w-3.5" aria-hidden="true" />
 							) : (
-								<FaVolumeXmark
-									className="h-3.5 w-3.5 text-zinc-500"
-									aria-hidden="true"
-								/>
+								<FaVolumeXmark className="h-3.5 w-3.5 text-zinc-500" aria-hidden="true" />
 							)}
 						</button>
 						<button
@@ -1822,9 +1722,7 @@ export default function Pacman() {
 										}`}
 									>
 										<FaRotateRight className="h-3.5 w-3.5" aria-hidden="true" />
-										<span>
-											{hud.phase === "gameOver" ? "Play Again" : "Restart"}
-										</span>
+										<span>{hud.phase === "gameOver" ? "Play Again" : "Restart"}</span>
 									</button>
 								</div>
 							) : null}

@@ -5,8 +5,7 @@ function getCtx(): AudioContext | null {
 	if (!audioCtx) {
 		const Ctor =
 			window.AudioContext ||
-			(window as unknown as { webkitAudioContext?: typeof AudioContext })
-				.webkitAudioContext;
+			(window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
 		if (!Ctor) return null;
 		audioCtx = new Ctor();
 	}
@@ -54,10 +53,7 @@ export function playWallRicochetSound(enabled: boolean) {
 	osc.stop(now + 0.075);
 }
 
-export function playEnemyHitSound(
-	enabled: boolean,
-	kind: "hit" | "crit" | "kill",
-) {
+export function playEnemyHitSound(enabled: boolean, kind: "hit" | "crit" | "kill") {
 	if (!enabled) return;
 	const ctx = getCtx();
 	if (!ctx) return;

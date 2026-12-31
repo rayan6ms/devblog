@@ -33,9 +33,7 @@ export default function HomePageClient({
 						</p>
 					</div>
 
-					<Main
-						posts={{ recent: recentPosts, recommended: recommendedPosts }}
-					/>
+					<Main posts={{ recent: recentPosts, recommended: recommendedPosts }} />
 				</section>
 
 				<section className="mx-auto w-full max-w-[1440px] px-4 pb-6 sm:px-6 lg:px-8">

@@ -36,10 +36,7 @@ function CommentItem({ comment }: { comment: ProfileComment }) {
 					<p className="mt-1 text-xs text-zinc-400">
 						{comment.edited
 							? messages.profile.editedOn(
-									formatActivityDate(
-										comment.editedAt || comment.postedAt,
-										getIntlLocale(locale),
-									),
+									formatActivityDate(comment.editedAt || comment.postedAt, getIntlLocale(locale)),
 								)
 							: formatActivityDate(comment.postedAt, getIntlLocale(locale))}
 					</p>
@@ -58,12 +55,8 @@ export default function Comments({ comments }: CommentsProps) {
 					<FaComment aria-hidden="true" className="h-4 w-4" />
 				</div>
 				<div className="min-w-0">
-					<h2 className="font-somerton text-2xl uppercase">
-						{messages.profile.comments}
-					</h2>
-					<p className="text-sm text-zinc-400">
-						{messages.profile.recentActivity}
-					</p>
+					<h2 className="font-somerton text-2xl uppercase">{messages.profile.comments}</h2>
+					<p className="text-sm text-zinc-400">{messages.profile.recentActivity}</p>
 				</div>
 			</div>
 			<div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">

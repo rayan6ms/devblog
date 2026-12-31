@@ -50,9 +50,7 @@ export function PlaygroundDismissProvider({
 	const value = useMemo(() => ({ register }), [register]);
 
 	return (
-		<PlaygroundDismissContext.Provider value={value}>
-			{children}
-		</PlaygroundDismissContext.Provider>
+		<PlaygroundDismissContext.Provider value={value}>{children}</PlaygroundDismissContext.Provider>
 	);
 }
 
@@ -60,10 +58,7 @@ export function PlaygroundDismissProvider({
  * Registers an in-game drawer, popover, or dismissible panel so pressing Escape
  * dismisses that in-game UI first instead of exiting the Playground game.
  */
-export function useRegisterPlaygroundDismiss(
-	active: boolean,
-	onDismiss: DismissHandler,
-): void {
+export function useRegisterPlaygroundDismiss(active: boolean, onDismiss: DismissHandler): void {
 	const ctx = useContext(PlaygroundDismissContext);
 	const onDismissRef = useRef(onDismiss);
 	onDismissRef.current = onDismiss;

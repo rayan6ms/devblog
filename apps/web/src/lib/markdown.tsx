@@ -1,11 +1,4 @@
-import {
-	Children,
-	isValidElement,
-	type ReactNode,
-	useEffect,
-	useRef,
-	useState,
-} from "react";
+import { Children, isValidElement, type ReactNode, useEffect, useRef, useState } from "react";
 import { FaCheck, FaCopy, FaMagnifyingGlassPlus } from "react-icons/fa6";
 import type { Components } from "react-markdown";
 import rehypeHighlight from "rehype-highlight";
@@ -33,8 +26,7 @@ type MarkdownNode = {
 function markLinkedImages() {
 	return (tree: MarkdownNode) => {
 		const walk = (node: MarkdownNode, insideLink: boolean) => {
-			const nextInsideLink =
-				insideLink || (node.type === "element" && node.tagName === "a");
+			const nextInsideLink = insideLink || (node.type === "element" && node.tagName === "a");
 			if (node.type === "element" && node.tagName === "img" && insideLink) {
 				node.properties = {
 					...node.properties,
@@ -102,9 +94,7 @@ function isImageOnlyParagraphNode(node?: MarkdownNode) {
 		return false;
 	}
 
-	const meaningfulChildren = (node.children || []).filter(
-		(child) => !isWhitespaceTextNode(child),
-	);
+	const meaningfulChildren = (node.children || []).filter((child) => !isWhitespaceTextNode(child));
 
 	if (meaningfulChildren.length === 0) {
 		return false;
@@ -173,11 +163,7 @@ export function createMarkdownComponents({
 		a({ node: _node, href, ...props }) {
 			const external = typeof href === "string" && isExternalHref(href);
 			return (
-				<a
-					{...props}
-					href={href}
-					{...(external ? { target: "_blank", rel: "noreferrer" } : {})}
-				/>
+				<a {...props} href={href} {...(external ? { target: "_blank", rel: "noreferrer" } : {})} />
 			);
 		},
 		p({ node, children, ...props }) {
@@ -219,14 +205,8 @@ export function createMarkdownComponents({
 				return (
 					<figure className="my-8 flex min-w-0 max-w-full flex-col items-center gap-3">
 						<div className="w-full max-w-3xl rounded-[24px] border border-red-500/30 bg-red-500/10 px-5 py-6 text-center shadow-lg shadow-zinc-950/15">
-							<p className="text-sm font-semibold text-red-100">
-								Image upload missing
-							</p>
-							{alt ? (
-								<p className="mt-2 break-words text-sm text-red-200/80">
-									{alt}
-								</p>
-							) : null}
+							<p className="text-sm font-semibold text-red-100">Image upload missing</p>
+							{alt ? <p className="mt-2 break-words text-sm text-red-200/80">{alt}</p> : null}
 							<code className="mt-3 block break-all rounded-2xl border border-red-500/20 bg-darkBg/60 px-3 py-2 text-xs text-red-100/80">
 								{resolvedSrc}
 							</code>

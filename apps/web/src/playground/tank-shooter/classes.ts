@@ -11,9 +11,7 @@ export const TANK_CLASSES: Record<TankClassId, TankClassDef> = {
 		role: "Balanced Starter",
 		bodyShape: "circle",
 		fovMul: 1.0,
-		barrels: [
-			{ angle: 0, length: 2.02, width: 0.8, delay: 0, recoilMul: 1.0 },
-		],
+		barrels: [{ angle: 0, length: 2.02, width: 0.8, delay: 0, recoilMul: 1.0 }],
 		upgrades: ["twin", "sniper", "machineGun", "flankGuard"],
 		cardTop: "#9ef0ef",
 		cardBottom: "#72c9c8",
@@ -52,9 +50,7 @@ export const TANK_CLASSES: Record<TankClassId, TankClassDef> = {
 		penMul: 1.15,
 		reloadMul: 1.35,
 		recoilMul: 1.2,
-		barrels: [
-			{ angle: 0, length: 2.45, width: 0.74, delay: 0, spread: 0.012 },
-		],
+		barrels: [{ angle: 0, length: 2.45, width: 0.74, delay: 0, spread: 0.012 }],
 		upgrades: ["assassin", "overseer"],
 		cardTop: "#b5f298",
 		cardBottom: "#89c96d",
@@ -199,9 +195,7 @@ export const TANK_CLASSES: Record<TankClassId, TankClassDef> = {
 		penMul: 1.28,
 		reloadMul: 1.48,
 		recoilMul: 1.35,
-		barrels: [
-			{ angle: 0, length: 2.75, width: 0.74, delay: 0, spread: 0.008 },
-		],
+		barrels: [{ angle: 0, length: 2.75, width: 0.74, delay: 0, spread: 0.008 }],
 		upgrades: ["ranger"],
 		cardTop: "#9ef0ef",
 		cardBottom: "#72c9c8",
@@ -467,9 +461,23 @@ export const TANK_CLASSES: Record<TankClassId, TankClassDef> = {
 		reloadMul: 0.55,
 		barrels: [
 			{ angle: 0, length: 0.86, width: 1.06, offsetX: 0.65, shape: "spawner", isSpawner: true },
-			{ angle: HALF_PI, length: 0.86, width: 1.06, offsetX: 0.65, shape: "spawner", isSpawner: true },
+			{
+				angle: HALF_PI,
+				length: 0.86,
+				width: 1.06,
+				offsetX: 0.65,
+				shape: "spawner",
+				isSpawner: true,
+			},
 			{ angle: PI, length: 0.86, width: 1.06, offsetX: 0.65, shape: "spawner", isSpawner: true },
-			{ angle: -HALF_PI, length: 0.86, width: 1.06, offsetX: 0.65, shape: "spawner", isSpawner: true },
+			{
+				angle: -HALF_PI,
+				length: 0.86,
+				width: 1.06,
+				offsetX: 0.65,
+				shape: "spawner",
+				isSpawner: true,
+			},
 		],
 		upgrades: [],
 		cardTop: "#9ef0ef",
@@ -490,8 +498,22 @@ export const TANK_CLASSES: Record<TankClassId, TankClassDef> = {
 		droneDmgMul: 0.72,
 		infectSquares: true,
 		barrels: [
-			{ angle: HALF_PI, length: 0.78, width: 1.12, offsetX: 0.65, shape: "spawner", isSpawner: true },
-			{ angle: -HALF_PI, length: 0.78, width: 1.12, offsetX: 0.65, shape: "spawner", isSpawner: true },
+			{
+				angle: HALF_PI,
+				length: 0.78,
+				width: 1.12,
+				offsetX: 0.65,
+				shape: "spawner",
+				isSpawner: true,
+			},
+			{
+				angle: -HALF_PI,
+				length: 0.78,
+				width: 1.12,
+				offsetX: 0.65,
+				shape: "spawner",
+				isSpawner: true,
+			},
 		],
 		upgrades: [],
 		cardTop: "#f7e599",
@@ -726,10 +748,7 @@ export const TANK_CLASSES: Record<TankClassId, TankClassDef> = {
 	},
 };
 
-export function getAvailableUpgrades(
-	classId: TankClassId,
-	level: number,
-): readonly TankClassId[] {
+export function getAvailableUpgrades(classId: TankClassId, level: number): readonly TankClassId[] {
 	const def = TANK_CLASSES[classId];
 	if (def.tier === 0) {
 		if (level >= 30) {
@@ -750,9 +769,5 @@ export function getAvailableUpgrades(
 }
 
 export function isManualDroneClass(classId: TankClassId): boolean {
-	return (
-		classId === "overseer" ||
-		classId === "overlord" ||
-		classId === "necromancer"
-	);
+	return classId === "overseer" || classId === "overlord" || classId === "necromancer";
 }

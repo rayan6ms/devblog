@@ -257,11 +257,7 @@ function drawSanctuaryFloorMosaics(
 	}
 }
 
-function drawSceneryProp(
-	ctx: CanvasRenderingContext2D,
-	prop: SceneryProp,
-	clock: number,
-): void {
+function drawSceneryProp(ctx: CanvasRenderingContext2D, prop: SceneryProp, clock: number): void {
 	const atlas = getSurvivalAtlas();
 	const { x, y, kind, seed } = prop;
 
@@ -321,14 +317,7 @@ function drawEnemyEntity(
 	const chilled = enemy.chillTimer > 0;
 	const eliteScale = enemy.elite ? 1.2 : 1;
 
-	const frameRate =
-		kind === "swarmer"
-			? 10
-			: kind === "charger"
-				? 9
-				: kind === "boss"
-					? 4
-					: 5.5;
+	const frameRate = kind === "swarmer" ? 10 : kind === "charger" ? 9 : kind === "boss" ? 4 : 5.5;
 	const frameIdx = Math.floor(clock * frameRate + enemy.animPhase) % 2;
 
 	const faceVx = Math.abs(enemy.vx) > 6 ? enemy.vx : playerX - enemy.x;
@@ -365,15 +354,7 @@ function drawEnemyEntity(
 		ctx.strokeStyle = "rgba(229, 184, 92, 0.78)";
 		ctx.lineWidth = 1.8;
 		ctx.beginPath();
-		ctx.ellipse(
-			x,
-			shadowY - 1,
-			r * (1.18 + 0.05 * Math.sin(clock * 6)),
-			r * 0.54,
-			0,
-			0,
-			TAU,
-		);
+		ctx.ellipse(x, shadowY - 1, r * (1.18 + 0.05 * Math.sin(clock * 6)), r * 0.54, 0, 0, TAU);
 		ctx.stroke();
 		ctx.restore();
 	}
@@ -417,10 +398,7 @@ function drawEnemyEntity(
 	} else if (kind === "charger") {
 		set = atlas.charger;
 		scale = 2.45 * eliteScale;
-		bobY =
-			enemy.dashTime > 0
-				? -2
-				: Math.abs(Math.sin(clock * 11 + enemy.animPhase)) * -2;
+		bobY = enemy.dashTime > 0 ? -2 : Math.abs(Math.sin(clock * 11 + enemy.animPhase)) * -2;
 	} else if (kind === "spitter") {
 		set = atlas.spitter;
 		scale = 2.3 * eliteScale;
@@ -447,12 +425,7 @@ function drawEnemyEntity(
 		ctx.fillStyle = "#0b0912";
 		ctx.fillRect(bx - 1, by - 1, bw + 2, bh + 2);
 		ctx.fillStyle = enemy.elite ? "#e5b85c" : "#d9485b";
-		ctx.fillRect(
-			bx,
-			by,
-			Math.round(bw * clamp(enemy.hp / enemy.maxHp, 0, 1)),
-			bh,
-		);
+		ctx.fillRect(bx, by, Math.round(bw * clamp(enemy.hp / enemy.maxHp, 0, 1)), bh);
 	}
 }
 
@@ -489,24 +462,14 @@ function drawHeroEntity(
 	const isMoving = speed > 14;
 	const walkPhase = Math.floor(player.walkCycle * 1.15) % 4;
 	const frameIdx = isMoving ? ([1, 2, 3, 2][walkPhase] ?? 0) : 0;
-	const strideLift = isMoving
-		? Math.abs(Math.sin(player.walkCycle * 1.85))
-		: 0;
+	const strideLift = isMoving ? Math.abs(Math.sin(player.walkCycle * 1.85)) : 0;
 	const bobY = isMoving ? -strideLift * 3.0 : Math.sin(clock * 2.8) * 0.6;
 	const flipX = player.facingX < 0;
 	const shadowScale = 1 - strideLift * 0.12;
 
 	ctx.fillStyle = "rgba(8, 6, 12, 0.58)";
 	ctx.beginPath();
-	ctx.ellipse(
-		x,
-		y + r * 0.96,
-		r * 1.04 * shadowScale,
-		r * 0.44 * shadowScale,
-		0,
-		0,
-		TAU,
-	);
+	ctx.ellipse(x, y + r * 0.96, r * 1.04 * shadowScale, r * 0.44 * shadowScale, 0, 0, TAU);
 	ctx.fill();
 
 	// Subtle directional foot chevron when actively moving so heading reads cleanly
@@ -527,26 +490,12 @@ function drawHeroEntity(
 		ctx.restore();
 	}
 
-	const flicker =
-		player.invulnTimer > 0 && Math.floor(clock * 20) % 2 === 0 ? 0.52 : 1;
+	const flicker = player.invulnTimer > 0 && Math.floor(clock * 20) % 2 === 0 ? 0.52 : 1;
 
 	ctx.save();
 	ctx.globalAlpha = flicker;
-	const heroSprite = pickFrame(
-		atlas.hero,
-		frameIdx,
-		player.hurtFlash > 0.55,
-		false,
-	);
-	drawPixelSprite(
-		ctx,
-		heroSprite,
-		x,
-		y - 4 + bobY,
-		2.55,
-		flipX,
-		player.leanAngle,
-	);
+	const heroSprite = pickFrame(atlas.hero, frameIdx, player.hurtFlash > 0.55, false);
+	drawPixelSprite(ctx, heroSprite, x, y - 4 + bobY, 2.55, flipX, player.leanAngle);
 	ctx.restore();
 }
 
@@ -563,8 +512,7 @@ function drawHeroHpBar(ctx: CanvasRenderingContext2D, player: PlayerState): void
 	ctx.fillStyle = "#2b2536";
 	ctx.fillRect(bx, by, bw, bh);
 
-	ctx.fillStyle =
-		ratio > 0.5 ? "#5ec49b" : ratio > 0.25 ? "#e5b85c" : "#d9485b";
+	ctx.fillStyle = ratio > 0.5 ? "#5ec49b" : ratio > 0.25 ? "#e5b85c" : "#d9485b";
 	if (ratio > 0) {
 		ctx.fillRect(bx, by, Math.max(1, Math.round(bw * ratio)), bh);
 	}
@@ -611,12 +559,7 @@ export function renderSurvivalWorld(input: RenderWorldInput): void {
 	ctx.translate(-Math.round(viewX), -Math.round(viewY));
 	if (pattern) {
 		ctx.fillStyle = pattern;
-		ctx.fillRect(
-			Math.floor(viewX) - 2,
-			Math.floor(viewY) - 2,
-			width + 4,
-			height + 4,
-		);
+		ctx.fillRect(Math.floor(viewX) - 2, Math.floor(viewY) - 2, width + 4, height + 4);
 	} else {
 		ctx.fillStyle = "#16141f";
 		ctx.fillRect(viewX, viewY, width, height);
@@ -634,14 +577,7 @@ export function renderSurvivalWorld(input: RenderWorldInput): void {
 			0.09 * Math.sin(clock * 7.2 + prop.seed * 40) +
 			0.05 * Math.sin(clock * 15.3 + prop.seed * 17);
 		const outerR = 130 * flicker;
-		const g = ctx.createRadialGradient(
-			prop.x,
-			prop.y - 6,
-			6,
-			prop.x,
-			prop.y - 6,
-			outerR,
-		);
+		const g = ctx.createRadialGradient(prop.x, prop.y - 6, 6, prop.x, prop.y - 6, outerR);
 		g.addColorStop(0, `rgba(250, 186, 82, ${(0.28 * flicker).toFixed(3)})`);
 		g.addColorStop(0.42, `rgba(224, 118, 46, ${(0.13 * flicker).toFixed(3)})`);
 		g.addColorStop(1, "rgba(217, 108, 44, 0)");
@@ -652,14 +588,7 @@ export function renderSurvivalWorld(input: RenderWorldInput): void {
 	}
 
 	// Warm lantern illumination around the Hunter
-	const lantern = ctx.createRadialGradient(
-		player.x,
-		player.y,
-		10,
-		player.x,
-		player.y,
-		235,
-	);
+	const lantern = ctx.createRadialGradient(player.x, player.y, 10, player.x, player.y, 235);
 	lantern.addColorStop(0, "rgba(245, 212, 140, 0.14)");
 	lantern.addColorStop(0.55, "rgba(186, 150, 106, 0.05)");
 	lantern.addColorStop(1, "rgba(186, 150, 106, 0)");
@@ -684,12 +613,7 @@ export function renderSurvivalWorld(input: RenderWorldInput): void {
 		ctx.fillStyle = mark.color;
 		const rx = Math.round(mark.radius);
 		const ry = Math.round(mark.radius * 0.55);
-		ctx.fillRect(
-			Math.round(mark.x - rx),
-			Math.round(mark.y - ry),
-			rx * 2,
-			ry * 2,
-		);
+		ctx.fillRect(Math.round(mark.x - rx), Math.round(mark.y - ry), rx * 2, ry * 2);
 		ctx.fillRect(
 			Math.round(mark.x - rx * 0.6),
 			Math.round(mark.y - ry * 1.35),
@@ -762,8 +686,7 @@ export function renderSurvivalWorld(input: RenderWorldInput): void {
 		) {
 			continue;
 		}
-		const sprite =
-			gem.tier === 3 ? atlas.gem3 : gem.tier === 2 ? atlas.gem2 : atlas.gem1;
+		const sprite = gem.tier === 3 ? atlas.gem3 : gem.tier === 2 ? atlas.gem2 : atlas.gem1;
 		const scale = gem.tier === 3 ? 2.35 : gem.tier === 2 ? 2.05 : 1.85;
 		const bob = Math.sin(clock * 6 + gem.id) * 1.8;
 
@@ -859,15 +782,7 @@ export function renderSurvivalWorld(input: RenderWorldInput): void {
 			ctx.restore();
 		}
 
-		drawPixelSprite(
-			ctx,
-			atlas.scythe,
-			blade.x,
-			blade.y,
-			2.45,
-			false,
-			blade.angle + clock * 7.5,
-		);
+		drawPixelSprite(ctx, atlas.scythe, blade.x, blade.y, 2.45, false, blade.angle + clock * 7.5);
 	}
 
 	// 10. Crisp Pixel-Outlined Projectiles
@@ -1042,10 +957,7 @@ export function renderSurvivalWorld(input: RenderWorldInput): void {
 			Math.max(width, height) * 0.68,
 		);
 		hurtVig.addColorStop(0, "rgba(217, 72, 91, 0)");
-		hurtVig.addColorStop(
-			1,
-			`rgba(185, 36, 56, ${(player.hurtFlash * 0.45).toFixed(3)})`,
-		);
+		hurtVig.addColorStop(1, `rgba(185, 36, 56, ${(player.hurtFlash * 0.45).toFixed(3)})`);
 		ctx.fillStyle = hurtVig;
 		ctx.fillRect(0, 0, width, height);
 	}
@@ -1092,10 +1004,8 @@ export function renderSurvivalWorld(input: RenderWorldInput): void {
 			const dy = stick.curY - stick.originY;
 			const dist = Math.hypot(dx, dy);
 			const clampedDist = Math.min(dist, stick.maxRadius);
-			const kx =
-				stick.originX + (dist > 0.01 ? (dx / dist) * clampedDist : 0);
-			const ky =
-				stick.originY + (dist > 0.01 ? (dy / dist) * clampedDist : 0);
+			const kx = stick.originX + (dist > 0.01 ? (dx / dist) * clampedDist : 0);
+			const ky = stick.originY + (dist > 0.01 ? (dy / dist) * clampedDist : 0);
 
 			ctx.save();
 			ctx.strokeStyle = "rgba(229, 184, 92, 0.34)";

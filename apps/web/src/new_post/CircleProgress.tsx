@@ -6,11 +6,7 @@ interface CircleProgressProps {
 	remaining: number;
 }
 
-const CircleProgress: React.FC<CircleProgressProps> = ({
-	size,
-	progress,
-	remaining,
-}) => {
+const CircleProgress: React.FC<CircleProgressProps> = ({ size, progress, remaining }) => {
 	const { messages } = useI18n();
 	const strokeWidth = 4;
 	const radius = (size - strokeWidth) / 2;
@@ -23,10 +19,7 @@ const CircleProgress: React.FC<CircleProgressProps> = ({
 			height={size}
 			className="mt-1 mr-0.5"
 			role="img"
-			aria-label={messages.newPost.progressAria(
-				Math.round(progress * 100),
-				remaining,
-			)}
+			aria-label={messages.newPost.progressAria(Math.round(progress * 100), remaining)}
 		>
 			<circle
 				r={radius}
@@ -41,9 +34,7 @@ const CircleProgress: React.FC<CircleProgressProps> = ({
 				cx={size / 2}
 				cy={size / 2}
 				fill="transparent"
-				stroke={
-					remaining <= 20 ? (remaining <= 0 ? "red" : "orange") : "#674FF8"
-				}
+				stroke={remaining <= 20 ? (remaining <= 0 ? "red" : "orange") : "#674FF8"}
 				strokeWidth={strokeWidth}
 				strokeDasharray={`${dash} ${circumference - dash}`}
 				transform={`rotate(-90 ${size / 2} ${size / 2})`}

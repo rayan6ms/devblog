@@ -1,10 +1,4 @@
-import {
-	useCallback,
-	useEffect,
-	useLayoutEffect,
-	useRef,
-	useState,
-} from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
 	FaBug,
 	FaEye,
@@ -23,10 +17,7 @@ import { AntColonyEngine } from "./engine";
 import { AntTerrariumRenderer } from "./renderer";
 import { type SandboxTool, type SimHudSnapshot, clamp } from "./types";
 
-function computeLogicalWorld(
-	cssW: number,
-	cssH: number,
-): { w: number; h: number } {
+function computeLogicalWorld(cssW: number, cssH: number): { w: number; h: number } {
 	const aspect = cssW / Math.max(1, cssH);
 	if (aspect < 0.9) {
 		const w = 720;
@@ -38,11 +29,7 @@ function computeLogicalWorld(
 	return { w, h };
 }
 
-export default function AntSimulator({
-	className = "",
-}: {
-	className?: string;
-}) {
+export default function AntSimulator({ className = "" }: { className?: string }) {
 	const stageRef = useRef<HTMLDivElement | null>(null);
 	const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
@@ -56,9 +43,7 @@ export default function AntSimulator({
 	}
 
 	const viewportRef = useRef({ width: 800, height: 500, dpr: 1 });
-	const initializedAspectRef = useRef<"none" | "portrait" | "landscape">(
-		"none",
-	);
+	const initializedAspectRef = useRef<"none" | "portrait" | "landscape">("none");
 	const paintingRef = useRef({
 		active: false,
 		pointerId: -1,
@@ -70,9 +55,7 @@ export default function AntSimulator({
 	const [showPheromones, setShowPheromones] = useState(true);
 	const [paused, setPaused] = useState(false);
 	const [speedPreset, setSpeedPreset] = useState<1 | 2 | 3>(1);
-	const [hud, setHud] = useState<SimHudSnapshot>(() =>
-		engineRef.current!.getHudSnapshot(),
-	);
+	const [hud, setHud] = useState<SimHudSnapshot>(() => engineRef.current!.getHudSnapshot());
 
 	const toolRef = useRef<SandboxTool>(tool);
 	toolRef.current = tool;
@@ -162,8 +145,7 @@ export default function AntSimulator({
 			const target = event.target;
 			if (
 				target instanceof HTMLElement &&
-				(target.isContentEditable ||
-					target.closest("input, textarea, select, button, a"))
+				(target.isContentEditable || target.closest("input, textarea, select, button, a"))
 			) {
 				return;
 			}
@@ -233,12 +215,10 @@ export default function AntSimulator({
 
 			const rect = canvas.getBoundingClientRect();
 			const wx = ((clientX - rect.left) / Math.max(1, rect.width)) * eng.worldW;
-			const wy =
-				((clientY - rect.top) / Math.max(1, rect.height)) * eng.worldH;
+			const wy = ((clientY - rect.top) / Math.max(1, rect.height)) * eng.worldH;
 
 			const p = paintingRef.current;
-			const minSpacing =
-				activeTool === "rock" ? 42 : activeTool === "food" ? 38 : 9999;
+			const minSpacing = activeTool === "rock" ? 42 : activeTool === "food" ? 38 : 9999;
 			if (isDrag && Math.hypot(wx - p.lastX, wy - p.lastY) < minSpacing) {
 				return;
 			}
@@ -248,11 +228,7 @@ export default function AntSimulator({
 			let changed = false;
 			if (activeTool === "food") {
 				const kinds = ["apple", "berry", "seeds"] as const;
-				changed = eng.dropFoodAt(
-					wx,
-					wy,
-					kinds[Math.floor(Math.random() * kinds.length)],
-				);
+				changed = eng.dropFoodAt(wx, wy, kinds[Math.floor(Math.random() * kinds.length)]);
 			} else if (activeTool === "rock") {
 				changed = eng.placeRockAt(wx, wy);
 			} else if (activeTool === "spider" && !isDrag) {
@@ -347,10 +323,7 @@ export default function AntSimulator({
 								className="hidden shrink-0 items-center gap-1 text-zinc-300 @[420px]:inline-flex"
 								title="Soldiers"
 							>
-								<FaShieldHalved
-									className="h-3 w-3 text-rose-400"
-									aria-hidden="true"
-								/>
+								<FaShieldHalved className="h-3 w-3 text-rose-400" aria-hidden="true" />
 								<span>{hud.soldiers}</span>
 							</span>
 
@@ -358,10 +331,7 @@ export default function AntSimulator({
 								className="inline-flex shrink-0 items-center gap-1 text-wheat"
 								title="Food harvested"
 							>
-								<FaSeedling
-									className="h-3 w-3 text-emerald-400"
-									aria-hidden="true"
-								/>
+								<FaSeedling className="h-3 w-3 text-emerald-400" aria-hidden="true" />
 								<span>{hud.foodDelivered}</span>
 							</span>
 
@@ -369,10 +339,7 @@ export default function AntSimulator({
 								className="inline-flex shrink-0 items-center gap-1 text-zinc-300"
 								title="Spiders"
 							>
-								<FaSpider
-									className="h-3 w-3 text-zinc-400"
-									aria-hidden="true"
-								/>
+								<FaSpider className="h-3 w-3 text-zinc-400" aria-hidden="true" />
 								<span>{hud.spiders}</span>
 							</span>
 						</div>
@@ -392,11 +359,7 @@ export default function AntSimulator({
 							type="button"
 							aria-pressed={showPheromones}
 							onClick={() => setShowPheromones((v) => !v)}
-							aria-label={
-								showPheromones
-									? "Hide pheromone trails"
-									: "Show pheromone trails"
-							}
+							aria-label={showPheromones ? "Hide pheromone trails" : "Show pheromone trails"}
 							title="Toggle pheromone trails"
 							className={showPheromones ? activeCtrlBtnClass : ctrlBtnClass}
 						>
@@ -407,9 +370,7 @@ export default function AntSimulator({
 						<button
 							type="button"
 							aria-pressed={speedPreset > 1}
-							onClick={() =>
-								setSpeedPreset((v) => (v === 1 ? 2 : v === 2 ? 3 : 1))
-							}
+							onClick={() => setSpeedPreset((v) => (v === 1 ? 2 : v === 2 ? 3 : 1))}
 							aria-label={`Simulation speed: ${speedPreset}x`}
 							title="Cycle 1× / 2× / 3× speed"
 							className={`${speedPreset > 1 ? activeCtrlBtnClass : ctrlBtnClass} font-mono tabular-nums`}

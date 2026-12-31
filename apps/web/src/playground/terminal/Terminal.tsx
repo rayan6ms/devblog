@@ -226,22 +226,16 @@ function buildCommandCompletion(input: string): CompletionResult {
 	}
 
 	const commonPrefix = getLongestCommonPrefix(matches);
-	const nextInput =
-		commonPrefix.length > fragment.length ? `${leading}${commonPrefix}` : input;
+	const nextInput = commonPrefix.length > fragment.length ? `${leading}${commonPrefix}` : input;
 
 	return {
 		matches,
 		nextInput,
-		suggestion: nextInput.startsWith(input)
-			? nextInput.slice(input.length)
-			: "",
+		suggestion: nextInput.startsWith(input) ? nextInput.slice(input.length) : "",
 	};
 }
 
-function buildPathCompletion(
-	input: string,
-	shellState: ShellState,
-): CompletionResult {
+function buildPathCompletion(input: string, shellState: ShellState): CompletionResult {
 	const { leading, fragment } = getCompletionContext(input);
 
 	if (fragment.startsWith("-")) {
@@ -249,13 +243,9 @@ function buildPathCompletion(
 	}
 
 	const lastSlashIndex = fragment.lastIndexOf("/");
-	const baseFragment =
-		lastSlashIndex >= 0 ? fragment.slice(0, lastSlashIndex + 1) : "";
-	const nameFragment =
-		lastSlashIndex >= 0 ? fragment.slice(lastSlashIndex + 1) : fragment;
-	const resolvedBase = baseFragment.endsWith("/")
-		? baseFragment.slice(0, -1)
-		: baseFragment;
+	const baseFragment = lastSlashIndex >= 0 ? fragment.slice(0, lastSlashIndex + 1) : "";
+	const nameFragment = lastSlashIndex >= 0 ? fragment.slice(lastSlashIndex + 1) : fragment;
+	const resolvedBase = baseFragment.endsWith("/") ? baseFragment.slice(0, -1) : baseFragment;
 	const parentPath = resolvePath(shellState.cwd, resolvedBase || ".");
 	const parentNode = getNodeAtPath(shellState.fileSystem, parentPath);
 
@@ -287,18 +277,13 @@ function buildPathCompletion(
 		};
 	}
 
-	const commonPrefix = getLongestCommonPrefix(
-		matches.map((match) => match.display),
-	);
-	const nextInput =
-		commonPrefix.length > fragment.length ? `${leading}${commonPrefix}` : input;
+	const commonPrefix = getLongestCommonPrefix(matches.map((match) => match.display));
+	const nextInput = commonPrefix.length > fragment.length ? `${leading}${commonPrefix}` : input;
 
 	return {
 		matches: matches.map((match) => match.display),
 		nextInput,
-		suggestion: nextInput.startsWith(input)
-			? nextInput.slice(input.length)
-			: "",
+		suggestion: nextInput.startsWith(input) ? nextInput.slice(input.length) : "",
 	};
 }
 
@@ -334,7 +319,14 @@ function renderHighlightedCommand(command: string): ReactNode {
 	let seenVerb = false;
 	return parts.map((part, idx) => {
 		if (/^\s+$/.test(part)) return part;
-		if (part === "|" || part === "&&" || part === "||" || part === ">" || part === ">>" || part === "<") {
+		if (
+			part === "|" ||
+			part === "&&" ||
+			part === "||" ||
+			part === ">" ||
+			part === ">>" ||
+			part === "<"
+		) {
 			seenVerb = false;
 			return (
 				<span key={idx} className="font-semibold text-[var(--term-accent)]">
@@ -375,9 +367,7 @@ function renderStructuredOutput(
 	if (entry.isError) {
 		return (
 			<div className="border-l-2 border-[var(--term-error)]/70 pl-2.5 text-[var(--term-error)]">
-				<pre className="whitespace-pre-wrap break-words font-inherit">
-					{entry.output}
-				</pre>
+				<pre className="whitespace-pre-wrap break-words font-inherit">{entry.output}</pre>
 			</div>
 		);
 	}
@@ -386,10 +376,7 @@ function renderStructuredOutput(
 		return (
 			<div className="grid grid-cols-1 gap-y-1.5 pt-0.5 @[520px]:grid-cols-2 @[520px]:gap-x-6">
 				{Object.entries(commandDescriptions).map(([name, desc]) => (
-					<div
-						key={name}
-						className="grid grid-cols-[5.25rem_minmax(0,1fr)] items-baseline gap-2"
-					>
+					<div key={name} className="grid grid-cols-[5.25rem_minmax(0,1fr)] items-baseline gap-2">
 						<button
 							type="button"
 							onPointerDown={(e) => e.preventDefault()}
@@ -459,12 +446,14 @@ function renderStructuredOutput(
 							className="grid w-max min-w-full grid-cols-[2.4rem_1rem_4.75rem_minmax(0,1fr)] items-baseline gap-2.5 whitespace-nowrap"
 						>
 							<span className="text-[var(--term-muted)]/80">{perms}</span>
-							<span className={isDir ? "font-semibold text-[var(--term-dir)]" : "text-[var(--term-muted)]"}>
+							<span
+								className={
+									isDir ? "font-semibold text-[var(--term-dir)]" : "text-[var(--term-muted)]"
+								}
+							>
 								{kindChar}
 							</span>
-							<span className="text-right tabular-nums text-[var(--term-muted)]">
-								{size}
-							</span>
+							<span className="text-right tabular-nums text-[var(--term-muted)]">{size}</span>
 							<span
 								className={
 									isDir
@@ -494,14 +483,10 @@ function renderStructuredOutput(
 					const isDir = label.endsWith("/") || label === ".";
 					return (
 						<div key={idx} className="whitespace-pre">
-							{prefix ? (
-								<span className="text-[var(--term-muted)]/55">{prefix}</span>
-							) : null}
+							{prefix ? <span className="text-[var(--term-muted)]/55">{prefix}</span> : null}
 							<span
 								className={
-									isDir
-										? "font-semibold text-[var(--term-dir)]"
-										: "text-[var(--term-text)]"
+									isDir ? "font-semibold text-[var(--term-dir)]" : "text-[var(--term-text)]"
 								}
 							>
 								{label}
@@ -521,12 +506,8 @@ function renderStructuredOutput(
 }
 
 export default function Terminal() {
-	const [shellState, setShellState] = useState<ShellState>(() =>
-		createShellState(),
-	);
-	const [transcript, setTranscript] = useState<TranscriptEntry[]>(() => [
-		createWelcomeEntry(),
-	]);
+	const [shellState, setShellState] = useState<ShellState>(() => createShellState());
+	const [transcript, setTranscript] = useState<TranscriptEntry[]>(() => [createWelcomeEntry()]);
 	const [input, setInput] = useState("");
 	const [suggestion, setSuggestion] = useState("");
 	const [historyIndex, setHistoryIndex] = useState<number | null>(null);
@@ -553,10 +534,7 @@ export default function Terminal() {
 
 	// Only auto-focus on fine-pointer (desktop) devices so phones don't immediately open the keyboard
 	useEffect(() => {
-		if (
-			typeof window !== "undefined" &&
-			window.matchMedia("(pointer: fine)").matches
-		) {
+		if (typeof window !== "undefined" && window.matchMedia("(pointer: fine)").matches) {
 			inputRef.current?.focus({ preventScroll: true });
 		}
 	}, []);
@@ -565,9 +543,7 @@ export default function Terminal() {
 		try {
 			const storedThemeId = window.localStorage.getItem(THEME_STORAGE_KEY);
 			if (!storedThemeId) return;
-			const storedIndex = THEMES.findIndex(
-				(theme) => theme.id === storedThemeId,
-			);
+			const storedIndex = THEMES.findIndex((theme) => theme.id === storedThemeId);
 			if (storedIndex >= 0) {
 				setThemeIndex(storedIndex);
 			}
@@ -719,9 +695,7 @@ export default function Terminal() {
 			draftBeforeHistoryRef.current = input;
 		}
 		const nextIndex =
-			historyIndex === null
-				? shellState.commandHistory.length - 1
-				: Math.max(0, historyIndex - 1);
+			historyIndex === null ? shellState.commandHistory.length - 1 : Math.max(0, historyIndex - 1);
 		setHistoryIndex(nextIndex);
 		syncInput(shellState.commandHistory[nextIndex] ?? "", false);
 		resetTabState();
@@ -824,8 +798,7 @@ export default function Terminal() {
 
 	const currentPrompt = getPrompt(shellState.cwd);
 	const displayPath = getDisplayPath(shellState.cwd);
-	const shortDir =
-		displayPath === "~" ? "~" : (displayPath.split("/").at(-1) ?? displayPath);
+	const shortDir = displayPath === "~" ? "~" : (displayPath.split("/").at(-1) ?? displayPath);
 	const hasInput = input.trim().length > 0;
 	const hasSuggestion = suggestion.length > 0;
 
@@ -998,19 +971,17 @@ export default function Terminal() {
 											for commands, or try a starter:
 										</p>
 										<div className="flex flex-wrap gap-1.5 pt-0.5">
-											{(["help", "ls -la", "tree", "cat .bashrc"] as const).map(
-												(cmd) => (
-													<button
-														key={cmd}
-														type="button"
-														onPointerDown={(e) => e.preventDefault()}
-														onClick={() => runCommand(cmd, true)}
-														className="inline-flex h-7 cursor-pointer items-center justify-center rounded-md border border-[var(--term-border)] bg-[var(--term-chrome)] px-2.5 text-[11px] font-medium leading-none text-[var(--term-text)] transition-colors hover:border-[var(--term-accent)]/60 hover:bg-[var(--term-surface)]"
-													>
-														{cmd}
-													</button>
-												),
-											)}
+											{(["help", "ls -la", "tree", "cat .bashrc"] as const).map((cmd) => (
+												<button
+													key={cmd}
+													type="button"
+													onPointerDown={(e) => e.preventDefault()}
+													onClick={() => runCommand(cmd, true)}
+													className="inline-flex h-7 cursor-pointer items-center justify-center rounded-md border border-[var(--term-border)] bg-[var(--term-chrome)] px-2.5 text-[11px] font-medium leading-none text-[var(--term-text)] transition-colors hover:border-[var(--term-accent)]/60 hover:bg-[var(--term-surface)]"
+												>
+													{cmd}
+												</button>
+											))}
 										</div>
 									</div>
 								) : null}
@@ -1025,18 +996,12 @@ export default function Terminal() {
 											<span className="font-semibold text-[var(--term-dir)]">
 												{entry.promptPath ?? "~"}
 											</span>
-											<span className="ml-0.5 font-semibold text-[var(--term-accent)]">
-												$
-											</span>
+											<span className="ml-0.5 font-semibold text-[var(--term-accent)]">$</span>
 										</span>
 										<span
-											className={`break-all ${
-												entry.cancelled ? "text-[var(--term-muted)]" : ""
-											}`}
+											className={`break-all ${entry.cancelled ? "text-[var(--term-muted)]" : ""}`}
 										>
-											{entry.cancelled
-												? entry.command
-												: renderHighlightedCommand(entry.command)}
+											{entry.cancelled ? entry.command : renderHighlightedCommand(entry.command)}
 										</span>
 									</div>
 								) : null}
@@ -1148,9 +1113,7 @@ export default function Terminal() {
 									<span className="ml-0.5 text-[var(--term-accent)]">$</span>
 								</span>
 								<span className="inline-flex items-center gap-0.5 text-[13px] @[560px]:hidden">
-									<span className="max-w-16 truncate text-[var(--term-dir)]">
-										{shortDir}
-									</span>
+									<span className="max-w-16 truncate text-[var(--term-dir)]">{shortDir}</span>
 									<span className="text-[var(--term-accent)]">$</span>
 								</span>
 							</span>
@@ -1201,22 +1164,15 @@ export default function Terminal() {
 									: "border-[var(--term-border)] bg-[var(--term-canvas)] text-[var(--term-muted)] hover:border-[var(--term-accent)]/60 hover:bg-[var(--term-surface)] hover:text-[var(--term-text)]"
 							}`}
 						>
-							<FaArrowTurnDown
-								className="h-3.5 w-3.5 rotate-90"
-								aria-hidden="true"
-							/>
+							<FaArrowTurnDown className="h-3.5 w-3.5 rotate-90" aria-hidden="true" />
 							<span className="hidden @[480px]:inline">Run</span>
 						</button>
 					</form>
 
 					{/* Quiet desktop shortcut legend */}
 					<div className="hidden items-center justify-between border-t border-[var(--term-border)]/50 px-4 py-1 text-[11px] text-[var(--term-muted)]/75 @[760px]:flex">
-						<span>
-							Tab / → complete · ↑↓ history · Ctrl+C cancel · Ctrl+L clear
-						</span>
-						<span className="truncate font-mono text-[10.5px]">
-							{currentPrompt}
-						</span>
+						<span>Tab / → complete · ↑↓ history · Ctrl+C cancel · Ctrl+L clear</span>
+						<span className="truncate font-mono text-[10.5px]">{currentPrompt}</span>
 					</div>
 				</div>
 			</section>

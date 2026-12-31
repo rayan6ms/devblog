@@ -90,8 +90,7 @@ export const deMessages: MessageDictionary = {
 		recommended: "Empfohlen",
 		trendingSnapshot: "Gerade im Trend",
 		trendingTitle: "Beiträge mit viel Aufmerksamkeit",
-		trendingDescription:
-			"Ein kurzer Blick auf die Beiträge, die gerade am meisten gelesen werden.",
+		trendingDescription: "Ein kurzer Blick auf die Beiträge, die gerade am meisten gelesen werden.",
 		exploreFurther: "Mehr entdecken",
 		exploreTitle: "Mehr Wege zum Stöbern",
 		exploreDescription:
@@ -109,8 +108,7 @@ export const deMessages: MessageDictionary = {
 		recentPosts: "Neueste Beiträge",
 		recentPostsDescription: "Beginne mit den neuesten Beiträgen.",
 		browseByTag: "Beliebte Beiträge",
-		browseByTagDescription:
-			"Lies die Beiträge mit den meisten Aufrufen aller Zeiten.",
+		browseByTagDescription: "Lies die Beiträge mit den meisten Aufrufen aller Zeiten.",
 		noSectionPost: "In diesem Bereich gibt es noch keine Beiträge.",
 		noRecommendedCallouts:
 			"Empfohlene Beiträge erscheinen hier, sobald mehr Inhalte veröffentlicht sind.",
@@ -143,8 +141,7 @@ export const deMessages: MessageDictionary = {
 		submitted: "Gesendet!",
 		submitting: "Wird gesendet...",
 		submit: "Vorschlag senden",
-		titleTooShort: (min: number) =>
-			`Der Titel muss mindestens ${min} Zeichen lang sein.`,
+		titleTooShort: (min: number) => `Der Titel muss mindestens ${min} Zeichen lang sein.`,
 		maxChars: (max: number) => `Maximal ${max} Zeichen.`,
 	},
 	about: {
@@ -263,14 +260,12 @@ export const deMessages: MessageDictionary = {
 		...enMessages.recent,
 		eyebrow: "Neueste Beiträge",
 		title: "Neueste Beiträge",
-		description:
-			"Diese Seite zeigt Beiträge in Veröffentlichungsreihenfolge, die neuesten zuerst.",
+		description: "Diese Seite zeigt Beiträge in Veröffentlichungsreihenfolge, die neuesten zuerst.",
 		postCount: "Anzahl Beiträge",
 		currentPage: "Aktuelle Seite",
 		totalViews: "Gesamtaufrufe",
 		latestArrival: "Neuester Beitrag",
-		noPublished:
-			"Noch keine veröffentlichten Beiträge. Dein erster Beitrag erscheint hier.",
+		noPublished: "Noch keine veröffentlichten Beiträge. Dein erster Beitrag erscheint hier.",
 		readingGuide: "Lesehilfe",
 		stayOriented: "Seitenweise stöbern",
 		stayOrientedDescription:
@@ -278,15 +273,13 @@ export const deMessages: MessageDictionary = {
 		showingNow: "Aktuell sichtbar",
 		pageControls: "Seitensteuerung",
 		freshTopics: "Aktuelle Themen",
-		topicCountsLater:
-			"Themenzahlen erscheinen hier, sobald Beiträge veröffentlicht sind.",
+		topicCountsLater: "Themenzahlen erscheinen hier, sobald Beiträge veröffentlicht sind.",
 		recentPosts: "Neueste Beiträge",
 		recentPostsTitle: "Neueste Beiträge auf DevBlog",
 		recentPostsDescription: "Beiträge nach Veröffentlichungsdatum sortiert.",
 		noPosts: "Noch keine Beiträge verfügbar.",
 		noPublishedShort: "Noch keine veröffentlichten Beiträge",
-		relatedTags: (count: number) =>
-			`${count} verwandte ${count === 1 ? "Tag" : "Tags"}`,
+		relatedTags: (count: number) => `${count} verwandte ${count === 1 ? "Tag" : "Tags"}`,
 		visibleRange: (start: number, end: number, total: number) =>
 			`Beiträge ${start}-${end} von ${total}`,
 		pageOf: (page: number, total: number) => `Seite ${page} von ${total}`,
@@ -295,8 +288,7 @@ export const deMessages: MessageDictionary = {
 		...enMessages.trending,
 		eyebrow: "Gerade im Trend",
 		title: "Beiträge, auf die Leser gerade achten",
-		description:
-			"Diese Seite zeigt die Beiträge mit den meisten Aufrufen im Moment.",
+		description: "Diese Seite zeigt die Beiträge mit den meisten Aufrufen im Moment.",
 		trackedPosts: "Verfolgte Beiträge",
 		topPost: "Top-Beitrag",
 		totalViews: "Gesamtaufrufe",
@@ -304,20 +296,16 @@ export const deMessages: MessageDictionary = {
 			"Noch keine Trend-Beiträge. Dieser Bereich wird aktualisiert, sobald veröffentlichte Beiträge Aufrufe sammeln.",
 		trendSignals: "Trend-Signale",
 		topicRadar: "Beliebte Themen",
-		topicRadarDescription:
-			"Themen, die in den aktuellen Trend-Beiträgen am häufigsten vorkommen.",
-		topicSignalsLater:
-			"Themen-Daten erscheinen hier, sobald Beiträge veröffentlicht sind.",
+		topicRadarDescription: "Themen, die in den aktuellen Trend-Beiträgen am häufigsten vorkommen.",
+		topicSignalsLater: "Themen-Daten erscheinen hier, sobald Beiträge veröffentlicht sind.",
 		leadingPost: "Führender Beitrag",
 		leadingPostEmpty: "Noch kein führender Beitrag.",
 		ranking: "Ranking",
 		topMomentum: "Top-Beiträge",
-		topMomentumDescription:
-			"Die derzeit meistgelesenen Beiträge, nach Aufrufen sortiert.",
+		topMomentumDescription: "Die derzeit meistgelesenen Beiträge, nach Aufrufen sortiert.",
 		moreToWatch: "Mehr im Blick behalten",
 		risingPosts: "Aufstrebende Beiträge",
-		risingPostsDescription:
-			"Beiträge direkt hinter den Spitzenplätzen, die ebenfalls gut laufen.",
+		risingPostsDescription: "Beiträge direkt hinter den Spitzenplätzen, die ebenfalls gut laufen.",
 		notEnoughPosts: "Noch nicht genug Beiträge für eine zweite Liste.",
 		readPost: "Beitrag lesen",
 		focusPost: (title: string) => `${title} fokussieren`,
@@ -347,17 +335,13 @@ export const deMessages: MessageDictionary = {
 		mainTopics: "Hauptthemen",
 		mainTopicsDescription: "Die Hauptkategorie jedes Beitrags.",
 		supportingTags: "Ergänzende Tags",
-		supportingTagsDescription:
-			"Nutze sie, um die Ergebnisse weiter einzugrenzen.",
+		supportingTagsDescription: "Nutze sie, um die Ergebnisse weiter einzugrenzen.",
 		noPostsYet: "Noch keine Beiträge",
-		unlockAfterFirstPost:
-			"Die Tag-Ansicht ist nach dem ersten veröffentlichten Beitrag verfügbar.",
-		tagBrowsingDescription:
-			"Diese Seite bleibt leer, bis Beiträge und Tags veröffentlicht wurden.",
+		unlockAfterFirstPost: "Die Tag-Ansicht ist nach dem ersten veröffentlichten Beitrag verfügbar.",
+		tagBrowsingDescription: "Diese Seite bleibt leer, bis Beiträge und Tags veröffentlicht wurden.",
 		noMatches: "Keine Treffer",
 		noPostsFit: "Keine Beiträge passen zu diesen Tags",
-		noPostsFitDescription:
-			"Entferne einen ausgewählten Tag oder wechsle zu einem breiteren Thema.",
+		noPostsFitDescription: "Entferne einen ausgewählten Tag oder wechsle zu einem breiteren Thema.",
 		viewsSuffix: (count: string) => `${count} Aufrufe`,
 		filterPosts: "Beiträge filtern",
 		findTopic: "Thema finden",
@@ -381,8 +365,7 @@ export const deMessages: MessageDictionary = {
 			`Alle ${resultsCount} ${resultsCount === 1 ? "Beitrag" : "Beiträge"} werden angezeigt`,
 		resultsDescription:
 			"Entferne einen Tag, um die Ergebnisse zu erweitern, oder füge weitere Tags hinzu, um sie einzugrenzen.",
-		resultsDescriptionEmpty:
-			"Nutze Schnellauswahl oder Filterpanel, um nach Themen zu stöbern.",
+		resultsDescriptionEmpty: "Nutze Schnellauswahl oder Filterpanel, um nach Themen zu stöbern.",
 		resetAll: "Alles zurücksetzen",
 		removeTag: (label: string) => `${label} entfernen`,
 		noActiveFilters: "Keine aktiven Tag-Filter.",
@@ -402,9 +385,11 @@ export const deMessages: MessageDictionary = {
 		unableToLogin: "Anmeldung derzeit nicht möglich.",
 		tooManyAttempts: "Zu viele Versuche. Bitte warte einen Moment und versuche es erneut.",
 		oauthNotConfigured: "Dieser Social-Login-Anbieter ist nicht konfiguriert.",
-		oauthCallbackFailed: "Die Social-Anmeldung konnte nicht verifiziert werden. Bitte versuche es erneut.",
+		oauthCallbackFailed:
+			"Die Social-Anmeldung konnte nicht verifiziert werden. Bitte versuche es erneut.",
 		oauthExchangeFailed: "Die Anmeldung beim Anbieter konnte nicht abgeschlossen werden.",
-		oauthAccountConflict: "Ein Konto mit dieser E-Mail existiert bereits. Melde dich mit E-Mail und Passwort an.",
+		oauthAccountConflict:
+			"Ein Konto mit dieser E-Mail existiert bereits. Melde dich mit E-Mail und Passwort an.",
 		oauthAccountFailed: "Dein Social-Konto konnte derzeit nicht verknüpft werden.",
 	},
 	register: {
@@ -421,8 +406,7 @@ export const deMessages: MessageDictionary = {
 		haveAccount: "Hast du bereits ein Konto?",
 		login: "Anmelden",
 		unableToCreate: "Konto kann derzeit nicht erstellt werden.",
-		accountCreatedLoginFailed:
-			"Konto erstellt, aber automatische Anmeldung fehlgeschlagen.",
+		accountCreatedLoginFailed: "Konto erstellt, aber automatische Anmeldung fehlgeschlagen.",
 		unableToCreateShort: "Konto konnte nicht erstellt werden.",
 	},
 	profile: {
@@ -450,8 +434,7 @@ export const deMessages: MessageDictionary = {
 		recentActivity: "Letzte Aktivität",
 		noCommentsYet: "Noch keine Kommentare zum Anzeigen.",
 		editedOn: (date: string) => `Bearbeitet ${date}`,
-		itemCount: (count: number) =>
-			`${count} ${count === 1 ? "Element" : "Elemente"}`,
+		itemCount: (count: number) => `${count} ${count === 1 ? "Element" : "Elemente"}`,
 		loadLoginRequired: "Bitte melde dich an, um dein Profil zu öffnen.",
 		loadNotFound: "Dieses Profil wurde nicht gefunden.",
 		loadError: "Dieses Profil kann derzeit nicht geladen werden.",
@@ -477,8 +460,7 @@ export const deMessages: MessageDictionary = {
 		description: "Beschreibung",
 		changePassword: "Passwort ändern",
 		createPassword: "Passwort erstellen",
-		changePasswordDescription:
-			"Aktualisiere dein Passwort, ohne den Social-Login zu verlieren.",
+		changePasswordDescription: "Aktualisiere dein Passwort, ohne den Social-Login zu verlieren.",
 		createPasswordDescription:
 			"Füge ein Passwort hinzu, damit du dich auch per E-Mail anmelden kannst.",
 		optional: "Optional",
@@ -497,10 +479,8 @@ export const deMessages: MessageDictionary = {
 		maxChars: (max: number) => `Maximal ${max} Zeichen.`,
 		handleRequired: "Handle ist erforderlich.",
 		handleLettersNumbersOnly: "Verwende nur Buchstaben und Zahlen.",
-		handleMin: (min: number) =>
-			`Der Handle muss mindestens ${min} Zeichen lang sein.`,
-		handleMax: (max: number) =>
-			`Der Handle darf höchstens ${max} Zeichen haben.`,
+		handleMin: (min: number) => `Der Handle muss mindestens ${min} Zeichen lang sein.`,
+		handleMax: (max: number) => `Der Handle darf höchstens ${max} Zeichen haben.`,
 		uploadRequired: "Lade ein JPG-, PNG- oder WEBP-Bild hoch.",
 		uploadAllowed: "Nur JPG-, PNG- oder WEBP-Bilder sind erlaubt.",
 		uploadMaxSize: "Die maximale Bildgröße beträgt 2 MB.",
@@ -513,15 +493,12 @@ export const deMessages: MessageDictionary = {
 		...enMessages.newPost,
 		createPageEyebrow: "Neuer Beitrag",
 		createPageTitle: "Beitrag erstellen",
-		createPageDescription:
-			"Schreibe deinen Beitrag, füge Medien hinzu und speichere alles hier.",
+		createPageDescription: "Schreibe deinen Beitrag, füge Medien hinzu und speichere alles hier.",
 		accessRequiredTitle: "Autorenzugang erforderlich",
-		accessRequiredDescription:
-			"Diese Seite ist nur für Konten von Beitragenden verfügbar.",
+		accessRequiredDescription: "Diese Seite ist nur für Konten von Beitragenden verfügbar.",
 		editPageEyebrow: "Beitrag bearbeiten",
 		editPageTitle: "Beitrag bearbeiten",
-		editPageDescription:
-			"Aktualisiere Inhalt, Metadaten oder Medien des Beitrags.",
+		editPageDescription: "Aktualisiere Inhalt, Metadaten oder Medien des Beitrags.",
 		editAccessDeniedTitle: "Zugriff verweigert",
 		editAccessDeniedDescription:
 			"Nur der Autor oder Administratoren der Website dürfen diesen Beitrag bearbeiten.",
@@ -538,8 +515,7 @@ export const deMessages: MessageDictionary = {
 		editorEyebrowEdit: "Beitrag bearbeiten",
 		editorTitleCreate: "Schreibe deinen Beitrag",
 		editorTitleEdit: "Aktualisiere deinen Beitrag",
-		editorDescription:
-			"Nutze den Editor, um den Beitrag zu schreiben, anzusehen und zu speichern.",
+		editorDescription: "Nutze den Editor, um den Beitrag zu schreiben, anzusehen und zu speichern.",
 		storySetupEyebrow: "Beitrags-Setup",
 		storySetupTitle: "Fülle zuerst das Wichtigste aus",
 		title: "Titel",
@@ -554,8 +530,7 @@ export const deMessages: MessageDictionary = {
 		visualsEyebrow: "Bild",
 		visualsTitle: "Beitragsbild",
 		thumbnail: "Beitragsbild",
-		thumbnailDescription:
-			"Dieses Bild wird auf der Beitragsseite und in Beitragskarten verwendet.",
+		thumbnailDescription: "Dieses Bild wird auf der Beitragsseite und in Beitragskarten verwendet.",
 		upload: "Hochladen",
 		uploading: "Wird hochgeladen...",
 		thumbnailPreviewAlt: "Beitragsbild",
@@ -566,8 +541,7 @@ export const deMessages: MessageDictionary = {
 		thumbnailAltPlaceholder: "Beschreibe das Beitragsbild",
 		bodyEyebrow: "Inhalt",
 		bodyTitle: "Schreiben und Vorschau",
-		bodyDescription:
-			"Schreibe in Markdown und prüfe das Ergebnis vor dem Speichern.",
+		bodyDescription: "Schreibe in Markdown und prüfe das Ergebnis vor dem Speichern.",
 		readTime: "Lesezeit",
 		taxonomyEyebrow: "Tags",
 		taxonomyTitle: "Beitrag einordnen",
@@ -584,8 +558,7 @@ export const deMessages: MessageDictionary = {
 		ready: "Bereit",
 		missing: "Fehlt",
 		wordCount: (count: number) => `${count} Wörter`,
-		tagCount: (count: number) =>
-			`${count} ${count === 1 ? "Tag" : "Tags"} angehängt`,
+		tagCount: (count: number) => `${count} ${count === 1 ? "Tag" : "Tags"} angehängt`,
 		currentTarget: (status: string) => `Aktuelles Ziel: ${status}`,
 		currentLanguage: (language: string) => `Originalsprache: ${language}`,
 		publishEyebrow: "Veröffentlichen",
@@ -593,14 +566,12 @@ export const deMessages: MessageDictionary = {
 		statusDraftLabel: "Entwurf speichern",
 		statusDraftDescription: "Halte den Beitrag vorerst privat.",
 		statusPendingReviewLabel: "Zur Prüfung senden",
-		statusPendingReviewDescription:
-			"Markiere den Beitrag als bereit für die Prüfung.",
+		statusPendingReviewDescription: "Markiere den Beitrag als bereit für die Prüfung.",
 		statusPublishedLabel: "Jetzt veröffentlichen",
 		statusPublishedDescription: "Mache den Beitrag auf der Website sichtbar.",
 		saving: "Wird gespeichert...",
 		clearForm: "Formular leeren",
-		submitError:
-			"Der Beitrag kann derzeit nicht gespeichert werden. Bitte versuche es erneut.",
+		submitError: "Der Beitrag kann derzeit nicht gespeichert werden. Bitte versuche es erneut.",
 		submitSuccessPublished: "Beitrag veröffentlicht.",
 		submitSuccessReview: "Beitrag zur Prüfung gesendet.",
 		submitSuccessDraft: "Entwurf gespeichert.",
@@ -611,8 +582,7 @@ export const deMessages: MessageDictionary = {
 		tagSlotsLeft: (count: number) => `Noch ${count} freie Tag-Plätze.`,
 		editorControlsEyebrow: "Editor-Steuerung",
 		editorControlsTitle: "Markdown-Werkzeuge",
-		editorControlsDescription:
-			"Nutze die Leiste, um Inhalte zu formatieren und Bilder einzufügen.",
+		editorControlsDescription: "Nutze die Leiste, um Inhalte zu formatieren und Bilder einzufügen.",
 		modeWrite: "Schreiben",
 		modeWriteDescription: "Markdown bearbeiten.",
 		modePreview: "Vorschau",
@@ -640,11 +610,9 @@ export const deMessages: MessageDictionary = {
 		markdownPlaceholder:
 			"Schreibe den Artikel in Markdown.\n\nBeispiel:\n## Abschnittstitel\n\nEin Absatz mit **Hervorhebung** und einem [Link](https://example.com).\n",
 		previewEyebrow: "Vorschau",
-		previewDescription:
-			"Diese Vorschau entspricht dem Layout des veröffentlichten Beitrags.",
+		previewDescription: "Diese Vorschau entspricht dem Layout des veröffentlichten Beitrags.",
 		finalRendering: "Finales Rendering",
-		emptyPreview:
-			"Beginne zu schreiben, um den Beitrag in der Vorschau zu sehen.",
+		emptyPreview: "Beginne zu schreiben, um den Beitrag in der Vorschau zu sehen.",
 		editorWordCount: (count: number) => `${count} Wörter`,
 		editorReadTime: (count: number) => `${count} Min Lesezeit`,
 		editorCharacters: (used: number, max: number) => `${used}/${max} Zeichen`,
@@ -659,8 +627,7 @@ export const deMessages: MessageDictionary = {
 		translationOriginalLanguage: "Originalsprache des Beitrags",
 		translationNoLocales: "Alle unterstützten Sprachen sind bereits abgedeckt.",
 		translationLanguage: "Übersetzungssprache",
-		translationLanguageHelp:
-			"Wähle, für welche Seitensprache diese Übersetzung gilt.",
+		translationLanguageHelp: "Wähle, für welche Seitensprache diese Übersetzung gilt.",
 		translationExisting: "Gespeicherte Übersetzungen",
 		translationNoneYet: "Noch keine Übersetzungen gespeichert.",
 		translationStatusExisting: "Gespeicherte Übersetzung wird bearbeitet",
@@ -668,16 +635,14 @@ export const deMessages: MessageDictionary = {
 		translationCopyFromOriginal: "Originaltext kopieren",
 		translationCopiedFromOriginal:
 			"Der Inhalt des Originalbeitrags wurde in den Übersetzungseditor kopiert.",
-		translationBodyDescription:
-			"Schreibe das übersetzte Markdown für diese Sprache.",
+		translationBodyDescription: "Schreibe das übersetzte Markdown für diese Sprache.",
 		translationSave: "Übersetzung speichern",
 		translationBackToPost: "Zurück zum Beitrag",
 		translationSaving: "Übersetzung wird gespeichert...",
 		translationSaveSuccess: "Übersetzung gespeichert.",
 		translationSaveError:
 			"Die Übersetzung kann derzeit nicht gespeichert werden. Bitte versuche es erneut.",
-		translationMustDiffer:
-			"Wähle eine andere Sprache als die des Originalbeitrags.",
+		translationMustDiffer: "Wähle eine andere Sprache als die des Originalbeitrags.",
 		progressAria: (progress: number, remaining: number) =>
 			`${progress}% Fortschritt, ${remaining} Minuten verbleibend`,
 	},
@@ -685,28 +650,22 @@ export const deMessages: MessageDictionary = {
 		...enMessages.postValidation,
 		localeRequired: "Die Beitragssprache ist erforderlich.",
 		imageRequired: "Ein Bild ist erforderlich.",
-		imageInvalid:
-			"Das Bild muss ein hochgeladener Dateipfad oder eine gültige URL sein.",
+		imageInvalid: "Das Bild muss ein hochgeladener Dateipfad oder eine gültige URL sein.",
 		tagEmpty: "Tags dürfen nicht leer sein.",
-		tagMaxLength: (max: number) =>
-			`Tags dürfen höchstens ${max} Zeichen lang sein.`,
+		tagMaxLength: (max: number) => `Tags dürfen höchstens ${max} Zeichen lang sein.`,
 		titleMin: "Der Titel muss mindestens 3 Zeichen lang sein.",
 		titleMax: (max: number) => `Der Titel darf höchstens ${max} Zeichen haben.`,
 		slugMax: (max: number) => `Der Slug darf höchstens ${max} Zeichen haben.`,
-		slugInvalid:
-			"Der Slug darf nur Kleinbuchstaben, Zahlen und Bindestriche enthalten.",
+		slugInvalid: "Der Slug darf nur Kleinbuchstaben, Zahlen und Bindestriche enthalten.",
 		contentMin: "Der Inhalt muss mindestens 30 Zeichen lang sein.",
-		contentMax: (max: number) =>
-			`Der Inhalt darf höchstens ${max} Zeichen haben.`,
+		contentMax: (max: number) => `Der Inhalt darf höchstens ${max} Zeichen haben.`,
 		thumbnailAltMax: (max: number) =>
 			`Der Alternativtext des Thumbnails darf höchstens ${max} Zeichen haben.`,
 		mainTagRequired: "Ein Haupt-Tag ist erforderlich.",
 		tagsRequired: "Mindestens ein Tag ist erforderlich.",
-		tagsMaxItems: (max: number) =>
-			`Tags dürfen höchstens ${max} Elemente enthalten.`,
+		tagsMaxItems: (max: number) => `Tags dürfen höchstens ${max} Elemente enthalten.`,
 		tagsUnique: "Tags müssen eindeutig sein.",
-		descriptionMax: (max: number) =>
-			`Die Beschreibung darf höchstens ${max} Zeichen haben.`,
+		descriptionMax: (max: number) => `Die Beschreibung darf höchstens ${max} Zeichen haben.`,
 	},
 	post: {
 		...enMessages.post,
@@ -716,18 +675,13 @@ export const deMessages: MessageDictionary = {
 		statusPendingReview: "In Prüfung",
 		statusDraft: "Entwurf",
 		translatedToCurrentLanguage: "In deine aktuelle Sprache übersetzt",
-		translationFromLanguage: (language: string) =>
-			`Ursprünglich geschrieben in ${language}`,
+		translationFromLanguage: (language: string) => `Ursprünglich geschrieben in ${language}`,
 		writtenBy: "Geschrieben von",
 		editPost: "Beitrag bearbeiten",
 		edit: "Bearbeiten",
 		authorProfile: "Autorenprofil",
 		moreIn: (tag: string) => `Mehr in ${tag}`,
-		authorDescription: (
-			name: string,
-			mainTag: string,
-			relatedTopics: string[],
-		) =>
+		authorDescription: (name: string, mainTag: string, relatedTopics: string[]) =>
 			relatedTopics.length > 0
 				? `${name} schreibt vor allem über ${mainTag}, aber auch über ${relatedTopics.join(" und ")}.`
 				: `${name} schreibt vor allem über ${mainTag}.`,
@@ -741,8 +695,7 @@ export const deMessages: MessageDictionary = {
 		loginModalTitle: "Du musst dafür angemeldet sein.",
 		loginModalDescription: "Melde dich an, um fortzufahren.",
 		reportCommentTitle: "Kommentar melden",
-		reportingCommentBy: (author: string) =>
-			`Kommentar von ${author} wird gemeldet:`,
+		reportingCommentBy: (author: string) => `Kommentar von ${author} wird gemeldet:`,
 		reason: "Grund",
 		chooseReason: "Grund auswählen...",
 		details: "Details",
@@ -754,8 +707,7 @@ export const deMessages: MessageDictionary = {
 		submitting: "Wird gesendet...",
 		reportValidation: "Bitte alle Pflichtfelder ausfüllen.",
 		galleryLabel: "Galerie",
-		galleryImageCounter: (current: number, total: number) =>
-			`Bild ${current} von ${total}`,
+		galleryImageCounter: (current: number, total: number) => `Bild ${current} von ${total}`,
 		galleryOpenImage: "Bild in der Galerie öffnen",
 		galleryZoomIn: "Vergrößern",
 		galleryZoomOut: "Verkleinern",
@@ -767,8 +719,7 @@ export const deMessages: MessageDictionary = {
 		...enMessages.authValidation,
 		emailRequired: "E-Mail ist erforderlich.",
 		emailInvalid: "Gib eine gültige E-Mail-Adresse ein.",
-		passwordTooLong: (max: number) =>
-			`Das Passwort darf höchstens ${max} Zeichen haben.`,
+		passwordTooLong: (max: number) => `Das Passwort darf höchstens ${max} Zeichen haben.`,
 		passwordRequired: "Passwort ist erforderlich.",
 		passwordTooShort: "Das Passwort muss mindestens 8 Zeichen lang sein.",
 		nameTooShort: "Der Name muss mindestens 2 Zeichen lang sein.",

@@ -7,8 +7,7 @@ export const LOCALE_COOKIE = "devblog-locale";
 export const LOCALE_QUERY_PARAM = "lang";
 export const LOCALE_HEADER = "x-devblog-locale";
 
-const INTERNAL_LOCALE_PREFIX_PATTERN =
-	/^\/l\/(?:en|pt-BR|es|de|ru|fr|ja)(?=\/|$)/;
+const INTERNAL_LOCALE_PREFIX_PATTERN = /^\/l\/(?:en|pt-BR|es|de|ru|fr|ja)(?=\/|$)/;
 
 const LOCALE_TO_INTL: Record<Locale, string> = {
 	en: "en-US",
@@ -31,9 +30,7 @@ export const localeOptions = [
 ] as const;
 
 export function getLocaleLabel(locale: Locale) {
-	return (
-		localeOptions.find((option) => option.value === locale)?.label || locale
-	);
+	return localeOptions.find((option) => option.value === locale)?.label || locale;
 }
 
 export function resolveLocale(value?: string | null): Locale | null {

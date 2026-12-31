@@ -68,14 +68,8 @@ describe("2048 bitboard engine & expectimax solver", () => {
 			[0, 0, 0, 0],
 		];
 
-		const cleanScore = evaluateBitboard(
-			packGridToLo(cleanSnake),
-			packGridToHi(cleanSnake),
-		);
-		const trapScore = evaluateBitboard(
-			packGridToLo(sandwichedTrap),
-			packGridToHi(sandwichedTrap),
-		);
+		const cleanScore = evaluateBitboard(packGridToLo(cleanSnake), packGridToHi(cleanSnake));
+		const trapScore = evaluateBitboard(packGridToLo(sandwichedTrap), packGridToHi(sandwichedTrap));
 		expect(cleanScore).toBeGreaterThan(trapScore);
 	});
 

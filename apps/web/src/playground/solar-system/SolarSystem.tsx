@@ -27,9 +27,7 @@ const SPEED_PRESETS = [
 
 const SCENE_TEXTURES = [
 	...planets.map((planet) => planet.textureUrl),
-	...planets
-		.map((planet) => planet.ring?.textureUrl)
-		.filter((url): url is string => Boolean(url)),
+	...planets.map((planet) => planet.ring?.textureUrl).filter((url): url is string => Boolean(url)),
 	moon.textureUrl,
 	"/textures/starfield.jpg",
 	"/textures/starfield2.jpg",
@@ -116,16 +114,10 @@ export default function SolarSystem() {
 		const onKeyDown = (event: KeyboardEvent) => {
 			const target = event.target;
 			if (target instanceof HTMLElement) {
-				if (
-					target.isContentEditable ||
-					target.closest("input, textarea, select")
-				) {
+				if (target.isContentEditable || target.closest("input, textarea, select")) {
 					return;
 				}
-				if (
-					(event.code === "Space" || event.code === "Enter") &&
-					target.closest("button, a")
-				) {
+				if ((event.code === "Space" || event.code === "Enter") && target.closest("button, a")) {
 					return;
 				}
 			}
@@ -258,9 +250,7 @@ export default function SolarSystem() {
 							) : (
 								<FaPause className="h-3 w-3 shrink-0" aria-hidden="true" />
 							)}
-							<span className="@[920px]:hidden">
-								{paused ? "Play" : "Pause"}
-							</span>
+							<span className="@[920px]:hidden">{paused ? "Play" : "Pause"}</span>
 						</button>
 					</div>
 				</div>
@@ -305,9 +295,7 @@ export default function SolarSystem() {
 										style={{ backgroundColor: featuredPlanet.accent }}
 										aria-hidden="true"
 									/>
-									<span className="text-sm font-semibold text-wheat">
-										{featuredPlanet.name}
-									</span>
+									<span className="text-sm font-semibold text-wheat">{featuredPlanet.name}</span>
 								</div>
 								<button
 									type="button"
@@ -325,24 +313,15 @@ export default function SolarSystem() {
 							</p>
 
 							<div className="mt-3 grid grid-cols-2 gap-1.5 [@media(max-height:440px)]:mt-1.5">
-								<MetricPill
-									label="Distance"
-									value={formatDistance(featuredPlanet.distanceAU)}
-								/>
-								<MetricPill
-									label="Orbit"
-									value={formatOrbit(featuredPlanet.orbitalPeriodDays)}
-								/>
+								<MetricPill label="Distance" value={formatDistance(featuredPlanet.distanceAU)} />
+								<MetricPill label="Orbit" value={formatOrbit(featuredPlanet.orbitalPeriodDays)} />
 								<MetricPill
 									label="Radius"
 									value={`${featuredPlanet.radiusEarths.toFixed(
 										featuredPlanet.radiusEarths >= 10 ? 0 : 2,
 									)}× Earth`}
 								/>
-								<MetricPill
-									label="Tilt"
-									value={`${featuredPlanet.axialTiltDeg.toFixed(1)}°`}
-								/>
+								<MetricPill label="Tilt" value={`${featuredPlanet.axialTiltDeg.toFixed(1)}°`} />
 							</div>
 						</div>
 					) : (
@@ -424,11 +403,7 @@ function AsteroidBelt({ paused, timeScale }: { paused: boolean; timeScale: numbe
 		const { items, dummy } = asteroids;
 		for (let i = 0; i < items.length; i += 1) {
 			const a = items[i];
-			dummy.position.set(
-				Math.cos(a.angle) * a.radius,
-				a.y,
-				Math.sin(a.angle) * a.radius,
-			);
+			dummy.position.set(Math.cos(a.angle) * a.radius, a.y, Math.sin(a.angle) * a.radius);
 			dummy.rotation.set(a.rx, a.ry, a.rz);
 			dummy.scale.setScalar(a.scale);
 			dummy.updateMatrix();
@@ -538,24 +513,14 @@ function DeepSpaceBackdrop() {
 				</mesh>
 				<mesh rotation={[0.05, 0.2, 0]}>
 					<sphereGeometry args={[880, 24, 24]} />
-					<meshBasicMaterial
-						map={starfield}
-						side={BackSide}
-						transparent
-						opacity={0.1}
-					/>
+					<meshBasicMaterial map={starfield} side={BackSide} transparent opacity={0.1} />
 				</mesh>
 			</group>
 
 			<group ref={altBackdropRef}>
 				<mesh rotation={[-0.08, -0.4, 0.06]}>
 					<sphereGeometry args={[840, 24, 24]} />
-					<meshBasicMaterial
-						map={starfieldAlt}
-						side={BackSide}
-						transparent
-						opacity={0.07}
-					/>
+					<meshBasicMaterial map={starfieldAlt} side={BackSide} transparent opacity={0.07} />
 				</mesh>
 			</group>
 		</>
@@ -566,9 +531,7 @@ function MetricPill({ label, value }: { label: string; value: string }) {
 	return (
 		<div className="rounded-xl border border-zinc-800/80 bg-darkBg/75 px-2.5 py-2">
 			<div className="text-[11px] text-zinc-400">{label}</div>
-			<div className="mt-0.5 font-mono text-xs font-semibold tabular-nums text-wheat">
-				{value}
-			</div>
+			<div className="mt-0.5 font-mono text-xs font-semibold tabular-nums text-wheat">{value}</div>
 		</div>
 	);
 }

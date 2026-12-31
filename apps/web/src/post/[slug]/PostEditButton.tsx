@@ -4,13 +4,7 @@ import LocalizedLink from "@/components/LocalizedLink";
 import { useClientAuth } from "@/lib/auth-client";
 import { canEditPost } from "@/lib/post-shared";
 
-export default function PostEditButton({
-	slug,
-	authorId,
-}: {
-	slug: string;
-	authorId?: string;
-}) {
+export default function PostEditButton({ slug, authorId }: { slug: string; authorId?: string }) {
 	const { messages } = useI18n();
 	const { isAuthed, user } = useClientAuth();
 

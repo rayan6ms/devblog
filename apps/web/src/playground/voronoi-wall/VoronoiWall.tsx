@@ -1,11 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { FaPause, FaPlay, FaRotateRight, FaShapes } from "react-icons/fa6";
-import {
-	getPalette,
-	type PaletteId,
-	VORONOI_PALETTES,
-	type VoronoiStyle,
-} from "./palettes";
+import { getPalette, type PaletteId, VORONOI_PALETTES, type VoronoiStyle } from "./palettes";
 import { renderVoronoiWall } from "./renderer";
 import {
 	createVoronoiWorld,
@@ -118,10 +113,7 @@ export default function VoronoiWall() {
 	// Rebuild seeds cleanly when density changes
 	const handleCycleDensity = () => {
 		setDensity((prev) => {
-			const next =
-				DENSITY_OPTIONS[
-					(DENSITY_OPTIONS.indexOf(prev) + 1) % DENSITY_OPTIONS.length
-				];
+			const next = DENSITY_OPTIONS[(DENSITY_OPTIONS.indexOf(prev) + 1) % DENSITY_OPTIONS.length];
 			const w = worldRef.current;
 			if (w) {
 				worldRef.current = createVoronoiWorld(w.width, w.height, next);
@@ -146,16 +138,10 @@ export default function VoronoiWall() {
 		const onKeyDown = (event: KeyboardEvent) => {
 			const target = event.target;
 			if (target instanceof HTMLElement) {
-				if (
-					target.isContentEditable ||
-					target.closest("input, textarea, select")
-				) {
+				if (target.isContentEditable || target.closest("input, textarea, select")) {
 					return;
 				}
-				if (
-					(event.code === "Space" || event.code === "Enter") &&
-					target.closest("button, a")
-				) {
+				if ((event.code === "Space" || event.code === "Enter") && target.closest("button, a")) {
 					return;
 				}
 			}
@@ -174,10 +160,7 @@ export default function VoronoiWall() {
 	}, [handleReseed]);
 
 	const handleCycleStyle = () => {
-		setStyle(
-			(prev) =>
-				STYLE_ORDER[(STYLE_ORDER.indexOf(prev) + 1) % STYLE_ORDER.length],
-		);
+		setStyle((prev) => STYLE_ORDER[(STYLE_ORDER.indexOf(prev) + 1) % STYLE_ORDER.length]);
 	};
 
 	const handleCyclePalette = () => {
@@ -278,12 +261,8 @@ export default function VoronoiWall() {
 								}}
 							/>
 						</span>
-						<span className="hidden whitespace-nowrap @[420px]:inline">
-							{palette.label}
-						</span>
-						<span className="whitespace-nowrap @[420px]:hidden">
-							{palette.shortLabel}
-						</span>
+						<span className="hidden whitespace-nowrap @[420px]:inline">{palette.label}</span>
+						<span className="whitespace-nowrap @[420px]:hidden">{palette.shortLabel}</span>
 					</button>
 
 					<span className="h-4 w-px bg-zinc-800" aria-hidden="true" />
@@ -299,9 +278,7 @@ export default function VoronoiWall() {
 						className={`${btnClass} min-w-11 font-mono tabular-nums @[520px]:min-w-10`}
 					>
 						<span>{density}</span>
-						<span className="hidden font-sans text-zinc-400 @[520px]:inline">
-							cells
-						</span>
+						<span className="hidden font-sans text-zinc-400 @[520px]:inline">cells</span>
 					</button>
 
 					<span className="h-4 w-px bg-zinc-800" aria-hidden="true" />

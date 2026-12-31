@@ -41,12 +41,7 @@ export function emptyGrid(): Grid {
 }
 
 export function cloneGrid(grid: Grid): Grid {
-	return [
-		grid[0].slice(),
-		grid[1].slice(),
-		grid[2].slice(),
-		grid[3].slice(),
-	];
+	return [grid[0].slice(), grid[1].slice(), grid[2].slice(), grid[3].slice()];
 }
 
 export function valueFromExp(exp: number): number {
@@ -103,10 +98,7 @@ function rotateLeft(grid: Grid): Grid {
 	return rotated;
 }
 
-function rotateTransition(
-	transition: MoveTransition,
-	turns: number,
-): MoveTransition {
+function rotateTransition(transition: MoveTransition, turns: number): MoveTransition {
 	let { fromRow, fromCol, toRow, toCol } = transition;
 	for (let turn = 0; turn < turns; turn += 1) {
 		const nextFromRow = BOARD_SIZE - fromCol - 1;
@@ -143,8 +135,7 @@ function applyMoveLeft(grid: Grid): GridMoveResult {
 				const mergedExp = current.exp + 1;
 				nextGrid[row][writeCol] = mergedExp;
 				gained += valueFromExp(mergedExp);
-				moved =
-					moved || current.fromCol !== writeCol || next.fromCol !== writeCol;
+				moved = moved || current.fromCol !== writeCol || next.fromCol !== writeCol;
 				transitions.push({
 					fromRow: row,
 					fromCol: current.fromCol,
@@ -203,16 +194,11 @@ export function applyMove(grid: Grid, dir: Dir): GridMoveResult {
 		transitions:
 			restoreTurns === 0
 				? moved.transitions
-				: moved.transitions.map((transition) =>
-						rotateTransition(transition, restoreTurns),
-					),
+				: moved.transitions.map((transition) => rotateTransition(transition, restoreTurns)),
 	};
 }
 
-export function addRandomTile(
-	grid: Grid,
-	rng: () => number = Math.random,
-): SpawnTile | null {
+export function addRandomTile(grid: Grid, rng: () => number = Math.random): SpawnTile | null {
 	const emptyCells = getEmptyCells(grid);
 	if (emptyCells.length === 0) return null;
 
@@ -364,14 +350,12 @@ export function ensureBitboardTables(): void {
 			SCORE_LOST_PENALTY +
 			SCORE_EMPTY_WEIGHT * empty +
 			SCORE_MERGES_WEIGHT * merges -
-			SCORE_MONOTONICITY_WEIGHT *
-				(monoLeft < monoRight ? monoLeft : monoRight) -
+			SCORE_MONOTONICITY_WEIGHT * (monoLeft < monoRight ? monoLeft : monoRight) -
 			SCORE_SUM_WEIGHT * sum -
 			sandwich;
 
 		INNER_HEURISTIC[row] = base;
-		EDGE_HEURISTIC[row] =
-			base + SCORE_EDGE_END_BONUS * (sumPow[c0] + sumPow[c3]);
+		EDGE_HEURISTIC[row] = base + SCORE_EDGE_END_BONUS * (sumPow[c0] + sumPow[c3]);
 	}
 }
 
@@ -413,26 +397,10 @@ export function evaluateBitboard(lo: number, hi: number): number {
 	const r2 = hi & 0xffff;
 	const r3 = hi >>> 16;
 
-	const c0 =
-		(r0 & 0x000f) |
-		((r1 & 0x000f) << 4) |
-		((r2 & 0x000f) << 8) |
-		((r3 & 0x000f) << 12);
-	const c1 =
-		((r0 >>> 4) & 0x000f) |
-		(r1 & 0x00f0) |
-		((r2 & 0x00f0) << 4) |
-		((r3 & 0x00f0) << 8);
-	const c2 =
-		((r0 >>> 8) & 0x000f) |
-		((r1 >>> 4) & 0x00f0) |
-		(r2 & 0x0f00) |
-		((r3 & 0x0f00) << 4);
-	const c3 =
-		(r0 >>> 12) |
-		((r1 >>> 8) & 0x00f0) |
-		((r2 >>> 4) & 0x0f00) |
-		(r3 & 0xf000);
+	const c0 = (r0 & 0x000f) | ((r1 & 0x000f) << 4) | ((r2 & 0x000f) << 8) | ((r3 & 0x000f) << 12);
+	const c1 = ((r0 >>> 4) & 0x000f) | (r1 & 0x00f0) | ((r2 & 0x00f0) << 4) | ((r3 & 0x00f0) << 8);
+	const c2 = ((r0 >>> 8) & 0x000f) | ((r1 >>> 4) & 0x00f0) | (r2 & 0x0f00) | ((r3 & 0x0f00) << 4);
+	const c3 = (r0 >>> 12) | ((r1 >>> 8) & 0x00f0) | ((r2 >>> 4) & 0x0f00) | (r3 & 0xf000);
 
 	const score =
 		EDGE_HEURISTIC[r0] +
@@ -449,10 +417,7 @@ export function evaluateBitboard(lo: number, hi: number): number {
 
 export function countBitboardEmpties(lo: number, hi: number): number {
 	return (
-		ROW_EMPTY[lo & 0xffff] +
-		ROW_EMPTY[lo >>> 16] +
-		ROW_EMPTY[hi & 0xffff] +
-		ROW_EMPTY[hi >>> 16]
+		ROW_EMPTY[lo & 0xffff] + ROW_EMPTY[lo >>> 16] + ROW_EMPTY[hi & 0xffff] + ROW_EMPTY[hi >>> 16]
 	);
 }
 
@@ -510,26 +475,10 @@ export function moveBitboardInto(
 	}
 
 	// Transpose columns -> rows, slide, transpose back
-	const c0 =
-		(r0 & 0x000f) |
-		((r1 & 0x000f) << 4) |
-		((r2 & 0x000f) << 8) |
-		((r3 & 0x000f) << 12);
-	const c1 =
-		((r0 >>> 4) & 0x000f) |
-		(r1 & 0x00f0) |
-		((r2 & 0x00f0) << 4) |
-		((r3 & 0x00f0) << 8);
-	const c2 =
-		((r0 >>> 8) & 0x000f) |
-		((r1 >>> 4) & 0x00f0) |
-		(r2 & 0x0f00) |
-		((r3 & 0x0f00) << 4);
-	const c3 =
-		(r0 >>> 12) |
-		((r1 >>> 8) & 0x00f0) |
-		((r2 >>> 4) & 0x0f00) |
-		(r3 & 0xf000);
+	const c0 = (r0 & 0x000f) | ((r1 & 0x000f) << 4) | ((r2 & 0x000f) << 8) | ((r3 & 0x000f) << 12);
+	const c1 = ((r0 >>> 4) & 0x000f) | (r1 & 0x00f0) | ((r2 & 0x00f0) << 4) | ((r3 & 0x00f0) << 8);
+	const c2 = ((r0 >>> 8) & 0x000f) | ((r1 >>> 4) & 0x00f0) | (r2 & 0x0f00) | ((r3 & 0x0f00) << 4);
+	const c3 = (r0 >>> 12) | ((r1 >>> 8) & 0x00f0) | ((r2 >>> 4) & 0x0f00) | (r3 & 0xf000);
 
 	const table = dir === 1 ? ROW_LEFT : ROW_RIGHT;
 	const nc0 = table[c0];
@@ -538,25 +487,12 @@ export function moveBitboardInto(
 	const nc3 = table[c3];
 
 	const nr0 =
-		(nc0 & 0x000f) |
-		((nc1 & 0x000f) << 4) |
-		((nc2 & 0x000f) << 8) |
-		((nc3 & 0x000f) << 12);
+		(nc0 & 0x000f) | ((nc1 & 0x000f) << 4) | ((nc2 & 0x000f) << 8) | ((nc3 & 0x000f) << 12);
 	const nr1 =
-		((nc0 >>> 4) & 0x000f) |
-		(nc1 & 0x00f0) |
-		((nc2 & 0x00f0) << 4) |
-		((nc3 & 0x00f0) << 8);
+		((nc0 >>> 4) & 0x000f) | (nc1 & 0x00f0) | ((nc2 & 0x00f0) << 4) | ((nc3 & 0x00f0) << 8);
 	const nr2 =
-		((nc0 >>> 8) & 0x000f) |
-		((nc1 >>> 4) & 0x00f0) |
-		(nc2 & 0x0f00) |
-		((nc3 & 0x0f00) << 4);
-	const nr3 =
-		(nc0 >>> 12) |
-		((nc1 >>> 8) & 0x00f0) |
-		((nc2 >>> 4) & 0x0f00) |
-		(nc3 & 0xf000);
+		((nc0 >>> 8) & 0x000f) | ((nc1 >>> 4) & 0x00f0) | (nc2 & 0x0f00) | ((nc3 & 0x0f00) << 4);
+	const nr3 = (nc0 >>> 12) | ((nc1 >>> 8) & 0x00f0) | ((nc2 >>> 4) & 0x0f00) | (nc3 & 0xf000);
 
 	const nLo = (nr0 | (nr1 << 16)) >>> 0;
 	const nHi = (nr2 | (nr3 << 16)) >>> 0;

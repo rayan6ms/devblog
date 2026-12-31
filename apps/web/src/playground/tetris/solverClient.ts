@@ -1,12 +1,5 @@
-import {
-	planBestTetrisMove,
-	type TetrisPlan,
-	type TetrisSolveRequest,
-} from "./solver";
-import type {
-	TetrisWorkerRequest,
-	TetrisWorkerResponse,
-} from "./solver.worker";
+import { planBestTetrisMove, type TetrisPlan, type TetrisSolveRequest } from "./solver";
+import type { TetrisWorkerRequest, TetrisWorkerResponse } from "./solver.worker";
 
 export type TetrisSolverClient = {
 	planAsync: (request: TetrisSolveRequest) => Promise<TetrisPlan | null>;
@@ -43,10 +36,9 @@ export function createTetrisSolverClient(): TetrisSolverClient {
 		}
 
 		try {
-			const instance = new Worker(
-				new URL("./solver.worker.ts", import.meta.url),
-				{ type: "module" },
-			);
+			const instance = new Worker(new URL("./solver.worker.ts", import.meta.url), {
+				type: "module",
+			});
 			instance.onmessage = (event: MessageEvent<TetrisWorkerResponse>) => {
 				const { id, plan } = event.data;
 				if (destroyed || id !== activeRequestId) return;
@@ -71,9 +63,7 @@ export function createTetrisSolverClient(): TetrisSolverClient {
 		settlePending(null);
 	};
 
-	const planAsync = (
-		request: TetrisSolveRequest,
-	): Promise<TetrisPlan | null> => {
+	const planAsync = (request: TetrisSolveRequest): Promise<TetrisPlan | null> => {
 		if (destroyed) return Promise.resolve(null);
 
 		settlePending(null);

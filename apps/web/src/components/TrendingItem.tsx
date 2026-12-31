@@ -10,11 +10,7 @@ type TrendingItemProps = {
 	addSeparation?: boolean;
 };
 
-export default function TrendingItem({
-	post,
-	section = false,
-	addSeparation,
-}: TrendingItemProps) {
+export default function TrendingItem({ post, section = false, addSeparation }: TrendingItemProps) {
 	const { image, imageAlt, mainTag, title } = post;
 
 	const tagId = slugify(mainTag, { lower: true, strict: true });

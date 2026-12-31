@@ -18,29 +18,19 @@ function getArticleElement() {
 function getReadingProgress(article: HTMLElement) {
 	const rect = article.getBoundingClientRect();
 	const articleTop = window.scrollY + rect.top;
-	const articleHeight = Math.max(
-		article.scrollHeight,
-		article.offsetHeight,
-		rect.height,
-		1,
-	);
-	const viewportHeight =
-		window.innerHeight || document.documentElement.clientHeight;
+	const articleHeight = Math.max(article.scrollHeight, article.offsetHeight, rect.height, 1);
+	const viewportHeight = window.innerHeight || document.documentElement.clientHeight;
 
 	if (articleHeight <= viewportHeight) {
 		const articleBottom = articleTop + articleHeight;
 		const viewportBottom = window.scrollY + viewportHeight;
 		if (viewportBottom >= articleBottom) return 100;
 		if (viewportBottom <= articleTop) return 0;
-		return clampReadingProgress(
-			((viewportBottom - articleTop) / Math.max(articleHeight, 1)) * 100,
-		);
+		return clampReadingProgress(((viewportBottom - articleTop) / Math.max(articleHeight, 1)) * 100);
 	}
 
 	const rawProgress =
-		((window.scrollY - articleTop) /
-			Math.max(articleHeight - viewportHeight, 1)) *
-		100;
+		((window.scrollY - articleTop) / Math.max(articleHeight - viewportHeight, 1)) * 100;
 
 	return clampReadingProgress(rawProgress);
 }
@@ -61,8 +51,7 @@ export default function ReadingProgressTracker({
 		(progress: number, preferBeacon = false) => {
 			const nextProgress = clampReadingProgress(progress);
 			const shouldSync =
-				shouldPersistReadingProgress(nextProgress) ||
-				shouldClearReadingProgress(nextProgress);
+				shouldPersistReadingProgress(nextProgress) || shouldClearReadingProgress(nextProgress);
 
 			if (!shouldSync || lastSyncedRef.current === nextProgress) {
 				return;
@@ -131,10 +120,7 @@ export default function ReadingProgressTracker({
 				.then((response) => {
 					if (!response.ok) return;
 					storedIds.add(postId);
-					localStorage.setItem(
-						storageKey,
-						JSON.stringify(Array.from(storedIds)),
-					);
+					localStorage.setItem(storageKey, JSON.stringify(Array.from(storedIds)));
 				})
 				.catch(() => {});
 		} catch {}
@@ -159,10 +145,7 @@ export default function ReadingProgressTracker({
 				return;
 			}
 			maxProgressRef.current = nextProgress;
-			if (
-				shouldPersistReadingProgress(nextProgress) ||
-				shouldClearReadingProgress(nextProgress)
-			) {
+			if (shouldPersistReadingProgress(nextProgress) || shouldClearReadingProgress(nextProgress)) {
 				debouncedSync(nextProgress);
 			}
 		};
@@ -194,9 +177,7 @@ export default function ReadingProgressTracker({
 			signal: abortController.signal,
 		})
 			.then(async (response) =>
-				response.ok
-					? ((await response.json()) as { percentageRead?: number })
-					: null,
+				response.ok ? ((await response.json()) as { percentageRead?: number }) : null,
 			)
 			.then((result) => {
 				const savedProgress = clampReadingProgress(result?.percentageRead ?? 0);

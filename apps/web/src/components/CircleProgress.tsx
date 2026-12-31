@@ -6,11 +6,7 @@ interface CircleProgressProps {
 	progress: number;
 }
 
-export default function CircleProgress({
-	radius,
-	stroke,
-	progress,
-}: CircleProgressProps) {
+export default function CircleProgress({ radius, stroke, progress }: CircleProgressProps) {
 	const { messages } = useI18n();
 	const clamped = Math.max(0, Math.min(100, Math.round(progress)));
 	const normalizedRadius = radius - stroke;
@@ -39,14 +35,7 @@ export default function CircleProgress({
 				cx={radius}
 				cy={radius}
 			/>
-			<text
-				className="font-bold"
-				x="50%"
-				y="50%"
-				textAnchor="middle"
-				fill="white"
-				dy=".3em"
-			>
+			<text className="font-bold" x="50%" y="50%" textAnchor="middle" fill="white" dy=".3em">
 				{clamped}
 				<tspan className="text-xs">%</tspan>
 			</text>

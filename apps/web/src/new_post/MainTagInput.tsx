@@ -6,11 +6,7 @@ type MainTagInputProps = {
 	onChange: (tag: string) => void;
 };
 
-export default function MainTagInput({
-	suggestions,
-	value,
-	onChange,
-}: MainTagInputProps) {
+export default function MainTagInput({ suggestions, value, onChange }: MainTagInputProps) {
 	const { messages } = useI18n();
 
 	return (

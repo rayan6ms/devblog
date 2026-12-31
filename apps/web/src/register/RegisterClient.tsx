@@ -5,11 +5,7 @@ import { apiFetchJson } from "@/api/client";
 import { useI18n } from "@/components/LocaleProvider";
 import LocalizedLink from "@/components/LocalizedLink";
 import { useLocaleNavigation } from "@/hooks/useLocaleNavigation";
-import {
-	type AuthSessionState,
-	sanitizeReturnTo,
-	useClientAuth,
-} from "@/lib/auth-client";
+import { type AuthSessionState, sanitizeReturnTo, useClientAuth } from "@/lib/auth-client";
 import { createRegisterFormSchema } from "@/lib/validation/auth";
 import { firstErrorMessage, SOCIAL_AUTH_OPTIONS } from "../login/auth-shared";
 import SocialAuthButton from "../login/SocialAuthButton";
@@ -32,10 +28,7 @@ export default function RegisterForm({ returnTo }: RegisterFormProps) {
 	const redirectedRef = useRef(false);
 	const { replace } = useLocaleNavigation();
 	const { isAuthed, providers, refreshAuth, setSession } = useClientAuth();
-	const safeReturnTo = useMemo(
-		() => sanitizeReturnTo(returnTo, "/profile/me"),
-		[returnTo],
-	);
+	const safeReturnTo = useMemo(() => sanitizeReturnTo(returnTo, "/profile/me"), [returnTo]);
 
 	const registerFormSchema = useMemo(
 		() => createRegisterFormSchema(messages.authValidation),
@@ -54,10 +47,7 @@ export default function RegisterForm({ returnTo }: RegisterFormProps) {
 	}, [isAuthed, replace, safeReturnTo]);
 
 	const enabledSocialProviders = useMemo(
-		() =>
-			SOCIAL_AUTH_OPTIONS.filter((option) =>
-				providers.includes(option.provider),
-			),
+		() => SOCIAL_AUTH_OPTIONS.filter((option) => providers.includes(option.provider)),
 		[providers],
 	);
 
@@ -73,25 +63,20 @@ export default function RegisterForm({ returnTo }: RegisterFormProps) {
 		},
 		onSubmit: async ({ value }) => {
 			setSubmissionError("");
-			const result = await apiFetchJson<RegisterApiResponse>(
-				"/api/auth/register",
-				{
-					method: "POST",
-					body: JSON.stringify({
-						name: value.name,
-						email: value.email,
-						password: value.password,
-					}),
-				},
-			);
+			const result = await apiFetchJson<RegisterApiResponse>("/api/auth/register", {
+				method: "POST",
+				body: JSON.stringify({
+					name: value.name,
+					email: value.email,
+					password: value.password,
+				}),
+			});
 
 			if (!result.ok) {
 				if (result.status === 429) {
 					setSubmissionError(result.error || messages.login.tooManyAttempts);
 				} else {
-					setSubmissionError(
-						result.error || messages.register.unableToCreateShort,
-					);
+					setSubmissionError(result.error || messages.register.unableToCreateShort);
 				}
 				return;
 			}
@@ -148,10 +133,7 @@ export default function RegisterForm({ returnTo }: RegisterFormProps) {
 								const errorMessage = firstErrorMessage(field.state.meta.errors);
 								return (
 									<div>
-										<label
-											htmlFor="name"
-											className="mb-2 block text-sm text-zinc-300"
-										>
+										<label htmlFor="name" className="mb-2 block text-sm text-zinc-300">
 											{messages.register.name}
 										</label>
 										<input
@@ -182,10 +164,7 @@ export default function RegisterForm({ returnTo }: RegisterFormProps) {
 								const errorMessage = firstErrorMessage(field.state.meta.errors);
 								return (
 									<div>
-										<label
-											htmlFor="email"
-											className="mb-2 block text-sm text-zinc-300"
-										>
+										<label htmlFor="email" className="mb-2 block text-sm text-zinc-300">
 											{messages.register.email}
 										</label>
 										<input
@@ -217,10 +196,7 @@ export default function RegisterForm({ returnTo }: RegisterFormProps) {
 								const errorMessage = firstErrorMessage(field.state.meta.errors);
 								return (
 									<div>
-										<label
-											htmlFor="password"
-											className="mb-2 block text-sm text-zinc-300"
-										>
+										<label htmlFor="password" className="mb-2 block text-sm text-zinc-300">
 											{messages.register.password}
 										</label>
 										<div className="relative flex items-center rounded-xl border border-zinc-500/45 bg-darkBg/75">
@@ -265,10 +241,7 @@ export default function RegisterForm({ returnTo }: RegisterFormProps) {
 								const errorMessage = firstErrorMessage(field.state.meta.errors);
 								return (
 									<div>
-										<label
-											htmlFor="confirm-password"
-											className="mb-2 block text-sm text-zinc-300"
-										>
+										<label htmlFor="confirm-password" className="mb-2 block text-sm text-zinc-300">
 											{messages.register.confirmPassword}
 										</label>
 										<input

@@ -18,12 +18,7 @@ import {
 	reseedMountainWorld,
 	stepMountainWorld,
 } from "./renderer";
-import {
-	resolveTheme,
-	type SpeedPreset,
-	type TimeMood,
-	type WeatherMode,
-} from "./themes";
+import { resolveTheme, type SpeedPreset, type TimeMood, type WeatherMode } from "./themes";
 
 const MOOD_ORDER: TimeMood[] = ["cycle", "sunset", "night", "dawn", "day"];
 const WEATHER_ORDER: WeatherMode[] = ["clear", "mist", "snow"];
@@ -136,16 +131,8 @@ export default function MovinMountains() {
 		const observer = new ResizeObserver(() => {
 			syncSize();
 			if (worldRef.current) {
-				const theme = resolveTheme(
-					configRef.current.mood,
-					worldRef.current.cyclePhase,
-				);
-				renderMountainScene(
-					ctx,
-					worldRef.current,
-					theme,
-					configRef.current.weather,
-				);
+				const theme = resolveTheme(configRef.current.mood, worldRef.current.cyclePhase);
+				renderMountainScene(ctx, worldRef.current, theme, configRef.current.weather);
 			}
 		});
 		observer.observe(container);
@@ -253,16 +240,11 @@ export default function MovinMountains() {
 	};
 
 	const cycleWeather = () => {
-		setWeather(
-			(prev) =>
-				WEATHER_ORDER[(WEATHER_ORDER.indexOf(prev) + 1) % WEATHER_ORDER.length],
-		);
+		setWeather((prev) => WEATHER_ORDER[(WEATHER_ORDER.indexOf(prev) + 1) % WEATHER_ORDER.length]);
 	};
 
 	const cycleSpeed = () => {
-		setSpeed(
-			(prev) => SPEED_ORDER[(SPEED_ORDER.indexOf(prev) + 1) % SPEED_ORDER.length],
-		);
+		setSpeed((prev) => SPEED_ORDER[(SPEED_ORDER.indexOf(prev) + 1) % SPEED_ORDER.length]);
 	};
 
 	const handleNewRange = useCallback(() => {
@@ -282,16 +264,10 @@ export default function MovinMountains() {
 		const onKeyDown = (event: KeyboardEvent) => {
 			const target = event.target;
 			if (target instanceof HTMLElement) {
-				if (
-					target.isContentEditable ||
-					target.closest("input, textarea, select")
-				) {
+				if (target.isContentEditable || target.closest("input, textarea, select")) {
 					return;
 				}
-				if (
-					(event.code === "Space" || event.code === "Enter") &&
-					target.closest("button, a")
-				) {
+				if ((event.code === "Space" || event.code === "Enter") && target.closest("button, a")) {
 					return;
 				}
 			}

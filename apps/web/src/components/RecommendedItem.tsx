@@ -10,10 +10,7 @@ interface RecommendedItemProps {
 	section?: boolean;
 }
 
-export default function RecommendedItem({
-	post,
-	addSeparation,
-}: RecommendedItemProps) {
+export default function RecommendedItem({ post, addSeparation }: RecommendedItemProps) {
 	const { image, imageAlt, mainTag, title } = post;
 
 	const tagId = slugify(mainTag, { lower: true, strict: true });

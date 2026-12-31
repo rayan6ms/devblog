@@ -49,8 +49,7 @@ export const jaMessages: MessageDictionary = {
 	header: {
 		...enMessages.header,
 		eyebrow: "個人開発ブログ",
-		description:
-			"フロントエンド、UI、小さなサイドプロジェクトについての投稿をまとめています。",
+		description: "フロントエンド、UI、小さなサイドプロジェクトについての投稿をまとめています。",
 		suggestTitle: "記事を提案する（確認が必要）",
 		homeAria: "ホーム",
 	},
@@ -109,8 +108,7 @@ export const jaMessages: MessageDictionary = {
 		browseByTag: "人気記事",
 		browseByTagDescription: "累計閲覧数が最も多い投稿を読めます。",
 		noSectionPost: "このセクションに表示できる投稿はまだありません。",
-		noRecommendedCallouts:
-			"おすすめ投稿は、さらにコンテンツが増えるとここに表示されます。",
+		noRecommendedCallouts: "おすすめ投稿は、さらにコンテンツが増えるとここに表示されます。",
 		viewSection: "セクションを見る",
 	},
 	notFound: {
@@ -133,15 +131,12 @@ export const jaMessages: MessageDictionary = {
 		fieldTitle: "タイトル",
 		titlePlaceholder: "例: Next 14 の React Server Components を理解する",
 		fieldIdea: "どんな案ですか？",
-		ideaPlaceholder:
-			"短い構成案、箇条書き、参考リンクなどを追加してください（任意）。",
-		reviewNote:
-			"提案内容は公開前に確認されます。機密情報や個人情報は含めないでください。",
+		ideaPlaceholder: "短い構成案、箇条書き、参考リンクなどを追加してください（任意）。",
+		reviewNote: "提案内容は公開前に確認されます。機密情報や個人情報は含めないでください。",
 		submitted: "送信しました",
 		submitting: "送信中...",
 		submit: "提案を送信",
-		titleTooShort: (min: number) =>
-			`タイトルは ${min} 文字以上である必要があります。`,
+		titleTooShort: (min: number) => `タイトルは ${min} 文字以上である必要があります。`,
 		maxChars: (max: number) => `最大 ${max} 文字です。`,
 	},
 	about: {
@@ -263,26 +258,21 @@ export const jaMessages: MessageDictionary = {
 		currentPage: "現在のページ",
 		totalViews: "総閲覧数",
 		latestArrival: "最新の投稿",
-		noPublished:
-			"公開済みの投稿はまだありません。最初の投稿がここに表示されます。",
+		noPublished: "公開済みの投稿はまだありません。最初の投稿がここに表示されます。",
 		readingGuide: "読書ガイド",
 		stayOriented: "ページごとに見る",
-		stayOrientedDescription:
-			"ページごとに投稿をたどりながら、最新の追加を追えます。",
+		stayOrientedDescription: "ページごとに投稿をたどりながら、最新の追加を追えます。",
 		showingNow: "現在の表示範囲",
 		pageControls: "ページ操作",
 		freshTopics: "最近のトピック",
-		topicCountsLater:
-			"投稿が公開されると、トピックの件数がここに表示されます。",
+		topicCountsLater: "投稿が公開されると、トピックの件数がここに表示されます。",
 		recentPosts: "新着投稿",
 		recentPostsTitle: "DevBlog の最新投稿",
 		recentPostsDescription: "投稿は公開日順に並んでいます。",
 		noPosts: "まだ利用できる投稿はありません。",
 		noPublishedShort: "公開済みの投稿はまだありません",
-		relatedTags: (count: number) =>
-			`${count} 件の関連${count === 1 ? "タグ" : "タグ"}`,
-		visibleRange: (start: number, end: number, total: number) =>
-			`投稿 ${start}-${end} / ${total}`,
+		relatedTags: (count: number) => `${count} 件の関連${count === 1 ? "タグ" : "タグ"}`,
+		visibleRange: (start: number, end: number, total: number) => `投稿 ${start}-${end} / ${total}`,
 		pageOf: (page: number, total: number) => `${page} / ${total} ページ`,
 	},
 	trending: {
@@ -302,8 +292,7 @@ export const jaMessages: MessageDictionary = {
 		leadingPostEmpty: "まだ先頭の投稿はありません。",
 		ranking: "ランキング",
 		topMomentum: "上位の投稿",
-		topMomentumDescription:
-			"いま最も読まれている投稿を閲覧数順に並べています。",
+		topMomentumDescription: "いま最も読まれている投稿を閲覧数順に並べています。",
 		moreToWatch: "あわせて注目",
 		risingPosts: "上昇中の投稿",
 		risingPostsDescription: "上位のすぐ下で好調な投稿です。",
@@ -318,10 +307,8 @@ export const jaMessages: MessageDictionary = {
 			"DevBlog 内の投稿を横断して検索します。結果はサイト全体で使っているのと同じカードで表示されます。",
 		matches: "一致",
 		noMatch: "一致なし",
-		nothingFound: (query: string) =>
-			`「${query}」に一致するものは見つかりませんでした。`,
-		noMatchDescription:
-			"検索語を短くするか、タグや著者で探すか、新着投稿を見てください。",
+		nothingFound: (query: string) => `「${query}」に一致するものは見つかりませんでした。`,
+		noMatchDescription: "検索語を短くするか、タグや著者で探すか、新着投稿を見てください。",
 		seeRecentPosts: "新着投稿を見る",
 		resultsFor: (query: string) => `「${query}」の検索結果`,
 	},
@@ -338,8 +325,7 @@ export const jaMessages: MessageDictionary = {
 		supportingTagsDescription: "さらに細かく結果を絞り込むために使います。",
 		noPostsYet: "まだ投稿がありません",
 		unlockAfterFirstPost: "タグ閲覧は最初の公開投稿の後に利用できます。",
-		tagBrowsingDescription:
-			"タグページは、公開済みの投稿と表示できるタグが揃うまで空のままです。",
+		tagBrowsingDescription: "タグページは、公開済みの投稿と表示できるタグが揃うまで空のままです。",
 		noMatches: "一致なし",
 		noPostsFit: "この組み合わせに合う投稿はありません",
 		noPostsFitDescription:
@@ -351,10 +337,8 @@ export const jaMessages: MessageDictionary = {
 			`タグを検索し、最大 ${max} 個まで組み合わせて、投稿一覧を絞り込めます。`,
 		searchTags: "タグを検索",
 		selectedTags: "選択中のタグ",
-		selectedTagsHint:
-			"さらに絞るにはタグを追加し、広げるにはリセットしてください。",
-		selectedTagsEmpty:
-			"まずは広いトピックから始め、必要ならタグを足して絞り込んでください。",
+		selectedTagsHint: "さらに絞るにはタグを追加し、広げるにはリセットしてください。",
+		selectedTagsEmpty: "まずは広いトピックから始め、必要ならタグを足して絞り込んでください。",
 		clearFilters: "フィルターをクリア",
 		quickPicks: "クイック選択",
 		quickPicksDescription: "最初に使いやすい人気タグです。",
@@ -365,10 +349,8 @@ export const jaMessages: MessageDictionary = {
 			`${tagCount} 個のタグに一致する ${resultsCount} 件の${resultsCount === 1 ? "投稿" : "投稿"}`,
 		showingAll: (resultsCount: number) =>
 			`全 ${resultsCount} 件の${resultsCount === 1 ? "投稿" : "投稿"}を表示中`,
-		resultsDescription:
-			"タグを外して結果を広げるか、さらにタグを加えて絞り込んでください。",
-		resultsDescriptionEmpty:
-			"クイック選択やフィルターパネルを使ってテーマから探せます。",
+		resultsDescription: "タグを外して結果を広げるか、さらにタグを加えて絞り込んでください。",
+		resultsDescriptionEmpty: "クイック選択やフィルターパネルを使ってテーマから探せます。",
 		resetAll: "すべてリセット",
 		removeTag: (label: string) => `${label} を外す`,
 		noActiveFilters: "有効なタグフィルターはありません。",
@@ -390,7 +372,8 @@ export const jaMessages: MessageDictionary = {
 		oauthNotConfigured: "このソーシャルログインプロバイダーは設定されていません。",
 		oauthCallbackFailed: "ソーシャルログインを検証できませんでした。もう一度お試しください。",
 		oauthExchangeFailed: "プロバイダーでのログインを完了できませんでした。",
-		oauthAccountConflict: "このメールアドレスのアカウントはすでに存在します。メールアドレスとパスワードでログインしてください。",
+		oauthAccountConflict:
+			"このメールアドレスのアカウントはすでに存在します。メールアドレスとパスワードでログインしてください。",
 		oauthAccountFailed: "現在ソーシャルアカウントを連携できません。",
 	},
 	register: {
@@ -407,15 +390,13 @@ export const jaMessages: MessageDictionary = {
 		haveAccount: "すでにアカウントをお持ちですか？",
 		login: "ログイン",
 		unableToCreate: "現在アカウントを作成できません。",
-		accountCreatedLoginFailed:
-			"アカウントは作成されましたが、自動ログインに失敗しました。",
+		accountCreatedLoginFailed: "アカウントは作成されましたが、自動ログインに失敗しました。",
 		unableToCreateShort: "アカウントを作成できませんでした。",
 	},
 	profile: {
 		overview: "プロフィール概要",
 		yourProfile: "あなたのプロフィール",
-		description:
-			"アカウント情報、活動状況、連携済みのログイン方法をまとめて確認できます。",
+		description: "アカウント情報、活動状況、連携済みのログイン方法をまとめて確認できます。",
 		loadingTitle: "ページを読み込み中",
 		unavailable: "プロフィールを利用できません",
 		goToLogin: "ログインへ移動",
@@ -461,10 +442,8 @@ export const jaMessages: MessageDictionary = {
 		description: "説明",
 		changePassword: "パスワードを変更",
 		createPassword: "パスワードを作成",
-		changePasswordDescription:
-			"ソーシャルログインを維持したまま、パスワードを更新します。",
-		createPasswordDescription:
-			"メールでもログインできるようにパスワードを追加します。",
+		changePasswordDescription: "ソーシャルログインを維持したまま、パスワードを更新します。",
+		createPasswordDescription: "メールでもログインできるようにパスワードを追加します。",
 		optional: "任意",
 		currentPassword: "現在のパスワード",
 		newPassword: "新しいパスワード",
@@ -480,10 +459,8 @@ export const jaMessages: MessageDictionary = {
 		maxChars: (max: number) => `最大 ${max} 文字です。`,
 		handleRequired: "ハンドルは必須です。",
 		handleLettersNumbersOnly: "英字と数字のみを使用してください。",
-		handleMin: (min: number) =>
-			`ハンドルは ${min} 文字以上である必要があります。`,
-		handleMax: (max: number) =>
-			`ハンドルは ${max} 文字以下である必要があります。`,
+		handleMin: (min: number) => `ハンドルは ${min} 文字以上である必要があります。`,
+		handleMax: (max: number) => `ハンドルは ${max} 文字以下である必要があります。`,
 		uploadRequired: "JPG、PNG、WEBP 画像をアップロードしてください。",
 		uploadAllowed: "使用できる画像形式は JPG、PNG、WEBP のみです。",
 		uploadMaxSize: "画像の最大サイズは 2MB です。",
@@ -495,16 +472,14 @@ export const jaMessages: MessageDictionary = {
 	newPost: {
 		createPageEyebrow: "新規投稿",
 		createPageTitle: "投稿を作成",
-		createPageDescription:
-			"投稿を書き、メディアを追加し、この画面から保存します。",
+		createPageDescription: "投稿を書き、メディアを追加し、この画面から保存します。",
 		accessRequiredTitle: "著者権限が必要です",
 		accessRequiredDescription: "このページは寄稿者アカウントのみ利用できます。",
 		editPageEyebrow: "投稿を編集",
 		editPageTitle: "投稿を編集",
 		editPageDescription: "投稿の本文、メタデータ、メディアを更新します。",
 		editAccessDeniedTitle: "アクセス拒否",
-		editAccessDeniedDescription:
-			"この投稿を編集できるのは著者またはサイト管理者のみです。",
+		editAccessDeniedDescription: "この投稿を編集できるのは著者またはサイト管理者のみです。",
 		role: "役割",
 		author: "著者",
 		defaultAuthor: "著者",
@@ -517,8 +492,7 @@ export const jaMessages: MessageDictionary = {
 		editorEyebrowEdit: "投稿を編集",
 		editorTitleCreate: "投稿を書く",
 		editorTitleEdit: "投稿を更新する",
-		editorDescription:
-			"エディターで本文を書き、プレビューし、そのまま保存できます。",
+		editorDescription: "エディターで本文を書き、プレビューし、そのまま保存できます。",
 		storySetupEyebrow: "投稿設定",
 		storySetupTitle: "まず基本情報を入力",
 		title: "タイトル",
@@ -569,8 +543,7 @@ export const jaMessages: MessageDictionary = {
 		statusDraftLabel: "下書きを保存",
 		statusDraftDescription: "今は非公開のままにします。",
 		statusPendingReviewLabel: "レビューに送る",
-		statusPendingReviewDescription:
-			"投稿をレビュー可能な状態としてマークします。",
+		statusPendingReviewDescription: "投稿をレビュー可能な状態としてマークします。",
 		statusPublishedLabel: "今すぐ公開",
 		statusPublishedDescription: "投稿をサイト上で公開します。",
 		saving: "保存中...",
@@ -586,8 +559,7 @@ export const jaMessages: MessageDictionary = {
 		tagSlotsLeft: (count: number) => `残り ${count} 枠です。`,
 		editorControlsEyebrow: "エディター操作",
 		editorControlsTitle: "Markdown ツール",
-		editorControlsDescription:
-			"ツールバーを使って書式設定や画像挿入ができます。",
+		editorControlsDescription: "ツールバーを使って書式設定や画像挿入ができます。",
 		modeWrite: "執筆",
 		modeWriteDescription: "Markdown を編集する。",
 		modePreview: "プレビュー",
@@ -632,17 +604,14 @@ export const jaMessages: MessageDictionary = {
 		translationOriginalLanguage: "元の投稿言語",
 		translationNoLocales: "対応言語はすべてすでにカバーされています。",
 		translationLanguage: "翻訳先の言語",
-		translationLanguageHelp:
-			"どのサイト言語でこの翻訳を使うかを選んでください。",
+		translationLanguageHelp: "どのサイト言語でこの翻訳を使うかを選んでください。",
 		translationExisting: "保存済みの翻訳",
 		translationNoneYet: "保存済みの翻訳はまだありません。",
 		translationStatusExisting: "保存済み翻訳を編集中",
 		translationStatusNew: "新しい翻訳を作成中",
 		translationCopyFromOriginal: "原文をコピー",
-		translationCopiedFromOriginal:
-			"元の投稿内容を翻訳エディターにコピーしました。",
-		translationBodyDescription:
-			"この言語向けの翻訳 markdown を入力してください。",
+		translationCopiedFromOriginal: "元の投稿内容を翻訳エディターにコピーしました。",
+		translationBodyDescription: "この言語向けの翻訳 markdown を入力してください。",
 		translationSave: "翻訳を保存",
 		translationBackToPost: "投稿に戻る",
 		translationSaving: "翻訳を保存中...",
@@ -655,16 +624,12 @@ export const jaMessages: MessageDictionary = {
 	postValidation: {
 		localeRequired: "投稿言語は必須です。",
 		imageRequired: "画像は必須です。",
-		imageInvalid:
-			"画像はアップロード済みファイルパスまたは有効な URL である必要があります。",
+		imageInvalid: "画像はアップロード済みファイルパスまたは有効な URL である必要があります。",
 		tagEmpty: "タグを空にはできません。",
-		tagMaxLength: (max: number) =>
-			`タグは ${max} 文字以下である必要があります。`,
+		tagMaxLength: (max: number) => `タグは ${max} 文字以下である必要があります。`,
 		titleMin: "タイトルは 3 文字以上必要です。",
-		titleMax: (max: number) =>
-			`タイトルは ${max} 文字以下である必要があります。`,
-		slugMax: (max: number) =>
-			`スラッグは ${max} 文字以下である必要があります。`,
+		titleMax: (max: number) => `タイトルは ${max} 文字以下である必要があります。`,
+		slugMax: (max: number) => `スラッグは ${max} 文字以下である必要があります。`,
 		slugInvalid: "スラッグに使えるのは小文字、数字、ハイフンのみです。",
 		contentMin: "本文は 30 文字以上必要です。",
 		contentMax: (max: number) => `本文は ${max} 文字以下である必要があります。`,
@@ -674,8 +639,7 @@ export const jaMessages: MessageDictionary = {
 		tagsRequired: "少なくとも 1 つのタグが必要です。",
 		tagsMaxItems: (max: number) => `タグは最大 ${max} 個までです。`,
 		tagsUnique: "タグは重複できません。",
-		descriptionMax: (max: number) =>
-			`説明は ${max} 文字以下である必要があります。`,
+		descriptionMax: (max: number) => `説明は ${max} 文字以下である必要があります。`,
 	},
 	post: {
 		relatedReading: "関連する読み物",
@@ -684,18 +648,13 @@ export const jaMessages: MessageDictionary = {
 		statusPendingReview: "レビュー待ち",
 		statusDraft: "下書き",
 		translatedToCurrentLanguage: "現在の言語向けに翻訳済み",
-		translationFromLanguage: (language: string) =>
-			`元は ${language} で書かれました`,
+		translationFromLanguage: (language: string) => `元は ${language} で書かれました`,
 		writtenBy: "著者",
 		editPost: "投稿を編集",
 		edit: "編集",
 		authorProfile: "著者プロフィール",
 		moreIn: (tag: string) => `${tag} の続きを読む`,
-		authorDescription: (
-			name: string,
-			mainTag: string,
-			relatedTopics: string[],
-		) =>
+		authorDescription: (name: string, mainTag: string, relatedTopics: string[]) =>
 			relatedTopics.length > 0
 				? `${name} は主に ${mainTag} について書き、${relatedTopics.join(" と ")} にも触れています。`
 				: `${name} は主に ${mainTag} について書いています。`,
@@ -721,8 +680,7 @@ export const jaMessages: MessageDictionary = {
 		submitting: "送信中...",
 		reportValidation: "必須項目をすべて入力してください。",
 		galleryLabel: "ギャラリー",
-		galleryImageCounter: (current: number, total: number) =>
-			`画像 ${current} / ${total}`,
+		galleryImageCounter: (current: number, total: number) => `画像 ${current} / ${total}`,
 		galleryOpenImage: "ギャラリーで画像を開く",
 		galleryZoomIn: "拡大",
 		galleryZoomOut: "縮小",
@@ -733,8 +691,7 @@ export const jaMessages: MessageDictionary = {
 	authValidation: {
 		emailRequired: "メールアドレスは必須です。",
 		emailInvalid: "有効なメールアドレスを入力してください。",
-		passwordTooLong: (max: number) =>
-			`パスワードは ${max} 文字以下である必要があります。`,
+		passwordTooLong: (max: number) => `パスワードは ${max} 文字以下である必要があります。`,
 		passwordRequired: "パスワードは必須です。",
 		passwordTooShort: "パスワードは8文字以上必要です。",
 		nameTooShort: "名前は2文字以上必要です。",

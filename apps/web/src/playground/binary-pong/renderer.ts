@@ -1,9 +1,4 @@
-import {
-	type Ball,
-	type BinaryPongWorld,
-	GRID_SIZE,
-	type PowerOrb,
-} from "./engine";
+import { type Ball, type BinaryPongWorld, GRID_SIZE, type PowerOrb } from "./engine";
 import type { BinaryTheme, RGB } from "./themes";
 
 function mixRgb(a: RGB, b: RGB, t: number): string {
@@ -27,10 +22,7 @@ function drawPowerOrb(
 	const cx = orb.x * cellPx;
 	const cy = orb.y * cellPx;
 	const fadeIn = Math.min(1, orb.age * 4);
-	const fadeOut =
-		orb.age > orb.maxAge - 1.5
-			? Math.max(0, (orb.maxAge - orb.age) / 1.5)
-			: 1;
+	const fadeOut = orb.age > orb.maxAge - 1.5 ? Math.max(0, (orb.maxAge - orb.age) / 1.5) : 1;
 	const alpha = fadeIn * fadeOut;
 	if (alpha <= 0.02) return;
 
@@ -158,8 +150,7 @@ function drawBall(
 	ctx.fill();
 
 	// Subtle contrasting outer rim so ball never blends if momentarily near enemy seam
-	ctx.strokeStyle =
-		ball.team === 0 ? "rgba(255,255,255,0.22)" : "rgba(0,0,0,0.22)";
+	ctx.strokeStyle = ball.team === 0 ? "rgba(255,255,255,0.22)" : "rgba(0,0,0,0.22)";
 	ctx.lineWidth = Math.max(1, cellPx * 0.055);
 	ctx.stroke();
 
@@ -207,18 +198,14 @@ export function renderBinaryPong(
 			const team = world.cells[idx] as 0 | 1;
 			const progress = world.flipProgress[idx];
 			const checker = ((r + c) & 1) === 1;
-			const targetRgb = checker
-				? theme.teams[team].tileAltRgb
-				: theme.teams[team].tileRgb;
+			const targetRgb = checker ? theme.teams[team].tileAltRgb : theme.teams[team].tileRgb;
 
 			if (progress >= 0.999) {
 				ctx.fillStyle = `rgb(${targetRgb.r},${targetRgb.g},${targetRgb.b})`;
 				ctx.fillRect(x0, y0, w, h);
 			} else {
 				const prev = world.prevTeam[idx] as 0 | 1;
-				const prevRgb = checker
-					? theme.teams[prev].tileAltRgb
-					: theme.teams[prev].tileRgb;
+				const prevRgb = checker ? theme.teams[prev].tileAltRgb : theme.teams[prev].tileRgb;
 				// Smooth cubic ease-out
 				const ease = 1 - Math.pow(1 - progress, 3);
 				ctx.fillStyle = mixRgb(prevRgb, targetRgb, ease);
@@ -258,9 +245,7 @@ export function renderBinaryPong(
 	// 3. Impact & power shockwaves
 	for (const w of world.waves) {
 		const alpha = Math.max(0, w.life / w.maxLife);
-		const colorRgb = w.isAccent
-			? theme.accentRgb
-			: theme.teams[w.team].ballRgb;
+		const colorRgb = w.isAccent ? theme.accentRgb : theme.teams[w.team].ballRgb;
 		ctx.strokeStyle = rgba(colorRgb, alpha * (w.isAccent ? 0.65 : 0.3));
 		ctx.lineWidth = Math.max(1.2, cellPx * (w.isAccent ? 0.1 : 0.065));
 		ctx.beginPath();
@@ -275,9 +260,7 @@ export function renderBinaryPong(
 
 	// 5. Balls & comet trails (faded gently once victory settles)
 	const ballAlpha =
-		world.phase === "victory"
-			? Math.max(0.25, Math.min(1, world.phaseTimer / 1.4))
-			: 1;
+		world.phase === "victory" ? Math.max(0.25, Math.min(1, world.phaseTimer / 1.4)) : 1;
 	ctx.save();
 	ctx.globalAlpha = ballAlpha;
 	for (const ball of world.balls) {

@@ -36,13 +36,9 @@ function MetaCard({
 }) {
 	return (
 		<div className="min-w-0 rounded-2xl border border-zinc-800/90 bg-lessDarkBg/90 px-4 py-4">
-			<p className="text-xs uppercase tracking-[0.18em] text-zinc-500">
-				{label}
-			</p>
+			<p className="text-xs uppercase tracking-[0.18em] text-zinc-500">{label}</p>
 			{value ? (
-				<p className="mt-2 break-words text-sm font-semibold text-zinc-100">
-					{value}
-				</p>
+				<p className="mt-2 break-words text-sm font-semibold text-zinc-100">{value}</p>
 			) : (
 				children
 			)}
@@ -84,9 +80,7 @@ export default function Profile({
 	const [error, setError] = useState<string | null>(() =>
 		initialUser ? null : resolveStatusError(initialStatus, messages),
 	);
-	const [statusCode, setStatusCode] = useState<number | undefined>(
-		initialStatus,
-	);
+	const [statusCode, setStatusCode] = useState<number | undefined>(initialStatus);
 	const { replace } = useLocaleNavigation();
 	const showDraftPosts = Boolean(user?.isCurrentUser);
 
@@ -153,13 +147,10 @@ export default function Profile({
 	}, [initialStatus, initialUser, locale, messages, profileId]);
 
 	async function handleSaveProfile(updated: ProfileUpdatePayload) {
-		const result = await apiFetchJson<ProfileUser>(
-			`/api/user?lang=${encodeURIComponent(locale)}`,
-			{
-				method: "PATCH",
-				body: JSON.stringify(updated),
-			},
-		);
+		const result = await apiFetchJson<ProfileUser>(`/api/user?lang=${encodeURIComponent(locale)}`, {
+			method: "PATCH",
+			body: JSON.stringify(updated),
+		});
 
 		if (!result.ok || !result.data) {
 			throw new Error(result.error || messages.profile.saveError);
@@ -204,28 +195,19 @@ export default function Profile({
 						<div className="grid grid-cols-1 gap-6">
 							<Header
 								user={user}
-								onEdit={
-									user.isCurrentUser ? () => setIsEditOpen(true) : undefined
-								}
+								onEdit={user.isCurrentUser ? () => setIsEditOpen(true) : undefined}
 							/>
 
 							{user.isCurrentUser ? (
 								<div className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-									<MetaCard
-										label={messages.profile.handle}
-										value={`@${user.slug}`}
-									/>
+									<MetaCard label={messages.profile.handle} value={`@${user.slug}`} />
 									<MetaCard
 										label={messages.profile.email}
 										value={user.email || messages.profile.notSet}
 									/>
 									<MetaCard
 										label={messages.profile.passwordLogin}
-										value={
-											user.hasPassword
-												? messages.profile.configured
-												: messages.profile.notSet
-										}
+										value={user.hasPassword ? messages.profile.configured : messages.profile.notSet}
 									/>
 									<MetaCard label={messages.profile.connectedAccounts}>
 										<div className="mt-2 flex flex-wrap gap-2">

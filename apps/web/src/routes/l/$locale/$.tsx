@@ -1,10 +1,6 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { sanitizeReturnTo } from "@/lib/auth-client";
-import {
-	DEFAULT_LOCALE,
-	resolveLocale,
-	withLocaleQuery,
-} from "@/lib/i18n-shared";
+import { DEFAULT_LOCALE, resolveLocale, withLocaleQuery } from "@/lib/i18n-shared";
 
 export const Route = createFileRoute("/l/$locale/$")({
 	beforeLoad: ({ params }) => {

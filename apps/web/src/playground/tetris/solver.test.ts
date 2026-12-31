@@ -106,9 +106,7 @@ describe("Tetris bitboard engine, BFS pathfinder & Cold-Clear beam solver", () =
 			expect(collidesBitboard(bit, id, rot, x, y)).toBe(exactCol);
 
 			if (!exactCol) {
-				const exactPlaced = clearCompletedLines(
-					placePiece(board, { key, rotation: rot, x, y }),
-				);
+				const exactPlaced = clearCompletedLines(placePiece(board, { key, rotation: rot, x, y }));
 				const bitRes = placeAndClearBitboard(bit, id, rot, x, y, scratch);
 				expect(bitRes.cleared).toBe(exactPlaced.cleared);
 				expect(Array.from(scratch)).toEqual(Array.from(packBoard(exactPlaced.board)));
@@ -134,22 +132,11 @@ describe("Tetris bitboard engine, BFS pathfinder & Cold-Clear beam solver", () =
 			),
 		).toBe(true);
 
-		const path = findActionPath(
-			bit,
-			PIECE_TO_ID.I,
-			spawnXFor("I"),
-			-2,
-			0,
-			target,
-		);
+		const path = findActionPath(bit, PIECE_TO_ID.I, spawnXFor("I"), -2, 0, target);
 		expect(path).not.toBeNull();
 		expect(path).toContain("D");
 
-		const landed = replayMoves(
-			board,
-			{ key: "I", rotation: 0, x: spawnXFor("I"), y: -2 },
-			path!,
-		);
+		const landed = replayMoves(board, { key: "I", rotation: 0, x: spawnXFor("I"), y: -2 }, path!);
 		expect(landed.x).toBe(target.x);
 		expect(landed.y).toBe(target.y);
 		expect(landed.rotation).toBe(target.rotation);

@@ -12,10 +12,7 @@ export function clampReadingProgress(value: number) {
 export function shouldPersistReadingProgress(value: number) {
 	const progress = clampReadingProgress(value);
 
-	return (
-		progress > MIN_READING_PROGRESS_TO_SAVE &&
-		progress < MAX_READING_PROGRESS_TO_SAVE
-	);
+	return progress > MIN_READING_PROGRESS_TO_SAVE && progress < MAX_READING_PROGRESS_TO_SAVE;
 }
 
 export function shouldClearReadingProgress(value: number) {

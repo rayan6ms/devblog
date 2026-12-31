@@ -34,12 +34,7 @@ function makeRng(seed: number): () => number {
 	};
 }
 
-function simulateGame(
-	cols: number,
-	rows: number,
-	totalMines: number,
-	seed: number,
-): boolean {
+function simulateGame(cols: number, rows: number, totalMines: number, seed: number): boolean {
 	const rng = makeRng(seed);
 	const neighbors = makeNeighbors(cols, rows);
 	const n = cols * rows;

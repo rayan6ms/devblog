@@ -27,9 +27,7 @@ export async function apiFetchJson<T>(
 }> {
 	const { cookieHeader, baseUrl, headers: initHeaders, ...fetchInit } = init ?? {};
 	const base =
-		typeof window === "undefined"
-			? (baseUrl ?? getServerApiBaseUrl()).replace(/\/$/, "")
-			: "";
+		typeof window === "undefined" ? (baseUrl ?? getServerApiBaseUrl()).replace(/\/$/, "") : "";
 	const headers = new Headers(initHeaders);
 	if (cookieHeader) {
 		headers.set("cookie", cookieHeader);

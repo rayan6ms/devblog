@@ -1,9 +1,4 @@
-export type ThemeId =
-	| "devblog"
-	| "paper"
-	| "matcha"
-	| "nordic"
-	| "terracotta";
+export type ThemeId = "devblog" | "paper" | "matcha" | "nordic" | "terracotta";
 
 export interface RGB {
 	r: number;

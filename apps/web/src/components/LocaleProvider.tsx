@@ -1,10 +1,4 @@
-import {
-	createContext,
-	type ReactNode,
-	useContext,
-	useEffect,
-	useMemo,
-} from "react";
+import { createContext, type ReactNode, useContext, useEffect, useMemo } from "react";
 import {
 	LOCALE_QUERY_PARAM,
 	type Locale,
@@ -50,9 +44,7 @@ export default function LocaleProvider({
 		[locale, messages],
 	);
 
-	return (
-		<LocaleContext.Provider value={value}>{children}</LocaleContext.Provider>
-	);
+	return <LocaleContext.Provider value={value}>{children}</LocaleContext.Provider>;
 }
 
 export function useI18n() {

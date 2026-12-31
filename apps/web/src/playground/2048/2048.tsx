@@ -1,10 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import {
-	FaArrowRotateRight,
-	FaGaugeHigh,
-	FaRobot,
-	FaRotateLeft,
-} from "react-icons/fa6";
+import { FaArrowRotateRight, FaGaugeHigh, FaRobot, FaRotateLeft } from "react-icons/fa6";
 import { loadPhaserModule } from "../gameLoader";
 import {
 	bindPhaserResize,
@@ -119,8 +114,7 @@ type PrefetchedMove = {
 
 const MAX_RENDER_TILES = 20;
 const STORAGE_KEY = "phaser-2048-best";
-const FONT_STACK =
-	'"IBM Plex Sans Variable", "IBM Plex Sans", system-ui, sans-serif';
+const FONT_STACK = '"IBM Plex Sans Variable", "IBM Plex Sans", system-ui, sans-serif';
 const EMPTY_UI_STATE: UiState = {
 	score: 0,
 	best: 0,
@@ -175,10 +169,7 @@ const SPEED_SETTINGS: Record<
 	},
 };
 
-const TILE_COLORS: Record<
-	number,
-	{ fill: number; stroke: number; text: string }
-> = {
+const TILE_COLORS: Record<number, { fill: number; stroke: number; text: string }> = {
 	2: { fill: 0x2b303b, stroke: 0x3f4656, text: "#ede7da" },
 	4: { fill: 0x353b4a, stroke: 0x525b70, text: "#ede7da" },
 	8: { fill: 0x7c3a1d, stroke: 0xc26133, text: "#fff7ed" },
@@ -254,11 +245,7 @@ function easeOutBack(value: number): number {
 	return 1 + c3 * (value - 1) ** 3 + c1 * (value - 1) ** 2;
 }
 
-function mount2048(
-	host: HTMLDivElement,
-	PhaserLib: PhaserModule,
-	bridge: Bridge,
-) {
+function mount2048(host: HTMLDivElement, PhaserLib: PhaserModule, bridge: Bridge) {
 	let game: PhaserGame | null = null;
 	let resizeHandle: PhaserResizeHandle | null = null;
 	let graphics: PhaserGraphics | null = null;
@@ -296,9 +283,7 @@ function mount2048(
 	const syncUi = () => {
 		const displayGrid = state.animation?.boardAfterSpawn ?? state.grid;
 		const bannerActive =
-			!state.over &&
-			state.bannerText.length > 0 &&
-			state.bannerUntil > performance.now();
+			!state.over && state.bannerText.length > 0 && state.bannerUntil > performance.now();
 		lastBannerVisible = bannerActive;
 		bridge.onUiState({
 			score: state.score,
@@ -319,8 +304,7 @@ function mount2048(
 		solverClient.cancelPending();
 	};
 
-	const getAutoTargetGrid = (): Grid =>
-		state.animation?.boardAfterSpawn ?? state.grid;
+	const getAutoTargetGrid = (): Grid => state.animation?.boardAfterSpawn ?? state.grid;
 
 	const scheduleAutoPrefetch = () => {
 		if (destroyed || !state.autoplay || state.over) return;
@@ -573,13 +557,7 @@ function mount2048(
 			const strokeW = Math.max(1.5, Math.min(3, payload.size * 0.025));
 			view.background.clear();
 			view.background.fillStyle(colors.fill, 1);
-			view.background.fillRoundedRect(
-				-half,
-				-half,
-				payload.size,
-				payload.size,
-				radius,
-			);
+			view.background.fillRoundedRect(-half, -half, payload.size, payload.size, radius);
 			view.background.lineStyle(strokeW, colors.stroke, 0.95);
 			view.background.strokeRoundedRect(
 				-half + strokeW * 0.5,
@@ -596,10 +574,7 @@ function mount2048(
 		view.label.setFontSize(`${fontSize}px`);
 		view.label.setColor(colors.text);
 		// Position container at tile center so spawn/merge scale pops symmetrically
-		view.container.setPosition(
-			payload.x + payload.size / 2,
-			payload.y + payload.size / 2,
-		);
+		view.container.setPosition(payload.x + payload.size / 2, payload.y + payload.size / 2);
 		view.container.setScale(payload.scale);
 		view.container.setAlpha(payload.alpha);
 		view.container.setVisible(true);
@@ -611,30 +586,15 @@ function mount2048(
 		const width = sceneRef.scale.width;
 		const height = sceneRef.scale.height;
 		const dpr = getCanvasDpr();
-		const outerPad = Math.max(
-			Math.round(14 * dpr),
-			Math.floor(Math.min(width, height) * 0.045),
-		);
-		const maxBoardSize = Math.max(
-			140,
-			Math.min(width - outerPad * 2, height - outerPad * 2),
-		);
+		const outerPad = Math.max(Math.round(14 * dpr), Math.floor(Math.min(width, height) * 0.045));
+		const maxBoardSize = Math.max(140, Math.min(width - outerPad * 2, height - outerPad * 2));
 		const gap = Math.max(Math.round(8 * dpr), Math.floor(maxBoardSize * 0.026));
-		const tileSize = Math.max(
-			16,
-			Math.floor((maxBoardSize - gap * (BOARD_SIZE + 1)) / BOARD_SIZE),
-		);
+		const tileSize = Math.max(16, Math.floor((maxBoardSize - gap * (BOARD_SIZE + 1)) / BOARD_SIZE));
 		const actualBoardSize = tileSize * BOARD_SIZE + gap * (BOARD_SIZE + 1);
 		const boardX = Math.floor((width - actualBoardSize) / 2);
 		const boardY = Math.floor((height - actualBoardSize) / 2);
-		const boardRadius = Math.max(
-			Math.round(14 * dpr),
-			Math.floor(tileSize * 0.18),
-		);
-		const tileRadius = Math.max(
-			Math.round(8 * dpr),
-			Math.floor(tileSize * 0.14),
-		);
+		const boardRadius = Math.max(Math.round(14 * dpr), Math.floor(tileSize * 0.18));
+		const tileRadius = Math.max(Math.round(8 * dpr), Math.floor(tileSize * 0.14));
 		const strokeW = Math.max(1.5, Math.round(1.5 * dpr));
 
 		graphics.clear();
@@ -642,21 +602,9 @@ function mount2048(
 		graphics.fillRect(0, 0, width, height);
 
 		graphics.fillStyle(0x1b1e23, 1);
-		graphics.fillRoundedRect(
-			boardX,
-			boardY,
-			actualBoardSize,
-			actualBoardSize,
-			boardRadius,
-		);
+		graphics.fillRoundedRect(boardX, boardY, actualBoardSize, actualBoardSize, boardRadius);
 		graphics.lineStyle(strokeW, 0x2e323a, 1);
-		graphics.strokeRoundedRect(
-			boardX,
-			boardY,
-			actualBoardSize,
-			actualBoardSize,
-			boardRadius,
-		);
+		graphics.strokeRoundedRect(boardX, boardY, actualBoardSize, actualBoardSize, boardRadius);
 
 		for (let row = 0; row < BOARD_SIZE; row += 1) {
 			for (let col = 0; col < BOARD_SIZE; col += 1) {
@@ -746,16 +694,10 @@ function mount2048(
 	const handleKeyDown = (event: KeyboardEvent) => {
 		const target = event.target;
 		if (target instanceof HTMLElement) {
-			if (
-				target.isContentEditable ||
-				target.closest("input, textarea, select")
-			) {
+			if (target.isContentEditable || target.closest("input, textarea, select")) {
 				return;
 			}
-			if (
-				(event.code === "Space" || event.code === "Enter") &&
-				target.closest("button, a")
-			) {
+			if ((event.code === "Space" || event.code === "Enter") && target.closest("button, a")) {
 				return;
 			}
 		}
@@ -829,10 +771,7 @@ function mount2048(
 		for (let row = 0; row < BOARD_SIZE; row += 1) {
 			for (let col = 0; col < BOARD_SIZE; col += 1) {
 				if (state.mergePulse[row][col] > 0) {
-					state.mergePulse[row][col] = Math.max(
-						0,
-						state.mergePulse[row][col] - 0.1,
-					);
+					state.mergePulse[row][col] = Math.max(0, state.mergePulse[row][col] - 0.1);
 				}
 			}
 		}
@@ -899,9 +838,7 @@ function mount2048(
 			graphics = this.add.graphics();
 			graphics.setDepth(0);
 
-			tileViews = Array.from({ length: MAX_RENDER_TILES }, () =>
-				createTileView(this),
-			);
+			tileViews = Array.from({ length: MAX_RENDER_TILES }, () => createTileView(this));
 
 			this.scale.on("resize", () => {
 				renderScene();
@@ -1050,33 +987,25 @@ export default function Game2048({ className = "" }: { className?: string }) {
 					{/* Stats row */}
 					<div className="grid grid-cols-4 gap-1.5 @[720px]:flex @[720px]:items-center @[720px]:gap-5">
 						<div className="flex flex-col items-center rounded-[10px] border border-zinc-800/80 bg-darkBg/70 px-2 py-1.5 @[720px]:flex-row @[720px]:gap-1.5 @[720px]:border-0 @[720px]:bg-transparent @[720px]:p-0">
-							<span className="text-[11px] text-zinc-400 @[720px]:text-xs">
-								Score
-							</span>
+							<span className="text-[11px] text-zinc-400 @[720px]:text-xs">Score</span>
 							<strong className="font-mono text-xs font-semibold tabular-nums text-wheat">
 								{uiState.score}
 							</strong>
 						</div>
 						<div className="flex flex-col items-center rounded-[10px] border border-zinc-800/80 bg-darkBg/70 px-2 py-1.5 @[720px]:flex-row @[720px]:gap-1.5 @[720px]:border-0 @[720px]:bg-transparent @[720px]:p-0">
-							<span className="text-[11px] text-zinc-400 @[720px]:text-xs">
-								Best
-							</span>
+							<span className="text-[11px] text-zinc-400 @[720px]:text-xs">Best</span>
 							<strong className="font-mono text-xs font-semibold tabular-nums text-wheat">
 								{uiState.best}
 							</strong>
 						</div>
 						<div className="flex flex-col items-center rounded-[10px] border border-zinc-800/80 bg-darkBg/70 px-2 py-1.5 @[720px]:flex-row @[720px]:gap-1.5 @[720px]:border-0 @[720px]:bg-transparent @[720px]:p-0">
-							<span className="text-[11px] text-zinc-400 @[720px]:text-xs">
-								Moves
-							</span>
+							<span className="text-[11px] text-zinc-400 @[720px]:text-xs">Moves</span>
 							<strong className="font-mono text-xs font-semibold tabular-nums text-wheat">
 								{uiState.moves}
 							</strong>
 						</div>
 						<div className="flex flex-col items-center rounded-[10px] border border-zinc-800/80 bg-darkBg/70 px-2 py-1.5 @[720px]:flex-row @[720px]:gap-1.5 @[720px]:border-0 @[720px]:bg-transparent @[720px]:p-0">
-							<span className="text-[11px] text-zinc-400 @[720px]:text-xs">
-								Max
-							</span>
+							<span className="text-[11px] text-zinc-400 @[720px]:text-xs">Max</span>
 							<strong className="font-mono text-xs font-semibold tabular-nums text-[#c8c0ff]">
 								{uiState.maxTile || 2}
 							</strong>
@@ -1112,10 +1041,7 @@ export default function Game2048({ className = "" }: { className?: string }) {
 							title="Cycle speed"
 							className={btnBase}
 						>
-							<FaGaugeHigh
-								className="h-3.5 w-3.5 shrink-0 text-zinc-400"
-								aria-hidden="true"
-							/>
+							<FaGaugeHigh className="h-3.5 w-3.5 shrink-0 text-zinc-400" aria-hidden="true" />
 							<span>{uiState.speed}</span>
 						</button>
 
@@ -1140,10 +1066,7 @@ export default function Game2048({ className = "" }: { className?: string }) {
 							}}
 							className={btnBase}
 						>
-							<FaArrowRotateRight
-								className="h-3 w-3 shrink-0"
-								aria-hidden="true"
-							/>
+							<FaArrowRotateRight className="h-3 w-3 shrink-0" aria-hidden="true" />
 							<span>New</span>
 						</button>
 					</div>
@@ -1192,10 +1115,7 @@ export default function Game2048({ className = "" }: { className?: string }) {
 									onClick={() => controlsRef.current?.newGame()}
 									className={`inline-flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-[10px] bg-purpleContrast px-4 text-sm font-semibold text-white transition-colors hover:bg-purpleContrast/90 active:scale-[0.99] ${focusRing}`}
 								>
-									<FaArrowRotateRight
-										className="h-3.5 w-3.5"
-										aria-hidden="true"
-									/>
+									<FaArrowRotateRight className="h-3.5 w-3.5" aria-hidden="true" />
 									<span>Play Again</span>
 								</button>
 								{uiState.canUndo ? (
@@ -1204,10 +1124,7 @@ export default function Game2048({ className = "" }: { className?: string }) {
 										onClick={() => controlsRef.current?.undo()}
 										className={`inline-flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-[10px] border border-zinc-700 bg-darkBg/80 px-4 text-sm font-medium text-wheat transition-colors hover:border-zinc-500 hover:bg-greyBg ${focusRing}`}
 									>
-										<FaRotateLeft
-											className="h-3.5 w-3.5"
-											aria-hidden="true"
-										/>
+										<FaRotateLeft className="h-3.5 w-3.5" aria-hidden="true" />
 										<span>Undo Last Move</span>
 									</button>
 								) : null}

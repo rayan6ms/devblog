@@ -72,15 +72,10 @@ function RankedPostRow({
 					</h3>
 				</LocalizedLink>
 
-				<p className="mt-1.5 line-clamp-2 text-sm leading-6 text-zinc-400">
-					{post.description}
-				</p>
+				<p className="mt-1.5 line-clamp-2 text-sm leading-6 text-zinc-400">{post.description}</p>
 
 				<div className="mt-2.5 flex flex-wrap items-center gap-2 text-xs text-zinc-500">
-					<LocalizedLink
-						href={getAuthorHref(post)}
-						className="transition-colors hover:text-wheat"
-					>
+					<LocalizedLink href={getAuthorHref(post)} className="transition-colors hover:text-wheat">
 						{post.author}
 					</LocalizedLink>
 					<span className="h-1 w-1 rounded-full bg-zinc-700" />

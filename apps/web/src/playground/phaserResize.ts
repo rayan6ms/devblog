@@ -33,9 +33,7 @@ export function measureHostMetrics(
 	const rawW = host.clientWidth || rect.width || 1;
 	const rawH = host.clientHeight || rect.height || 1;
 	const cssWidth = Math.max(1, Math.floor(rawW));
-	const cssHeight = options?.square
-		? cssWidth
-		: Math.max(1, Math.floor(rawH));
+	const cssHeight = options?.square ? cssWidth : Math.max(1, Math.floor(rawH));
 	const dpr = getCanvasDpr(options?.maxDpr ?? 2);
 	return {
 		cssWidth,
@@ -99,10 +97,7 @@ export function bindPhaserResize(
 		lastCssW = metrics.cssWidth;
 		lastCssH = metrics.cssHeight;
 
-		if (
-			game.scale.width !== metrics.pixelWidth ||
-			game.scale.height !== metrics.pixelHeight
-		) {
+		if (game.scale.width !== metrics.pixelWidth || game.scale.height !== metrics.pixelHeight) {
 			game.scale.resize(metrics.pixelWidth, metrics.pixelHeight);
 		}
 		applyCanvasFillStyle(game.canvas);

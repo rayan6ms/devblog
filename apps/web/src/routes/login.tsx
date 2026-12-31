@@ -30,9 +30,7 @@ export const Route = createFileRoute("/login")({
 		};
 	},
 	loader: async ({ context }) => {
-		const existing = context.queryClient.getQueryData<AuthSessionState>(
-			AUTH_SESSION_QUERY_KEY,
-		);
+		const existing = context.queryClient.getQueryData<AuthSessionState>(AUTH_SESSION_QUERY_KEY);
 		if (!existing?.providersLoaded) {
 			if (typeof window === "undefined") {
 				const session = await getSessionServerFn({

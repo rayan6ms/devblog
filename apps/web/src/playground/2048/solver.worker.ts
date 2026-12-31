@@ -1,9 +1,5 @@
 import type { Grid } from "./engine";
-import {
-	createAutoplaySolver,
-	type SolveOptions,
-	type SolveResult,
-} from "./solver";
+import { createAutoplaySolver, type SolveOptions, type SolveResult } from "./solver";
 
 export type SolverWorkerRequest = {
 	id: number;

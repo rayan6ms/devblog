@@ -53,11 +53,7 @@ function clamp(v: number, min: number, max: number): number {
 	return Math.max(min, Math.min(max, v));
 }
 
-export function createSeeds(
-	width: number,
-	height: number,
-	count: number,
-): VoronoiSeed[] {
+export function createSeeds(width: number, height: number, count: number): VoronoiSeed[] {
 	const w = Math.max(100, width);
 	const h = Math.max(100, height);
 	const aspect = w / h;
@@ -70,16 +66,8 @@ export function createSeeds(
 	for (let i = 0; i < count; i++) {
 		const c = i % cols;
 		const r = Math.floor(i / cols);
-		const x = clamp(
-			(c + 0.18 + Math.random() * 0.64) * cellW,
-			12,
-			w - 12,
-		);
-		const y = clamp(
-			(r + 0.18 + Math.random() * 0.64) * cellH,
-			12,
-			h - 12,
-		);
+		const x = clamp((c + 0.18 + Math.random() * 0.64) * cellW, 12, w - 12);
+		const y = clamp((r + 0.18 + Math.random() * 0.64) * cellH, 12, h - 12);
 		const angle = Math.random() * Math.PI * 2;
 		const speed = 12 + Math.random() * 14;
 		seeds.push({
@@ -97,11 +85,7 @@ export function createSeeds(
 	return seeds;
 }
 
-export function createVoronoiWorld(
-	width: number,
-	height: number,
-	count: number,
-): VoronoiWorld {
+export function createVoronoiWorld(width: number, height: number, count: number): VoronoiWorld {
 	const w = Math.max(100, width);
 	const h = Math.max(100, height);
 	const seeds = createSeeds(w, h, count);
@@ -129,11 +113,7 @@ export function createVoronoiWorld(
 	return world;
 }
 
-export function resizeVoronoiWorld(
-	world: VoronoiWorld,
-	newWidth: number,
-	newHeight: number,
-): void {
+export function resizeVoronoiWorld(world: VoronoiWorld, newWidth: number, newHeight: number): void {
 	const w = Math.max(100, newWidth);
 	const h = Math.max(100, newHeight);
 	if (world.width > 0 && world.height > 0) {
@@ -150,11 +130,7 @@ export function resizeVoronoiWorld(
 }
 
 /** Tap/click ripple impulse: radiates smoothly outward through the crystal facets */
-export function triggerRipple(
-	world: VoronoiWorld,
-	x: number,
-	y: number,
-): void {
+export function triggerRipple(world: VoronoiWorld, x: number, y: number): void {
 	const maxDist = Math.hypot(world.width, world.height) * 0.42;
 	for (const s of world.seeds) {
 		const dx = s.x - x;
@@ -347,11 +323,7 @@ export function computeVoronoiCells(world: VoronoiWorld): void {
 	world.cells = cells;
 }
 
-export function stepVoronoiWorld(
-	world: VoronoiWorld,
-	dt: number,
-	paused: boolean,
-): void {
+export function stepVoronoiWorld(world: VoronoiWorld, dt: number, paused: boolean): void {
 	const clampedDt = Math.min(dt, 0.045);
 
 	// Smoothly drift studio light (or gently track pointer when hovering/touching)
@@ -384,10 +356,7 @@ export function stepVoronoiWorld(
 		const s = seeds[i];
 
 		// 1. Organic harmonic flow curl so cells glide gracefully like sunlit liquid crystal
-		const angle =
-			world.time * s.freq +
-			s.phase +
-			Math.sin(s.y * 0.008 + world.time * 0.25) * 1.2;
+		const angle = world.time * s.freq + s.phase + Math.sin(s.y * 0.008 + world.time * 0.25) * 1.2;
 		s.vx += Math.cos(angle) * 20 * clampedDt;
 		s.vy += Math.sin(angle) * 20 * clampedDt;
 

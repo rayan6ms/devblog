@@ -23,11 +23,7 @@ import {
 	deleteUploadedImageUrls,
 	validateImageFile,
 } from "@/lib/image-upload";
-import {
-	generatePostDescription,
-	slugifyPostValue,
-	stripMarkdown,
-} from "@/lib/post-shared";
+import { generatePostDescription, slugifyPostValue, stripMarkdown } from "@/lib/post-shared";
 import {
 	buildPostSchema,
 	MAX_POST_CONTENT,
@@ -73,31 +69,20 @@ export default function Form({
 }: FormProps) {
 	const { locale, messages } = useI18n();
 	const { push } = useLocaleNavigation();
-	const schema = useMemo(
-		() => buildPostSchema(messages.postValidation),
-		[messages],
-	);
+	const schema = useMemo(() => buildPostSchema(messages.postValidation), [messages]);
 	const [submitState, setSubmitState] = useState<SubmitState>({
 		tone: null,
 		message: "",
 	});
-	const [fieldErrors, setFieldErrors] = useState<
-		Partial<Record<PostFieldKey, string>>
-	>({});
+	const [fieldErrors, setFieldErrors] = useState<Partial<Record<PostFieldKey, string>>>({});
 	const [isSubmitting, setIsSubmitting] = useState(false);
 	const [isResolvingUploads, setIsResolvingUploads] = useState(false);
-	const [slugTouched, setSlugTouched] = useState(
-		Boolean(initialValues?.slug?.trim()),
-	);
-	const [pendingThumbnail, setPendingThumbnail] =
-		useState<PendingThumbnailImage | null>(null);
+	const [slugTouched, setSlugTouched] = useState(Boolean(initialValues?.slug?.trim()));
+	const [pendingThumbnail, setPendingThumbnail] = useState<PendingThumbnailImage | null>(null);
 	const unsavedThumbnailUrlRef = useRef<string | null>(null);
-	const previousPendingThumbnailRef = useRef<PendingThumbnailImage | null>(
-		null,
-	);
+	const previousPendingThumbnailRef = useRef<PendingThumbnailImage | null>(null);
 	const submitInFlightRef = useRef(false);
-	const [markdownToolbarPortal, setMarkdownToolbarPortal] =
-		useState<HTMLDivElement | null>(null);
+	const [markdownToolbarPortal, setMarkdownToolbarPortal] = useState<HTMLDivElement | null>(null);
 
 	const defaultValues = useMemo<PostFormData>(
 		() => ({
@@ -121,10 +106,7 @@ export default function Form({
 
 	const title = useStore(form.store, (s) => s.values.title || "");
 	const content = useStore(form.store, (s) => s.values.content || "");
-	const status = useStore(
-		form.store,
-		(s) => (s.values.status || "draft") as PostStatus,
-	);
+	const status = useStore(form.store, (s) => (s.values.status || "draft") as PostStatus);
 
 	const translateError = useCallback(
 		(message: string) => translatePostFieldError(message, messages),
@@ -148,15 +130,9 @@ export default function Form({
 		() => stripMarkdown(content).split(" ").filter(Boolean).length,
 		[content],
 	);
-	const readingTime = useMemo(
-		() => Math.max(1, Math.round(wordCount / 220)),
-		[wordCount],
-	);
+	const readingTime = useMemo(() => Math.max(1, Math.round(wordCount / 220)), [wordCount]);
 
-	const statusDetails: Record<
-		PostStatus,
-		{ label: string; description: string }
-	> = {
+	const statusDetails: Record<PostStatus, { label: string; description: string }> = {
 		draft: {
 			label: messages.newPost.statusDraftLabel,
 			description: messages.newPost.statusDraftDescription,
@@ -198,9 +174,7 @@ export default function Form({
 		[],
 	);
 
-	async function handleThumbnailSelected(
-		event: React.ChangeEvent<HTMLInputElement>,
-	) {
+	async function handleThumbnailSelected(event: React.ChangeEvent<HTMLInputElement>) {
 		const file = event.target.files?.[0];
 		if (!file) {
 			return;
@@ -265,8 +239,7 @@ export default function Form({
 					form.setFieldValue("thumbnail", upload.url);
 					setPendingThumbnail(null);
 				}
-				const resolvedContent =
-					await resolvePendingContentUploads(nextContent);
+				const resolvedContent = await resolvePendingContentUploads(nextContent);
 				if (resolvedContent !== nextContent) {
 					nextContent = resolvedContent;
 					form.setFieldValue("content", resolvedContent);
@@ -274,10 +247,7 @@ export default function Form({
 			} catch (error) {
 				setSubmitState({
 					tone: "error",
-					message:
-						error instanceof Error
-							? error.message
-							: messages.newPost.imageUploadError,
+					message: error instanceof Error ? error.message : messages.newPost.imageUploadError,
 				});
 				return;
 			} finally {
@@ -323,10 +293,7 @@ export default function Form({
 			if (!res.ok) {
 				setSubmitState({
 					tone: "error",
-					message: translatePostFieldError(
-						res.error || messages.newPost.submitError,
-						messages,
-					),
+					message: translatePostFieldError(res.error || messages.newPost.submitError, messages),
 				});
 				return;
 			}
@@ -414,9 +381,7 @@ export default function Form({
 									{messages.newPost.mode}
 								</p>
 								<p className="mt-1 text-lg font-semibold text-zinc-100">
-									{mode === "edit"
-										? messages.newPost.modeEditing
-										: messages.newPost.modeCreating}
+									{mode === "edit" ? messages.newPost.modeEditing : messages.newPost.modeCreating}
 								</p>
 								<p className="mt-1 text-sm text-zinc-500">
 									{initialValues?.authorName || messages.newPost.defaultAuthor}
@@ -451,9 +416,7 @@ export default function Form({
 											name={field.name}
 											value={field.state.value}
 											onBlur={field.handleBlur}
-											onChange={(e) =>
-												field.handleChange(e.target.value as PostFormData["locale"])
-											}
+											onChange={(e) => field.handleChange(e.target.value as PostFormData["locale"])}
 											className="mt-2 h-12 w-full rounded-2xl border border-zinc-700/50 bg-darkBg/55 px-4 text-zinc-100 outline-none transition-colors focus:border-purpleContrast/45"
 										>
 											{localeOptions.map((option) => (
@@ -466,9 +429,7 @@ export default function Form({
 												</option>
 											))}
 										</select>
-										<p className="mt-2 text-sm text-zinc-500">
-											{messages.newPost.languageHelp}
-										</p>
+										<p className="mt-2 text-sm text-zinc-500">{messages.newPost.languageHelp}</p>
 										{fieldErrors.locale ? (
 											<p role="alert" className="mt-1 text-sm text-red-400">
 												{fieldErrors.locale}
@@ -498,9 +459,7 @@ export default function Form({
 												placeholder={messages.newPost.titlePlaceholder}
 											/>
 											<div className="mt-2 flex items-center justify-between">
-												<p className="text-sm text-red-400">
-													{fieldErrors.title}
-												</p>
+												<p className="text-sm text-red-400">{fieldErrors.title}</p>
 												<CircleProgress
 													size={26}
 													progress={(MAX_POST_TITLE - len) / MAX_POST_TITLE}
@@ -525,10 +484,7 @@ export default function Form({
 												onClick={() => {
 													setSlugTouched(false);
 													field.handleChange(
-														slugifyPostValue(form.state.values.title || "").slice(
-															0,
-															MAX_POST_SLUG,
-														),
+														slugifyPostValue(form.state.values.title || "").slice(0, MAX_POST_SLUG),
 													);
 												}}
 												className="inline-flex items-center gap-2 text-sm text-zinc-500 transition-colors hover:text-wheat"
@@ -600,9 +556,7 @@ export default function Form({
 												placeholder={messages.newPost.descriptionPlaceholder}
 											/>
 											<div className="mt-2 flex items-center justify-between">
-												<p className="text-sm text-red-400">
-													{fieldErrors.description}
-												</p>
+												<p className="text-sm text-red-400">{fieldErrors.description}</p>
 												<span className="text-sm text-zinc-500">
 													{val.length}/{MAX_POST_DESCRIPTION}
 												</span>
@@ -636,8 +590,7 @@ export default function Form({
 								})}
 							>
 								{({ thumbnail, thumbnailAlt }) => {
-									const thumbnailPreview =
-										pendingThumbnail?.previewUrl || thumbnail;
+									const thumbnailPreview = pendingThumbnail?.previewUrl || thumbnail;
 									return (
 										<div>
 											<div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
@@ -667,9 +620,7 @@ export default function Form({
 												<div className="mt-4 overflow-hidden rounded-[24px] border border-zinc-700/50 bg-darkBg/45">
 													<img
 														src={thumbnailPreview}
-														alt={
-															thumbnailAlt || messages.newPost.thumbnailPreviewAlt
-														}
+														alt={thumbnailAlt || messages.newPost.thumbnailPreviewAlt}
 														className="aspect-[16/10] w-full object-cover"
 													/>
 												</div>
@@ -708,9 +659,7 @@ export default function Form({
 												placeholder={messages.newPost.thumbnailAltPlaceholder}
 											/>
 											<div className="mt-2 flex items-center justify-between">
-												<p className="text-sm text-red-400">
-													{fieldErrors.thumbnailAlt}
-												</p>
+												<p className="text-sm text-red-400">{fieldErrors.thumbnailAlt}</p>
 												<span className="text-sm text-zinc-500">
 													{val.length}/{MAX_POST_THUMBNAIL_ALT}
 												</span>
@@ -770,16 +719,11 @@ export default function Form({
 							<p className="text-sm text-red-400">{fieldErrors.content}</p>
 							<CircleProgress
 								size={26}
-								progress={
-									(MAX_POST_CONTENT - Math.max(0, content.length)) /
-									MAX_POST_CONTENT
-								}
+								progress={(MAX_POST_CONTENT - Math.max(0, content.length)) / MAX_POST_CONTENT}
 								remaining={MAX_POST_CONTENT - content.length}
 							/>
 						</div>
-						{submitState.message ? (
-							<div className="mt-4">{renderSubmitFeedback()}</div>
-						) : null}
+						{submitState.message ? <div className="mt-4">{renderSubmitFeedback()}</div> : null}
 					</section>
 				</div>
 
@@ -906,14 +850,8 @@ export default function Form({
 												className="flex items-center justify-between rounded-[18px] border border-zinc-700/50 bg-darkBg/45 px-4 py-3 text-sm"
 											>
 												<span className="text-zinc-300">{item.label}</span>
-												<span
-													className={
-														item.done ? "text-emerald-400" : "text-zinc-500"
-													}
-												>
-													{item.done
-														? messages.newPost.ready
-														: messages.newPost.missing}
+												<span className={item.done ? "text-emerald-400" : "text-zinc-500"}>
+													{item.done ? messages.newPost.ready : messages.newPost.missing}
 												</span>
 											</div>
 										))}
@@ -921,19 +859,13 @@ export default function Form({
 
 									<div className="mt-5 rounded-[22px] border border-zinc-700/50 bg-darkBg/45 p-4 text-sm text-zinc-400">
 										<p>{messages.newPost.wordCount(wordCount)}</p>
-										<p className="mt-2">
-											{messages.newPost.tagCount(vals.tags.length)}
-										</p>
+										<p className="mt-2">{messages.newPost.tagCount(vals.tags.length)}</p>
 										<p className="mt-2 capitalize">
-											{messages.newPost.currentTarget(
-												statusDetails[vals.status].label,
-											)}
+											{messages.newPost.currentTarget(statusDetails[vals.status].label)}
 										</p>
 										<p className="mt-2">
 											{messages.newPost.currentLanguage(
-												localeOptions.find(
-													(option) => option.value === vals.postLocale,
-												)?.label ||
+												localeOptions.find((option) => option.value === vals.postLocale)?.label ||
 													vals.postLocale ||
 													"en",
 											)}
@@ -993,20 +925,15 @@ export default function Form({
 									}`}
 								>
 									<p className="text-sm font-semibold text-zinc-100">
-										{(isSubmitting && status === nextStatus) ||
-										isResolvingUploads
+										{(isSubmitting && status === nextStatus) || isResolvingUploads
 											? messages.newPost.saving
 											: details.label}
 									</p>
-									<p className="mt-1 text-sm leading-6 text-zinc-400">
-										{details.description}
-									</p>
+									<p className="mt-1 text-sm leading-6 text-zinc-400">{details.description}</p>
 								</button>
 							))}
 						</div>
-						{submitState.message ? (
-							<div className="mt-4">{renderSubmitFeedback()}</div>
-						) : null}
+						{submitState.message ? <div className="mt-4">{renderSubmitFeedback()}</div> : null}
 
 						{mode === "create" ? (
 							<button
@@ -1018,9 +945,7 @@ export default function Form({
 									setSubmitState({ tone: null, message: "" });
 									resetPendingUploads();
 									if (unsavedThumbnailUrlRef.current) {
-										void deleteUploadedImageUrls([
-											unsavedThumbnailUrlRef.current,
-										]);
+										void deleteUploadedImageUrls([unsavedThumbnailUrlRef.current]);
 										unsavedThumbnailUrlRef.current = null;
 									}
 									setPendingThumbnail(null);
@@ -1079,21 +1004,15 @@ function translatePostFieldError(
 		case "You do not have permission to upload images.":
 			return messages.newPost.imageUploadError;
 		default: {
-			const titleMax = message.match(
-				/^Title must be (\d+) characters or fewer\.$/,
-			);
+			const titleMax = message.match(/^Title must be (\d+) characters or fewer\.$/);
 			if (titleMax) {
 				return messages.postValidation.titleMax(Number(titleMax[1]));
 			}
-			const slugMax = message.match(
-				/^Slug must be (\d+) characters or fewer\.$/,
-			);
+			const slugMax = message.match(/^Slug must be (\d+) characters or fewer\.$/);
 			if (slugMax) {
 				return messages.postValidation.slugMax(Number(slugMax[1]));
 			}
-			const contentMax = message.match(
-				/^Content must be (\d+) characters or fewer\.$/,
-			);
+			const contentMax = message.match(/^Content must be (\d+) characters or fewer\.$/);
 			if (contentMax) {
 				return messages.postValidation.contentMax(Number(contentMax[1]));
 			}
@@ -1101,25 +1020,17 @@ function translatePostFieldError(
 			if (tagMax) {
 				return messages.postValidation.tagMaxLength(Number(tagMax[1]));
 			}
-			const thumbAltMax = message.match(
-				/^Thumbnail alt text must be (\d+) characters or fewer\.$/,
-			);
+			const thumbAltMax = message.match(/^Thumbnail alt text must be (\d+) characters or fewer\.$/);
 			if (thumbAltMax) {
 				return messages.postValidation.thumbnailAltMax(Number(thumbAltMax[1]));
 			}
-			const tagsMaxItems = message.match(
-				/^Tags must contain (\d+) items or fewer\.$/,
-			);
+			const tagsMaxItems = message.match(/^Tags must contain (\d+) items or fewer\.$/);
 			if (tagsMaxItems) {
 				return messages.postValidation.tagsMaxItems(Number(tagsMaxItems[1]));
 			}
-			const descriptionMax = message.match(
-				/^Description must be (\d+) characters or fewer\.$/,
-			);
+			const descriptionMax = message.match(/^Description must be (\d+) characters or fewer\.$/);
 			if (descriptionMax) {
-				return messages.postValidation.descriptionMax(
-					Number(descriptionMax[1]),
-				);
+				return messages.postValidation.descriptionMax(Number(descriptionMax[1]));
 			}
 			return message;
 		}

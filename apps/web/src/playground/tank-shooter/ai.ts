@@ -134,7 +134,16 @@ const ARCHETYPE_BUILDS: Record<BotArchetype, Record<StatKey, number>> = {
 const STAT_PRIORITY: Record<BotArchetype, readonly StatKey[]> = {
 	sniper: ["bulletPen", "bulletDmg", "bulletSpd", "reload", "moveSpd", "maxHp", "regen"],
 	spammer: ["bulletPen", "bulletDmg", "reload", "bulletSpd", "moveSpd", "maxHp", "regen"],
-	flanker: ["bulletDmg", "bulletPen", "reload", "moveSpd", "bulletSpd", "maxHp", "regen", "bodyDmg"],
+	flanker: [
+		"bulletDmg",
+		"bulletPen",
+		"reload",
+		"moveSpd",
+		"bulletSpd",
+		"maxHp",
+		"regen",
+		"bodyDmg",
+	],
 	drone: ["bulletSpd", "bulletPen", "bulletDmg", "moveSpd", "maxHp", "reload", "regen"],
 	rammer: ["moveSpd", "bodyDmg", "maxHp", "regen"],
 };
@@ -241,13 +250,7 @@ function rollPersona(): {
 }
 
 export function createBotBrain(seedIndex: number): BotBrain {
-	const pool: readonly BotArchetype[] = [
-		"spammer",
-		"sniper",
-		"flanker",
-		"drone",
-		"rammer",
-	];
+	const pool: readonly BotArchetype[] = ["spammer", "sniper", "flanker", "drone", "rammer"];
 	const archetype = pool[seedIndex % pool.length];
 	const paths = ARCHETYPE_PATHS[archetype];
 	const preferredPath = paths[Math.floor(Math.random() * paths.length)];
@@ -299,13 +302,10 @@ export function spendBotStatsAndUpgrades(
 	if (choices.length > 0) {
 		// If bot plans to go Smasher (Basic -> Lv 30 Smasher), wait until Lv 30
 		const wantsSmasher =
-			brain.preferredPath[0] === "smasher" &&
-			bot.classId === "basic" &&
-			bot.level < 30;
+			brain.preferredPath[0] === "smasher" && bot.classId === "basic" && bot.level < 30;
 		if (!wantsSmasher) {
 			const preferred = choices.find((c) => brain.preferredPath.includes(c));
-			const pick =
-				preferred ?? choices[Math.floor(Math.random() * choices.length)];
+			const pick = preferred ?? choices[Math.floor(Math.random() * choices.length)];
 			applyUpgrade(bot, pick);
 		}
 	}
@@ -323,10 +323,7 @@ export function spendBotStatsAndUpgrades(
 		let spent = false;
 		const progress = clamp(bot.level / 38, 0.2, 1);
 		for (const key of order) {
-			if (
-				def.meleeOnly &&
-				!["regen", "maxHp", "bodyDmg", "moveSpd"].includes(key)
-			) {
+			if (def.meleeOnly && !["regen", "maxHp", "bodyDmg", "moveSpd"].includes(key)) {
 				continue;
 			}
 			const goal = Math.min(capPerStat, Math.ceil(targetBuild[key] * progress));
@@ -337,10 +334,7 @@ export function spendBotStatsAndUpgrades(
 		}
 		if (!spent) {
 			for (const key of order) {
-				if (
-					def.meleeOnly &&
-					!["regen", "maxHp", "bodyDmg", "moveSpd"].includes(key)
-				) {
+				if (def.meleeOnly && !["regen", "maxHp", "bodyDmg", "moveSpd"].includes(key)) {
 					continue;
 				}
 				const goal = Math.min(capPerStat, targetBuild[key]);
@@ -386,13 +380,7 @@ function pickSafeRoamPoint(
 ): { x: number; y: number } {
 	const mid = WORLD_SIZE * 0.5;
 	const nestChance =
-		level < 14
-			? 0.1
-			: persona === "hunter"
-				? 0.72
-				: persona === "farmer"
-					? 0.42
-					: 0.58;
+		level < 14 ? 0.1 : persona === "hunter" ? 0.72 : persona === "farmer" ? 0.42 : 0.58;
 	const preferNest = Math.random() < nestChance;
 	for (let attempt = 0; attempt < 12; attempt += 1) {
 		const rx = preferNest
@@ -496,10 +484,7 @@ export function updateBotAI(
 	brain.aimLeadError += (brain.aimNoiseTarget - brain.aimLeadError) * Math.min(1, 3.4 * dt);
 
 	brain.roamTimer -= dt;
-	if (
-		brain.roamTimer <= 0 ||
-		Math.hypot(brain.roamX - bot.x, brain.roamY - bot.y) < 180
-	) {
+	if (brain.roamTimer <= 0 || Math.hypot(brain.roamX - bot.x, brain.roamY - bot.y) < 180) {
 		const next = pickSafeRoamPoint(bot.team, bot.level, brain.persona);
 		brain.roamX = next.x;
 		brain.roamY = next.y;
@@ -534,10 +519,7 @@ export function updateBotAI(
 		brain.targetTankId !== 0
 			? (tanks.find(
 					(t) =>
-						t.id === brain.targetTankId &&
-						!t.dead &&
-						t.team !== bot.team &&
-						t.spawnProtection <= 0,
+						t.id === brain.targetTankId && !t.dead && t.team !== bot.team && t.spawnProtection <= 0,
 				) ?? null)
 			: null;
 	if (
@@ -551,8 +533,7 @@ export function updateBotAI(
 
 	let bestShape: ShapeEntity | null =
 		brain.targetShapeId !== 0
-			? (shapes.find((s) => s.id === brain.targetShapeId && !s.dead && !s.dying) ??
-				null)
+			? (shapes.find((s) => s.id === brain.targetShapeId && !s.dead && !s.dying) ?? null)
 			: null;
 	if (
 		bestShape &&
@@ -598,8 +579,7 @@ export function updateBotAI(
 			if (isInsideEnemyBaseDanger(bot.team, other.x, other.y, 160)) return;
 
 			const d = Math.hypot(other.x - bot.x, other.y - bot.y);
-			const isRecentAttacker =
-				other.id === bot.lastDamagedById && clock - bot.lastDamagedAt < 3.5;
+			const isRecentAttacker = other.id === bot.lastDamagedById && clock - bot.lastDamagedAt < 3.5;
 			if (d > engageRadius && !isRecentAttacker) return;
 
 			const otherHpRatio = other.hp / Math.max(1, other.maxHp);
@@ -677,13 +657,7 @@ export function updateBotAI(
 			} else if (sh.kind === "alphaPentagon") {
 				valueWeight = bot.level >= 26 ? 480 : 340;
 			} else if (sh.kind === "pentagon") {
-				valueWeight = isRammer
-					? bot.level >= 20
-						? 210
-						: 90
-					: bot.level >= 10
-						? 265
-						: 145;
+				valueWeight = isRammer ? (bot.level >= 20 ? 210 : 90) : bot.level >= 10 ? 265 : 145;
 			} else if (sh.kind === "triangle") {
 				valueWeight = 145;
 			} else if (sh.kind === "square") {
@@ -700,11 +674,7 @@ export function updateBotAI(
 						? (1 - hpFrac) * 230
 						: (1 - hpFrac) * 55;
 
-			const score =
-				valueWeight +
-				finishBonus -
-				d * 0.68 +
-				(sh.id === brain.targetShapeId ? 70 : 0);
+			const score = valueWeight + finishBonus - d * 0.68 + (sh.id === brain.targetShapeId ? 70 : 0);
 			if (score > candidateShapeScore) {
 				candidateShapeScore = score;
 				candidateShape = sh;
@@ -719,14 +689,9 @@ export function updateBotAI(
 		const inOwnBase = Math.hypot(home.x - bot.x, home.y - bot.y) < BASE_SIZE * 0.56;
 		const retreatExitHp = inOwnBase ? 0.76 : 0.6;
 		const hasActiveThreat =
-			Boolean(bestEnemy) ||
-			clock - bot.lastDamagedAt < 4.5 ||
-			Boolean(nearestCrasher);
+			Boolean(bestEnemy) || clock - bot.lastDamagedAt < 4.5 || Boolean(nearestCrasher);
 
-		if (
-			hpRatio < 0.22 ||
-			(hpRatio < brain.retreatHp && hasActiveThreat)
-		) {
+		if (hpRatio < 0.22 || (hpRatio < brain.retreatHp && hasActiveThreat)) {
 			brain.state = "retreat";
 		} else if (
 			brain.state === "retreat" &&
@@ -736,8 +701,7 @@ export function updateBotAI(
 			brain.state = "retreat";
 		} else if (
 			bestEnemy &&
-			(hpRatio > brain.retreatHp + 0.1 ||
-				(bestEnemy as TankEntity).id === bot.lastDamagedById)
+			(hpRatio > brain.retreatHp + 0.1 || (bestEnemy as TankEntity).id === bot.lastDamagedById)
 		) {
 			const e = bestEnemy as TankEntity;
 			const eDist = Math.hypot(e.x - bot.x, e.y - bot.y);
@@ -821,8 +785,7 @@ export function updateBotAI(
 		} else if (closeThreat && !def.meleeOnly) {
 			// Defensively shoot chasing enemies/crashers while backing away
 			desiredAimAngle =
-				Math.atan2(closeThreat.y - bot.y, closeThreat.x - bot.x) +
-				brain.aimLeadError * 0.7;
+				Math.atan2(closeThreat.y - bot.y, closeThreat.x - bot.x) + brain.aimLeadError * 0.7;
 			aimX = closeThreat.x;
 			aimY = closeThreat.y;
 			firing = true;
@@ -857,8 +820,7 @@ export function updateBotAI(
 			const leadTime = clamp(dist / Math.max(240, bulletSpeedEstimate), 0, 0.68);
 			const leadX = enemy.x + brain.trackedVx * leadTime * leadScale;
 			const leadY = enemy.y + brain.trackedVy * leadTime * leadScale;
-			desiredAimAngle =
-				Math.atan2(leadY - bot.y, leadX - bot.x) + brain.aimLeadError;
+			desiredAimAngle = Math.atan2(leadY - bot.y, leadX - bot.x) + brain.aimLeadError;
 			aimX = leadX;
 			aimY = leadY;
 
@@ -902,8 +864,7 @@ export function updateBotAI(
 			const radial = clamp(rangeError / 140, -1, 1);
 			// Backpedal harder if an enemy rammer charges into personal space
 			const enemyDef = TANK_CLASSES[enemy.classId];
-			const panicBack =
-				(enemyDef.meleeOnly || dist < 130) && dist < 210 ? -0.65 : 0;
+			const panicBack = (enemyDef.meleeOnly || dist < 130) && dist < 210 ? -0.65 : 0;
 			moveX += ux * clamp(radial * 0.85 + panicBack, -1.2, 1) - uy * brain.strafeDir * 0.7;
 			moveY += uy * clamp(radial * 0.85 + panicBack, -1.2, 1) + ux * brain.strafeDir * 0.7;
 		}
@@ -939,9 +900,7 @@ export function updateBotAI(
 		// Shoot any shape directly blocking line-of-fire first
 		const rawTarget = bestShape as ShapeEntity;
 		const blocker =
-			!isRammer && !isDrone
-				? findBlockingShape(bot, rawTarget, shapes, shapeGrid)
-				: null;
+			!isRammer && !isDrone ? findBlockingShape(bot, rawTarget, shapes, shapeGrid) : null;
 		const sh = blocker ?? rawTarget;
 
 		const dx = sh.x - bot.x;
@@ -955,10 +914,7 @@ export function updateBotAI(
 		aimY = sh.y;
 
 		const necroBodyTap =
-			bot.classId === "necromancer" &&
-			sh.kind === "square" &&
-			ownedDroneCount < 2 &&
-			hpRatio > 0.6;
+			bot.classId === "necromancer" && sh.kind === "square" && ownedDroneCount < 2 && hpRatio > 0.6;
 		const rammerReadyForTriangles =
 			Boolean(def.meleeOnly) || (bot.stats.bodyDmg >= 3 && bot.stats.maxHp >= 2);
 		const rammerReadyForPentagons =
@@ -968,9 +924,7 @@ export function updateBotAI(
 			// Early-game rammers ram Squares cleanly and chip bigger shapes until body stats come online
 			const safeToRam =
 				sh.kind === "square" ||
-				(sh.kind === "triangle" &&
-					rammerReadyForTriangles &&
-					hpRatio > 0.48) ||
+				(sh.kind === "triangle" && rammerReadyForTriangles && hpRatio > 0.48) ||
 				(sh.kind === "pentagon" &&
 					rammerReadyForPentagons &&
 					(hpRatio > 0.68 || sh.hp < sh.maxHp * 0.4)) ||
@@ -1037,9 +991,7 @@ export function updateBotAI(
 			moveX += ux * radial - uy * brain.strafeDir * 0.38;
 			moveY += uy * radial + ux * brain.strafeDir * 0.38;
 			if (isSlowAimedCannon(bot.classId)) {
-				firing =
-					dist < 520 &&
-					Math.abs(angleDiff(brain.aimAngle, desiredAimAngle)) < 0.22;
+				firing = dist < 520 && Math.abs(angleDiff(brain.aimAngle, desiredAimAngle)) < 0.22;
 			} else {
 				firing = dist < 500;
 			}
@@ -1190,11 +1142,7 @@ export function updateBotAI(
 	}
 
 	// ---- 8. Human-Like Barrel Turn Speed (Smooth, Never Robotic Snap!) ----
-	const turnRate = isOmni
-		? 3.2
-		: isDrone
-			? 5.6
-			: 3.9 + brain.aimSkill * 1.8;
+	const turnRate = isOmni ? 3.2 : isDrone ? 5.6 : 3.9 + brain.aimSkill * 1.8;
 	const deltaAng = angleDiff(brain.aimAngle, desiredAimAngle);
 	const maxStep = turnRate * dt;
 	brain.aimAngle += clamp(deltaAng, -maxStep, maxStep);

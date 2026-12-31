@@ -1,0 +1,8 @@
+{
+	"$schema": "./node_modules/oxfmt/configuration_schema.json",
+	"useTabs": true,
+	"ignorePatterns": [
+		"src/api/generated/**",
+		"src/routeTree.gen.ts"
+	]
+}

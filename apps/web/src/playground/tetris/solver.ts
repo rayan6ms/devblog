@@ -76,10 +76,7 @@ function clearReward(cleared: number, inDanger: boolean): number {
 	return CLEAR_3_SAFE;
 }
 
-function evaluateBitBoard(
-	b: BitBoard,
-	holdId: number,
-): { score: number; inDanger: boolean } {
+function evaluateBitBoard(b: BitBoard, holdId: number): { score: number; inDanger: boolean } {
 	let holes = 0;
 	let holeRows = 0;
 	let roof = 0;
@@ -298,14 +295,7 @@ export function planBestTetrisMove(req: TetrisSolveRequest): TetrisPlan | null {
 
 		for (let i = 0; i < placements.length; i += 1) {
 			const pl = placements[i];
-			const res = placeAndClearBitboard(
-				rootBoard,
-				placedId,
-				pl.rotation,
-				pl.x,
-				pl.y,
-				tempBoard,
-			);
+			const res = placeAndClearBitboard(rootBoard, placedId, pl.rotation, pl.x, pl.y, tempBoard);
 			if (res.aboveTop) continue;
 
 			const copy = new Uint16Array(tempBoard);
@@ -366,14 +356,7 @@ export function planBestTetrisMove(req: TetrisSolveRequest): TetrisPlan | null {
 
 				for (let i = 0; i < placements.length; i += 1) {
 					const pl = placements[i];
-					const res = placeAndClearBitboard(
-						parent.board,
-						p,
-						pl.rotation,
-						pl.x,
-						pl.y,
-						tempBoard,
-					);
+					const res = placeAndClearBitboard(parent.board, p, pl.rotation, pl.x, pl.y, tempBoard);
 					if (res.aboveTop) continue;
 
 					const copy = new Uint16Array(tempBoard);
@@ -401,9 +384,7 @@ export function planBestTetrisMove(req: TetrisSolveRequest): TetrisPlan | null {
 
 	const best = beam[0];
 	const placedId = PIECE_TO_ID[best.rootPlacedKey];
-	const pathStartX = best.rootUseHold
-		? SPAWN_X_BY_ID[placedId]
-		: req.active.x;
+	const pathStartX = best.rootUseHold ? SPAWN_X_BY_ID[placedId] : req.active.x;
 	const pathStartY = best.rootUseHold ? -2 : req.active.y;
 	const pathStartRot = best.rootUseHold ? 0 : req.active.rotation;
 

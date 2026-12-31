@@ -43,8 +43,7 @@ const defaultPostValidationMessages: PostValidationMessages = {
 	slugInvalid: "Slug can only contain lowercase letters, numbers, and hyphens.",
 	contentMin: "Content must be at least 30 characters.",
 	contentMax: (max) => `Content must be ${max} characters or fewer.`,
-	thumbnailAltMax: (max) =>
-		`Thumbnail alt text must be ${max} characters or fewer.`,
+	thumbnailAltMax: (max) => `Thumbnail alt text must be ${max} characters or fewer.`,
 	mainTagRequired: "Main tag is required.",
 	tagsRequired: "At least one tag is required.",
 	tagsMaxItems: (max) => `Tags must contain ${max} items or fewer.`,
@@ -52,8 +51,7 @@ const defaultPostValidationMessages: PostValidationMessages = {
 	descriptionMax: (max) => `Description must be ${max} characters or fewer.`,
 };
 
-const nonEmptyString = (requiredMessage: string) =>
-	z.string().trim().min(1, requiredMessage);
+const nonEmptyString = (requiredMessage: string) => z.string().trim().min(1, requiredMessage);
 
 export const createCommentSchema = z.object({
 	postId: nonEmptyString("Post ID is required."),
@@ -61,19 +59,12 @@ export const createCommentSchema = z.object({
 		.string()
 		.trim()
 		.min(1, "Comment text is required.")
-		.max(
-			MAX_COMMENT_LENGTH,
-			`Comment must be ${MAX_COMMENT_LENGTH} characters or fewer.`,
-		),
+		.max(MAX_COMMENT_LENGTH, `Comment must be ${MAX_COMMENT_LENGTH} characters or fewer.`),
 });
 
-export function buildPostSchema(
-	messages: PostValidationMessages = defaultPostValidationMessages,
-) {
+export function buildPostSchema(messages: PostValidationMessages = defaultPostValidationMessages) {
 	const isValidImageSource = (value: string) =>
-		value.startsWith("/") ||
-		value.startsWith("http://") ||
-		value.startsWith("https://");
+		value.startsWith("/") || value.startsWith("http://") || value.startsWith("https://");
 
 	const imageSourceSchema = z
 		.string()
@@ -121,10 +112,7 @@ export function buildPostSchema(
 			thumbnailAlt: z
 				.string()
 				.trim()
-				.max(
-					MAX_POST_THUMBNAIL_ALT,
-					messages.thumbnailAltMax(MAX_POST_THUMBNAIL_ALT),
-				)
+				.max(MAX_POST_THUMBNAIL_ALT, messages.thumbnailAltMax(MAX_POST_THUMBNAIL_ALT))
 				.optional()
 				.default(""),
 			mainTag: z.string().trim().optional().default(""),
@@ -132,8 +120,7 @@ export function buildPostSchema(
 				.array(tagSchema)
 				.max(MAX_POST_TAGS, messages.tagsMaxItems(MAX_POST_TAGS))
 				.refine(
-					(tags) =>
-						new Set(tags.map((tag) => tag.toLowerCase())).size === tags.length,
+					(tags) => new Set(tags.map((tag) => tag.toLowerCase())).size === tags.length,
 					messages.tagsUnique,
 				)
 				.optional()
@@ -141,10 +128,7 @@ export function buildPostSchema(
 			description: z
 				.string()
 				.trim()
-				.max(
-					MAX_POST_DESCRIPTION,
-					messages.descriptionMax(MAX_POST_DESCRIPTION),
-				)
+				.max(MAX_POST_DESCRIPTION, messages.descriptionMax(MAX_POST_DESCRIPTION))
 				.optional()
 				.default(""),
 			status: z.enum(["draft", "pending_review", "published"]).default("draft"),
@@ -224,10 +208,7 @@ export function buildPostTranslationSchema(
 		thumbnailAlt: z
 			.string()
 			.trim()
-			.max(
-				MAX_POST_THUMBNAIL_ALT,
-				messages.thumbnailAltMax(MAX_POST_THUMBNAIL_ALT),
-			)
+			.max(MAX_POST_THUMBNAIL_ALT, messages.thumbnailAltMax(MAX_POST_THUMBNAIL_ALT))
 			.optional()
 			.default(""),
 	});

@@ -20,12 +20,7 @@ function getInitials(name: string) {
 		.join("");
 }
 
-export default function PostFooter({
-	post,
-}: {
-	post: PostPageData;
-	locale?: Locale;
-}) {
+export default function PostFooter({ post }: { post: PostPageData; locale?: Locale }) {
 	const { messages } = useI18n();
 	const relatedTopics = post.tags.slice(0, 2);
 	const authorDescription = messages.post.authorDescription(
@@ -33,9 +28,7 @@ export default function PostFooter({
 		post.mainTag,
 		relatedTopics,
 	);
-	const authorSocials = Object.entries(post.author.socialLinks).filter(
-		([, link]) => Boolean(link),
-	);
+	const authorSocials = Object.entries(post.author.socialLinks).filter(([, link]) => Boolean(link));
 
 	return (
 		<section className="min-w-0 rounded-[28px] border border-zinc-700/50 bg-greyBg/85 p-5 shadow-lg shadow-zinc-950/10 sm:p-6">

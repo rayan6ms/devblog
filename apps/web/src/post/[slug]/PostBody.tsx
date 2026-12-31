@@ -15,9 +15,7 @@ export default function PostBody({ html }: { html: string }) {
 
 		const handleClick = async (event: MouseEvent) => {
 			const target = event.target as HTMLElement | null;
-			const button = target?.closest<HTMLButtonElement>(
-				"[data-code-copy='true']",
-			);
+			const button = target?.closest<HTMLButtonElement>("[data-code-copy='true']");
 			if (!button) return;
 
 			const codeBlock = button.closest(".code-block");
@@ -26,9 +24,7 @@ export default function PostBody({ html }: { html: string }) {
 
 			try {
 				await navigator.clipboard.writeText(codeText);
-				const label = button.querySelector<HTMLElement>(
-					"[data-code-copy-label]",
-				);
+				const label = button.querySelector<HTMLElement>("[data-code-copy-label]");
 				button.dataset.copied = "true";
 				button.setAttribute("aria-label", messages.common.copied);
 				if (label) {

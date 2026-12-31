@@ -1,9 +1,4 @@
-export const SOCIAL_PROVIDERS = [
-	"linkedin",
-	"github",
-	"youtube",
-	"twitter",
-] as const;
+export const SOCIAL_PROVIDERS = ["linkedin", "github", "youtube", "twitter"] as const;
 
 export type SocialProvider = (typeof SOCIAL_PROVIDERS)[number];
 
@@ -44,16 +39,12 @@ export function hostOkFor(provider: SocialProvider, url: string) {
 	}
 
 	const { hostname } = new URL(url);
-	return SOCIAL_HOSTS[provider].some(
-		(host) => hostname === host || hostname.endsWith(`.${host}`),
-	);
+	return SOCIAL_HOSTS[provider].some((host) => hostname === host || hostname.endsWith(`.${host}`));
 }
 
 export function normalizeSocialLinks(input: unknown): SocialLinks {
 	const raw =
-		input && typeof input === "object"
-			? (input as Partial<Record<SocialProvider, unknown>>)
-			: {};
+		input && typeof input === "object" ? (input as Partial<Record<SocialProvider, unknown>>) : {};
 
 	return {
 		linkedin: typeof raw.linkedin === "string" ? raw.linkedin.trim() : "",

@@ -88,9 +88,7 @@ export function usePendingContentImages({
 		const unusedUploadedUrls = Array.from(unsavedUrlsRef.current).filter(
 			(url) =>
 				!content.includes(url) &&
-				!Object.values(pendingRef.current).some(
-					(upload) => upload.uploadedUrl === url,
-				),
+				!Object.values(pendingRef.current).some((upload) => upload.uploadedUrl === url),
 		);
 		if (unusedUploadedUrls.length > 0) {
 			for (const url of unusedUploadedUrls) {
@@ -106,9 +104,7 @@ export function usePendingContentImages({
 				return await uploadImageFile(file);
 			} catch (error) {
 				const message =
-					error instanceof Error
-						? translateError(error.message)
-						: fallbackUploadError;
+					error instanceof Error ? translateError(error.message) : fallbackUploadError;
 				throw new Error(message);
 			}
 		},
@@ -162,8 +158,7 @@ export function usePendingContentImages({
 				nextContent.includes(upload.placeholderUrl),
 			);
 
-			const resolvedUploads: Array<{ placeholderUrl: string; url: string }> =
-				[];
+			const resolvedUploads: Array<{ placeholderUrl: string; url: string }> = [];
 			for (const upload of activeUploads) {
 				if (upload.uploadedUrl) {
 					resolvedUploads.push({

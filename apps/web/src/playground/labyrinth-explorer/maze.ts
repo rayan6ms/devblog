@@ -28,12 +28,7 @@ export function readGrid(maze: MazeData, gx: number, gy: number): number {
 	return maze.grid[gy * maze.mapWidth + gx] ?? 1;
 }
 
-export function isPositionBlocked(
-	maze: MazeData,
-	x: number,
-	y: number,
-	radius: number,
-): boolean {
+export function isPositionBlocked(maze: MazeData, x: number, y: number, radius: number): boolean {
 	const minX = Math.floor(x - radius);
 	const maxX = Math.floor(x + radius);
 	const minY = Math.floor(y - radius);
@@ -258,12 +253,7 @@ export function spawnPickupsAndEnemies(
 	seed: number,
 ): { pickups: Pickup[]; enemies: Enemy[] } {
 	const rng = createRng(seed ^ 0x51f15e);
-	const distFromStart = computeBfsDistances(
-		maze.cells,
-		maze.cols,
-		maze.rows,
-		maze.startCell,
-	);
+	const distFromStart = computeBfsDistances(maze.cells, maze.cols, maze.rows, maze.startCell);
 
 	const candidates: number[] = [];
 	for (let i = 0; i < maze.cols * maze.rows; i += 1) {

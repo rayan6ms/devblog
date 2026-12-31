@@ -26,10 +26,7 @@ type GridSurface = {
 };
 
 class PerlinNoise {
-	private readonly perlin = Float32Array.from(
-		{ length: PERLIN_SIZE + 1 },
-		() => Math.random(),
-	);
+	private readonly perlin = Float32Array.from({ length: PERLIN_SIZE + 1 }, () => Math.random());
 
 	private readonly octaves = 4;
 	private readonly ampFalloff = 0.5;
@@ -126,10 +123,7 @@ const CURATED_PALETTES: readonly Palette[] = [
 	],
 ];
 
-function createGridSurface(size: {
-	width: number;
-	height: number;
-}): GridSurface {
+function createGridSurface(size: { width: number; height: number }): GridSurface {
 	const gridWidth = Math.ceil(size.width / CELL_SIZE);
 	const gridHeight = Math.ceil(size.height / CELL_SIZE);
 	const canvas = document.createElement("canvas");
@@ -166,12 +160,7 @@ function createGridSurface(size: {
 	};
 }
 
-function drawGrid(
-	surface: GridSurface,
-	time: number,
-	palette: Palette,
-	noise: PerlinNoise,
-): void {
+function drawGrid(surface: GridSurface, time: number, palette: Palette, noise: PerlinNoise): void {
 	const { pixels, gridWidth, gridHeight, xNoise, yNoise } = surface;
 	const [c0, c1, c2, c3] = palette;
 
@@ -227,8 +216,7 @@ export default function NoiseBackground(): ReactElement {
 		if (!context) return;
 
 		const palette =
-			CURATED_PALETTES[Math.floor(Math.random() * CURATED_PALETTES.length)] ??
-			CURATED_PALETTES[0];
+			CURATED_PALETTES[Math.floor(Math.random() * CURATED_PALETTES.length)] ?? CURATED_PALETTES[0];
 		const noise = new PerlinNoise();
 		let frameTime = 0;
 		let size = viewportSize();
@@ -237,9 +225,7 @@ export default function NoiseBackground(): ReactElement {
 		let resizeRafId = 0;
 		let lastDraw = 0;
 
-		const reducedMotionQuery = window.matchMedia(
-			"(prefers-reduced-motion: reduce)",
-		);
+		const reducedMotionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
 
 		const syncCanvasSize = () => {
 			size = viewportSize();
@@ -252,13 +238,7 @@ export default function NoiseBackground(): ReactElement {
 		const renderFrame = () => {
 			context.imageSmoothingEnabled = false;
 			drawGrid(surface, frameTime, palette, noise);
-			context.drawImage(
-				surface.canvas,
-				0,
-				0,
-				surface.drawWidth,
-				surface.drawHeight,
-			);
+			context.drawImage(surface.canvas, 0, 0, surface.drawWidth, surface.drawHeight);
 			frameTime += 0.002;
 		};
 
@@ -324,11 +304,5 @@ export default function NoiseBackground(): ReactElement {
 		};
 	}, []);
 
-	return (
-		<canvas
-			ref={canvasRef}
-			aria-hidden="true"
-			className="block h-full w-full"
-		/>
-	);
+	return <canvas ref={canvasRef} aria-hidden="true" className="block h-full w-full" />;
 }

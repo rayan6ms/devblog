@@ -51,10 +51,10 @@ export async function getSearchSuggestions(
 		params.set("lang", locale);
 	}
 
-	const res = await apiFetchJson<PostCatalogResponse>(
-		`/api/post?${params.toString()}`,
-		{ cache: "no-store", signal },
-	);
+	const res = await apiFetchJson<PostCatalogResponse>(`/api/post?${params.toString()}`, {
+		cache: "no-store",
+		signal,
+	});
 	if (!res.ok || !res.data?.posts) {
 		return [];
 	}

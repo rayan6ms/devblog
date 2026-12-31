@@ -77,9 +77,7 @@ function isImageContentNode(node: ElementContent): boolean {
 	if (node.type !== "element") return false;
 	if (node.tagName === "img") return true;
 	if (node.tagName === "a" || node.tagName === "picture") {
-		return (
-			node.children.length > 0 && node.children.every(isImageContentNode)
-		);
+		return node.children.length > 0 && node.children.every(isImageContentNode);
 	}
 	return false;
 }
@@ -89,11 +87,7 @@ function isSafeHref(url: string) {
 	return !/^(?:javascript|vbscript|data):/i.test(trimmed);
 }
 
-function buildImageFigure(
-	imgNode: Element,
-	insideLink: boolean,
-	openImageLabel: string,
-): Element {
+function buildImageFigure(imgNode: Element, insideLink: boolean, openImageLabel: string): Element {
 	const src = typeof imgNode.properties?.src === "string" ? imgNode.properties.src : "";
 	const alt = typeof imgNode.properties?.alt === "string" ? imgNode.properties.alt : "";
 
@@ -110,8 +104,17 @@ function buildImageFigure(
 					tagName: "div",
 					properties: {
 						className: [
-							"w-full", "max-w-3xl", "rounded-[24px]", "border", "border-red-500/30",
-							"bg-red-500/10", "px-5", "py-6", "text-center", "shadow-lg", "shadow-zinc-950/15",
+							"w-full",
+							"max-w-3xl",
+							"rounded-[24px]",
+							"border",
+							"border-red-500/30",
+							"bg-red-500/10",
+							"px-5",
+							"py-6",
+							"text-center",
+							"shadow-lg",
+							"shadow-zinc-950/15",
 						],
 					},
 					children: [
@@ -126,7 +129,9 @@ function buildImageFigure(
 									{
 										type: "element" as const,
 										tagName: "p",
-										properties: { className: ["mt-2", "break-words", "text-sm", "text-red-200/80"] },
+										properties: {
+											className: ["mt-2", "break-words", "text-sm", "text-red-200/80"],
+										},
 										children: [{ type: "text" as const, value: alt }],
 									},
 								]
@@ -136,8 +141,17 @@ function buildImageFigure(
 							tagName: "code",
 							properties: {
 								className: [
-									"mt-3", "block", "break-all", "rounded-2xl", "border",
-									"border-red-500/20", "bg-darkBg/60", "px-3", "py-2", "text-xs", "text-red-100/80",
+									"mt-3",
+									"block",
+									"break-all",
+									"rounded-2xl",
+									"border",
+									"border-red-500/20",
+									"bg-darkBg/60",
+									"px-3",
+									"py-2",
+									"text-xs",
+									"text-red-100/80",
 								],
 							},
 							children: [{ type: "text", value: src }],
@@ -177,11 +191,23 @@ function buildImageFigure(
 						"data-post-gallery-trigger": "true",
 						"aria-label": alt ? `${openImageLabel}: ${alt}` : openImageLabel,
 						className: [
-							"group", "relative", "inline-flex", "max-w-full", "cursor-zoom-in",
-							"overflow-hidden", "rounded-[24px]", "border", "border-zinc-700/50",
-							"bg-darkBg/45", "shadow-lg", "shadow-zinc-950/15", "transition-colors",
-							"hover:border-purpleContrast/60", "focus-visible:outline-2",
-							"focus-visible:outline-offset-4", "focus-visible:outline-purpleContrast",
+							"group",
+							"relative",
+							"inline-flex",
+							"max-w-full",
+							"cursor-zoom-in",
+							"overflow-hidden",
+							"rounded-[24px]",
+							"border",
+							"border-zinc-700/50",
+							"bg-darkBg/45",
+							"shadow-lg",
+							"shadow-zinc-950/15",
+							"transition-colors",
+							"hover:border-purpleContrast/60",
+							"focus-visible:outline-2",
+							"focus-visible:outline-offset-4",
+							"focus-visible:outline-purpleContrast",
 						],
 					},
 					children: [
@@ -194,8 +220,13 @@ function buildImageFigure(
 								loading: "lazy",
 								decoding: "async",
 								className: [
-									"max-h-[32rem]", "w-auto", "max-w-full", "object-contain",
-									"transition-transform", "duration-300", "group-hover:scale-[1.015]",
+									"max-h-[32rem]",
+									"w-auto",
+									"max-w-full",
+									"object-contain",
+									"transition-transform",
+									"duration-300",
+									"group-hover:scale-[1.015]",
 								],
 							},
 							children: [],
@@ -206,11 +237,26 @@ function buildImageFigure(
 							properties: {
 								"aria-hidden": "true",
 								className: [
-									"pointer-events-none", "absolute", "bottom-3", "right-3",
-									"inline-flex", "h-9", "w-9", "items-center", "justify-center",
-									"rounded-full", "border", "border-zinc-500/40", "bg-darkBg/80",
-									"text-wheat", "opacity-0", "shadow-md", "backdrop-blur-sm",
-									"transition-opacity", "duration-200", "group-hover:opacity-100",
+									"pointer-events-none",
+									"absolute",
+									"bottom-3",
+									"right-3",
+									"inline-flex",
+									"h-9",
+									"w-9",
+									"items-center",
+									"justify-center",
+									"rounded-full",
+									"border",
+									"border-zinc-500/40",
+									"bg-darkBg/80",
+									"text-wheat",
+									"opacity-0",
+									"shadow-md",
+									"backdrop-blur-sm",
+									"transition-opacity",
+									"duration-200",
+									"group-hover:opacity-100",
 									"group-focus-visible:opacity-100",
 								],
 							},
@@ -239,9 +285,16 @@ function buildImageFigure(
 					loading: "lazy",
 					decoding: "async",
 					className: [
-						"max-h-[32rem]", "w-auto", "max-w-full", "rounded-[24px]",
-						"border", "border-zinc-700/50", "bg-darkBg/45", "object-contain",
-						"shadow-lg", "shadow-zinc-950/15",
+						"max-h-[32rem]",
+						"w-auto",
+						"max-w-full",
+						"rounded-[24px]",
+						"border",
+						"border-zinc-700/50",
+						"bg-darkBg/45",
+						"object-contain",
+						"shadow-lg",
+						"shadow-zinc-950/15",
 					],
 				},
 				children: [],

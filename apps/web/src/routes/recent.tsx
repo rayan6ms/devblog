@@ -6,12 +6,9 @@ import { getPostCatalogServerFn } from "@/lib/server-api";
 import RecentPageClient from "@/recent/RecentPageClient";
 
 export const Route = createFileRoute("/recent")({
-	validateSearch: (
-		search: Record<string, unknown>,
-	): { page?: number; lang?: string } => {
+	validateSearch: (search: Record<string, unknown>): { page?: number; lang?: string } => {
 		const rawPage = Number(search.page ?? 1);
-		const page =
-			Number.isFinite(rawPage) && rawPage > 0 ? Math.floor(rawPage) : 1;
+		const page = Number.isFinite(rawPage) && rawPage > 0 ? Math.floor(rawPage) : 1;
 		const lang = typeof search.lang === "string" ? search.lang : undefined;
 		return {
 			...(page > 1 ? { page } : {}),
@@ -56,11 +53,5 @@ export const Route = createFileRoute("/recent")({
 function RecentPage() {
 	const { posts, recentTopics } = Route.useLoaderData();
 	const { page } = Route.useSearch();
-	return (
-		<RecentPageClient
-			allPosts={posts}
-			recentTopics={recentTopics}
-			initialPage={page ?? 1}
-		/>
-	);
+	return <RecentPageClient allPosts={posts} recentTopics={recentTopics} initialPage={page ?? 1} />;
 }

@@ -1,10 +1,4 @@
-import {
-	useCallback,
-	useEffect,
-	useLayoutEffect,
-	useRef,
-	useState,
-} from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
 	FaEye,
 	FaEyeSlash,
@@ -237,67 +231,63 @@ export default function SineWaves() {
 		}, 160);
 	}, []);
 
-	const syncSynth = useCallback(
-		(nextSettings: WaveSettings, enabled: boolean) => {
-			if (!enabled || nextSettings.paused) {
-				if (synthRef.current) {
-					const now = synthRef.current.ctx.currentTime;
-					synthRef.current.master.gain.setTargetAtTime(0.0001, now, 0.04);
-				}
-				return;
+	const syncSynth = useCallback((nextSettings: WaveSettings, enabled: boolean) => {
+		if (!enabled || nextSettings.paused) {
+			if (synthRef.current) {
+				const now = synthRef.current.ctx.currentTime;
+				synthRef.current.master.gain.setTargetAtTime(0.0001, now, 0.04);
 			}
+			return;
+		}
 
-			if (typeof window === "undefined") return;
-			if (!synthRef.current) {
-				const Ctor =
-					window.AudioContext ||
-					(window as unknown as { webkitAudioContext?: typeof AudioContext })
-						.webkitAudioContext;
-				if (!Ctor) return;
-				const ctx = new Ctor();
-				const master = ctx.createGain();
-				master.gain.setValueAtTime(0.0001, ctx.currentTime);
-				master.connect(ctx.destination);
-				synthRef.current = { ctx, master, nodes: [] };
+		if (typeof window === "undefined") return;
+		if (!synthRef.current) {
+			const Ctor =
+				window.AudioContext ||
+				(window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+			if (!Ctor) return;
+			const ctx = new Ctor();
+			const master = ctx.createGain();
+			master.gain.setValueAtTime(0.0001, ctx.currentTime);
+			master.connect(ctx.destination);
+			synthRef.current = { ctx, master, nodes: [] };
+		}
+
+		const engine = synthRef.current;
+		if (engine.ctx.state === "suspended") {
+			void engine.ctx.resume().catch(() => {});
+		}
+
+		const terms = computeHarmonics(nextSettings).slice(0, 14);
+		const now = engine.ctx.currentTime;
+
+		// Grow oscillator bank as needed
+		while (engine.nodes.length < terms.length) {
+			const osc = engine.ctx.createOscillator();
+			const gain = engine.ctx.createGain();
+			osc.type = "sine";
+			gain.gain.setValueAtTime(0.0001, now);
+			osc.connect(gain);
+			gain.connect(engine.master);
+			osc.start(now);
+			engine.nodes.push({ osc, gain });
+		}
+
+		const pitchScale = 0.65 + clamp(nextSettings.speed, 0.15, 2.5) * 0.35;
+		for (let i = 0; i < engine.nodes.length; i += 1) {
+			const node = engine.nodes[i];
+			const term = terms[i];
+			if (term) {
+				const freq = clamp(BASE_SYNTH_HZ * term.freq * pitchScale, 55, 4200);
+				node.osc.frequency.setTargetAtTime(freq, now, 0.03);
+				node.gain.gain.setTargetAtTime(term.amp * 0.75, now, 0.03);
+			} else {
+				node.gain.gain.setTargetAtTime(0.0001, now, 0.03);
 			}
+		}
 
-			const engine = synthRef.current;
-			if (engine.ctx.state === "suspended") {
-				void engine.ctx.resume().catch(() => {});
-			}
-
-			const terms = computeHarmonics(nextSettings).slice(0, 14);
-			const now = engine.ctx.currentTime;
-
-			// Grow oscillator bank as needed
-			while (engine.nodes.length < terms.length) {
-				const osc = engine.ctx.createOscillator();
-				const gain = engine.ctx.createGain();
-				osc.type = "sine";
-				gain.gain.setValueAtTime(0.0001, now);
-				osc.connect(gain);
-				gain.connect(engine.master);
-				osc.start(now);
-				engine.nodes.push({ osc, gain });
-			}
-
-			const pitchScale = 0.65 + clamp(nextSettings.speed, 0.15, 2.5) * 0.35;
-			for (let i = 0; i < engine.nodes.length; i += 1) {
-				const node = engine.nodes[i];
-				const term = terms[i];
-				if (term) {
-					const freq = clamp(BASE_SYNTH_HZ * term.freq * pitchScale, 55, 4200);
-					node.osc.frequency.setTargetAtTime(freq, now, 0.03);
-					node.gain.gain.setTargetAtTime(term.amp * 0.75, now, 0.03);
-				} else {
-					node.gain.gain.setTargetAtTime(0.0001, now, 0.03);
-				}
-			}
-
-			engine.master.gain.setTargetAtTime(0.14, now, 0.05);
-		},
-		[],
-	);
+		engine.master.gain.setTargetAtTime(0.14, now, 0.05);
+	}, []);
 
 	useEffect(() => {
 		syncSynth(settings, soundOn);
@@ -396,16 +386,10 @@ export default function SineWaves() {
 		const onKeyDown = (event: KeyboardEvent) => {
 			const target = event.target;
 			if (target instanceof HTMLElement) {
-				if (
-					target.isContentEditable ||
-					target.closest("input, textarea, select")
-				) {
+				if (target.isContentEditable || target.closest("input, textarea, select")) {
 					return;
 				}
-				if (
-					(event.code === "Space" || event.code === "Enter") &&
-					target.closest("button, a")
-				) {
+				if ((event.code === "Space" || event.code === "Enter") && target.closest("button, a")) {
 					return;
 				}
 			}
@@ -509,10 +493,7 @@ export default function SineWaves() {
 			// Center of epicycle stack & max safe reach
 			const centerX = orbitArea.x + orbitArea.w * 0.5;
 			const centerY = orbitArea.y + orbitArea.h * 0.5;
-			const fitRadius = Math.max(
-				28,
-				Math.min(orbitArea.w, orbitArea.h) * 0.44,
-			);
+			const fitRadius = Math.max(28, Math.min(orbitArea.w, orbitArea.h) * 0.44);
 
 			// Zero-axis guide line inside oscilloscope plot
 			if (cfg.showGuides) {
@@ -539,10 +520,7 @@ export default function SineWaves() {
 
 			const terms = computeHarmonics(cfg);
 			const plotLength = isHorizontal ? plotArea.w - 12 : plotArea.h - 12;
-			const maxSamples = Math.max(
-				48,
-				Math.floor(plotLength * 0.85 * cfg.trailRatio),
-			);
+			const maxSamples = Math.max(48, Math.floor(plotLength * 0.85 * cfg.trailRatio));
 
 			// Align phase offset so both horizontal (sin) and vertical (cos) projections synthesize true sin(n*t) Fourier waves!
 			const phaseOffset = isHorizontal ? 0 : -Math.PI * 0.5;
@@ -557,8 +535,7 @@ export default function SineWaves() {
 					let acc = 0;
 					for (let i = 0; i < terms.length; i += 1) {
 						const term = terms[i];
-						const a =
-							pastPhase * term.freq + phaseOffset + (term.sign < 0 ? Math.PI : 0);
+						const a = pastPhase * term.freq + phaseOffset + (term.sign < 0 ? Math.PI : 0);
 						acc += (isHorizontal ? Math.sin(a) : Math.cos(a)) * term.amp;
 					}
 					seeded.push(clamp(acc, -1.15, 1.15));
@@ -573,8 +550,7 @@ export default function SineWaves() {
 			for (let i = 0; i < terms.length; i += 1) {
 				const term = terms[i];
 				const r = term.amp * fitRadius;
-				const angle =
-					sim.phase * term.freq + phaseOffset + (term.sign < 0 ? Math.PI : 0);
+				const angle = sim.phase * term.freq + phaseOffset + (term.sign < 0 ? Math.PI : 0);
 				const nextX = tipX + Math.cos(angle) * r;
 				const nextY = tipY + Math.sin(angle) * r;
 
@@ -609,9 +585,7 @@ export default function SineWaves() {
 			}
 
 			// Normalized projection sample in [-1, 1]
-			const normSample = isHorizontal
-				? (tipY - centerY) / fitRadius
-				: (tipX - centerX) / fitRadius;
+			const normSample = isHorizontal ? (tipY - centerY) / fitRadius : (tipX - centerX) / fitRadius;
 
 			if (!cfg.paused || sim.scrubbing) {
 				sim.trail.unshift(clamp(normSample, -1.15, 1.15));
@@ -653,12 +627,8 @@ export default function SineWaves() {
 				ctx.beginPath();
 				for (let i = 0; i < sim.trail.length; i += 1) {
 					const val = sim.trail[i];
-					const wx = isHorizontal
-						? plotArea.x + 6 + i * spacing
-						: centerX + val * fitRadius;
-					const wy = isHorizontal
-						? centerY + val * fitRadius
-						: plotArea.y + 6 + i * spacing;
+					const wx = isHorizontal ? plotArea.x + 6 + i * spacing : centerX + val * fitRadius;
+					const wy = isHorizontal ? centerY + val * fitRadius : plotArea.y + 6 + i * spacing;
 					if (i === 0) ctx.moveTo(wx, wy);
 					else ctx.lineTo(wx, wy);
 				}
@@ -878,9 +848,7 @@ export default function SineWaves() {
 				{controlsOpen ? (
 					<div className="absolute inset-x-3 top-3 z-30 rounded-2xl border border-zinc-800 bg-lessDarkBg/96 p-4 shadow-2xl shadow-black/60 backdrop-blur-md @[900px]:hidden">
 						<div className="mb-3 flex items-center justify-between border-b border-zinc-800/80 pb-2">
-							<span className="text-xs font-semibold text-wheat">
-								Wave Settings
-							</span>
+							<span className="text-xs font-semibold text-wheat">Wave Settings</span>
 							<button
 								type="button"
 								onClick={() => setControlsOpen(false)}
@@ -904,9 +872,7 @@ export default function SineWaves() {
 									max={0.95}
 									step={0.01}
 									value={settings.decay}
-									onChange={(e) =>
-										updateSettings({ decay: Number.parseFloat(e.target.value) })
-									}
+									onChange={(e) => updateSettings({ decay: Number.parseFloat(e.target.value) })}
 									className="h-2 w-full cursor-pointer accent-[#7c66ff]"
 								/>
 							</div>
@@ -938,9 +904,7 @@ export default function SineWaves() {
 								<select
 									aria-label="Harmonic mode"
 									value={settings.mode}
-									onChange={(e) =>
-										updateSettings({ mode: e.target.value as WaveMode })
-									}
+									onChange={(e) => updateSettings({ mode: e.target.value as WaveMode })}
 									className={`h-11 min-w-0 flex-1 rounded-[10px] border border-zinc-800 bg-darkBg px-3 text-xs text-wheat ${focusRing}`}
 								>
 									<option value="harmonic">Harmonic</option>
@@ -953,9 +917,7 @@ export default function SineWaves() {
 								<select
 									aria-label="Wave layout axis"
 									value={settings.axis}
-									onChange={(e) =>
-										updateSettings({ axis: e.target.value as AxisSetting })
-									}
+									onChange={(e) => updateSettings({ axis: e.target.value as AxisSetting })}
 									className={`h-11 min-w-0 flex-1 rounded-[10px] border border-zinc-800 bg-darkBg px-3 text-xs text-wheat ${focusRing}`}
 								>
 									<option value="auto">Auto Axis</option>
@@ -966,9 +928,7 @@ export default function SineWaves() {
 								<button
 									type="button"
 									aria-pressed={settings.showGuides}
-									onClick={() =>
-										updateSettings({ showGuides: !settings.showGuides })
-									}
+									onClick={() => updateSettings({ showGuides: !settings.showGuides })}
 									className={`inline-flex h-11 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-[10px] border px-3 text-xs font-medium leading-none transition-colors ${focusRing} ${
 										settings.showGuides
 											? "border-purpleContrast/60 bg-purpleContrast/20 text-wheat"
@@ -1029,9 +989,7 @@ export default function SineWaves() {
 							max={2.5}
 							step={0.05}
 							value={settings.speed}
-							onChange={(e) =>
-								updateSettings({ speed: Number.parseFloat(e.target.value) })
-							}
+							onChange={(e) => updateSettings({ speed: Number.parseFloat(e.target.value) })}
 							className="h-2 w-full min-w-0 cursor-pointer accent-[#7c66ff] @[900px]:order-2 @[900px]:flex-1"
 						/>
 					</div>
@@ -1046,9 +1004,7 @@ export default function SineWaves() {
 							max={0.95}
 							step={0.01}
 							value={settings.decay}
-							onChange={(e) =>
-								updateSettings({ decay: Number.parseFloat(e.target.value) })
-							}
+							onChange={(e) => updateSettings({ decay: Number.parseFloat(e.target.value) })}
 							className="h-2 min-w-0 flex-1 cursor-pointer accent-[#7c66ff]"
 						/>
 						<span className="w-9 shrink-0 text-right font-mono text-xs font-semibold tabular-nums text-wheat">
@@ -1060,9 +1016,7 @@ export default function SineWaves() {
 						<select
 							aria-label="Harmonic mode"
 							value={settings.mode}
-							onChange={(e) =>
-								updateSettings({ mode: e.target.value as WaveMode })
-							}
+							onChange={(e) => updateSettings({ mode: e.target.value as WaveMode })}
 							className={`h-9 rounded-[10px] border border-zinc-800 bg-darkBg/80 px-2.5 text-xs text-wheat transition-colors hover:border-zinc-600 ${focusRing}`}
 						>
 							<option value="harmonic">Harmonic</option>
@@ -1075,9 +1029,7 @@ export default function SineWaves() {
 						<select
 							aria-label="Wave layout axis"
 							value={settings.axis}
-							onChange={(e) =>
-								updateSettings({ axis: e.target.value as AxisSetting })
-							}
+							onChange={(e) => updateSettings({ axis: e.target.value as AxisSetting })}
 							className={`h-9 rounded-[10px] border border-zinc-800 bg-darkBg/80 px-2.5 text-xs text-wheat transition-colors hover:border-zinc-600 ${focusRing}`}
 						>
 							<option value="auto">Auto Axis</option>
@@ -1088,9 +1040,7 @@ export default function SineWaves() {
 						<button
 							type="button"
 							aria-pressed={settings.showGuides}
-							onClick={() =>
-								updateSettings({ showGuides: !settings.showGuides })
-							}
+							onClick={() => updateSettings({ showGuides: !settings.showGuides })}
 							className={`inline-flex h-9 cursor-pointer items-center justify-center gap-1.5 rounded-[10px] border px-3 text-xs font-medium leading-none transition-colors ${focusRing} ${
 								settings.showGuides
 									? "border-purpleContrast/60 bg-purpleContrast/20 text-wheat"

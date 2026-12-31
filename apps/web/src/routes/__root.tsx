@@ -1,12 +1,7 @@
 import "@fontsource-variable/ibm-plex-sans";
 import { HotkeysProvider } from "@tanstack/react-hotkeys";
 import type { QueryClient } from "@tanstack/react-query";
-import {
-	createRootRouteWithContext,
-	HeadContent,
-	Outlet,
-	Scripts,
-} from "@tanstack/react-router";
+import { createRootRouteWithContext, HeadContent, Outlet, Scripts } from "@tanstack/react-router";
 import { lazy, Suspense, useEffect, useState } from "react";
 import LocaleProvider from "@/components/LocaleProvider";
 import NavBar from "@/components/NavBar";
@@ -17,22 +12,9 @@ import {
 	authSessionQueryOptions,
 } from "@/lib/auth-client";
 import { getLoadedMessages, loadMessages } from "@/lib/i18n-loader";
-import {
-	DEFAULT_LOCALE,
-	LOCALE_COOKIE,
-	type Locale,
-	resolveLocale,
-} from "@/lib/i18n-shared";
-import {
-	getSiteUrl,
-	SITE_DESCRIPTION,
-	SITE_NAME,
-	serializeJsonLd,
-} from "@/lib/seo";
-import {
-	getSessionServerFn,
-	resolveRequestLocaleServerFn,
-} from "@/lib/server-api";
+import { DEFAULT_LOCALE, LOCALE_COOKIE, type Locale, resolveLocale } from "@/lib/i18n-shared";
+import { getSiteUrl, SITE_DESCRIPTION, SITE_NAME, serializeJsonLd } from "@/lib/seo";
+import { getSessionServerFn, resolveRequestLocaleServerFn } from "@/lib/server-api";
 import globalsCss from "@/styles/globals.css?url";
 
 const Devtools = lazy(() => import("@/components/Devtools"));
@@ -48,8 +30,7 @@ export const Route = createRootRouteWithContext<RootRouterContext>()({
 		return raw ? { lang: raw } : {};
 	},
 	beforeLoad: async ({ context, search }) => {
-		const langParam =
-			typeof search?.lang === "string" ? search.lang : undefined;
+		const langParam = typeof search?.lang === "string" ? search.lang : undefined;
 
 		if (typeof window === "undefined") {
 			const [resolvedLocale, session] = await Promise.all([
@@ -78,9 +59,8 @@ export const Route = createRootRouteWithContext<RootRouterContext>()({
 			resolveLocale(document.documentElement.lang) ||
 			DEFAULT_LOCALE;
 
-		const cachedSession = context.queryClient.getQueryData<AuthSessionState>(
-			AUTH_SESSION_QUERY_KEY,
-		);
+		const cachedSession =
+			context.queryClient.getQueryData<AuthSessionState>(AUTH_SESSION_QUERY_KEY);
 		await Promise.all([
 			loadMessages(locale),
 			cachedSession

@@ -28,13 +28,7 @@ const roleStyles: Record<string, { color: string; icon: IconType }> = {
 	owner: { color: "bg-indigo-600", icon: FaBolt },
 };
 
-export default function Header({
-	user,
-	onEdit,
-}: {
-	user: ProfileUser;
-	onEdit?: () => void;
-}) {
+export default function Header({ user, onEdit }: { user: ProfileUser; onEdit?: () => void }) {
 	const { locale, messages } = useI18n();
 	const { push } = useLocaleNavigation();
 	const { logout } = useClientAuth();
@@ -87,11 +81,7 @@ export default function Header({
 										className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold text-white ${color}`}
 									>
 										<RoleIcon aria-hidden="true" className="text-[11px]" />
-										<span
-											className={role === "vip" ? "uppercase" : "capitalize"}
-										>
-											{roleLabel}
-										</span>
+										<span className={role === "vip" ? "uppercase" : "capitalize"}>{roleLabel}</span>
 									</span>
 								</div>
 
@@ -121,10 +111,7 @@ export default function Header({
 										}}
 										className="inline-flex h-9 items-center gap-2 rounded-xl border border-zinc-700/70 bg-darkBg/65 px-3.5 text-xs font-semibold text-zinc-200 transition-colors hover:border-zinc-500/80 hover:text-wheat"
 									>
-										<FaArrowRightFromBracket
-											aria-hidden="true"
-											className="h-3.5 w-3.5"
-										/>
+										<FaArrowRightFromBracket aria-hidden="true" className="h-3.5 w-3.5" />
 										<span>{messages.profile.logout}</span>
 									</button>
 								</div>
@@ -138,14 +125,9 @@ export default function Header({
 										key={label}
 										className="inline-flex items-center gap-2 rounded-xl border border-zinc-700/60 bg-darkBg/55 px-3 py-2 text-xs"
 									>
-										<Icon
-											aria-hidden="true"
-											className="h-3.5 w-3.5 text-zinc-400"
-										/>
+										<Icon aria-hidden="true" className="h-3.5 w-3.5 text-zinc-400" />
 										<dt className="text-zinc-400">{label}</dt>
-										<dd className="font-semibold tabular-nums text-wheat">
-											{value}
-										</dd>
+										<dd className="font-semibold tabular-nums text-wheat">{value}</dd>
 									</div>
 								))}
 							</dl>

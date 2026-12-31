@@ -8,11 +8,7 @@ type TagsInputProps = {
 	maxTags?: number;
 };
 
-export default function TagsInput({
-	value,
-	onChange,
-	maxTags = 6,
-}: TagsInputProps) {
+export default function TagsInput({ value, onChange, maxTags = 6 }: TagsInputProps) {
 	const { messages } = useI18n();
 	const [input, setInput] = useState("");
 

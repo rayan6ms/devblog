@@ -96,10 +96,7 @@ export function canManageAllPosts(role?: string | null) {
 	return GLOBAL_POST_ROLES.has((role || "").toLowerCase());
 }
 
-export function canEditPost(
-	post: { authorId: string },
-	user?: SessionUserLike | null,
-) {
+export function canEditPost(post: { authorId: string }, user?: SessionUserLike | null) {
 	if (!user?.id) {
 		return false;
 	}
@@ -154,9 +151,7 @@ function cleanDescriptionBlock(block: string) {
 		return "";
 	}
 
-	const listLines = lines.filter((line) =>
-		/^(?:[-*+]|\d+\.)\s+/.test(line),
-	).length;
+	const listLines = lines.filter((line) => /^(?:[-*+]|\d+\.)\s+/.test(line)).length;
 	if (listLines / lines.length > 0.6) {
 		return "";
 	}
@@ -197,9 +192,7 @@ function extractTitleKeywords(content: string) {
 		.toLowerCase()
 		.replace(/[^a-z0-9\s-]/g, " ")
 		.split(/\s+/)
-		.filter(
-			(word) => word.length >= 4 && !TITLE_STOPWORDS.has(word),
-		)
+		.filter((word) => word.length >= 4 && !TITLE_STOPWORDS.has(word))
 		.slice(0, 5);
 }
 
@@ -217,9 +210,7 @@ function looksLikeCode(text: string) {
 function splitIntoSentences(text: string) {
 	const matches = text.match(/[^.!?]+(?:[.!?]+|$)/g) || [];
 
-	return matches
-		.map((sentence) => sentence.replace(/\s+/g, " ").trim())
-		.filter(Boolean);
+	return matches.map((sentence) => sentence.replace(/\s+/g, " ").trim()).filter(Boolean);
 }
 
 function normalizeDescriptionText(text: string) {
@@ -240,10 +231,7 @@ function finalizeDescription(text: string, maxLength: number) {
 	const withinLimit = normalized.slice(0, maxLength);
 	const sentenceMatches = [...withinLimit.matchAll(/[.!?](?=\s|$)/g)];
 	const lastSentenceEnd = sentenceMatches.at(-1)?.index;
-	if (
-		typeof lastSentenceEnd === "number" &&
-		lastSentenceEnd + 1 >= Math.floor(maxLength * 0.6)
-	) {
+	if (typeof lastSentenceEnd === "number" && lastSentenceEnd + 1 >= Math.floor(maxLength * 0.6)) {
 		return withinLimit.slice(0, lastSentenceEnd + 1).trim();
 	}
 
@@ -277,27 +265,17 @@ function scoreDescriptionCandidate(
 	const length = candidate.text.length;
 	let score = 120 - candidate.index * 18;
 	score += Math.max(0, 70 - Math.abs(length - DESCRIPTION_TARGET_LENGTH));
-	score +=
-		candidate.sentenceCount === 2
-			? 18
-			: candidate.sentenceCount === 1
-				? 8
-				: -10;
+	score += candidate.sentenceCount === 2 ? 18 : candidate.sentenceCount === 1 ? 8 : -10;
 	score += /[.!?]$/.test(candidate.text) ? 8 : -4;
 	score += length >= 110 ? 12 : Math.max(-18, length - 110);
 	score -= isWeakDescriptionStart(candidate.text) ? 24 : 0;
-	score -= /(?:\bimage\b|\bscreenshot\b|\bplaceholder\b|\btodo\b)/i.test(
-		candidate.text,
-	)
-		? 20
-		: 0;
+	score -= /(?:\bimage\b|\bscreenshot\b|\bplaceholder\b|\btodo\b)/i.test(candidate.text) ? 20 : 0;
 	score -= looksLikeCode(candidate.text) ? 40 : 0;
 	score -= /[{}[\]|<>]/.test(candidate.text) ? 12 : 0;
 	score -= length > maxLength ? 10 : 0;
 	score -= candidate.text.endsWith("...") ? 18 : 0;
 	score += titleKeywords.reduce(
-		(total, keyword) =>
-			total + (new RegExp(`\\b${keyword}\\b`, "i").test(candidate.text) ? 12 : 0),
+		(total, keyword) => total + (new RegExp(`\\b${keyword}\\b`, "i").test(candidate.text) ? 12 : 0),
 		0,
 	);
 
@@ -372,10 +350,7 @@ export function generatePostDescription(
 	return finalizeDescription(plainText, maxLength);
 }
 
-export function buildPostDescription(
-	content: string,
-	description?: string | null,
-) {
+export function buildPostDescription(content: string, description?: string | null) {
 	const trimmedDescription = description?.trim();
 	if (trimmedDescription) {
 		return trimmedDescription;

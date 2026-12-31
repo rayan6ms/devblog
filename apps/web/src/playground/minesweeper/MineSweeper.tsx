@@ -18,11 +18,7 @@ import {
 	type PhaserResizeHandle,
 	type PhaserViewportMetrics,
 } from "../phaserResize";
-import {
-	analyzeMinesweeperBoard,
-	pickOpeningCell,
-	type SolverInsight,
-} from "./solver";
+import { analyzeMinesweeperBoard, pickOpeningCell, type SolverInsight } from "./solver";
 
 type PhaserModule = typeof import("phaser");
 type PhaserGame = import("phaser").Game;
@@ -156,8 +152,7 @@ type Bridge = {
 	onUiState: (state: UiState) => void;
 };
 
-const FONT_STACK =
-	'"IBM Plex Sans Variable", "IBM Plex Sans", system-ui, sans-serif';
+const FONT_STACK = '"IBM Plex Sans Variable", "IBM Plex Sans", system-ui, sans-serif';
 
 const DIFFICULTIES: Record<DifficultyKey, LevelConfig> = {
 	beginner: { key: "beginner", label: "Beginner", cols: 9, rows: 9, mines: 10 },
@@ -171,11 +166,7 @@ const DIFFICULTIES: Record<DifficultyKey, LevelConfig> = {
 	expert: { key: "expert", label: "Expert", cols: 30, rows: 16, mines: 99 },
 };
 
-const DIFFICULTY_ORDER: DifficultyKey[] = [
-	"beginner",
-	"intermediate",
-	"expert",
-];
+const DIFFICULTY_ORDER: DifficultyKey[] = ["beginner", "intermediate", "expert"];
 
 const SPEED_OPTIONS = [
 	{ label: "Slow", delayMs: 850 },
@@ -431,12 +422,7 @@ function revealIndex(runtime: RuntimeGame, index: number, now: number) {
 
 function toggleFlag(runtime: RuntimeGame, index: number) {
 	const cell = runtime.cells[index];
-	if (
-		cell.revealed ||
-		runtime.state === "won" ||
-		runtime.state === "lost" ||
-		runtime.paused
-	) {
+	if (cell.revealed || runtime.state === "won" || runtime.state === "lost" || runtime.paused) {
 		return false;
 	}
 	cell.flagged = !cell.flagged;
@@ -568,13 +554,9 @@ function applySolverMove(runtime: RuntimeGame, now: number, singleStep = false) 
 
 function toUiState(runtime: RuntimeGame, settings: SettingsSnapshot): UiState {
 	const progress =
-		(runtime.safeRevealed /
-			Math.max(1, runtime.cells.length - runtime.level.mines)) *
-		100;
+		(runtime.safeRevealed / Math.max(1, runtime.cells.length - runtime.level.mines)) * 100;
 	const score =
-		runtime.safeRevealed * 10 +
-		(runtime.flagsPlaced * 2) +
-		(runtime.state === "won" ? 250 : 0);
+		runtime.safeRevealed * 10 + runtime.flagsPlaced * 2 + (runtime.state === "won" ? 250 : 0);
 
 	return {
 		status: runtime.state,
@@ -592,11 +574,7 @@ function toUiState(runtime: RuntimeGame, settings: SettingsSnapshot): UiState {
 	};
 }
 
-function createSurface(
-	metrics: PhaserViewportMetrics,
-	scene: PhaserScene,
-	textureKey: string,
-) {
+function createSurface(metrics: PhaserViewportMetrics, scene: PhaserScene, textureKey: string) {
 	const { cssWidth, cssHeight, pixelWidth, pixelHeight, dpr } = metrics;
 	const canvas = document.createElement("canvas");
 	canvas.width = Math.max(1, pixelWidth);
@@ -608,9 +586,7 @@ function createSurface(
 	context.setTransform(dpr, 0, 0, dpr, 0, 0);
 	context.imageSmoothingEnabled = true;
 
-	const existingTexture = scene.textures.exists(textureKey)
-		? scene.textures.get(textureKey)
-		: null;
+	const existingTexture = scene.textures.exists(textureKey) ? scene.textures.get(textureKey) : null;
 
 	if (existingTexture) {
 		scene.textures.remove(textureKey);
@@ -840,9 +816,7 @@ function drawBoard(
 		const cell = runtime.cells[index];
 		const radius = Math.max(3, Math.min(8, sizePx * 0.16));
 		const isFocus =
-			runtime.solverFocus === index &&
-			runtime.state !== "lost" &&
-			runtime.state !== "won";
+			runtime.solverFocus === index && runtime.state !== "lost" && runtime.state !== "won";
 		const isHover = hoveredCell === index;
 
 		if (cell.revealed) {
@@ -881,8 +855,7 @@ function drawBoard(
 		}
 
 		const showMine =
-			cell.mine &&
-			(cell.revealed || runtime.state === "lost" || runtime.state === "won");
+			cell.mine && (cell.revealed || runtime.state === "lost" || runtime.state === "won");
 
 		if (showMine) {
 			if (runtime.explosion === index) {
@@ -906,11 +879,7 @@ function drawBoard(
 	surface.texture.refresh();
 }
 
-function mountMinesweeper(
-	host: HTMLDivElement,
-	PhaserLib: PhaserModule,
-	bridge: Bridge,
-) {
+function mountMinesweeper(host: HTMLDivElement, PhaserLib: PhaserModule, bridge: Bridge) {
 	let game: PhaserGame | null = null;
 	let resizeHandle: PhaserResizeHandle | null = null;
 	let activeScene: MinesweeperScene | null = null;
@@ -1039,12 +1008,9 @@ function mountMinesweeper(
 
 			const toLogicalPoint = (event: PointerEvent) => {
 				const rect = canvas.getBoundingClientRect();
-				const x =
-					((event.clientX - rect.left) / Math.max(1, rect.width)) *
-					currentMetrics.cssWidth;
+				const x = ((event.clientX - rect.left) / Math.max(1, rect.width)) * currentMetrics.cssWidth;
 				const y =
-					((event.clientY - rect.top) / Math.max(1, rect.height)) *
-					currentMetrics.cssHeight;
+					((event.clientY - rect.top) / Math.max(1, rect.height)) * currentMetrics.cssHeight;
 				return { x, y };
 			};
 
@@ -1116,8 +1082,7 @@ function mountMinesweeper(
 				if (cell === null) return;
 				const alternate =
 					event.button === 2 ||
-					(event.pointerType !== "mouse" &&
-						bridge.settingsRef.current.pointerMode === "flag");
+					(event.pointerType !== "mouse" && bridge.settingsRef.current.pointerMode === "flag");
 				if (this.handleInputAction(cell, alternate)) {
 					this.syncUi();
 					this.renderBoard();
@@ -1169,12 +1134,7 @@ function mountMinesweeper(
 
 			const col = Math.floor((x - layout.boardX) / layout.cellSize);
 			const row = Math.floor((y - layout.boardY) / layout.cellSize);
-			if (
-				row < 0 ||
-				row >= this.runtime.level.rows ||
-				col < 0 ||
-				col >= this.runtime.level.cols
-			) {
+			if (row < 0 || row >= this.runtime.level.rows || col < 0 || col >= this.runtime.level.cols) {
 				return null;
 			}
 
@@ -1225,12 +1185,7 @@ function mountMinesweeper(
 
 		private renderBoard() {
 			if (!this.surface) return;
-			drawBoard(
-				this.surface,
-				this.runtime,
-				this.hoveredCell,
-				this.pulseTimeMs,
-			);
+			drawBoard(this.surface, this.runtime, this.hoveredCell, this.pulseTimeMs);
 		}
 
 		private cleanup() {
@@ -1308,9 +1263,7 @@ export default function MineSweeper() {
 	const [speedIndex, setSpeedIndex] = useState(1);
 	const [pointerMode, setPointerMode] = useState<PointerMode>("reveal");
 	const [mobileOptionsOpen, setMobileOptionsOpen] = useState(false);
-	useRegisterPlaygroundDismiss(mobileOptionsOpen, () =>
-		setMobileOptionsOpen(false),
-	);
+	useRegisterPlaygroundDismiss(mobileOptionsOpen, () => setMobileOptionsOpen(false));
 
 	useEffect(() => {
 		settingsRef.current.difficulty = difficulty;
@@ -1354,9 +1307,7 @@ export default function MineSweeper() {
 			} catch (error) {
 				if (controller.signal.aborted) return;
 				console.error("Minesweeper failed to initialize", error);
-				setErrorMessage(
-					error instanceof Error ? error.message : "Unknown initialization error",
-				);
+				setErrorMessage(error instanceof Error ? error.message : "Unknown initialization error");
 				setStatus("error");
 			}
 		})();
@@ -1371,16 +1322,10 @@ export default function MineSweeper() {
 		const onKeyDown = (event: KeyboardEvent) => {
 			const target = event.target;
 			if (target instanceof HTMLElement) {
-				if (
-					target.isContentEditable ||
-					target.closest("input, textarea, select")
-				) {
+				if (target.isContentEditable || target.closest("input, textarea, select")) {
 					return;
 				}
-				if (
-					(event.code === "Space" || event.code === "Enter") &&
-					target.closest("button, a")
-				) {
+				if ((event.code === "Space" || event.code === "Enter") && target.closest("button, a")) {
 					return;
 				}
 			}
@@ -1421,9 +1366,7 @@ export default function MineSweeper() {
 						<div className="flex flex-1 items-center justify-between gap-3 text-xs tabular-nums @[880px]:flex-none @[880px]:gap-4">
 							<span className="text-zinc-400">
 								Mines{" "}
-								<strong className="font-mono font-semibold text-wheat">
-									{uiState.minesLeft}
-								</strong>
+								<strong className="font-mono font-semibold text-wheat">{uiState.minesLeft}</strong>
 							</span>
 							<span className="text-zinc-400">
 								Time{" "}
@@ -1633,9 +1576,7 @@ export default function MineSweeper() {
 						/>
 						<div className="absolute inset-x-3 top-3 z-20 rounded-2xl border border-zinc-800 bg-lessDarkBg/96 p-4 shadow-2xl shadow-black/60 backdrop-blur-md @[880px]:hidden">
 							<div className="mb-3 flex items-center justify-between border-b border-zinc-800/80 pb-2">
-								<span className="text-xs font-semibold text-wheat">
-									Options
-								</span>
+								<span className="text-xs font-semibold text-wheat">Options</span>
 								<button
 									type="button"
 									onClick={() => setMobileOptionsOpen(false)}
@@ -1645,72 +1586,72 @@ export default function MineSweeper() {
 								</button>
 							</div>
 							<div className="flex flex-col gap-3.5">
-							<div>
-								<div className="mb-2 text-xs font-medium text-zinc-400">
-									Difficulty
+								<div>
+									<div className="mb-2 text-xs font-medium text-zinc-400">Difficulty</div>
+									<div className="grid grid-cols-3 gap-1.5">
+										{DIFFICULTY_ORDER.map((key) => {
+											const active = difficulty === key;
+											return (
+												<button
+													key={key}
+													type="button"
+													aria-pressed={active}
+													onClick={() => {
+														setDifficulty(key);
+														setMobileOptionsOpen(false);
+													}}
+													className={active ? btnActive : btnBase}
+												>
+													{DIFFICULTIES[key].label}
+												</button>
+											);
+										})}
+									</div>
 								</div>
-								<div className="grid grid-cols-3 gap-1.5">
-									{DIFFICULTY_ORDER.map((key) => {
-										const active = difficulty === key;
-										return (
-											<button
-												key={key}
-												type="button"
-												aria-pressed={active}
-												onClick={() => {
-													setDifficulty(key);
-													setMobileOptionsOpen(false);
-												}}
-												className={active ? btnActive : btnBase}
-											>
-												{DIFFICULTIES[key].label}
-											</button>
-										);
-									})}
-								</div>
-							</div>
 
-							<div>
-								<div className="mb-2 text-xs font-medium text-zinc-400">
-									Solver & Assist
+								<div>
+									<div className="mb-2 text-xs font-medium text-zinc-400">Solver & Assist</div>
+									<div className="grid grid-cols-3 gap-1.5">
+										<button
+											type="button"
+											aria-pressed={autoplay}
+											onClick={() => setAutoplay((value) => !value)}
+											className={autoplay ? btnActive : btnBase}
+										>
+											<FaRobot className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+											<span>{autoplay ? "Auto On" : "Auto"}</span>
+										</button>
+										<button
+											type="button"
+											onClick={() => {
+												controlsRef.current?.solverStep();
+												setMobileOptionsOpen(false);
+											}}
+											className={btnBase}
+										>
+											<FaLightbulb
+												className="h-3.5 w-3.5 shrink-0 text-amber-300"
+												aria-hidden="true"
+											/>
+											<span>Hint</span>
+										</button>
+										<button
+											type="button"
+											onClick={() => setSpeedIndex((value) => (value + 1) % SPEED_OPTIONS.length)}
+											className={btnBase}
+										>
+											<FaGaugeHigh
+												className="h-3.5 w-3.5 shrink-0 text-zinc-400"
+												aria-hidden="true"
+											/>
+											<span>{speed.label}</span>
+										</button>
+									</div>
 								</div>
-								<div className="grid grid-cols-3 gap-1.5">
-									<button
-										type="button"
-										aria-pressed={autoplay}
-										onClick={() => setAutoplay((value) => !value)}
-										className={autoplay ? btnActive : btnBase}
-									>
-										<FaRobot className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-										<span>{autoplay ? "Auto On" : "Auto"}</span>
-									</button>
-									<button
-										type="button"
-										onClick={() => {
-											controlsRef.current?.solverStep();
-											setMobileOptionsOpen(false);
-										}}
-										className={btnBase}
-									>
-										<FaLightbulb className="h-3.5 w-3.5 shrink-0 text-amber-300" aria-hidden="true" />
-										<span>Hint</span>
-									</button>
-									<button
-										type="button"
-										onClick={() =>
-											setSpeedIndex((value) => (value + 1) % SPEED_OPTIONS.length)
-										}
-										className={btnBase}
-									>
-										<FaGaugeHigh className="h-3.5 w-3.5 shrink-0 text-zinc-400" aria-hidden="true" />
-										<span>{speed.label}</span>
-									</button>
-								</div>
-							</div>
 
-							<p className="text-xs leading-relaxed text-zinc-400">
-								Tip: long-press any tile to place a flag without switching modes.
-							</p>
+								<p className="text-xs leading-relaxed text-zinc-400">
+									Tip: long-press any tile to place a flag without switching modes.
+								</p>
 							</div>
 						</div>
 					</>
@@ -1727,9 +1668,7 @@ export default function MineSweeper() {
 						<div>
 							<div>Unable to load Minesweeper right now.</div>
 							{errorMessage ? (
-								<div className="mt-2 font-mono text-xs text-zinc-400">
-									{errorMessage}
-								</div>
+								<div className="mt-2 font-mono text-xs text-zinc-400">{errorMessage}</div>
 							) : null}
 						</div>
 					</div>
@@ -1742,8 +1681,8 @@ export default function MineSweeper() {
 								Paused
 							</h3>
 							<p className="mt-1 font-mono text-xs tabular-nums text-zinc-400">
-								{uiState.minesLeft} mines · {uiState.elapsedSec}s ·{" "}
-								{uiState.progress.toFixed(0)}% clear
+								{uiState.minesLeft} mines · {uiState.elapsedSec}s · {uiState.progress.toFixed(0)}%
+								clear
 							</p>
 							<div className="mt-4 flex flex-col gap-2">
 								<button

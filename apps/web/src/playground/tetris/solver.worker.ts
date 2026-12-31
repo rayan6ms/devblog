@@ -1,8 +1,4 @@
-import {
-	planBestTetrisMove,
-	type TetrisPlan,
-	type TetrisSolveRequest,
-} from "./solver";
+import { planBestTetrisMove, type TetrisPlan, type TetrisSolveRequest } from "./solver";
 
 export type TetrisWorkerRequest = {
 	id: number;

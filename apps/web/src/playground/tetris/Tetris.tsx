@@ -163,15 +163,8 @@ function adjustColor(color: number, delta: number): number {
 	return (r << 16) | (g << 8) | b;
 }
 
-function resolveLayout(
-	width: number,
-	height: number,
-	dpr: number,
-): LayoutMetrics {
-	const outerPad = Math.max(
-		Math.round(10 * dpr),
-		Math.floor(Math.min(width, height) * 0.028),
-	);
+function resolveLayout(width: number, height: number, dpr: number): LayoutMetrics {
+	const outerPad = Math.max(Math.round(10 * dpr), Math.floor(Math.min(width, height) * 0.028));
 	const frameWidth = Math.max(120, width - outerPad * 2);
 	const frameHeight = Math.max(120, height - outerPad * 2);
 	const innerPad = Math.max(
@@ -189,28 +182,20 @@ function resolveLayout(
 	const boardHeight = cell * ROWS;
 	const panelWidth = Math.max(
 		Math.round(74 * dpr),
-		Math.min(
-			Math.round(cell * 4.8),
-			Math.max(Math.round(74 * dpr), usableWidth - boardWidth),
-		),
+		Math.min(Math.round(cell * 4.8), Math.max(Math.round(74 * dpr), usableWidth - boardWidth)),
 	);
 	const contentWidth = boardWidth + panelWidth + innerPad;
 	const frameX = Math.floor((width - frameWidth) / 2);
 	const frameY = Math.floor((height - frameHeight) / 2);
-	const boardX =
-		frameX + Math.max(0, Math.floor((frameWidth - contentWidth) / 2));
-	const boardY =
-		frameY + Math.max(0, Math.floor((frameHeight - boardHeight) / 2));
+	const boardX = frameX + Math.max(0, Math.floor((frameWidth - contentWidth) / 2));
+	const boardY = frameY + Math.max(0, Math.floor((frameHeight - boardHeight) / 2));
 	const panelX = boardX + boardWidth + innerPad;
 	const panelY = boardY;
 	const panelInset = Math.max(Math.round(8 * dpr), Math.floor(cell * 0.45));
 	const maxPreviewCellByWidth = Math.floor((panelWidth - panelInset * 2) / 4.2);
 	const previewCell = Math.max(
 		Math.round(6 * dpr),
-		Math.min(
-			Math.floor(cell * 0.62),
-			Math.max(Math.round(6 * dpr), maxPreviewCellByWidth),
-		),
+		Math.min(Math.floor(cell * 0.62), Math.max(Math.round(6 * dpr), maxPreviewCellByWidth)),
 	);
 	const queueAvailableH = Math.max(
 		previewCell * 2,
@@ -248,11 +233,7 @@ function resolveLayout(
 	};
 }
 
-function mountTetris(
-	host: HTMLDivElement,
-	PhaserLib: PhaserModule,
-	bridge: MountBridge,
-) {
+function mountTetris(host: HTMLDivElement, PhaserLib: PhaserModule, bridge: MountBridge) {
 	ensureTetrisTables();
 	const solverClient = createTetrisSolverClient();
 
@@ -349,10 +330,7 @@ function mountTetris(
 
 		update(_time: number, delta: number) {
 			const autoRunning =
-				bridge.autoplayRef.current &&
-				!this.gameOver &&
-				!this.paused &&
-				Boolean(this.active);
+				bridge.autoplayRef.current && !this.gameOver && !this.paused && Boolean(this.active);
 
 			if (autoRunning) {
 				const cfg = SPEED_CONFIG[this.speed];
@@ -363,18 +341,12 @@ function mountTetris(
 				}
 
 				if (cfg.instantPiece) {
-					if (
-						this.plannedMoves.length > 0 &&
-						this.autoplayAccumulator >= cfg.stepMs
-					) {
+					if (this.plannedMoves.length > 0 && this.autoplayAccumulator >= cfg.stepMs) {
 						this.autoplayAccumulator = 0;
 						this.executeFullPlannedPiece();
 					}
 				} else {
-					while (
-						this.autoplayAccumulator >= cfg.stepMs &&
-						this.plannedMoves.length > 0
-					) {
+					while (this.autoplayAccumulator >= cfg.stepMs && this.plannedMoves.length > 0) {
 						this.autoplayAccumulator -= cfg.stepMs;
 						if (!this.runAutoplayStep()) break;
 					}
@@ -388,12 +360,7 @@ function mountTetris(
 			const freezeGravityForAuto =
 				autoRunning && (this.plannedMoves.length > 0 || this.planInFlight);
 
-			if (
-				!this.paused &&
-				!this.gameOver &&
-				this.active &&
-				!freezeGravityForAuto
-			) {
+			if (!this.paused && !this.gameOver && this.active && !freezeGravityForAuto) {
 				this.dropAccumulator += delta;
 				const stepInterval = this.softDrop
 					? Math.max(28, this.dropInterval / 18)
@@ -421,16 +388,10 @@ function mountTetris(
 			const shouldIgnoreEvent = (event: KeyboardEvent) => {
 				const target = event.target as HTMLElement | null;
 				if (!target) return false;
-				if (
-					target.isContentEditable ||
-					target.closest("input, textarea, select")
-				) {
+				if (target.isContentEditable || target.closest("input, textarea, select")) {
 					return true;
 				}
-				if (
-					(event.code === "Space" || event.code === "Enter") &&
-					target.closest("button, a")
-				) {
+				if ((event.code === "Space" || event.code === "Enter") && target.closest("button, a")) {
 					return true;
 				}
 				return false;
@@ -721,9 +682,7 @@ function mountTetris(
 		private tryRotate(direction: 1 | -1, manual: boolean): boolean {
 			if (!this.active) return false;
 
-			const candidateRotation = normalizeRotation(
-				this.active.rotation + direction,
-			);
+			const candidateRotation = normalizeRotation(this.active.rotation + direction);
 			const baseCandidate: ActivePiece = {
 				...this.active,
 				rotation: candidateRotation,
@@ -955,12 +914,7 @@ function mountTetris(
 		}
 
 		private runAutoplayStep(): boolean {
-			if (
-				!bridge.autoplayRef.current ||
-				!this.active ||
-				this.paused ||
-				this.gameOver
-			) {
+			if (!bridge.autoplayRef.current || !this.active || this.paused || this.gameOver) {
 				return false;
 			}
 
@@ -972,22 +926,12 @@ function mountTetris(
 		}
 
 		private executeFullPlannedPiece(): void {
-			if (
-				!bridge.autoplayRef.current ||
-				!this.active ||
-				this.paused ||
-				this.gameOver
-			) {
+			if (!bridge.autoplayRef.current || !this.active || this.paused || this.gameOver) {
 				return;
 			}
 
 			let guard = 0;
-			while (
-				this.plannedMoves.length > 0 &&
-				this.active &&
-				!this.gameOver &&
-				guard < 64
-			) {
+			while (this.plannedMoves.length > 0 && this.active && !this.gameOver && guard < 64) {
 				guard += 1;
 				const step = this.plannedMoves.shift();
 				if (!step) break;
@@ -1006,49 +950,25 @@ function mountTetris(
 			}
 
 			const graphics = this.graphics;
-			const layout = resolveLayout(
-				this.scale.width,
-				this.scale.height,
-				getCanvasDpr(),
-			);
+			const layout = resolveLayout(this.scale.width, this.scale.height, getCanvasDpr());
 
 			graphics.clear();
 			graphics.fillStyle(0x14171a, 1);
 			graphics.fillRect(0, 0, this.scale.width, this.scale.height);
 
 			graphics.fillStyle(0x181b21, 1);
-			graphics.fillRect(
-				layout.boardX,
-				layout.boardY,
-				layout.boardWidth,
-				layout.boardHeight,
-			);
+			graphics.fillRect(layout.boardX, layout.boardY, layout.boardWidth, layout.boardHeight);
 			graphics.lineStyle(Math.max(1.5, layout.dpr * 1.25), 0x2e323a, 1);
-			graphics.strokeRect(
-				layout.boardX,
-				layout.boardY,
-				layout.boardWidth,
-				layout.boardHeight,
-			);
+			graphics.strokeRect(layout.boardX, layout.boardY, layout.boardWidth, layout.boardHeight);
 
 			graphics.lineStyle(1, 0x242830, 0.85);
 			for (let column = 1; column < COLS; column += 1) {
 				const x = layout.boardX + column * layout.cell;
-				graphics.lineBetween(
-					x,
-					layout.boardY,
-					x,
-					layout.boardY + layout.boardHeight,
-				);
+				graphics.lineBetween(x, layout.boardY, x, layout.boardY + layout.boardHeight);
 			}
 			for (let row = 1; row < ROWS; row += 1) {
 				const y = layout.boardY + row * layout.cell;
-				graphics.lineBetween(
-					layout.boardX,
-					y,
-					layout.boardX + layout.boardWidth,
-					y,
-				);
+				graphics.lineBetween(layout.boardX, y, layout.boardX + layout.boardWidth, y);
 			}
 
 			for (let row = 0; row < ROWS; row += 1) {
@@ -1104,27 +1024,15 @@ function mountTetris(
 				}
 			}
 
-			const panelInset = Math.max(
-				Math.round(8 * layout.dpr),
-				Math.floor(layout.cell * 0.45),
-			);
+			const panelInset = Math.max(Math.round(8 * layout.dpr), Math.floor(layout.cell * 0.45));
 			const panelCenterX = layout.panelX + layout.panelWidth / 2;
-			const holdDividerY =
-				layout.panelY + Math.floor(layout.panelHeight * 0.72);
+			const holdDividerY = layout.panelY + Math.floor(layout.panelHeight * 0.72);
 			const queueTitleY = layout.panelY + Math.floor(layout.cell * 0.45);
 			const queueItemsY =
-				queueTitleY +
-				Math.max(
-					Math.round(18 * layout.dpr),
-					Math.floor(layout.titleSize * 1.8),
-				);
+				queueTitleY + Math.max(Math.round(18 * layout.dpr), Math.floor(layout.titleSize * 1.8));
 			const holdTitleY = holdDividerY + Math.floor(layout.cell * 0.45);
 			const holdBoxTop =
-				holdTitleY +
-				Math.max(
-					Math.round(18 * layout.dpr),
-					Math.floor(layout.labelSize * 1.8),
-				);
+				holdTitleY + Math.max(Math.round(18 * layout.dpr), Math.floor(layout.labelSize * 1.8));
 			const holdBoxHeight = Math.max(
 				layout.previewCell * 2,
 				layout.panelY + layout.panelHeight - holdBoxTop - panelInset,
@@ -1161,8 +1069,7 @@ function mountTetris(
 			);
 
 			const labelStyle = {
-				fontFamily:
-					'"IBM Plex Sans Variable", "IBM Plex Sans", system-ui, sans-serif',
+				fontFamily: '"IBM Plex Sans Variable", "IBM Plex Sans", system-ui, sans-serif',
 				fontSize: `${layout.titleSize}px`,
 				fontStyle: "bold",
 				color: "#a5a7ae",
@@ -1204,10 +1111,7 @@ function mountTetris(
 		) {
 			const items = this.nextQueue.slice(0, count);
 			if (items.length === 0) return;
-			const slotH = Math.max(
-				cell * 2.5,
-				Math.floor(availableHeight / items.length),
-			);
+			const slotH = Math.max(cell * 2.5, Math.floor(availableHeight / items.length));
 
 			items.forEach((key, index) => {
 				const slotCenterY = startY + index * slotH + slotH * 0.5;
@@ -1281,37 +1185,13 @@ function mountTetris(
 			const radius = Math.max(1, Math.floor(size * 0.06));
 
 			graphics.fillStyle(color, alpha);
-			graphics.fillRoundedRect(
-				x + inset,
-				y + inset,
-				size - inset * 2,
-				size - inset * 2,
-				radius,
-			);
-			graphics.lineStyle(
-				Math.max(1, size * 0.08),
-				adjustColor(color, 52),
-				alpha,
-			);
+			graphics.fillRoundedRect(x + inset, y + inset, size - inset * 2, size - inset * 2, radius);
+			graphics.lineStyle(Math.max(1, size * 0.08), adjustColor(color, 52), alpha);
 			graphics.lineBetween(x + inset, y + inset, x + size - inset, y + inset);
 			graphics.lineBetween(x + inset, y + inset, x + inset, y + size - inset);
-			graphics.lineStyle(
-				Math.max(1, size * 0.08),
-				adjustColor(color, -76),
-				alpha,
-			);
-			graphics.lineBetween(
-				x + inset,
-				y + size - inset,
-				x + size - inset,
-				y + size - inset,
-			);
-			graphics.lineBetween(
-				x + size - inset,
-				y + inset,
-				x + size - inset,
-				y + size - inset,
-			);
+			graphics.lineStyle(Math.max(1, size * 0.08), adjustColor(color, -76), alpha);
+			graphics.lineBetween(x + inset, y + size - inset, x + size - inset, y + size - inset);
+			graphics.lineBetween(x + size - inset, y + inset, x + size - inset, y + size - inset);
 		}
 	}
 
@@ -1372,9 +1252,7 @@ export default function Tetris() {
 		moved: boolean;
 		dropped: boolean;
 	} | null>(null);
-	const [status, setStatus] = useState<"loading" | "ready" | "error">(
-		"loading",
-	);
+	const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
 	const [autoplay, setAutoplay] = useState(false);
 	const [uiState, setUiState] = useState<UiState>(EMPTY_UI_STATE);
 
@@ -1459,9 +1337,7 @@ export default function Tetris() {
 		};
 	}, []);
 
-	const handleStagePointerDown = (
-		event: React.PointerEvent<HTMLDivElement>,
-	) => {
+	const handleStagePointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
 		if (event.pointerType === "mouse") return;
 		stageGestureRef.current = {
 			id: event.pointerId,
@@ -1473,9 +1349,7 @@ export default function Tetris() {
 		};
 	};
 
-	const handleStagePointerMove = (
-		event: React.PointerEvent<HTMLDivElement>,
-	) => {
+	const handleStagePointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
 		const g = stageGestureRef.current;
 		if (!g || g.id !== event.pointerId || g.dropped) return;
 		const dxFromStep = event.clientX - g.lastStepX;
@@ -1502,19 +1376,14 @@ export default function Tetris() {
 		if (!g || g.id !== event.pointerId) return;
 		stageGestureRef.current = null;
 		if (!g.moved) {
-			const dist = Math.hypot(
-				event.clientX - g.startX,
-				event.clientY - g.startY,
-			);
+			const dist = Math.hypot(event.clientX - g.startX, event.clientY - g.startY);
 			if (dist < 14) {
 				controlsRef.current?.rotate();
 			}
 		}
 	};
 
-	const handleStagePointerCancel = (
-		event: React.PointerEvent<HTMLDivElement>,
-	) => {
+	const handleStagePointerCancel = (event: React.PointerEvent<HTMLDivElement>) => {
 		if (stageGestureRef.current?.id === event.pointerId) {
 			stageGestureRef.current = null;
 		}
@@ -1533,21 +1402,15 @@ export default function Tetris() {
 						<div className="flex items-center gap-4 tabular-nums">
 							<span className="text-zinc-400">
 								Score{" "}
-								<strong className="font-mono font-semibold text-wheat">
-									{uiState.score}
-								</strong>
+								<strong className="font-mono font-semibold text-wheat">{uiState.score}</strong>
 							</span>
 							<span className="text-zinc-400">
 								Lines{" "}
-								<strong className="font-mono font-semibold text-wheat">
-									{uiState.lines}
-								</strong>
+								<strong className="font-mono font-semibold text-wheat">{uiState.lines}</strong>
 							</span>
 							<span className="text-zinc-400">
 								Level{" "}
-								<strong className="font-mono font-semibold text-wheat">
-									{uiState.level}
-								</strong>
+								<strong className="font-mono font-semibold text-wheat">{uiState.level}</strong>
 							</span>
 						</div>
 
@@ -1561,11 +1424,7 @@ export default function Tetris() {
 											: "bg-purpleContrast/20 text-[#c8c0ff]"
 								}`}
 							>
-								{uiState.gameOver
-									? "Game Over"
-									: uiState.paused
-										? "Paused"
-										: "Auto"}
+								{uiState.gameOver ? "Game Over" : uiState.paused ? "Paused" : "Auto"}
 							</span>
 						) : null}
 					</div>
@@ -1599,10 +1458,7 @@ export default function Tetris() {
 							title="Cycle autoplay speed"
 							className={topBtnClass}
 						>
-							<FaGaugeHigh
-								className="h-3.5 w-3.5 shrink-0 text-zinc-400"
-								aria-hidden="true"
-							/>
+							<FaGaugeHigh className="h-3.5 w-3.5 shrink-0 text-zinc-400" aria-hidden="true" />
 							<span>{uiState.speed}</span>
 						</button>
 
@@ -1623,9 +1479,7 @@ export default function Tetris() {
 							) : (
 								<FaPause className="h-3 w-3 shrink-0" aria-hidden="true" />
 							)}
-							<span className="hidden @[440px]:inline">
-								{uiState.paused ? "Resume" : "Pause"}
-							</span>
+							<span className="hidden @[440px]:inline">{uiState.paused ? "Resume" : "Pause"}</span>
 						</button>
 
 						<button
@@ -1648,10 +1502,7 @@ export default function Tetris() {
 							}}
 							className={topBtnClass}
 						>
-							<FaArrowRotateRight
-								className="h-3 w-3 shrink-0"
-								aria-hidden="true"
-							/>
+							<FaArrowRotateRight className="h-3 w-3 shrink-0" aria-hidden="true" />
 							<span className="hidden @[440px]:inline">Reset</span>
 						</button>
 					</div>
@@ -1675,8 +1526,7 @@ export default function Tetris() {
 								{uiState.gameOver ? "Game Over" : "Paused"}
 							</h3>
 							<p className="mt-1 font-mono text-xs tabular-nums text-zinc-400">
-								Score {uiState.score} · Lines {uiState.lines} · Lv{" "}
-								{uiState.level}
+								Score {uiState.score} · Lines {uiState.lines} · Lv {uiState.level}
 							</p>
 							<button
 								type="button"
@@ -1688,10 +1538,7 @@ export default function Tetris() {
 							>
 								{uiState.gameOver ? (
 									<>
-										<FaArrowRotateRight
-											className="h-3.5 w-3.5"
-											aria-hidden="true"
-										/>
+										<FaArrowRotateRight className="h-3.5 w-3.5" aria-hidden="true" />
 										<span>Play Again</span>
 									</>
 								) : (
@@ -1723,8 +1570,8 @@ export default function Tetris() {
 
 			{/* Desktop quiet shortcut bar */}
 			<div className="hidden shrink-0 border-t border-zinc-800 bg-lessDarkBg px-5 py-2 text-center text-xs text-zinc-500 @[760px]:block">
-				<span className="font-mono text-zinc-400">WASD / Arrows</span> move &amp;
-				rotate · <span className="font-mono text-zinc-400">Z / Q</span> ccw ·{" "}
+				<span className="font-mono text-zinc-400">WASD / Arrows</span> move &amp; rotate ·{" "}
+				<span className="font-mono text-zinc-400">Z / Q</span> ccw ·{" "}
 				<span className="font-mono text-zinc-400">Space</span> hard drop ·{" "}
 				<span className="font-mono text-zinc-400">C</span> hold ·{" "}
 				<span className="font-mono text-zinc-400">P</span> pause

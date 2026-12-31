@@ -68,10 +68,7 @@ function NavLinkItem({
 
 export default function NavBar() {
 	const pathname = normalizeAppPathname(useLocation().pathname);
-	const hideNav =
-		pathname === "/login" ||
-		pathname === "/register" ||
-		pathname === "/not-found";
+	const hideNav = pathname === "/login" || pathname === "/register" || pathname === "/not-found";
 	const inPost = /^\/post\/[^/]+$/.test(pathname);
 	const { activeUser, canWrite, isAuthed, logout, role } = useClientAuth();
 	const { locale, messages } = useI18n();
@@ -96,10 +93,8 @@ export default function NavBar() {
 			if (!bar) return;
 			const scrollTop = Math.max(window.scrollY, 0);
 			const scrollable =
-				document.documentElement.scrollHeight -
-				document.documentElement.clientHeight;
-			const ratio =
-				scrollable > 0 ? Math.max(0, Math.min(scrollTop / scrollable, 1)) : 0;
+				document.documentElement.scrollHeight - document.documentElement.clientHeight;
+			const ratio = scrollable > 0 ? Math.max(0, Math.min(scrollTop / scrollable, 1)) : 0;
 			bar.style.transform = `scaleX(${ratio})`;
 		};
 
@@ -186,10 +181,7 @@ export default function NavBar() {
 								className={accountButtonClass}
 								aria-label={adminCopy.navLabel}
 							>
-								<FaShieldHalved
-									className="h-3 w-3 text-purpleContrast"
-									aria-hidden="true"
-								/>
+								<FaShieldHalved className="h-3 w-3 text-purpleContrast" aria-hidden="true" />
 								<span className="hidden xl:inline">{adminCopy.navLabel}</span>
 							</LocalizedLink>
 						) : null}
@@ -211,10 +203,7 @@ export default function NavBar() {
 								className={accountButtonClass}
 								aria-label={messages.common.login}
 							>
-								<FaRightToBracket
-									className="h-3 w-3 text-zinc-400"
-									aria-hidden="true"
-								/>
+								<FaRightToBracket className="h-3 w-3 text-zinc-400" aria-hidden="true" />
 								<span>{messages.common.login}</span>
 							</LocalizedLink>
 						)}

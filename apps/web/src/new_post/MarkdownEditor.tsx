@@ -1,11 +1,5 @@
 import type React from "react";
-import {
-	useDeferredValue,
-	useLayoutEffect,
-	useMemo,
-	useRef,
-	useState,
-} from "react";
+import { useDeferredValue, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { IconType } from "react-icons";
 import {
@@ -79,8 +73,7 @@ function clampEditorHeight(height: number) {
 function syncScrollPosition(source: HTMLElement, target: HTMLElement) {
 	const sourceScrollable = source.scrollHeight - source.clientHeight;
 	const targetScrollable = target.scrollHeight - target.clientHeight;
-	const progress =
-		sourceScrollable > 0 ? source.scrollTop / sourceScrollable : 0;
+	const progress = sourceScrollable > 0 ? source.scrollTop / sourceScrollable : 0;
 
 	target.scrollTop = targetScrollable * progress;
 }
@@ -224,10 +217,7 @@ export default function MarkdownEditor({
 		const end = textarea.selectionEnd ?? 0;
 		const selectedText = value.slice(start, end) || "text";
 		const nextValue = `${value.slice(0, start)}${prefix}${selectedText}${suffix}${value.slice(end)}`;
-		updateSelection(
-			nextValue,
-			start + prefix.length + selectedText.length + suffix.length,
-		);
+		updateSelection(nextValue, start + prefix.length + selectedText.length + suffix.length);
 	}
 
 	function getCurrentSelection(): TextSelection {
@@ -249,10 +239,7 @@ export default function MarkdownEditor({
 		lastSelectionRef.current = getCurrentSelection();
 	}
 
-	function insertImageMarkdown(
-		imageMarkdown: string,
-		selection = getCurrentSelection(),
-	) {
+	function insertImageMarkdown(imageMarkdown: string, selection = getCurrentSelection()) {
 		const textarea = textareaRef.current;
 		if (!textarea) {
 			const separator = value && !value.endsWith("\n") ? "\n" : "";
@@ -286,9 +273,7 @@ export default function MarkdownEditor({
 		updateSelection(nextValue, start + snippet.length);
 	}
 
-	async function handleFilesSelected(
-		event: React.ChangeEvent<HTMLInputElement>,
-	) {
+	async function handleFilesSelected(event: React.ChangeEvent<HTMLInputElement>) {
 		const files = Array.from(event.target.files || []);
 		if (!files.length) {
 			return;
@@ -315,10 +300,7 @@ export default function MarkdownEditor({
 		} catch (error) {
 			setFeedback({
 				tone: "error",
-				message:
-					error instanceof Error
-						? error.message
-						: messages.newPost.imageUploadError,
+				message: error instanceof Error ? error.message : messages.newPost.imageUploadError,
 			});
 		} finally {
 			setIsUploading(false);
@@ -410,14 +392,12 @@ export default function MarkdownEditor({
 				{
 					label: messages.newPost.toolbarList,
 					icon: FaListUl,
-					action: () =>
-						insertAtSelection("\n\n- First item\n- Second item\n\n"),
+					action: () => insertAtSelection("\n\n- First item\n- Second item\n\n"),
 				},
 				{
 					label: messages.newPost.toolbarNumbered,
 					icon: FaListOl,
-					action: () =>
-						insertAtSelection("\n\n1. First step\n2. Second step\n\n"),
+					action: () => insertAtSelection("\n\n1. First step\n2. Second step\n\n"),
 				},
 				{
 					label: messages.newPost.toolbarDivider,
@@ -451,11 +431,7 @@ export default function MarkdownEditor({
 				className="inline-flex w-full items-center justify-center gap-2 rounded-full border border-purpleContrast/35 bg-purpleContrast/18 px-4 py-2 text-sm font-semibold text-wheat transition-colors hover:bg-purpleContrast/26 disabled:cursor-not-allowed disabled:opacity-50"
 			>
 				<FaImage className="text-sm" />
-				<span>
-					{isUploading
-						? messages.newPost.uploading
-						: messages.newPost.insertImage}
-				</span>
+				<span>{isUploading ? messages.newPost.uploading : messages.newPost.insertImage}</span>
 			</button>
 			{toolbarSections.map((section) => (
 				<div key={section.title}>
@@ -526,9 +502,7 @@ export default function MarkdownEditor({
 										<Icon className={active ? "text-wheat" : "text-zinc-400"} />
 										<span>{option.label}</span>
 									</div>
-									<p className="mt-1 text-xs leading-5 text-zinc-500">
-										{option.description}
-									</p>
+									<p className="mt-1 text-xs leading-5 text-zinc-500">{option.description}</p>
 								</button>
 							);
 						})}
@@ -629,13 +603,9 @@ export default function MarkdownEditor({
 					<FaEye className="text-xs" />
 					<span>{messages.newPost.editorReadTime(readingTime)}</span>
 				</div>
-				<div
-					className={`inline-flex items-center gap-2 ${remaining < 0 ? "text-red-400" : ""}`}
-				>
+				<div className={`inline-flex items-center gap-2 ${remaining < 0 ? "text-red-400" : ""}`}>
 					<FaTableColumns className="text-xs" />
-					<span>
-						{messages.newPost.editorCharacters(value.length, maxLength)}
-					</span>
+					<span>{messages.newPost.editorCharacters(value.length, maxLength)}</span>
 				</div>
 				{feedback ? (
 					<span

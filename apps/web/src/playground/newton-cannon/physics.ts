@@ -65,8 +65,16 @@ export const DISCOVERIES: ReadonlyArray<{
 	{ id: "earth-orbit", label: "Earth Orbit", hint: "Complete 1 orbit around Earth" },
 	{ id: "high-ellipse", label: "High Ellipse", hint: "Orbit with Apoapsis > 300" },
 	{ id: "lunar-flyby", label: "Lunar Flyby", hint: "Enter the Moon's gravity well" },
-	{ id: "figure-8", label: "Figure-8 Return", hint: "Loop around the Moon and return around Earth" },
-	{ id: "moon-orbit", label: "Moon Orbit", hint: "Use Brake near the Moon to capture into lunar orbit" },
+	{
+		id: "figure-8",
+		label: "Figure-8 Return",
+		hint: "Loop around the Moon and return around Earth",
+	},
+	{
+		id: "moon-orbit",
+		label: "Moon Orbit",
+		hint: "Use Brake near the Moon to capture into lunar orbit",
+	},
 	{ id: "slingshot", label: "Gravity Assist", hint: "Launch < 140% and escape via the Moon" },
 ];
 
@@ -88,12 +96,9 @@ export const MOON_RADIUS = 30;
 export const MOON_MU = 68_000;
 export const MOON_SOI_RADIUS = 190;
 // Prograde (clockwise on screen, matching horizontal-right launch from North Pole)
-export const MOON_OMEGA = Math.sqrt(
-	(EARTH_MU + MOON_MU) / MOON_ORBIT_RADIUS ** 3,
-);
+export const MOON_OMEGA = Math.sqrt((EARTH_MU + MOON_MU) / MOON_ORBIT_RADIUS ** 3);
 // L1 Lagrange point approximate distance from Earth along Earth-Moon line
-export const L1_DISTANCE =
-	MOON_ORBIT_RADIUS * (1 - Math.cbrt(MOON_MU / (3 * EARTH_MU)));
+export const L1_DISTANCE = MOON_ORBIT_RADIUS * (1 - Math.cbrt(MOON_MU / (3 * EARTH_MU)));
 
 export const CIRCULAR_SPEED = Math.sqrt(EARTH_MU / LAUNCH_RADIUS);
 export const ESCAPE_SPEED = Math.sqrt((2 * EARTH_MU) / LAUNCH_RADIUS);
@@ -187,9 +192,7 @@ export function dirFromAimDeg(aimDeg: number): Vec2 {
 }
 
 export function launchSpeedFromPct(speedPct: number): number {
-	return (
-		CIRCULAR_SPEED * (clamp(speedPct, MIN_SPEED_PCT, MAX_SPEED_PCT) / 100)
-	);
+	return CIRCULAR_SPEED * (clamp(speedPct, MIN_SPEED_PCT, MAX_SPEED_PCT) / 100);
 }
 
 export function muzzlePosition(aimDeg: number): Vec2 {
@@ -200,11 +203,7 @@ export function muzzlePosition(aimDeg: number): Vec2 {
 	};
 }
 
-export function moonAngleAt(
-	moonTheta0: number,
-	moonMode: MoonMode,
-	elapsedSec: number,
-): number {
+export function moonAngleAt(moonTheta0: number, moonMode: MoonMode, elapsedSec: number): number {
 	if (moonMode === "orbit") {
 		return moonTheta0 + MOON_OMEGA * elapsedSec;
 	}
@@ -218,11 +217,7 @@ export function moonPosFromAngle(angle: number): Vec2 {
 	};
 }
 
-export function moonVelAt(
-	moonTheta0: number,
-	moonMode: MoonMode,
-	elapsedSec: number,
-): Vec2 {
+export function moonVelAt(moonTheta0: number, moonMode: MoonMode, elapsedSec: number): Vec2 {
 	if (moonMode !== "orbit") return { x: 0, y: 0 };
 	const a = moonAngleAt(moonTheta0, moonMode, elapsedSec);
 	const speed = MOON_ORBIT_RADIUS * MOON_OMEGA;
@@ -232,21 +227,12 @@ export function moonVelAt(
 	};
 }
 
-export function moonPosAt(
-	moonTheta0: number,
-	moonMode: MoonMode,
-	elapsedSec: number,
-): Vec2 | null {
+export function moonPosAt(moonTheta0: number, moonMode: MoonMode, elapsedSec: number): Vec2 | null {
 	if (moonMode === "off") return null;
 	return moonPosFromAngle(moonAngleAt(moonTheta0, moonMode, elapsedSec));
 }
 
-export function lunarSpecificEnergy(
-	pos: Vec2,
-	vel: Vec2,
-	moonPos: Vec2,
-	moonVel: Vec2,
-): number {
+export function lunarSpecificEnergy(pos: Vec2, vel: Vec2, moonPos: Vec2, moonVel: Vec2): number {
 	const rM = Math.max(1, Math.hypot(pos.x - moonPos.x, pos.y - moonPos.y));
 	const dvx = vel.x - moonVel.x;
 	const dvy = vel.y - moonVel.y;
@@ -327,8 +313,7 @@ export function rk4Step(
 	const a1 = accelerationAt(pos, vel, mp0, enableAtmosphere, thrustDir, mv0);
 
 	const mpMid = moonPosAt(moonTheta0, moonMode, simTime + dt * 0.5);
-	const mvMid =
-		thrustDir !== 0 ? moonVelAt(moonTheta0, moonMode, simTime + dt * 0.5) : null;
+	const mvMid = thrustDir !== 0 ? moonVelAt(moonTheta0, moonMode, simTime + dt * 0.5) : null;
 	const p2 = { x: pos.x + vel.x * (dt * 0.5), y: pos.y + vel.y * (dt * 0.5) };
 	const v2 = { x: vel.x + a1.x * (dt * 0.5), y: vel.y + a1.y * (dt * 0.5) };
 	const a2 = accelerationAt(p2, v2, mpMid, enableAtmosphere, thrustDir, mvMid);
@@ -338,8 +323,7 @@ export function rk4Step(
 	const a3 = accelerationAt(p3, v3, mpMid, enableAtmosphere, thrustDir, mvMid);
 
 	const mpEnd = moonPosAt(moonTheta0, moonMode, simTime + dt);
-	const mvEnd =
-		thrustDir !== 0 ? moonVelAt(moonTheta0, moonMode, simTime + dt) : null;
+	const mvEnd = thrustDir !== 0 ? moonVelAt(moonTheta0, moonMode, simTime + dt) : null;
 	const p4 = { x: pos.x + v3.x * dt, y: pos.y + v3.y * dt };
 	const v4 = { x: vel.x + a3.x * dt, y: vel.y + a3.y * dt };
 	const a4 = accelerationAt(p4, v4, mpEnd, enableAtmosphere, thrustDir, mvEnd);
@@ -392,25 +376,12 @@ export function predictFromState(
 	for (let step = 0; step < maxSteps; step += 1) {
 		const t = startSimTime + elapsed;
 		const curMoon = moonPosAt(moonTheta0, moonMode, t);
-		const distToMoon = curMoon
-			? Math.hypot(pos.x - curMoon.x, pos.y - curMoon.y)
-			: Infinity;
+		const distToMoon = curMoon ? Math.hypot(pos.x - curMoon.x, pos.y - curMoon.y) : Infinity;
 		const distToEarth = Math.hypot(pos.x, pos.y);
 		const dt =
-			distToMoon < MOON_SOI_RADIUS * 0.75 || distToEarth < EARTH_RADIUS + 60
-				? 0.018
-				: baseDt;
+			distToMoon < MOON_SOI_RADIUS * 0.75 || distToEarth < EARTH_RADIUS + 60 ? 0.018 : baseDt;
 
-		const next = rk4Step(
-			pos,
-			vel,
-			dt,
-			moonTheta0,
-			moonMode,
-			t,
-			enableAtmosphere,
-			0,
-		);
+		const next = rk4Step(pos, vel, dt, moonTheta0, moonMode, t, enableAtmosphere, 0);
 		pos = next.pos;
 		vel = next.vel;
 		elapsed += dt;

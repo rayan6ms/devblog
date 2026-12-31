@@ -59,14 +59,10 @@ export default function SearchBar({
 	});
 
 	const visibleSuggestions =
-		trimmedQuery.length >= 2 && !dismissedSuggestions
-			? (suggestionsQuery.data ?? [])
-			: [];
+		trimmedQuery.length >= 2 && !dismissedSuggestions ? (suggestionsQuery.data ?? []) : [];
 	const hasSuggestions = visibleSuggestions.length > 0;
 	const activeOptionId =
-		hasSuggestions && activeIndex >= 0
-			? `${listboxId}-option-${activeIndex}`
-			: undefined;
+		hasSuggestions && activeIndex >= 0 ? `${listboxId}-option-${activeIndex}` : undefined;
 	const searchExpanded = forceExpanded || isSearchOpen;
 
 	const clearSuggestions = useCallback(() => {
@@ -168,13 +164,11 @@ export default function SearchBar({
 		} else if (event.key === "ArrowUp") {
 			event.preventDefault();
 			setActiveIndex(
-				(index) =>
-					(index - 1 + visibleSuggestions.length) % visibleSuggestions.length,
+				(index) => (index - 1 + visibleSuggestions.length) % visibleSuggestions.length,
 			);
 		} else if (event.key === "Enter") {
 			event.preventDefault();
-			const chosen =
-				activeIndex >= 0 ? visibleSuggestions[activeIndex].title : query;
+			const chosen = activeIndex >= 0 ? visibleSuggestions[activeIndex].title : query;
 			goToResults(chosen);
 		}
 	};
@@ -201,10 +195,7 @@ export default function SearchBar({
 		return (
 			<form ref={containerRef} onSubmit={handleSearch} className="relative w-full">
 				<div className="flex h-11 w-full items-center gap-2.5 rounded-xl border border-zinc-800 bg-darkBg/80 px-3 transition-colors focus-within:border-purpleContrast/60 hover:border-zinc-700">
-					<FaMagnifyingGlass
-						aria-hidden="true"
-						className="h-3.5 w-3.5 shrink-0 text-zinc-500"
-					/>
+					<FaMagnifyingGlass aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-zinc-500" />
 					<input
 						ref={searchInput}
 						tabIndex={tabIndex}
@@ -237,11 +228,7 @@ export default function SearchBar({
 
 				{hasSuggestions ? (
 					<div className="animate-menu-in absolute inset-x-0 top-[calc(100%+0.5rem)] z-20 overflow-hidden rounded-2xl border border-zinc-700/70 bg-lessDarkBg shadow-2xl shadow-black/50">
-						<ul
-							id={listboxId}
-							role="listbox"
-							aria-label={messages.searchBar.searchSuggestions}
-						>
+						<ul id={listboxId} role="listbox" aria-label={messages.searchBar.searchSuggestions}>
 							{visibleSuggestions.map((suggestion, index) => {
 								const isActive = index === activeIndex;
 
@@ -294,9 +281,7 @@ export default function SearchBar({
 			ref={containerRef}
 			onSubmit={handleSearch}
 			className={`relative ml-auto h-9 ${
-				reserveSpace
-					? `w-full min-w-[36px] ${widthClass || "max-w-[260px]"}`
-					: "w-full"
+				reserveSpace ? `w-full min-w-[36px] ${widthClass || "max-w-[260px]"}` : "w-full"
 			}`}
 		>
 			<div
@@ -323,9 +308,7 @@ export default function SearchBar({
 						onKeyDown={handleKeyDown}
 						placeholder={messages.searchBar.placeholder}
 						className={`h-full w-full bg-transparent text-sm text-zinc-100 outline-none transition-[opacity,padding,width] duration-200 motion-reduce:transition-none placeholder:text-zinc-500 ${
-							searchExpanded
-								? "pl-3 pr-2 opacity-100"
-								: "pointer-events-none w-0 px-0 opacity-0"
+							searchExpanded ? "pl-3 pr-2 opacity-100" : "pointer-events-none w-0 px-0 opacity-0"
 						}`}
 						aria-label={messages.searchBar.ariaLabel}
 					/>
@@ -346,11 +329,7 @@ export default function SearchBar({
 								: `${messages.searchBar.openSearch} (${shortcutHint})`
 						}
 						className="flex h-7 w-7 items-center justify-center rounded-lg text-zinc-300 transition-colors hover:text-wheat"
-						aria-label={
-							searchExpanded
-								? messages.common.search
-								: messages.searchBar.openSearch
-						}
+						aria-label={searchExpanded ? messages.common.search : messages.searchBar.openSearch}
 					>
 						<FaMagnifyingGlass aria-hidden="true" className="h-3.5 w-3.5" />
 					</button>
@@ -359,11 +338,7 @@ export default function SearchBar({
 
 			{hasSuggestions ? (
 				<div className="animate-menu-in absolute right-0 top-[calc(100%+0.75rem)] z-[90] w-full origin-top-right overflow-hidden rounded-[22px] border border-zinc-700/60 bg-lessDarkBg/98 shadow-2xl shadow-zinc-950/40">
-					<ul
-						id={listboxId}
-						role="listbox"
-						aria-label={messages.searchBar.searchSuggestions}
-					>
+					<ul id={listboxId} role="listbox" aria-label={messages.searchBar.searchSuggestions}>
 						{visibleSuggestions.map((suggestion, index) => {
 							const isActive = index === activeIndex;
 

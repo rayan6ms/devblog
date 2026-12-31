@@ -1,17 +1,10 @@
-import type {
-	DirectoryNode,
-	FileNode,
-	FileSystemNode,
-	FileSystemTree,
-} from "./fileSystem";
+import type { DirectoryNode, FileNode, FileSystemNode, FileSystemTree } from "./fileSystem";
 
 export function cloneValue<T>(value: T): T {
 	return structuredClone(value);
 }
 
-export function isDirectory(
-	node: FileSystemNode | null | undefined,
-): node is DirectoryNode {
+export function isDirectory(node: FileSystemNode | null | undefined): node is DirectoryNode {
 	return Boolean(node && node.type === "directory");
 }
 
@@ -94,10 +87,7 @@ export function getParentDirectory(fileSystem: FileSystemTree, path: string) {
 	return { parent, name, parentPath };
 }
 
-export function checkPermissions(
-	node: FileSystemNode | null | undefined,
-	permission: string,
-) {
+export function checkPermissions(node: FileSystemNode | null | undefined, permission: string) {
 	return Boolean(node && node.permissions.includes(permission));
 }
 

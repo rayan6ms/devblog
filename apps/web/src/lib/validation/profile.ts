@@ -25,11 +25,7 @@ const defaultProfileValidationMessages: ProfileValidationMessages = {
 	uploadMaxSize: "Max image size is 2MB.",
 };
 
-export const PROFILE_UPLOAD_ACCEPT = [
-	"image/jpeg",
-	"image/png",
-	"image/webp",
-] as const;
+export const PROFILE_UPLOAD_ACCEPT = ["image/jpeg", "image/png", "image/webp"] as const;
 
 export const PROFILE_UPLOAD_MAX_BYTES = 2 * 1024 * 1024;
 
@@ -68,9 +64,7 @@ export function getHandleError(
 }
 
 export function parseUploadedAvatarDataUrl(value: string) {
-	const match = value.match(
-		/^data:(image\/(?:jpeg|png|webp));base64,([a-z0-9+/=]+)$/i,
-	);
+	const match = value.match(/^data:(image\/(?:jpeg|png|webp));base64,([a-z0-9+/=]+)$/i);
 
 	if (!match) {
 		return null;
@@ -97,11 +91,7 @@ export function getProfileUploadError(
 		return messages.uploadAllowed;
 	}
 
-	if (
-		!PROFILE_UPLOAD_ACCEPT.includes(
-			parsed.mimeType as (typeof PROFILE_UPLOAD_ACCEPT)[number],
-		)
-	) {
+	if (!PROFILE_UPLOAD_ACCEPT.includes(parsed.mimeType as (typeof PROFILE_UPLOAD_ACCEPT)[number])) {
 		return messages.uploadAllowed;
 	}
 

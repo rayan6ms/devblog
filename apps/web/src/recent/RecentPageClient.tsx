@@ -14,10 +14,7 @@ const ITEMS_PER_PAGE = 12;
 
 function getPaginationRange(currentPage: number, totalPages: number) {
 	const half = Math.floor(MAX_PAGE_BUTTONS / 2);
-	const start = Math.max(
-		1,
-		Math.min(currentPage - half, totalPages - MAX_PAGE_BUTTONS + 1),
-	);
+	const start = Math.max(1, Math.min(currentPage - half, totalPages - MAX_PAGE_BUTTONS + 1));
 	const end = Math.min(totalPages, start + MAX_PAGE_BUTTONS - 1);
 
 	return Array.from({ length: end - start + 1 }, (_, index) => start + index);
@@ -117,9 +114,7 @@ function RecentPostCard({ post }: { post: IPost }) {
 					>
 						{post.mainTag}
 					</LocalizedLink>
-					<time dateTime={post.date}>
-						{dateFormatter.format(new Date(post.date))}
-					</time>
+					<time dateTime={post.date}>{dateFormatter.format(new Date(post.date))}</time>
 				</div>
 
 				<LocalizedLink href={postHref} className="mt-2.5 block">
@@ -133,10 +128,7 @@ function RecentPostCard({ post }: { post: IPost }) {
 				</p>
 
 				<div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-zinc-500">
-					<LocalizedLink
-						href={getAuthorHref(post)}
-						className="transition-colors hover:text-wheat"
-					>
+					<LocalizedLink href={getAuthorHref(post)} className="transition-colors hover:text-wheat">
 						{post.author}
 					</LocalizedLink>
 					<span className="h-1 w-1 rounded-full bg-zinc-700" />
@@ -277,10 +269,7 @@ export default function RecentPageClient({
 									</time>
 								</div>
 
-								<LocalizedLink
-									href={getPostHref(spotlightPost)}
-									className="mt-4 block"
-								>
+								<LocalizedLink href={getPostHref(spotlightPost)} className="mt-4 block">
 									<h2 className="text-2xl font-semibold leading-snug text-wheat transition-colors group-hover:text-zinc-100 sm:text-3xl">
 										{spotlightPost.title}
 									</h2>
@@ -298,9 +287,7 @@ export default function RecentPageClient({
 										{spotlightPost.author}
 									</LocalizedLink>
 									<span className="h-1 w-1 rounded-full bg-zinc-700" />
-									<span>
-										{messages.recent.relatedTags(spotlightPost.tags.length)}
-									</span>
+									<span>{messages.recent.relatedTags(spotlightPost.tags.length)}</span>
 								</div>
 							</div>
 						</article>

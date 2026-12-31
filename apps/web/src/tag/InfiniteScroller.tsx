@@ -44,9 +44,7 @@ export default function InfiniteScroller({
 			inert={hidden || undefined}
 		>
 			{tags.map((tag) => {
-				const isSelected = selectedTags.includes(
-					slugify(tag, { lower: true, strict: true }),
-				);
+				const isSelected = selectedTags.includes(slugify(tag, { lower: true, strict: true }));
 
 				return (
 					<button
@@ -92,16 +90,8 @@ export default function InfiniteScroller({
 			<button
 				type="button"
 				onClick={() => setIsUserPaused((current) => !current)}
-				aria-label={
-					isUserPaused
-						? messages.common.playAnimation
-						: messages.common.pauseAnimation
-				}
-				title={
-					isUserPaused
-						? messages.common.playAnimation
-						: messages.common.pauseAnimation
-				}
+				aria-label={isUserPaused ? messages.common.playAnimation : messages.common.pauseAnimation}
+				title={isUserPaused ? messages.common.playAnimation : messages.common.pauseAnimation}
 				className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-zinc-800 bg-darkBg/70 text-zinc-300 transition-colors hover:border-zinc-600 hover:text-wheat motion-reduce:hidden"
 			>
 				{isUserPaused ? (

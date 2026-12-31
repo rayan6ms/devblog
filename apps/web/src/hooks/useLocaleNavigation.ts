@@ -26,14 +26,9 @@ export function useLocaleNavigation() {
 
 	function localizeHref(href: string, nextLocale = locale) {
 		const currentSearch =
-			href.startsWith("#") && typeof window !== "undefined"
-				? window.location.search
-				: "";
+			href.startsWith("#") && typeof window !== "undefined" ? window.location.search : "";
 
-		return withLocaleQuery(
-			buildRelativeHref(pathname, href, currentSearch),
-			nextLocale,
-		);
+		return withLocaleQuery(buildRelativeHref(pathname, href, currentSearch), nextLocale);
 	}
 
 	function push(href: string) {
@@ -46,8 +41,8 @@ export function useLocaleNavigation() {
 
 	function replaceWithLocale(href: string, nextLocale: Locale) {
 		persistLocaleCookie(nextLocale);
-		void navigate({ href: localizeHref(href, nextLocale), replace: true }).then(
-			() => router.invalidate(),
+		void navigate({ href: localizeHref(href, nextLocale), replace: true }).then(() =>
+			router.invalidate(),
 		);
 	}
 

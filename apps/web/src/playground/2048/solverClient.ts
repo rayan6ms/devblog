@@ -5,10 +5,7 @@ import {
 	type SolveOptions,
 	type SolveResult,
 } from "./solver";
-import type {
-	SolverWorkerRequest,
-	SolverWorkerResponse,
-} from "./solver.worker";
+import type { SolverWorkerRequest, SolverWorkerResponse } from "./solver.worker";
 
 export type SolverClient = {
 	/**
@@ -53,10 +50,9 @@ export function createSolverClient(): SolverClient {
 		}
 
 		try {
-			const instance = new Worker(
-				new URL("./solver.worker.ts", import.meta.url),
-				{ type: "module" },
-			);
+			const instance = new Worker(new URL("./solver.worker.ts", import.meta.url), {
+				type: "module",
+			});
 			instance.onmessage = (event: MessageEvent<SolverWorkerResponse>) => {
 				const { id, result } = event.data;
 				if (destroyed || id !== activeRequestId) return;
@@ -88,10 +84,7 @@ export function createSolverClient(): SolverClient {
 		settlePending(null);
 	};
 
-	const solveAsync = (
-		grid: Grid,
-		options: SolveOptions,
-	): Promise<SolveResult | null> => {
+	const solveAsync = (grid: Grid, options: SolveOptions): Promise<SolveResult | null> => {
 		if (destroyed) return Promise.resolve(null);
 
 		// Supersede any earlier pending request

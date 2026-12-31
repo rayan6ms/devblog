@@ -1,10 +1,4 @@
-import {
-	useCallback,
-	useEffect,
-	useLayoutEffect,
-	useRef,
-	useState,
-} from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
 	FaCrown,
 	FaHeart,
@@ -25,11 +19,7 @@ import {
 	playLightningSound,
 	playNovaSound,
 } from "./audio";
-import {
-	type BladePos,
-	type TouchStickVisual,
-	renderSurvivalWorld,
-} from "./renderer";
+import { type BladePos, type TouchStickVisual, renderSurvivalWorld } from "./renderer";
 import {
 	BASE_MAX_HP,
 	PASSIVE_IDS,
@@ -283,13 +273,7 @@ function HeroEmblem() {
 	);
 }
 
-function SkillPixelIcon({
-	id,
-	className = "h-8 w-8",
-}: {
-	id: SkillId;
-	className?: string;
-}) {
+function SkillPixelIcon({ id, className = "h-8 w-8" }: { id: SkillId; className?: string }) {
 	const ref = useRef<HTMLCanvasElement | null>(null);
 	useLayoutEffect(() => {
 		const c = ref.current;
@@ -313,11 +297,7 @@ function SkillPixelIcon({
 	);
 }
 
-export default function SurvivalShooter({
-	className = "",
-}: {
-	className?: string;
-}) {
+export default function SurvivalShooter({ className = "" }: { className?: string }) {
 	const stageRef = useRef<HTMLDivElement | null>(null);
 	const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
@@ -389,10 +369,7 @@ export default function SurvivalShooter({
 			}
 
 			setHoveredChoiceId(null);
-			showBanner(
-				`${SKILL_DEFS[choice.id].name} Lv ${next}${next === 5 ? " · MAX!" : ""}`,
-				1.8,
-			);
+			showBanner(`${SKILL_DEFS[choice.id].name} Lv ${next}${next === 5 ? " · MAX!" : ""}`, 1.8);
 			openNextDraftOrResume();
 		},
 		[openNextDraftOrResume, showBanner],
@@ -535,8 +512,7 @@ export default function SurvivalShooter({
 			const target = event.target;
 			if (
 				target instanceof HTMLElement &&
-				(target.isContentEditable ||
-					target.closest("input, textarea, select, button, a"))
+				(target.isContentEditable || target.closest("input, textarea, select, button, a"))
 			) {
 				return;
 			}
@@ -544,11 +520,7 @@ export default function SurvivalShooter({
 			const key = event.key.toLowerCase();
 			keysRef.current.add(code);
 
-			if (
-				["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(
-					code,
-				)
-			) {
+			if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(code)) {
 				event.preventDefault();
 			}
 
@@ -607,13 +579,7 @@ export default function SurvivalShooter({
 		let lastNow = performance.now();
 		let lastHudPush = 0;
 
-		const spawnParticles = (
-			x: number,
-			y: number,
-			color: string,
-			count: number,
-			speed = 110,
-		) => {
+		const spawnParticles = (x: number, y: number, color: string, count: number, speed = 110) => {
 			const s = simRef.current;
 			for (let i = 0; i < count; i += 1) {
 				if (s.particles.length >= MAX_PARTICLES) s.particles.shift();
@@ -632,13 +598,7 @@ export default function SurvivalShooter({
 			}
 		};
 
-		const addText = (
-			x: number,
-			y: number,
-			text: string,
-			color: string,
-			crit = false,
-		) => {
+		const addText = (x: number, y: number, text: string, color: string, crit = false) => {
 			const s = simRef.current;
 			if (s.texts.length >= MAX_TEXTS) s.texts.shift();
 			s.texts.push({
@@ -705,12 +665,7 @@ export default function SurvivalShooter({
 			}
 		};
 
-		const spawnEnemyAt = (
-			kind: EnemyKind,
-			x: number,
-			y: number,
-			elite = false,
-		) => {
+		const spawnEnemyAt = (kind: EnemyKind, x: number, y: number, elite = false) => {
 			const s = simRef.current;
 			if (kind !== "boss" && s.enemies.length >= MAX_ENEMIES) return;
 
@@ -761,9 +716,7 @@ export default function SurvivalShooter({
 				xpValue = 26;
 			}
 
-			const maxHp = Math.round(
-				kind === "boss" ? baseHp : baseHp * timeScale * eliteMult,
-			);
+			const maxHp = Math.round(kind === "boss" ? baseHp : baseHp * timeScale * eliteMult);
 			s.enemies.push({
 				id: s.nextId++,
 				kind,
@@ -829,16 +782,12 @@ export default function SurvivalShooter({
 
 			const focusStats = getFocusLensStats(s.skills.focusLens ?? 0);
 			const isCrit = allowCrit && Math.random() < focusStats.critChance;
-			const finalDmg = Math.max(
-				1,
-				Math.round(rawDamage * focusStats.dmgMult * (isCrit ? 1.8 : 1)),
-			);
+			const finalDmg = Math.max(1, Math.round(rawDamage * focusStats.dmgMult * (isCrit ? 1.8 : 1)));
 
 			enemy.hp -= finalDmg;
 			enemy.hitFlash = 0.1;
 
-			const kbResist =
-				enemy.kind === "boss" ? 0.06 : enemy.kind === "golem" ? 0.22 : 1;
+			const kbResist = enemy.kind === "boss" ? 0.06 : enemy.kind === "golem" ? 0.22 : 1;
 			enemy.kbX += kbX * kbResist;
 			enemy.kbY += kbY * kbResist;
 
@@ -853,13 +802,7 @@ export default function SurvivalShooter({
 			if (enemy.hp <= 0) {
 				s.player.kills += 1;
 				const pts =
-					enemy.kind === "boss"
-						? 800
-						: enemy.elite
-							? 140
-							: enemy.kind === "golem"
-								? 60
-								: 20;
+					enemy.kind === "boss" ? 800 : enemy.elite ? 140 : enemy.kind === "golem" ? 60 : 20;
 				s.player.score += pts;
 				if (s.player.score > s.bestScore) {
 					s.bestScore = s.player.score;
@@ -1124,20 +1067,14 @@ export default function SurvivalShooter({
 				const ringR = Math.max(vp.width, vp.height) * 0.62 + 45;
 				for (let i = 0; i < count; i += 1) {
 					const a = (i / count) * TAU;
-					spawnEnemyAt(
-						"swarmer",
-						p.x + Math.cos(a) * ringR,
-						p.y + Math.sin(a) * ringR,
-					);
+					spawnEnemyAt("swarmer", p.x + Math.cos(a) * ringR, p.y + Math.sin(a) * ringR);
 				}
 				showBanner("Swarm Closing In!", 1.8);
 			}
 
 			// Timed Boss Spawns
 			const nextBossTime =
-				s.nextBossIdx < BOSS_INTERVALS.length
-					? BOSS_INTERVALS[s.nextBossIdx]
-					: s.nextEndlessBossAt;
+				s.nextBossIdx < BOSS_INTERVALS.length ? BOSS_INTERVALS[s.nextBossIdx] : s.nextEndlessBossAt;
 			if (s.elapsed >= nextBossTime) {
 				if (s.nextBossIdx < BOSS_INTERVALS.length) {
 					s.nextBossIdx += 1;
@@ -1229,9 +1166,7 @@ export default function SurvivalShooter({
 				if (s.stormTimer <= 0 && s.enemies.length > 0) {
 					const stats = getStormCoilStats(stormLv);
 					const inRange = s.enemies.filter(
-						(e) =>
-							e.hp > 0 &&
-							(e.x - p.x) ** 2 + (e.y - p.y) ** 2 <= stats.range * stats.range,
+						(e) => e.hp > 0 && (e.x - p.x) ** 2 + (e.y - p.y) ** 2 <= stats.range * stats.range,
 					);
 					if (inRange.length > 0) {
 						s.stormTimer = stats.cooldown;
@@ -1295,12 +1230,7 @@ export default function SurvivalShooter({
 						if (d <= stats.radius + e.radius) {
 							e.chillTimer = Math.max(e.chillTimer, stats.chillDuration);
 							const inv = d > 1 ? 1 / d : 1;
-							damageEnemy(
-								e,
-								stats.damage,
-								dx * inv * stats.knockback,
-								dy * inv * stats.knockback,
-							);
+							damageEnemy(e, stats.damage, dx * inv * stats.knockback, dy * inv * stats.knockback);
 						}
 					}
 				}
@@ -1474,8 +1404,7 @@ export default function SurvivalShooter({
 
 			// 6. Enemy AI + Spatial-Hashed Soft Separation (organic Vampire Survivors swarming!)
 			const grid = new Map<number, EnemyState[]>();
-			const cellHash = (cx: number, cy: number) =>
-				((cx + 4096) << 14) | ((cy + 4096) & 0x3fff);
+			const cellHash = (cx: number, cy: number) => ((cx + 4096) << 14) | ((cy + 4096) & 0x3fff);
 
 			for (const e of s.enemies) {
 				if (e.hp <= 0) continue;
@@ -1527,12 +1456,7 @@ export default function SurvivalShooter({
 					e.vx = e.dashDirX * e.speed * 2.65 * chillMult;
 					e.vy = e.dashDirY * e.speed * 2.65 * chillMult;
 				} else {
-					if (
-						e.kind === "charger" &&
-						e.actionTimer <= 0 &&
-						dToP < 245 &&
-						dToP > 55
-					) {
+					if (e.kind === "charger" && e.actionTimer <= 0 && dToP < 245 && dToP > 55) {
 						e.telegraphTimer = 0.62;
 						e.dashDirX = dirX;
 						e.dashDirY = dirY;
@@ -1561,11 +1485,7 @@ export default function SurvivalShooter({
 							});
 							e.actionTimer = 2.6;
 						}
-					} else if (
-						e.kind === "spitter" &&
-						e.actionTimer <= 0 &&
-						dToP < 330
-					) {
+					} else if (e.kind === "spitter" && e.actionTimer <= 0 && dToP < 330) {
 						e.telegraphTimer = 0.45;
 					} else if (e.kind === "boss" && e.actionTimer <= 0 && dToP < 440) {
 						// Boss radial orb burst (8 dodgeable crimson orbs aimed so standing still gets punished)
@@ -1775,14 +1695,10 @@ export default function SurvivalShooter({
 
 			const s = simRef.current;
 			const vp = viewportRef.current;
-			const magnetR = getAstralMagnetStats(
-				s.skills.astralMagnet ?? 0,
-			).pickupRadius;
+			const magnetR = getAstralMagnetStats(s.skills.astralMagnet ?? 0).pickupRadius;
 
-			const shakeX =
-				s.shakeTime > 0 ? (Math.random() - 0.5) * 2 * s.shakeMag : 0;
-			const shakeY =
-				s.shakeTime > 0 ? (Math.random() - 0.5) * 2 * s.shakeMag : 0;
+			const shakeX = s.shakeTime > 0 ? (Math.random() - 0.5) * 2 * s.shakeMag : 0;
+			const shakeY = s.shakeTime > 0 ? (Math.random() - 0.5) * 2 * s.shakeMag : 0;
 
 			renderSurvivalWorld({
 				ctx,
@@ -1882,11 +1798,9 @@ export default function SurvivalShooter({
 		...ownedPassives.map((id): [SkillId, number] => [id, hud.skills[id] ?? 0]),
 	];
 	const hoveredChoice = hoveredChoiceId
-		? hud.draftChoices.find((c) => c.id === hoveredChoiceId) ?? null
+		? (hud.draftChoices.find((c) => c.id === hoveredChoiceId) ?? null)
 		: null;
-	const hoveredCategory = hoveredChoice
-		? SKILL_DEFS[hoveredChoice.id].category
-		: null;
+	const hoveredCategory = hoveredChoice ? SKILL_DEFS[hoveredChoice.id].category : null;
 	const isRunActive = hud.phase !== "intro";
 	const showModal =
 		hud.phase === "intro" ||
@@ -1930,9 +1844,7 @@ export default function SurvivalShooter({
 							/>
 							<span>
 								{hud.hp}
-								<span className="hidden text-zinc-500 @[420px]:inline">
-									/{hud.maxHp}
-								</span>
+								<span className="hidden text-zinc-500 @[420px]:inline">/{hud.maxHp}</span>
 							</span>
 						</span>
 
@@ -2001,10 +1913,7 @@ export default function SurvivalShooter({
 							{soundOn ? (
 								<FaVolumeHigh className="h-3.5 w-3.5" aria-hidden="true" />
 							) : (
-								<FaVolumeXmark
-									className="h-3.5 w-3.5 text-zinc-500"
-									aria-hidden="true"
-								/>
+								<FaVolumeXmark className="h-3.5 w-3.5 text-zinc-500" aria-hidden="true" />
 							)}
 						</button>
 
@@ -2016,12 +1925,8 @@ export default function SurvivalShooter({
 										e.currentTarget.blur();
 										togglePause();
 									}}
-									disabled={
-										hud.phase === "gameover" || hud.phase === "levelUp"
-									}
-									aria-label={
-										hud.phase === "paused" ? "Resume game" : "Pause game"
-									}
+									disabled={hud.phase === "gameover" || hud.phase === "levelUp"}
+									aria-label={hud.phase === "paused" ? "Resume game" : "Pause game"}
 									className={`${hudBtnClass} disabled:opacity-40`}
 								>
 									{hud.phase === "paused" ? (
@@ -2114,9 +2019,7 @@ export default function SurvivalShooter({
 									}`}
 								>
 									<SkillPixelIcon id={id} className="h-4 w-4" />
-									<span className={lv >= def.maxLevel ? "text-amber-300" : "text-wheat"}>
-										{lv}
-									</span>
+									<span className={lv >= def.maxLevel ? "text-amber-300" : "text-wheat"}>{lv}</span>
 								</span>
 							);
 						})}
@@ -2140,9 +2043,7 @@ export default function SurvivalShooter({
 								<span className="hidden text-xs text-zinc-300 @[480px]:inline">
 									Pick 1 upgrade · Keys 1–3
 								</span>
-								<span className="text-[11px] text-zinc-300 @[480px]:hidden">
-									Tap to choose
-								</span>
+								<span className="text-[11px] text-zinc-300 @[480px]:hidden">Tap to choose</span>
 							</div>
 
 							{/* Active Loadout Tray (Weapons & Passives) */}
@@ -2156,8 +2057,7 @@ export default function SurvivalShooter({
 										{Array.from({ length: WEAPON_IDS.length }, (_, slotIdx) => {
 											const skillId = ownedWeapons[slotIdx];
 											const lv = skillId ? (hud.skills[skillId] ?? 0) : 0;
-											const isMatchedOwned =
-												skillId != null && hoveredChoice?.id === skillId;
+											const isMatchedOwned = skillId != null && hoveredChoice?.id === skillId;
 											const isNextOpenSlot =
 												skillId == null &&
 												hoveredChoice?.isNew &&
@@ -2167,9 +2067,7 @@ export default function SurvivalShooter({
 												<div
 													key={`w-slot-${slotIdx}`}
 													title={
-														skillId
-															? `${SKILL_DEFS[skillId].name} Lv ${lv}`
-															: "Empty weapon slot"
+														skillId ? `${SKILL_DEFS[skillId].name} Lv ${lv}` : "Empty weapon slot"
 													}
 													className={`relative flex h-7 w-7 items-center justify-center rounded-md border transition-all @[560px]:h-8 @[560px]:w-8 ${
 														skillId
@@ -2213,8 +2111,7 @@ export default function SurvivalShooter({
 										{Array.from({ length: PASSIVE_IDS.length }, (_, slotIdx) => {
 											const skillId = ownedPassives[slotIdx];
 											const lv = skillId ? (hud.skills[skillId] ?? 0) : 0;
-											const isMatchedOwned =
-												skillId != null && hoveredChoice?.id === skillId;
+											const isMatchedOwned = skillId != null && hoveredChoice?.id === skillId;
 											const isNextOpenSlot =
 												skillId == null &&
 												hoveredChoice?.isNew &&
@@ -2224,9 +2121,7 @@ export default function SurvivalShooter({
 												<div
 													key={`p-slot-${slotIdx}`}
 													title={
-														skillId
-															? `${SKILL_DEFS[skillId].name} Lv ${lv}`
-															: "Empty passive slot"
+														skillId ? `${SKILL_DEFS[skillId].name} Lv ${lv}` : "Empty passive slot"
 													}
 													className={`relative flex h-7 w-7 items-center justify-center rounded-md border transition-all @[560px]:h-8 @[560px]:w-8 ${
 														skillId
@@ -2286,17 +2181,11 @@ export default function SurvivalShooter({
 											}}
 											onPointerLeave={(e) => {
 												if (e.pointerType !== "touch") {
-													setHoveredChoiceId((cur) =>
-														cur === choice.id ? null : cur,
-													);
+													setHoveredChoiceId((cur) => (cur === choice.id ? null : cur));
 												}
 											}}
 											onFocus={() => setHoveredChoiceId(choice.id)}
-											onBlur={() =>
-												setHoveredChoiceId((cur) =>
-													cur === choice.id ? null : cur,
-												)
-											}
+											onBlur={() => setHoveredChoiceId((cur) => (cur === choice.id ? null : cur))}
 											className={`group relative flex w-full cursor-pointer items-start gap-3 rounded-xl border p-3 text-left transition-all active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a99bff] @[560px]:gap-3.5 @[560px]:p-3.5 [@media(max-height:460px)]:gap-2.5 [@media(max-height:460px)]:p-2 ${
 												isWeapon
 													? "border-amber-500/25 bg-[#191824] hover:border-amber-400/75 hover:bg-[#222030]"
@@ -2404,13 +2293,8 @@ export default function SurvivalShooter({
 															<span className="text-zinc-300">{st.label}</span>
 															{st.before ? (
 																<>
-																	<span className="font-mono text-zinc-400">
-																		{st.before}
-																	</span>
-																	<span
-																		aria-hidden="true"
-																		className="text-zinc-500"
-																	>
+																	<span className="font-mono text-zinc-400">{st.before}</span>
+																	<span aria-hidden="true" className="text-zinc-500">
 																		→
 																	</span>
 																</>
@@ -2449,8 +2333,8 @@ export default function SurvivalShooter({
 							{hud.phase === "intro" ? (
 								<>
 									<p className="mt-2 text-xs leading-relaxed text-zinc-400 [@media(max-height:460px)]:hidden">
-										Weapons fire automatically. Dodge incoming waves, collect XP
-										gems to draft upgrades, and defeat the Dread Warden.
+										Weapons fire automatically. Dodge incoming waves, collect XP gems to draft
+										upgrades, and defeat the Dread Warden.
 									</p>
 									{hud.bestScore > 0 ? (
 										<p className="mt-2.5 font-mono text-xs tabular-nums text-[#a99bff]">
@@ -2513,14 +2397,10 @@ export default function SurvivalShooter({
 
 							<p className="mt-3 text-[11px] leading-snug text-zinc-500 [@media(max-height:460px)]:hidden">
 								<span className="hidden @[760px]:inline">
-									<span className="font-mono text-zinc-400">WASD / Arrows</span>{" "}
-									or hold click to steer ·{" "}
-									<span className="font-mono text-zinc-400">1–3</span> choose
-									upgrade
+									<span className="font-mono text-zinc-400">WASD / Arrows</span> or hold click to
+									steer · <span className="font-mono text-zinc-400">1–3</span> choose upgrade
 								</span>
-								<span className="@[760px]:hidden">
-									Touch &amp; slide anywhere to move
-								</span>
+								<span className="@[760px]:hidden">Touch &amp; slide anywhere to move</span>
 							</p>
 						</div>
 					</div>

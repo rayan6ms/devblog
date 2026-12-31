@@ -9,10 +9,7 @@ export type CelestialSprites = {
 let cachedSprites: CelestialSprites | null = null;
 
 function hash2(ix: number, iy: number, seed: number): number {
-	let n =
-		Math.imul(ix, 374_761_393) +
-		Math.imul(iy, 668_265_263) +
-		Math.imul(seed, 1_442_695_041);
+	let n = Math.imul(ix, 374_761_393) + Math.imul(iy, 668_265_263) + Math.imul(seed, 1_442_695_041);
 	n = (n ^ (n >>> 13)) >>> 0;
 	n = Math.imul(n, 1_274_126_177) >>> 0;
 	return ((n ^ (n >>> 16)) >>> 0) / 4_294_967_296;

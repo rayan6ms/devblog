@@ -80,8 +80,7 @@ const SOCIAL_LINKS = [
 const OPEN_DURATION_MS = 220;
 const CLOSE_DURATION_MS = 180;
 
-const useIsomorphicLayoutEffect =
-	typeof window !== "undefined" ? useLayoutEffect : useEffect;
+const useIsomorphicLayoutEffect = typeof window !== "undefined" ? useLayoutEffect : useEffect;
 
 export default function MobileNavDrawer({
 	isOpen,
@@ -109,9 +108,7 @@ export default function MobileNavDrawer({
 	const [isLangOpen, setIsLangOpen] = useState(false);
 	const langListId = useId();
 
-	const activeLocaleOption = localeOptions.find(
-		(option) => option.value === locale,
-	);
+	const activeLocaleOption = localeOptions.find((option) => option.value === locale);
 
 	const syncBackdropFallback = useCallback(() => {
 		const dialog = dialogRef.current;
@@ -146,9 +143,7 @@ export default function MobileNavDrawer({
 
 			cancelAnimation();
 
-			const prefersReducedMotion = window.matchMedia(
-				"(prefers-reduced-motion: reduce)",
-			).matches;
+			const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 			const startLeft = scroller.scrollLeft;
 			const distance = targetLeft - startLeft;
 

@@ -58,12 +58,7 @@ function traceRoundedCell(
 	for (let i = 0; i < n; i++) {
 		const curr = pts[i];
 		const next = pts[(i + 1) % n];
-		ctx.quadraticCurveTo(
-			curr.x,
-			curr.y,
-			(curr.x + next.x) * 0.5,
-			(curr.y + next.y) * 0.5,
-		);
+		ctx.quadraticCurveTo(curr.x, curr.y, (curr.x + next.x) * 0.5, (curr.y + next.y) * 0.5);
 	}
 	ctx.closePath();
 }
@@ -82,13 +77,9 @@ function getCellBaseColor(
 
 	// Smooth spatial sweep from dark corner to sunlit corner with subtle breathing drift
 	const drift = 0.04 * Math.sin(world.time * 0.25 + nx * 2.2 - ny * 1.8);
-	const fieldT =
-		0.56 * nx + 0.44 * (1 - ny) + cell.seed.toneBias * 0.065 + drift;
+	const fieldT = 0.56 * nx + 0.44 * (1 - ny) + cell.seed.toneBias * 0.065 + drift;
 
-	const distToLight = Math.hypot(
-		cell.centroidX - world.lightX,
-		cell.centroidY - world.lightY,
-	);
+	const distToLight = Math.hypot(cell.centroidX - world.lightX, cell.centroidY - world.lightY);
 	const maxDiag = Math.hypot(world.width, world.height) * 0.58;
 	const lightProximity = Math.max(0, 1 - distToLight / Math.max(1, maxDiag));
 
@@ -160,10 +151,7 @@ function renderGlassStyle(
 			// Outward normal dotted with light direction
 			const facing = -(nx * lnx + ny * lny);
 			if (facing > 0.15) {
-				ctx.strokeStyle = rgba(
-					palette.highlight,
-					(0.14 + facing * 0.26 + lightProximity * 0.12),
-				);
+				ctx.strokeStyle = rgba(palette.highlight, 0.14 + facing * 0.26 + lightProximity * 0.12);
 				ctx.lineWidth = 3.2;
 				ctx.beginPath();
 				ctx.moveTo(p0.x + nx * 1.4, p0.y + ny * 1.4);
@@ -269,11 +257,7 @@ function renderRidgesStyle(
 			const terraceColor =
 				stepT < 0.4
 					? lerpRGB(palette.grout, base, 0.35 + stepT * 1.3)
-					: lerpRGB(
-							base,
-							palette.highlight,
-							(stepT - 0.4) * (0.45 + lightProximity * 0.3),
-						);
+					: lerpRGB(base, palette.highlight, (stepT - 0.4) * (0.45 + lightProximity * 0.3));
 
 			ctx.beginPath();
 			for (let i = 0; i < poly.length; i++) {
@@ -288,9 +272,7 @@ function renderRidgesStyle(
 			ctx.fill();
 
 			ctx.strokeStyle =
-				tIdx === 0
-					? rgba(palette.grout, 0.9)
-					: rgba(palette.highlight, 0.1 + stepT * 0.12);
+				tIdx === 0 ? rgba(palette.grout, 0.9) : rgba(palette.highlight, 0.1 + stepT * 0.12);
 			ctx.lineWidth = tIdx === 0 ? 1.8 : 0.9;
 			ctx.stroke();
 		}

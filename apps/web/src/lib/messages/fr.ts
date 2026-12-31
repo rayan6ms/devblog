@@ -89,8 +89,7 @@ export const frMessages: MessageDictionary = {
 		recommended: "Recommandés",
 		trendingSnapshot: "En ce moment",
 		trendingTitle: "Les posts qui attirent l'attention",
-		trendingDescription:
-			"Un coup d'oeil rapide aux posts les plus lus en ce moment.",
+		trendingDescription: "Un coup d'oeil rapide aux posts les plus lus en ce moment.",
 		exploreFurther: "Explorer plus",
 		exploreTitle: "Plus de façons de parcourir",
 		exploreDescription:
@@ -104,13 +103,11 @@ export const frMessages: MessageDictionary = {
 			"Aucun article tendance pour le moment. Ils apparaîtront ici dès que les posts publiés commenceront à cumuler des vues.",
 		explore: "Explorer",
 		trendingPosts: "Articles tendance",
-		trendingPostsDescription:
-			"Découvrez ce que les gens lisent le plus en ce moment.",
+		trendingPostsDescription: "Découvrez ce que les gens lisent le plus en ce moment.",
 		recentPosts: "Articles récents",
 		recentPostsDescription: "Commencez par les posts les plus récents.",
 		browseByTag: "Posts populaires",
-		browseByTagDescription:
-			"Lisez les posts avec le plus de vues de tous les temps.",
+		browseByTagDescription: "Lisez les posts avec le plus de vues de tous les temps.",
 		noSectionPost: "Aucun article n'est encore disponible pour cette section.",
 		noRecommendedCallouts:
 			"Les posts recommandés apparaîtront ici quand davantage de contenu sera publié.",
@@ -143,8 +140,7 @@ export const frMessages: MessageDictionary = {
 		submitted: "Envoyé !",
 		submitting: "Envoi...",
 		submit: "Envoyer la suggestion",
-		titleTooShort: (min: number) =>
-			`Le titre doit contenir au moins ${min} caractères.`,
+		titleTooShort: (min: number) => `Le titre doit contenir au moins ${min} caractères.`,
 		maxChars: (max: number) => `Maximum ${max} caractères.`,
 	},
 	about: {
@@ -179,11 +175,9 @@ export const frMessages: MessageDictionary = {
 		totalProjects: "Total des projets",
 		projects: "Projets",
 		playableTitle: "Jouables",
-		playableDescription:
-			"Des projets avec lesquels vous pouvez interagir directement.",
+		playableDescription: "Des projets avec lesquels vous pouvez interagir directement.",
 		watchOnlyTitle: "À regarder",
-		watchOnlyDescription:
-			"Des expériences visuelles plus faites pour regarder que pour jouer.",
+		watchOnlyDescription: "Des expériences visuelles plus faites pour regarder que pour jouer.",
 		mode: "Mode",
 		loading: "Chargement...",
 		closeGame: "Fermer le jeu",
@@ -270,23 +264,20 @@ export const frMessages: MessageDictionary = {
 		totalViews: "Total des vues",
 		latestArrival: "Dernier post",
 		readingGuide: "Guide de lecture",
-		noPublished:
-			"Aucun article publié pour le moment. Votre premier post apparaîtra ici.",
+		noPublished: "Aucun article publié pour le moment. Votre premier post apparaîtra ici.",
 		stayOriented: "Parcourir page par page",
 		stayOrientedDescription:
 			"Parcourez les posts page par page et suivez les dernières publications.",
 		showingNow: "Affichage actuel",
 		pageControls: "Contrôles de page",
 		freshTopics: "Sujets récents",
-		topicCountsLater:
-			"Les compteurs de sujets apparaîtront ici une fois des articles publiés.",
+		topicCountsLater: "Les compteurs de sujets apparaîtront ici une fois des articles publiés.",
 		recentPosts: "Articles récents",
 		recentPostsTitle: "Les posts les plus récents sur DevBlog",
 		recentPostsDescription: "Posts triés par date de publication.",
 		noPosts: "Aucun article disponible pour le moment.",
 		noPublishedShort: "Aucun article publié pour le moment",
-		relatedTags: (count: number) =>
-			`${count} ${count === 1 ? "tag connexe" : "tags connexes"}`,
+		relatedTags: (count: number) => `${count} ${count === 1 ? "tag connexe" : "tags connexes"}`,
 		visibleRange: (start: number, end: number, total: number) =>
 			`Articles ${start}-${end} sur ${total}`,
 		pageOf: (page: number, total: number) => `Page ${page} sur ${total}`,
@@ -294,8 +285,7 @@ export const frMessages: MessageDictionary = {
 	trending: {
 		eyebrow: "En tendance",
 		title: "Les posts que les lecteurs regardent en ce moment",
-		description:
-			"Cette page montre les posts qui reçoivent le plus de vues en ce moment.",
+		description: "Cette page montre les posts qui reçoivent le plus de vues en ce moment.",
 		trackedPosts: "Articles suivis",
 		topPost: "Article principal",
 		totalViews: "Total des vues",
@@ -303,22 +293,18 @@ export const frMessages: MessageDictionary = {
 			"Aucun article tendance pour le moment. Cette section se mettra à jour quand les posts publiés commenceront à recevoir des vues.",
 		trendSignals: "Signaux de tendance",
 		topicRadar: "Sujets populaires",
-		topicRadarDescription:
-			"Les sujets qui reviennent le plus dans les posts tendance du moment.",
-		topicSignalsLater:
-			"Les données de sujet apparaîtront ici une fois les articles publiés.",
+		topicRadarDescription: "Les sujets qui reviennent le plus dans les posts tendance du moment.",
+		topicSignalsLater: "Les données de sujet apparaîtront ici une fois les articles publiés.",
 		leadingPost: "Article en tête",
 		leadingPostEmpty: "Pas encore de post en tête.",
 		ranking: "Classement",
 		topMomentum: "Top articles",
-		topMomentumDescription:
-			"Les articles les plus lus en ce moment, triés par vues.",
+		topMomentumDescription: "Les articles les plus lus en ce moment, triés par vues.",
 		moreToWatch: "À surveiller aussi",
 		risingPosts: "Articles en progression",
 		risingPostsDescription:
 			"Des articles juste sous le haut du classement qui fonctionnent eux aussi très bien.",
-		notEnoughPosts:
-			"Il n'y a pas encore assez d'articles pour une seconde liste.",
+		notEnoughPosts: "Il n'y a pas encore assez d'articles pour une seconde liste.",
 		readPost: "Lire l'article",
 		focusPost: (title: string) => `Mettre en avant ${title}`,
 		viewsSuffix: (count: string) => `${count} vues`,
@@ -345,11 +331,9 @@ export const frMessages: MessageDictionary = {
 		mainTopics: "Sujets principaux",
 		mainTopicsDescription: "La catégorie principale de chaque article.",
 		supportingTags: "Tags secondaires",
-		supportingTagsDescription:
-			"Utilisez-les pour affiner davantage les résultats.",
+		supportingTagsDescription: "Utilisez-les pour affiner davantage les résultats.",
 		noPostsYet: "Pas encore d'articles",
-		unlockAfterFirstPost:
-			"La navigation par tags sera disponible après le premier article publié.",
+		unlockAfterFirstPost: "La navigation par tags sera disponible après le premier article publié.",
 		tagBrowsingDescription:
 			"La page restera vide tant qu'il n'y aura pas de posts publiés et de tags à afficher.",
 		noMatches: "Aucun résultat",
@@ -402,7 +386,8 @@ export const frMessages: MessageDictionary = {
 		oauthNotConfigured: "Ce fournisseur de connexion sociale n'est pas configuré.",
 		oauthCallbackFailed: "Impossible de vérifier la connexion sociale. Veuillez réessayer.",
 		oauthExchangeFailed: "Impossible de terminer la connexion avec le fournisseur.",
-		oauthAccountConflict: "Un compte existe déjà avec cet e-mail. Connectez-vous avec votre e-mail et mot de passe.",
+		oauthAccountConflict:
+			"Un compte existe déjà avec cet e-mail. Connectez-vous avec votre e-mail et mot de passe.",
 		oauthAccountFailed: "Impossible de lier votre compte social pour le moment.",
 	},
 	register: {
@@ -419,8 +404,7 @@ export const frMessages: MessageDictionary = {
 		haveAccount: "Vous avez déjà un compte ?",
 		login: "Connexion",
 		unableToCreate: "Impossible de créer le compte pour le moment.",
-		accountCreatedLoginFailed:
-			"Compte créé, mais la connexion automatique a échoué.",
+		accountCreatedLoginFailed: "Compte créé, mais la connexion automatique a échoué.",
 		unableToCreateShort: "Impossible de créer le compte.",
 	},
 	profile: {
@@ -448,8 +432,7 @@ export const frMessages: MessageDictionary = {
 		recentActivity: "Activité récente",
 		noCommentsYet: "Aucun commentaire à afficher pour le moment.",
 		editedOn: (date: string) => `Modifié ${date}`,
-		itemCount: (count: number) =>
-			`${count} ${count === 1 ? "élément" : "éléments"}`,
+		itemCount: (count: number) => `${count} ${count === 1 ? "élément" : "éléments"}`,
 		loadLoginRequired: "Veuillez vous connecter pour accéder à votre profil.",
 		loadNotFound: "Ce profil est introuvable.",
 		loadError: "Impossible de charger ce profil pour le moment.",
@@ -492,12 +475,9 @@ export const frMessages: MessageDictionary = {
 		nameRequired: "Le nom est requis.",
 		maxChars: (max: number) => `Maximum ${max} caractères.`,
 		handleRequired: "L'identifiant est requis.",
-		handleLettersNumbersOnly:
-			"Utilisez uniquement des lettres et des chiffres.",
-		handleMin: (min: number) =>
-			`L'identifiant doit contenir au moins ${min} caractères.`,
-		handleMax: (max: number) =>
-			`L'identifiant doit contenir au plus ${max} caractères.`,
+		handleLettersNumbersOnly: "Utilisez uniquement des lettres et des chiffres.",
+		handleMin: (min: number) => `L'identifiant doit contenir au moins ${min} caractères.`,
+		handleMax: (max: number) => `L'identifiant doit contenir au plus ${max} caractères.`,
 		uploadRequired: "Téléversez une image JPG, PNG ou WEBP.",
 		uploadAllowed: "Seules les images JPG, PNG ou WEBP sont autorisées.",
 		uploadMaxSize: "La taille maximale de l'image est de 2 Mo.",
@@ -509,15 +489,12 @@ export const frMessages: MessageDictionary = {
 	newPost: {
 		createPageEyebrow: "Nouveau post",
 		createPageTitle: "Créer un post",
-		createPageDescription:
-			"Écrivez votre post, ajoutez des médias et enregistrez-le ici.",
+		createPageDescription: "Écrivez votre post, ajoutez des médias et enregistrez-le ici.",
 		accessRequiredTitle: "Accès auteur requis",
-		accessRequiredDescription:
-			"Cette page est réservée aux comptes contributeurs.",
+		accessRequiredDescription: "Cette page est réservée aux comptes contributeurs.",
 		editPageEyebrow: "Modifier le post",
 		editPageTitle: "Modifier le post",
-		editPageDescription:
-			"Mettez à jour le contenu, les métadonnées ou les médias du post.",
+		editPageDescription: "Mettez à jour le contenu, les métadonnées ou les médias du post.",
 		editAccessDeniedTitle: "Accès refusé",
 		editAccessDeniedDescription:
 			"Seul l'auteur ou les administrateurs du site peuvent modifier ce post.",
@@ -534,8 +511,7 @@ export const frMessages: MessageDictionary = {
 		editorEyebrowEdit: "Modifier le post",
 		editorTitleCreate: "Écrire votre post",
 		editorTitleEdit: "Mettre à jour votre post",
-		editorDescription:
-			"Utilisez l'éditeur pour écrire, prévisualiser et enregistrer le post.",
+		editorDescription: "Utilisez l'éditeur pour écrire, prévisualiser et enregistrer le post.",
 		storySetupEyebrow: "Configuration du post",
 		storySetupTitle: "Remplir l'essentiel",
 		title: "Titre",
@@ -550,8 +526,7 @@ export const frMessages: MessageDictionary = {
 		visualsEyebrow: "Visuel",
 		visualsTitle: "Miniature du post",
 		thumbnail: "Miniature",
-		thumbnailDescription:
-			"Cette image est utilisée sur la page du post et dans les cartes.",
+		thumbnailDescription: "Cette image est utilisée sur la page du post et dans les cartes.",
 		upload: "Téléverser",
 		uploading: "Téléversement...",
 		thumbnailPreviewAlt: "Miniature du post",
@@ -562,8 +537,7 @@ export const frMessages: MessageDictionary = {
 		thumbnailAltPlaceholder: "Décrivez l'image de la miniature",
 		bodyEyebrow: "Corps",
 		bodyTitle: "Écrire et prévisualiser",
-		bodyDescription:
-			"Écrivez en markdown et prévisualisez le résultat avant d'enregistrer.",
+		bodyDescription: "Écrivez en markdown et prévisualisez le résultat avant d'enregistrer.",
 		readTime: "Temps de lecture",
 		taxonomyEyebrow: "Tags",
 		taxonomyTitle: "Classer le post",
@@ -589,20 +563,17 @@ export const frMessages: MessageDictionary = {
 		statusDraftLabel: "Enregistrer le brouillon",
 		statusDraftDescription: "Gardez le post privé pour le moment.",
 		statusPendingReviewLabel: "Envoyer en relecture",
-		statusPendingReviewDescription:
-			"Marquez le post comme prêt pour la relecture.",
+		statusPendingReviewDescription: "Marquez le post comme prêt pour la relecture.",
 		statusPublishedLabel: "Publier maintenant",
 		statusPublishedDescription: "Rendre le post visible sur le site.",
 		saving: "Enregistrement...",
 		clearForm: "Vider le formulaire",
-		submitError:
-			"Impossible d'enregistrer le post pour le moment. Veuillez réessayer.",
+		submitError: "Impossible d'enregistrer le post pour le moment. Veuillez réessayer.",
 		submitSuccessPublished: "Post publié.",
 		submitSuccessReview: "Post envoyé en relecture.",
 		submitSuccessDraft: "Brouillon enregistré.",
 		mainTagPlaceholder: "Choisissez un tag principal",
-		mainTagHelp:
-			"Les tags principaux sont utilisés dans les listes et recommandations.",
+		mainTagHelp: "Les tags principaux sont utilisés dans les listes et recommandations.",
 		tagsPlaceholder: "Ajoutez des tags puis appuyez sur Entrée",
 		tagsLimitReached: "Limite de tags atteinte",
 		tagSlotsLeft: (count: number) => `Il reste ${count} emplacements de tags.`,
@@ -642,8 +613,7 @@ export const frMessages: MessageDictionary = {
 		emptyPreview: "Commencez à écrire pour prévisualiser le post.",
 		editorWordCount: (count: number) => `${count} mots`,
 		editorReadTime: (count: number) => `${count} min de lecture`,
-		editorCharacters: (used: number, max: number) =>
-			`${used}/${max} caractères`,
+		editorCharacters: (used: number, max: number) => `${used}/${max} caractères`,
 		imagesInserted: (count: number) =>
 			`${count} ${count === 1 ? "image insérée" : "images insérées"} dans le markdown.`,
 		imageDefaultAlt: "Image",
@@ -653,11 +623,9 @@ export const frMessages: MessageDictionary = {
 		translationDescription:
 			"Les traductions remplacent le titre, la description, le texte alternatif de la miniature et le corps pour les lecteurs dans cette langue. Le slug, les tags et le statut restent liés au post d'origine.",
 		translationOriginalLanguage: "Langue d'origine du post",
-		translationNoLocales:
-			"Toutes les langues prises en charge sont déjà couvertes.",
+		translationNoLocales: "Toutes les langues prises en charge sont déjà couvertes.",
 		translationLanguage: "Langue de la traduction",
-		translationLanguageHelp:
-			"Choisissez pour quelle langue du site utiliser cette traduction.",
+		translationLanguageHelp: "Choisissez pour quelle langue du site utiliser cette traduction.",
 		translationExisting: "Traductions enregistrées",
 		translationNoneYet: "Aucune traduction enregistrée pour le moment.",
 		translationStatusExisting: "Modification d'une traduction enregistrée",
@@ -665,46 +633,36 @@ export const frMessages: MessageDictionary = {
 		translationCopyFromOriginal: "Copier le texte d'origine",
 		translationCopiedFromOriginal:
 			"Le contenu du post d'origine a été copié dans l'éditeur de traduction.",
-		translationBodyDescription:
-			"Rédigez le markdown traduit pour cette langue.",
+		translationBodyDescription: "Rédigez le markdown traduit pour cette langue.",
 		translationSave: "Enregistrer la traduction",
 		translationBackToPost: "Retour au post",
 		translationSaving: "Enregistrement de la traduction...",
 		translationSaveSuccess: "Traduction enregistrée.",
 		translationSaveError:
 			"Impossible d'enregistrer la traduction pour le moment. Veuillez réessayer.",
-		translationMustDiffer:
-			"Choisissez une langue différente de celle du post d'origine.",
+		translationMustDiffer: "Choisissez une langue différente de celle du post d'origine.",
 		progressAria: (progress: number, remaining: number) =>
 			`${progress}% de progression, ${remaining} minutes restantes`,
 	},
 	postValidation: {
 		localeRequired: "La langue du post est requise.",
 		imageRequired: "L'image est requise.",
-		imageInvalid:
-			"L'image doit être un chemin de fichier téléversé ou une URL valide.",
+		imageInvalid: "L'image doit être un chemin de fichier téléversé ou une URL valide.",
 		tagEmpty: "Les tags ne peuvent pas être vides.",
-		tagMaxLength: (max: number) =>
-			`Les tags doivent contenir au plus ${max} caractères.`,
+		tagMaxLength: (max: number) => `Les tags doivent contenir au plus ${max} caractères.`,
 		titleMin: "Le titre doit contenir au moins 3 caractères.",
-		titleMax: (max: number) =>
-			`Le titre doit contenir au plus ${max} caractères.`,
-		slugMax: (max: number) =>
-			`Le slug doit contenir au plus ${max} caractères.`,
-		slugInvalid:
-			"Le slug ne peut contenir que des lettres minuscules, des chiffres et des tirets.",
+		titleMax: (max: number) => `Le titre doit contenir au plus ${max} caractères.`,
+		slugMax: (max: number) => `Le slug doit contenir au plus ${max} caractères.`,
+		slugInvalid: "Le slug ne peut contenir que des lettres minuscules, des chiffres et des tirets.",
 		contentMin: "Le contenu doit contenir au moins 30 caractères.",
-		contentMax: (max: number) =>
-			`Le contenu doit contenir au plus ${max} caractères.`,
+		contentMax: (max: number) => `Le contenu doit contenir au plus ${max} caractères.`,
 		thumbnailAltMax: (max: number) =>
 			`Le texte alternatif de la miniature doit contenir au plus ${max} caractères.`,
 		mainTagRequired: "Un tag principal est requis.",
 		tagsRequired: "Au moins un tag est requis.",
-		tagsMaxItems: (max: number) =>
-			`Les tags doivent contenir au plus ${max} éléments.`,
+		tagsMaxItems: (max: number) => `Les tags doivent contenir au plus ${max} éléments.`,
 		tagsUnique: "Les tags doivent être uniques.",
-		descriptionMax: (max: number) =>
-			`La description doit contenir au plus ${max} caractères.`,
+		descriptionMax: (max: number) => `La description doit contenir au plus ${max} caractères.`,
 	},
 	post: {
 		relatedReading: "Lecture liée",
@@ -713,18 +671,13 @@ export const frMessages: MessageDictionary = {
 		statusPendingReview: "En relecture",
 		statusDraft: "Brouillon",
 		translatedToCurrentLanguage: "Traduit dans votre langue actuelle",
-		translationFromLanguage: (language: string) =>
-			`Écrit à l'origine en ${language}`,
+		translationFromLanguage: (language: string) => `Écrit à l'origine en ${language}`,
 		writtenBy: "Écrit par",
 		editPost: "Modifier le post",
 		edit: "Modifier",
 		authorProfile: "Profil de l'auteur",
 		moreIn: (tag: string) => `Plus dans ${tag}`,
-		authorDescription: (
-			name: string,
-			mainTag: string,
-			relatedTopics: string[],
-		) =>
+		authorDescription: (name: string, mainTag: string, relatedTopics: string[]) =>
 			relatedTopics.length > 0
 				? `${name} écrit surtout sur ${mainTag}, mais aussi sur ${relatedTopics.join(" et ")}.`
 				: `${name} écrit surtout sur ${mainTag}.`,
@@ -738,8 +691,7 @@ export const frMessages: MessageDictionary = {
 		loginModalTitle: "Vous devez être connecté pour faire cela.",
 		loginModalDescription: "Connectez-vous pour continuer.",
 		reportCommentTitle: "Signaler le commentaire",
-		reportingCommentBy: (author: string) =>
-			`Signalement du commentaire de ${author} :`,
+		reportingCommentBy: (author: string) => `Signalement du commentaire de ${author} :`,
 		reason: "Motif",
 		chooseReason: "Choisir un motif...",
 		details: "Détails",
@@ -751,8 +703,7 @@ export const frMessages: MessageDictionary = {
 		submitting: "Envoi...",
 		reportValidation: "Veuillez remplir tous les champs obligatoires.",
 		galleryLabel: "Galerie",
-		galleryImageCounter: (current: number, total: number) =>
-			`Image ${current} sur ${total}`,
+		galleryImageCounter: (current: number, total: number) => `Image ${current} sur ${total}`,
 		galleryOpenImage: "Ouvrir l’image dans la galerie",
 		galleryZoomIn: "Zoomer",
 		galleryZoomOut: "Dézoomer",
@@ -763,8 +714,7 @@ export const frMessages: MessageDictionary = {
 	authValidation: {
 		emailRequired: "L'email est requis.",
 		emailInvalid: "Saisissez une adresse email valide.",
-		passwordTooLong: (max: number) =>
-			`Le mot de passe doit contenir au plus ${max} caractères.`,
+		passwordTooLong: (max: number) => `Le mot de passe doit contenir au plus ${max} caractères.`,
 		passwordRequired: "Le mot de passe est requis.",
 		passwordTooShort: "Le mot de passe doit contenir au moins 8 caractères.",
 		nameTooShort: "Le nom doit contenir au moins 2 caractères.",
@@ -773,7 +723,6 @@ export const frMessages: MessageDictionary = {
 		passwordsDoNotMatch: "Les mots de passe ne correspondent pas.",
 		currentPasswordRequired: "Le mot de passe actuel est requis.",
 		newPasswordRequired: "Le nouveau mot de passe est requis.",
-		confirmNewPasswordRequired:
-			"Veuillez confirmer votre nouveau mot de passe.",
+		confirmNewPasswordRequired: "Veuillez confirmer votre nouveau mot de passe.",
 	},
 };

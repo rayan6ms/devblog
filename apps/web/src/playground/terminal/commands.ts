@@ -423,17 +423,18 @@ const commandHandlers: Record<CommandName, CommandHandler> = {
 		}
 
 		const destinationResolved = resolvePath(context.state.cwd, destinationPath);
-		const destinationParentInfo = getParentDirectory(
-			context.state.fileSystem,
-			destinationResolved,
-		);
+		const destinationParentInfo = getParentDirectory(context.state.fileSystem, destinationResolved);
 
 		if (!destinationParentInfo) {
-			return createError(`mv: cannot move '${sourcePath}' to '${destinationPath}': No such file or directory`);
+			return createError(
+				`mv: cannot move '${sourcePath}' to '${destinationPath}': No such file or directory`,
+			);
 		}
 
 		if (!checkPermissions(destinationParentInfo.parent, "w")) {
-			return createError(`mv: cannot move '${sourcePath}' to '${destinationPath}': Permission denied`);
+			return createError(
+				`mv: cannot move '${sourcePath}' to '${destinationPath}': Permission denied`,
+			);
 		}
 
 		if (destinationParentInfo.parent.contents[destinationParentInfo.name]) {
@@ -459,17 +460,18 @@ const commandHandlers: Record<CommandName, CommandHandler> = {
 		}
 
 		const destinationResolved = resolvePath(context.state.cwd, destinationPath);
-		const destinationParentInfo = getParentDirectory(
-			context.state.fileSystem,
-			destinationResolved,
-		);
+		const destinationParentInfo = getParentDirectory(context.state.fileSystem, destinationResolved);
 
 		if (!destinationParentInfo) {
-			return createError(`cp: cannot copy '${sourcePath}' to '${destinationPath}': No such file or directory`);
+			return createError(
+				`cp: cannot copy '${sourcePath}' to '${destinationPath}': No such file or directory`,
+			);
 		}
 
 		if (!checkPermissions(destinationParentInfo.parent, "w")) {
-			return createError(`cp: cannot copy '${sourcePath}' to '${destinationPath}': Permission denied`);
+			return createError(
+				`cp: cannot copy '${sourcePath}' to '${destinationPath}': Permission denied`,
+			);
 		}
 
 		if (destinationParentInfo.parent.contents[destinationParentInfo.name]) {
@@ -549,9 +551,7 @@ const commandHandlers: Record<CommandName, CommandHandler> = {
 		}
 
 		const rootLabel =
-			targetArg === "."
-				? "."
-				: labelFor(splitPath(targetPath).at(-1) ?? "/", targetNode);
+			targetArg === "." ? "." : labelFor(splitPath(targetPath).at(-1) ?? "/", targetNode);
 		const lines = [rootLabel];
 
 		const walk = (node: FileSystemNode, prefix: string) => {

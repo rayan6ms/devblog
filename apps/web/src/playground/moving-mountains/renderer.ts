@@ -301,15 +301,13 @@ export function stepMountainWorld(
 	const effectiveDt = clampedDt * speedScale;
 
 	if (!config.paused || Math.abs(world.dragVelocity) > 0.2) {
-		world.scrollX +=
-			(BASE_SCROLL_SPEED * speedScale + world.dragVelocity) * clampedDt;
+		world.scrollX += (BASE_SCROLL_SPEED * speedScale + world.dragVelocity) * clampedDt;
 	}
 
 	world.time += config.paused ? clampedDt * 0.15 : clampedDt;
 
 	if (config.mood === "cycle" && !config.paused) {
-		world.cyclePhase =
-			(world.cyclePhase + (effectiveDt * 4) / FULL_CYCLE_SECONDS) % 4;
+		world.cyclePhase = (world.cyclePhase + (effectiveDt * 4) / FULL_CYCLE_SECONDS) % 4;
 	}
 
 	const theme = resolveTheme(config.mood, world.cyclePhase);
@@ -340,8 +338,7 @@ export function stepMountainWorld(
 	if (config.weather === "snow" && !config.paused) {
 		for (const flake of world.snow) {
 			const wind = -(flake.drift * speedScale + world.dragVelocity * 0.25);
-			flake.x +=
-				(wind + Math.sin(world.time * 1.4 + flake.phase) * 14) * clampedDt;
+			flake.x += (wind + Math.sin(world.time * 1.4 + flake.phase) * 14) * clampedDt;
 			flake.y += flake.speedY * (0.65 + speedScale * 0.35) * clampedDt;
 			if (flake.y > world.height + 8) {
 				flake.y = -8;
@@ -419,8 +416,7 @@ function drawStarsAndAurora(
 		const px = world.pointerX * 4;
 		const py = world.pointerY * 2;
 		for (const s of world.stars) {
-			const twinkle =
-				0.58 + 0.42 * Math.sin(world.time * s.twinkleSpeed + s.phase);
+			const twinkle = 0.58 + 0.42 * Math.sin(world.time * s.twinkleSpeed + s.phase);
 			const alpha = s.baseAlpha * twinkle * theme.starAlpha;
 			if (alpha < 0.03) continue;
 			const sx = s.xFrac * w + px;
@@ -480,7 +476,8 @@ function drawStarsAndAurora(
 					Math.sin(nx * 4.8 + drift + r * 2.2) * 0.55 +
 					Math.sin(nx * 8.4 - drift * 0.65 + r * 1.4) * 0.28;
 				const thickness =
-					ribbonH * (0.62 + 0.38 * Math.sin(nx * Math.PI) * (0.7 + 0.3 * Math.cos(nx * 6.2 + drift)));
+					ribbonH *
+					(0.62 + 0.38 * Math.sin(nx * Math.PI) * (0.7 + 0.3 * Math.cos(nx * 6.2 + drift)));
 				const topY = baseY + wave * (shoreY * 0.085) - thickness * 0.55;
 				if (i === 0) ctx.moveTo(x, topY);
 				else ctx.lineTo(x, topY);
@@ -492,27 +489,17 @@ function drawStarsAndAurora(
 					Math.sin(nx * 4.8 + drift + r * 2.2) * 0.55 +
 					Math.sin(nx * 8.4 - drift * 0.65 + r * 1.4) * 0.28;
 				const thickness =
-					ribbonH * (0.62 + 0.38 * Math.sin(nx * Math.PI) * (0.7 + 0.3 * Math.cos(nx * 6.2 + drift)));
+					ribbonH *
+					(0.62 + 0.38 * Math.sin(nx * Math.PI) * (0.7 + 0.3 * Math.cos(nx * 6.2 + drift)));
 				const botY = baseY + wave * (shoreY * 0.085) + thickness * 0.45;
 				ctx.lineTo(x, botY);
 			}
 			ctx.closePath();
 
-			const vertGrad = ctx.createLinearGradient(
-				0,
-				baseY - ribbonH * 0.7,
-				0,
-				baseY + ribbonH * 0.6,
-			);
+			const vertGrad = ctx.createLinearGradient(0, baseY - ribbonH * 0.7, 0, baseY + ribbonH * 0.6);
 			vertGrad.addColorStop(0, "rgba(104, 88, 232, 0)");
-			vertGrad.addColorStop(
-				0.28,
-				`rgba(108, 96, 236, ${(alpha * 0.52).toFixed(3)})`,
-			);
-			vertGrad.addColorStop(
-				0.72,
-				`rgba(54, 224, 178, ${(alpha * 0.95).toFixed(3)})`,
-			);
+			vertGrad.addColorStop(0.28, `rgba(108, 96, 236, ${(alpha * 0.52).toFixed(3)})`);
+			vertGrad.addColorStop(0.72, `rgba(54, 224, 178, ${(alpha * 0.95).toFixed(3)})`);
 			vertGrad.addColorStop(1, "rgba(54, 224, 178, 0)");
 			ctx.fillStyle = vertGrad;
 			ctx.fill();
@@ -526,7 +513,8 @@ function drawStarsAndAurora(
 					Math.sin(nx * 4.8 + drift + r * 2.2) * 0.55 +
 					Math.sin(nx * 8.4 - drift * 0.65 + r * 1.4) * 0.28;
 				const thickness =
-					ribbonH * (0.62 + 0.38 * Math.sin(nx * Math.PI) * (0.7 + 0.3 * Math.cos(nx * 6.2 + drift)));
+					ribbonH *
+					(0.62 + 0.38 * Math.sin(nx * Math.PI) * (0.7 + 0.3 * Math.cos(nx * 6.2 + drift)));
 				const rimY = baseY + wave * (shoreY * 0.085) + thickness * 0.24;
 				if (i === 0) ctx.moveTo(x, rimY);
 				else ctx.lineTo(x, rimY);
@@ -570,10 +558,7 @@ function drawCelestialBodies(
 
 	// Sun
 	if (theme.sunElevation > -0.18) {
-		const sunVisibility = Math.max(
-			0,
-			Math.min(1, (theme.sunElevation + 0.18) / 0.26),
-		);
+		const sunVisibility = Math.max(0, Math.min(1, (theme.sunElevation + 0.18) / 0.26));
 		const pos = getCelestialCoords(
 			w,
 			shoreY,
@@ -589,14 +574,7 @@ function drawCelestialBodies(
 
 		// Wide atmospheric horizon bloom
 		const bloomR = Math.max(w * 0.52, shoreY * 0.72);
-		const bloom = ctx.createRadialGradient(
-			pos.x,
-			pos.y,
-			radius * 0.4,
-			pos.x,
-			pos.y,
-			bloomR,
-		);
+		const bloom = ctx.createRadialGradient(pos.x, pos.y, radius * 0.4, pos.x, pos.y, bloomR);
 		bloom.addColorStop(0, rgba(theme.sunGlow, 0.42 * sunVisibility));
 		bloom.addColorStop(0.28, rgba(theme.sunGlow, 0.16 * sunVisibility));
 		bloom.addColorStop(0.65, rgba(theme.skyHorizon, 0.05 * sunVisibility));
@@ -630,10 +608,7 @@ function drawCelestialBodies(
 
 	// Moon
 	if (theme.moonElevation > -0.15) {
-		const moonVis = Math.max(
-			0,
-			Math.min(1, (theme.moonElevation + 0.15) / 0.25),
-		);
+		const moonVis = Math.max(0, Math.min(1, (theme.moonElevation + 0.15) / 0.25));
 		const pos = getCelestialCoords(
 			w,
 			shoreY,
@@ -649,14 +624,7 @@ function drawCelestialBodies(
 		const radius = Math.max(14, Math.min(30, minDim * 0.048));
 
 		// Soft lunar halo
-		const halo = ctx.createRadialGradient(
-			pos.x,
-			pos.y,
-			radius * 0.7,
-			pos.x,
-			pos.y,
-			radius * 5.2,
-		);
+		const halo = ctx.createRadialGradient(pos.x, pos.y, radius * 0.7, pos.x, pos.y, radius * 5.2);
 		halo.addColorStop(0, rgba(theme.moonColor, 0.32 * moonVis));
 		halo.addColorStop(0.35, rgba(theme.moonColor, 0.11 * moonVis));
 		halo.addColorStop(1, rgba(theme.moonColor, 0));
@@ -680,10 +648,7 @@ function drawCelestialBodies(
 			radius * 1.15,
 		);
 		discGrad.addColorStop(0, rgba(theme.moonColor, 0.96 * moonVis));
-		discGrad.addColorStop(
-			1,
-			rgba(lerpRGB(theme.moonColor, theme.skyMid, 0.28), 0.9 * moonVis),
-		);
+		discGrad.addColorStop(1, rgba(lerpRGB(theme.moonColor, theme.skyMid, 0.28), 0.9 * moonVis));
 		ctx.fillStyle = discGrad;
 		ctx.fillRect(pos.x - radius, pos.y - radius, radius * 2, radius * 2);
 
@@ -742,15 +707,7 @@ function drawClouds(
 		ctx.beginPath();
 		for (const puff of cloud.puffs) {
 			ctx.moveTo(cx + puff.ox + puff.rx, cy + puff.oy);
-			ctx.ellipse(
-				cx + puff.ox,
-				cy + puff.oy,
-				puff.rx,
-				puff.ry,
-				0,
-				0,
-				Math.PI * 2,
-			);
+			ctx.ellipse(cx + puff.ox, cy + puff.oy, puff.rx, puff.ry, 0, 0, Math.PI * 2);
 		}
 		// Flat soft cloud underside clip
 		const grad = ctx.createLinearGradient(
@@ -783,8 +740,7 @@ function drawBirds(
 		const baseY = flock.yFrac * shoreY;
 		for (const b of flock.birds) {
 			const bx = flock.x + b.dx;
-			const by =
-				baseY + b.dy + Math.sin(world.time * 1.6 + b.phase) * 3.5;
+			const by = baseY + b.dy + Math.sin(world.time * 1.6 + b.phase) * 3.5;
 			if (bx < -20 || bx > world.width + 20) continue;
 			const wing = Math.sin(world.time * b.flapSpeed + b.phase);
 			const span = 5.5 * flock.scale;
@@ -804,10 +760,7 @@ function drawBirds(
 /**
  * Sample all 6 scrolling mountain ranges into preallocated buffers.
  */
-function sampleAllLayers(
-	world: MountainWorld,
-	shoreY: number,
-): void {
+function sampleAllLayers(world: MountainWorld, shoreY: number): void {
 	const w = world.width;
 	const step = Math.max(4, Math.ceil(w / (MAX_SAMPLES - 3)));
 	const count = Math.min(MAX_SAMPLES, Math.ceil(w / step) + 2);
@@ -921,10 +874,7 @@ function drawMountainFacets(
 			// Walk outward strictly down the shadowed flank until the true saddle/valley floor
 			let valleyIdx = i;
 			if (lightOnRight) {
-				while (
-					valleyIdx > 0 &&
-					elevations[valleyIdx - 1] <= elevations[valleyIdx] + 0.008
-				) {
+				while (valleyIdx > 0 && elevations[valleyIdx - 1] <= elevations[valleyIdx] + 0.008) {
 					valleyIdx--;
 				}
 			} else {
@@ -1013,21 +963,14 @@ function drawSnowCaps(
 			const excess = Math.max(0, elevations[k] - threshold);
 			const serration =
 				0.55 +
-				0.45 *
-					Math.sin(worldXs[k] * 0.055 + spec.index * 4.1) *
-					Math.cos(worldXs[k] * 0.023);
+				0.45 * Math.sin(worldXs[k] * 0.055 + spec.index * 4.1) * Math.cos(worldXs[k] * 0.023);
 			const snowDepth = excess * 68 * serration + 2;
 			ctx.lineTo(xs[k], ys[k] + snowDepth);
 		}
 		ctx.closePath();
 
 		// Split snow tint gently between sunlit and shadowed sides
-		const grad = ctx.createLinearGradient(
-			xs[start],
-			ys[peakIdx],
-			xs[end],
-			ys[peakIdx],
-		);
+		const grad = ctx.createLinearGradient(xs[start], ys[peakIdx], xs[end], ys[peakIdx]);
 		if (lightOnRight) {
 			grad.addColorStop(0, rgba(theme.snowShadow, 0.72));
 			grad.addColorStop(0.55, rgba(theme.snowLit, 0.88));
@@ -1234,10 +1177,7 @@ function drawAlpineLake(
 
 	// Base water gradient tinted by sky horizon near the shoreline
 	const waterGrad = ctx.createLinearGradient(0, shoreY, 0, world.height);
-	waterGrad.addColorStop(
-		0,
-		rgb(lerpRGB(theme.waterTop, theme.skyHorizon, 0.24)),
-	);
+	waterGrad.addColorStop(0, rgb(lerpRGB(theme.waterTop, theme.skyHorizon, 0.24)));
 	waterGrad.addColorStop(0.32, rgb(theme.waterTop));
 	waterGrad.addColorStop(1, rgb(theme.waterBottom));
 	ctx.fillStyle = waterGrad;
@@ -1279,8 +1219,7 @@ function drawAlpineLake(
 			const t = (i + 0.5) / streakCount;
 			const ry = shoreY + Math.pow(t, 1.35) * lakeH * 0.88 + 3;
 			const spread = (1 - t * 0.45) * Math.min(w * 0.16, 86);
-			const waveOffset =
-				Math.sin(world.time * 1.9 + i * 1.7 - world.scrollX * 0.025) * 14;
+			const waveOffset = Math.sin(world.time * 1.9 + i * 1.7 - world.scrollX * 0.025) * 14;
 			const streakW = Math.max(8, spread * (0.45 + 0.45 * Math.sin(i * 2.3 + world.time)));
 			const alpha = (0.34 - t * 0.24) * (0.65 + 0.35 * Math.sin(world.time * 2.4 + i * 3.1));
 
@@ -1339,8 +1278,7 @@ function drawWeatherAndFireflies(
 		for (const f of world.fireflies) {
 			const pulse = 0.25 + 0.75 * Math.pow(0.5 + 0.5 * Math.sin(world.time * 2.3 + f.phase), 2);
 			const alpha = theme.fireflyAlpha * pulse * 0.78;
-			const fy =
-				f.yFrac * world.height + Math.sin(world.time * 1.4 + f.phase) * f.bobAmp;
+			const fy = f.yFrac * world.height + Math.sin(world.time * 1.4 + f.phase) * f.bobAmp;
 			const glow = ctx.createRadialGradient(f.x, fy, 0, f.x, fy, f.size * 4.5);
 			glow.addColorStop(0, `rgba(255, 244, 178, ${alpha.toFixed(3)})`);
 			glow.addColorStop(0.35, `rgba(255, 214, 110, ${(alpha * 0.35).toFixed(3)})`);
@@ -1360,14 +1298,7 @@ function drawWeatherAndFireflies(
 			const alpha = 0.28 + flake.depth * 0.58;
 			if (flake.radius > 1.7) {
 				const r = flake.radius * 1.7;
-				const g = ctx.createRadialGradient(
-					flake.x,
-					flake.y,
-					0,
-					flake.x,
-					flake.y,
-					r,
-				);
+				const g = ctx.createRadialGradient(flake.x, flake.y, 0, flake.x, flake.y, r);
 				g.addColorStop(0, rgba(theme.snowLit, alpha));
 				g.addColorStop(0.55, rgba(theme.snowLit, alpha * 0.55));
 				g.addColorStop(1, rgba(theme.snowLit, 0));
@@ -1386,11 +1317,7 @@ function drawWeatherAndFireflies(
 	}
 }
 
-function drawVignette(
-	ctx: CanvasRenderingContext2D,
-	w: number,
-	h: number,
-): void {
+function drawVignette(ctx: CanvasRenderingContext2D, w: number, h: number): void {
 	const grad = ctx.createRadialGradient(
 		w * 0.5,
 		h * 0.45,

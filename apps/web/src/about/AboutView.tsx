@@ -108,12 +108,7 @@ const TILE_ZONES: readonly TileZone[] = [
 ];
 
 const TILE_HUES: readonly TileHue[] = ["indigo", "sky", "rose"];
-const ALL_TILE_KINDS: readonly TileKind[] = [
-	"hatched",
-	"wireframe",
-	"dots",
-	"framed",
-];
+const ALL_TILE_KINDS: readonly TileKind[] = ["hatched", "wireframe", "dots", "framed"];
 
 const SURFACE_STYLES: Record<TileKind, Record<TileHue, string>> = {
 	hatched: {
@@ -208,9 +203,7 @@ function buildTiles(seed: number): GeneratedTile[] {
 			innerStyle,
 			surfaceClass: SURFACE_STYLES[kind][hue],
 			innerAccentClass:
-				kind === "wireframe"
-					? INNER_ACCENT_STYLES[hue].border
-					: INNER_ACCENT_STYLES[hue].mark,
+				kind === "wireframe" ? INNER_ACCENT_STYLES[hue].border : INNER_ACCENT_STYLES[hue].mark,
 		};
 	});
 }
@@ -249,10 +242,7 @@ export default function AboutView({ seed = 4242 }: { seed?: number }) {
 			<main id="main-content" className="min-h-screen bg-darkBg">
 				<section className="mx-auto w-full max-w-[1440px] px-4 pb-10 pt-6 sm:px-6 lg:px-8">
 					<div className="about-canvas relative overflow-clip rounded-[34px] border border-zinc-700/60 bg-[radial-gradient(circle_at_14%_18%,rgba(103,79,248,0.14),transparent_32%),radial-gradient(circle_at_86%_12%,rgba(108,184,232,0.1),transparent_26%),radial-gradient(circle_at_72%_84%,rgba(232,116,158,0.08),transparent_24%),linear-gradient(180deg,rgba(42,46,58,0.88),rgba(24,28,36,0.96))] shadow-[0_28px_90px_rgba(0,0,0,0.38)]">
-						<div
-							aria-hidden="true"
-							className="pointer-events-none absolute inset-0 opacity-90"
-						>
+						<div aria-hidden="true" className="pointer-events-none absolute inset-0 opacity-90">
 							<div className="absolute inset-0 opacity-75 [background-image:repeating-linear-gradient(90deg,rgba(148,144,186,0.06)_0_1px,transparent_1px_76px),repeating-linear-gradient(0deg,rgba(136,132,174,0.045)_0_1px,transparent_1px_76px),radial-gradient(rgba(144,138,186,0.1)_1px,transparent_1.2px)] [background-position:0_0,0_0,12px_12px] [background-size:76px_76px,76px_76px,24px_24px]" />
 							<div className="absolute left-[6%] top-[8%] h-52 w-52 rounded-full bg-purpleContrast/10 blur-3xl" />
 							<div className="absolute bottom-[8%] right-[8%] h-64 w-64 rounded-full bg-white/4 blur-3xl" />

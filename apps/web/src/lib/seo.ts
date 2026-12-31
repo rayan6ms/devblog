@@ -116,9 +116,7 @@ export function buildPageHead({
 			name: "robots",
 			content: index ? "index, follow" : "noindex, follow",
 		},
-		...(keywords?.length
-			? [{ name: "keywords", content: keywords.join(", ") }]
-			: []),
+		...(keywords?.length ? [{ name: "keywords", content: keywords.join(", ") }] : []),
 		{ property: "og:type", content: type },
 		{ property: "og:site_name", content: SITE_NAME },
 		{ property: "og:title", content: title || SITE_NAME },

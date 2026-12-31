@@ -16,9 +16,7 @@ import {
 } from "@/lib/validation/content";
 import MarkdownEditor from "@/new_post/MarkdownEditor";
 
-type TranslationFormData = z.input<
-	ReturnType<typeof buildPostTranslationSchema>
->;
+type TranslationFormData = z.input<ReturnType<typeof buildPostTranslationSchema>>;
 type TranslationFieldKey = keyof TranslationFormData;
 
 type TranslationRecord = {
@@ -58,28 +56,17 @@ export default function PostTranslationForm({
 	translations,
 }: Props) {
 	const { messages } = useI18n();
-	const schema = useMemo(
-		() => buildPostTranslationSchema(messages.postValidation),
-		[messages],
-	);
-	const availableLocales = useMemo(
-		() => getLocaleOptions(originalLocale),
-		[originalLocale],
-	);
-	const [localTranslations, setLocalTranslations] =
-		useState<TranslationRecord[]>(translations);
-	const initialLocale = (translations[0]?.locale ||
-		availableLocales[0]?.value ||
-		"en") as Locale;
+	const schema = useMemo(() => buildPostTranslationSchema(messages.postValidation), [messages]);
+	const availableLocales = useMemo(() => getLocaleOptions(originalLocale), [originalLocale]);
+	const [localTranslations, setLocalTranslations] = useState<TranslationRecord[]>(translations);
+	const initialLocale = (translations[0]?.locale || availableLocales[0]?.value || "en") as Locale;
 	const [selectedLocale, setSelectedLocale] = useState<Locale>(initialLocale);
 	const previousSelectedLocaleRef = useRef<Locale>(initialLocale);
 	const [submitState, setSubmitState] = useState<SubmitState>({
 		tone: null,
 		message: "",
 	});
-	const [fieldErrors, setFieldErrors] = useState<
-		Partial<Record<TranslationFieldKey, string>>
-	>({});
+	const [fieldErrors, setFieldErrors] = useState<Partial<Record<TranslationFieldKey, string>>>({});
 	const [isSubmitting, setIsSubmitting] = useState(false);
 	const [isResolvingUploads, setIsResolvingUploads] = useState(false);
 	const submitInFlightRef = useRef(false);
@@ -94,13 +81,7 @@ export default function PostTranslationForm({
 	});
 
 	const translationsByLocale = useMemo(
-		() =>
-			new Map(
-				localTranslations.map((translation) => [
-					translation.locale,
-					translation,
-				]),
-			),
+		() => new Map(localTranslations.map((translation) => [translation.locale, translation])),
 		[localTranslations],
 	);
 	const activeTranslation = translationsByLocale.get(selectedLocale);
@@ -168,8 +149,7 @@ export default function PostTranslationForm({
 			let nextContent = form.state.values.content || "";
 			try {
 				setIsResolvingUploads(true);
-				const resolvedContent =
-					await resolvePendingContentUploads(nextContent);
+				const resolvedContent = await resolvePendingContentUploads(nextContent);
 				if (resolvedContent !== nextContent) {
 					nextContent = resolvedContent;
 					form.setFieldValue("content", resolvedContent);
@@ -177,10 +157,7 @@ export default function PostTranslationForm({
 			} catch (error) {
 				setSubmitState({
 					tone: "error",
-					message:
-						error instanceof Error
-							? error.message
-							: messages.newPost.imageUploadError,
+					message: error instanceof Error ? error.message : messages.newPost.imageUploadError,
 				});
 				return;
 			} finally {
@@ -232,9 +209,7 @@ export default function PostTranslationForm({
 			});
 			markUploadsSaved();
 			setLocalTranslations((current) => {
-				const next = current.filter(
-					(translation) => translation.locale !== selectedLocale,
-				);
+				const next = current.filter((translation) => translation.locale !== selectedLocale);
 
 				return [
 					...next,
@@ -295,9 +270,7 @@ export default function PostTranslationForm({
 			</div>
 
 			{availableLocales.length === 0 ? (
-				<p className="mt-5 text-sm text-zinc-400">
-					{messages.newPost.translationNoLocales}
-				</p>
+				<p className="mt-5 text-sm text-zinc-400">{messages.newPost.translationNoLocales}</p>
 			) : (
 				<div className="mt-6 grid grid-cols-1 gap-6 xl:grid-cols-[280px_minmax(0,1fr)]">
 					<aside className="grid min-w-0 grid-cols-1 gap-5">
@@ -308,9 +281,7 @@ export default function PostTranslationForm({
 								</span>
 								<select
 									value={selectedLocale}
-									onChange={(event) =>
-										setSelectedLocale(event.target.value as Locale)
-									}
+									onChange={(event) => setSelectedLocale(event.target.value as Locale)}
 									className="mt-2 h-12 w-full rounded-2xl border border-zinc-700/50 bg-darkBg/55 px-4 text-zinc-100 outline-none transition-colors focus:border-purpleContrast/45"
 								>
 									{availableLocales.map((option) => (
@@ -351,9 +322,7 @@ export default function PostTranslationForm({
 										</button>
 									))
 								) : (
-									<p className="text-sm text-zinc-500">
-										{messages.newPost.translationNoneYet}
-									</p>
+									<p className="text-sm text-zinc-500">{messages.newPost.translationNoneYet}</p>
 								)}
 							</div>
 						</div>

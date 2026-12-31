@@ -26,14 +26,7 @@ import type { Locale } from "@/lib/i18n-shared";
 import { getLocalizedRoleLabel } from "@/lib/roles";
 import type { UserRole } from "@/profile/types";
 
-const USER_ROLE_OPTIONS: UserRole[] = [
-	"member",
-	"volunteer",
-	"writer",
-	"vip",
-	"admin",
-	"owner",
-];
+const USER_ROLE_OPTIONS: UserRole[] = ["member", "volunteer", "writer", "vip", "admin", "owner"];
 
 const roleRank: Record<UserRole, number> = {
 	owner: 0,
@@ -53,10 +46,7 @@ const adminTableFeatures = tableFeatures({
 	filteredRowModel: createFilteredRowModel(),
 });
 
-const columnHelper = createColumnHelper<
-	typeof adminTableFeatures,
-	AdminManagedUser
->();
+const columnHelper = createColumnHelper<typeof adminTableFeatures, AdminManagedUser>();
 
 export default function AdminRoleManager({
 	copy,
@@ -73,8 +63,7 @@ export default function AdminRoleManager({
 }) {
 	const [users, setUsers] = useState<AdminManagedUser[]>(() =>
 		[...initialUsers].sort(
-			(a, b) =>
-				roleRank[a.role] - roleRank[b.role] || a.name.localeCompare(b.name),
+			(a, b) => roleRank[a.role] - roleRank[b.role] || a.name.localeCompare(b.name),
 		),
 	);
 	const [globalFilter, setGlobalFilter] = useState("");
@@ -93,13 +82,7 @@ export default function AdminRoleManager({
 	const canAssignOwner = currentUserRole === "owner";
 
 	const roleMutation = useMutation({
-		mutationFn: async ({
-			userId,
-			role,
-		}: {
-			userId: string;
-			role: UserRole;
-		}) => {
+		mutationFn: async ({ userId, role }: { userId: string; role: UserRole }) => {
 			const result = await apiFetchJson<{ user: AdminManagedUser }>(
 				`/api/admin/users/${encodeURIComponent(userId)}`,
 				{
@@ -116,10 +99,7 @@ export default function AdminRoleManager({
 			setUsers((current) =>
 				current
 					.map((u) => (u.id === updatedUser.id ? updatedUser : u))
-					.sort(
-					(a, b) =>
-						roleRank[a.role] - roleRank[b.role] || a.name.localeCompare(b.name),
-				),
+					.sort((a, b) => roleRank[a.role] - roleRank[b.role] || a.name.localeCompare(b.name)),
 			);
 			setDraftRoles((current) => ({
 				...current,
@@ -145,128 +125,121 @@ export default function AdminRoleManager({
 		() =>
 			columnHelper.columns([
 				columnHelper.accessor("name", {
-				header: copy.nameLabel,
-				cell: (info) => {
-					const user = info.row.original;
-					const isCurrent = user.id === currentUserId;
-					return (
-						<div className="min-w-0">
-							<div className="flex flex-wrap items-center gap-2">
-								<span className="font-semibold text-wheat">{user.name}</span>
-								{isCurrent ? (
-									<span className="rounded-full border border-purpleContrast/40 bg-purpleContrast/15 px-2.5 py-0.5 text-[11px] uppercase tracking-[0.16em] text-wheat">
-										{copy.selfProtected}
-									</span>
-								) : null}
-								{user.isOwnerEmail ? (
-									<span className="rounded-full border border-amber-400/40 bg-amber-400/10 px-2.5 py-0.5 text-[11px] uppercase tracking-[0.16em] text-amber-200">
-										{copy.ownerEmailBadge}
-									</span>
-								) : null}
+					header: copy.nameLabel,
+					cell: (info) => {
+						const user = info.row.original;
+						const isCurrent = user.id === currentUserId;
+						return (
+							<div className="min-w-0">
+								<div className="flex flex-wrap items-center gap-2">
+									<span className="font-semibold text-wheat">{user.name}</span>
+									{isCurrent ? (
+										<span className="rounded-full border border-purpleContrast/40 bg-purpleContrast/15 px-2.5 py-0.5 text-[11px] uppercase tracking-[0.16em] text-wheat">
+											{copy.selfProtected}
+										</span>
+									) : null}
+									{user.isOwnerEmail ? (
+										<span className="rounded-full border border-amber-400/40 bg-amber-400/10 px-2.5 py-0.5 text-[11px] uppercase tracking-[0.16em] text-amber-200">
+											{copy.ownerEmailBadge}
+										</span>
+									) : null}
+								</div>
+								<p className="mt-1 truncate text-xs text-zinc-400">
+									{user.email || user.username || user.slug || copy.noEmail}
+								</p>
 							</div>
-							<p className="mt-1 truncate text-xs text-zinc-400">
-								{user.email || user.username || user.slug || copy.noEmail}
-							</p>
-						</div>
-					);
-				},
-			}),
-			columnHelper.accessor("createdAt", {
-				header: copy.joinedLabel,
-				cell: (info) => (
-					<span className="whitespace-nowrap text-xs text-zinc-400">
-						{dateFormatter.format(new Date(info.getValue()))}
-					</span>
-				),
-			}),
-			columnHelper.accessor("role", {
-				header: copy.roleLabel,
-				sortFn: (rowA, rowB) =>
-					roleRank[rowA.original.role] - roleRank[rowB.original.role],
-				cell: (info) => {
-					const user = info.row.original;
-					const isCurrent = user.id === currentUserId;
-					const isLocked =
-						isCurrent ||
-						user.isOwnerEmail ||
-						(!canAssignOwner &&
-							(user.role === "owner" || user.role === "admin"));
-					const draftRole = draftRoles[user.id] ?? user.role;
-					const isDirty = draftRole !== user.role;
-					const isPending =
-						roleMutation.isPending && roleMutation.variables?.userId === user.id;
-					const feedback = messagesByUserId[user.id];
+						);
+					},
+				}),
+				columnHelper.accessor("createdAt", {
+					header: copy.joinedLabel,
+					cell: (info) => (
+						<span className="whitespace-nowrap text-xs text-zinc-400">
+							{dateFormatter.format(new Date(info.getValue()))}
+						</span>
+					),
+				}),
+				columnHelper.accessor("role", {
+					header: copy.roleLabel,
+					sortFn: (rowA, rowB) => roleRank[rowA.original.role] - roleRank[rowB.original.role],
+					cell: (info) => {
+						const user = info.row.original;
+						const isCurrent = user.id === currentUserId;
+						const isLocked =
+							isCurrent ||
+							user.isOwnerEmail ||
+							(!canAssignOwner && (user.role === "owner" || user.role === "admin"));
+						const draftRole = draftRoles[user.id] ?? user.role;
+						const isDirty = draftRole !== user.role;
+						const isPending = roleMutation.isPending && roleMutation.variables?.userId === user.id;
+						const feedback = messagesByUserId[user.id];
 
-					return (
-						<div className="flex flex-col gap-2">
-							<div className="flex flex-wrap items-center gap-2">
-								<select
-									value={draftRole}
-									disabled={isLocked || isPending}
-									aria-label={`${copy.roleLabel}: ${user.name}`}
-									onChange={(e) =>
-										setDraftRoles((prev) => ({
-											...prev,
-											[user.id]: e.target.value as UserRole,
-										}))
-									}
-									className="rounded-xl border border-zinc-700/70 bg-darkBg/80 px-3 py-2 text-xs font-medium text-zinc-100 outline-none focus:border-purpleContrast disabled:opacity-50"
-								>
-									{USER_ROLE_OPTIONS.filter(
-										(option) =>
-											canAssignOwner ||
-											(option !== "owner" && option !== "admin") ||
-											option === user.role,
-									).map((option) => (
-										<option key={option} value={option}>
-											{getLocalizedRoleLabel(option, locale)}
-										</option>
-									))}
-								</select>
-								<button
-									type="button"
-									disabled={isLocked || !isDirty || isPending}
-									onClick={() => {
-										setMessagesByUserId((prev) => {
-											const next = { ...prev };
-											delete next[user.id];
-											return next;
-										});
-										roleMutation.mutate({ userId: user.id, role: draftRole });
-									}}
-									className="rounded-xl border border-purpleContrast/50 bg-purpleContrast/20 px-3.5 py-2 text-xs font-semibold text-wheat transition-colors hover:bg-purpleContrast/30 disabled:cursor-not-allowed disabled:opacity-40"
-								>
-									{isPending ? copy.savingRole : copy.saveRole}
-								</button>
+						return (
+							<div className="flex flex-col gap-2">
+								<div className="flex flex-wrap items-center gap-2">
+									<select
+										value={draftRole}
+										disabled={isLocked || isPending}
+										aria-label={`${copy.roleLabel}: ${user.name}`}
+										onChange={(e) =>
+											setDraftRoles((prev) => ({
+												...prev,
+												[user.id]: e.target.value as UserRole,
+											}))
+										}
+										className="rounded-xl border border-zinc-700/70 bg-darkBg/80 px-3 py-2 text-xs font-medium text-zinc-100 outline-none focus:border-purpleContrast disabled:opacity-50"
+									>
+										{USER_ROLE_OPTIONS.filter(
+											(option) =>
+												canAssignOwner ||
+												(option !== "owner" && option !== "admin") ||
+												option === user.role,
+										).map((option) => (
+											<option key={option} value={option}>
+												{getLocalizedRoleLabel(option, locale)}
+											</option>
+										))}
+									</select>
+									<button
+										type="button"
+										disabled={isLocked || !isDirty || isPending}
+										onClick={() => {
+											setMessagesByUserId((prev) => {
+												const next = { ...prev };
+												delete next[user.id];
+												return next;
+											});
+											roleMutation.mutate({ userId: user.id, role: draftRole });
+										}}
+										className="rounded-xl border border-purpleContrast/50 bg-purpleContrast/20 px-3.5 py-2 text-xs font-semibold text-wheat transition-colors hover:bg-purpleContrast/30 disabled:cursor-not-allowed disabled:opacity-40"
+									>
+										{isPending ? copy.savingRole : copy.saveRole}
+									</button>
+								</div>
+								{isCurrent ? (
+									<p className="text-xs text-zinc-500">{copy.selfProtected}</p>
+								) : user.isOwnerEmail ? (
+									<p className="text-xs text-amber-200/80">{copy.ownerEmailProtected}</p>
+								) : null}
+								{feedback ? (
+									<p
+										className={`inline-flex items-center gap-1.5 text-xs ${
+											feedback.tone === "success" ? "text-emerald-300" : "text-red-300"
+										}`}
+									>
+										{feedback.tone === "success" ? (
+											<FaCheck className="text-[10px]" />
+										) : (
+											<FaTriangleExclamation className="text-[10px]" />
+										)}
+										{feedback.text}
+									</p>
+								) : null}
 							</div>
-							{isCurrent ? (
-								<p className="text-xs text-zinc-500">{copy.selfProtected}</p>
-							) : user.isOwnerEmail ? (
-								<p className="text-xs text-amber-200/80">
-									{copy.ownerEmailProtected}
-								</p>
-							) : null}
-							{feedback ? (
-								<p
-									className={`inline-flex items-center gap-1.5 text-xs ${
-										feedback.tone === "success"
-											? "text-emerald-300"
-											: "text-red-300"
-									}`}
-								>
-									{feedback.tone === "success" ? (
-										<FaCheck className="text-[10px]" />
-									) : (
-										<FaTriangleExclamation className="text-[10px]" />
-									)}
-									{feedback.text}
-								</p>
-							) : null}
-						</div>
-					);
-				},
-			}),
-		]),
+						);
+					},
+				}),
+			]),
 		[
 			canAssignOwner,
 			copy,
@@ -306,10 +279,7 @@ export default function AdminRoleManager({
 			<div className="flex flex-col gap-4 border-b border-zinc-700/50 pb-6 sm:flex-row sm:items-end sm:justify-between">
 				<div>
 					<h2 className="inline-flex items-center gap-2.5 text-3xl font-somerton uppercase text-wheat">
-						<FaShieldHalved
-							className="h-5 w-5 text-purpleContrast"
-							aria-hidden="true"
-						/>
+						<FaShieldHalved className="h-5 w-5 text-purpleContrast" aria-hidden="true" />
 						<span>{copy.roleLabel}</span>
 					</h2>
 					<p className="mt-2 max-w-2xl text-sm text-zinc-400">
@@ -329,9 +299,7 @@ export default function AdminRoleManager({
 			</div>
 
 			{rows.length === 0 ? (
-				<p className="py-10 text-center text-sm text-zinc-400">
-					{copy.searchEmpty}
-				</p>
+				<p className="py-10 text-center text-sm text-zinc-400">{copy.searchEmpty}</p>
 			) : (
 				<div className="mt-6 overflow-x-auto">
 					<table className="w-full min-w-[640px] border-collapse text-left">
@@ -362,10 +330,7 @@ export default function AdminRoleManager({
 						</thead>
 						<tbody className="divide-y divide-zinc-800/70">
 							{rows.map((row) => (
-								<tr
-									key={row.id}
-									className="transition-colors hover:bg-greyBg/35"
-								>
+								<tr key={row.id} className="transition-colors hover:bg-greyBg/35">
 									{row.getAllCells().map((cell) => (
 										<td key={cell.id} className="px-4 py-4 align-top">
 											<FlexRender cell={cell} />

@@ -605,12 +605,9 @@ function buildPortalFrame(frameIdx: number): HTMLCanvasElement {
 			if (!inInner) {
 				// Carved stone archway frame with brass rune inlays
 				const isOuterOutline =
-					adx >= 14.5 || y < archOuterY + 1.2 || adx <= 11.1 && y >= archInnerY - 1.2;
+					adx >= 14.5 || y < archOuterY + 1.2 || (adx <= 11.1 && y >= archInnerY - 1.2);
 				const isRune =
-					!isOuterOutline &&
-					adx >= 12.1 &&
-					adx <= 13.6 &&
-					(y % 6 === 2 || y % 6 === 3);
+					!isOuterOutline && adx >= 12.1 && adx <= 13.6 && (y % 6 === 2 || y % 6 === 3);
 				const isKeystone = adx <= 2.5 && y >= 3 && y <= 7;
 
 				if (isOuterOutline) {
@@ -733,8 +730,7 @@ function buildWeaponViewmodel(firing: boolean): HTMLCanvasElement {
 				const adx = Math.abs(dx);
 				if (adx > halfW) continue;
 
-				const isOutline =
-					adx >= halfW - 1.15 || y === 6;
+				const isOutline = adx >= halfW - 1.15 || y === 6;
 				if (isOutline) {
 					px(x, y, outline);
 					continue;
@@ -747,14 +743,12 @@ function buildWeaponViewmodel(firing: boolean): HTMLCanvasElement {
 				}
 
 				// Twin antique-brass bands (muzzle collar + receiver junction)
-				const isBrassBand =
-					(y >= 10 && y <= 12) || (y >= 31 && y <= 33);
+				const isBrassBand = (y >= 10 && y <= 12) || (y >= 31 && y <= 33);
 
 				// Recessed glowing energy spine channel (y: 13..30) — filled live with ammo gauge in renderer!
 				const chanW = 1.6 + t * 2.2;
 				const isChannel = y >= 13 && y <= 30 && adx <= chanW;
-				const isChannelBorder =
-					y >= 12 && y <= 31 && adx <= chanW + 1.25 && !isChannel;
+				const isChannelBorder = y >= 12 && y <= 31 && adx <= chanW + 1.25 && !isChannel;
 
 				// Chamfered side cooling vents on left & right flanks
 				const isVent =
@@ -775,11 +769,7 @@ function buildWeaponViewmodel(firing: boolean): HTMLCanvasElement {
 				} else if (isVent) {
 					px(x, y, firing ? "#38bdf8" : bore);
 				} else if (isBrassBand) {
-					px(
-						x,
-						y,
-						isTopPlane ? brassHi : isLeftFlank ? brassMid : brassDark,
-					);
+					px(x, y, isTopPlane ? brassHi : isLeftFlank ? brassMid : brassDark);
 				} else {
 					let col = metalMid;
 					if (isTopPlane) {
@@ -791,10 +781,7 @@ function buildWeaponViewmodel(firing: boolean): HTMLCanvasElement {
 					}
 
 					// Engraved brass bolts on receiver shoulders
-					if (
-						(y === 37 || y === 43) &&
-						Math.abs(adx - (halfW - 4.2)) < 1.0
-					) {
+					if ((y === 37 || y === 43) && Math.abs(adx - (halfW - 4.2)) < 1.0) {
 						col = brassHi;
 					}
 					px(x, y, col);
@@ -806,9 +793,7 @@ function buildWeaponViewmodel(firing: boolean): HTMLCanvasElement {
 				for (const side of [-1, 1] as const) {
 					const earCenter = centerX + side * (halfW - 2.2);
 					for (let ex = Math.floor(earCenter - 2.2); ex <= Math.ceil(earCenter + 2.2); ex += 1) {
-						const edge =
-							y === 30 ||
-							Math.abs(ex - earCenter) > 1.3;
+						const edge = y === 30 || Math.abs(ex - earCenter) > 1.3;
 						px(ex, y, edge ? outline : side < 0 ? metalRim : metalHi);
 					}
 				}
@@ -862,31 +847,13 @@ export function getLabyrinthAtlas(): LabyrinthAtlas {
 	if (cachedAtlas) return cachedAtlas;
 
 	cachedAtlas = {
-		stalker: buildEnemySet(
-			STALKER_WALK_A,
-			STALKER_WALK_B,
-			STALKER_ATTACK,
-			STALKER_PAL,
-		),
-		wraith: buildEnemySet(
-			WRAITH_HOVER_A,
-			WRAITH_HOVER_B,
-			WRAITH_CAST,
-			WRAITH_PAL,
-		),
-		brute: buildEnemySet(
-			BRUTE_STOMP_A,
-			BRUTE_STOMP_B,
-			BRUTE_SMASH,
-			BRUTE_PAL,
-		),
+		stalker: buildEnemySet(STALKER_WALK_A, STALKER_WALK_B, STALKER_ATTACK, STALKER_PAL),
+		wraith: buildEnemySet(WRAITH_HOVER_A, WRAITH_HOVER_B, WRAITH_CAST, WRAITH_PAL),
+		brute: buildEnemySet(BRUTE_STOMP_A, BRUTE_STOMP_B, BRUTE_SMASH, BRUTE_PAL),
 		shard: [renderGrid(SHARD_A, SHARD_PAL), renderGrid(SHARD_B, SHARD_PAL)],
 		medkit: renderGrid(MEDKIT_GRID, MEDKIT_PAL),
 		portal: [buildPortalFrame(0), buildPortalFrame(1), buildPortalFrame(2)],
-		fireball: [
-			renderGrid(FIREBALL_A, FIREBALL_PAL),
-			renderGrid(FIREBALL_B, FIREBALL_PAL),
-		],
+		fireball: [renderGrid(FIREBALL_A, FIREBALL_PAL), renderGrid(FIREBALL_B, FIREBALL_PAL)],
 		weaponIdle: buildWeaponViewmodel(false),
 		weaponFire: buildWeaponViewmodel(true),
 		muzzleFlash: buildMuzzleFlashSprite(),

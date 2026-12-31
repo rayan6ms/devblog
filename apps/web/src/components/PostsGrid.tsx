@@ -32,10 +32,7 @@ function highlight(text: string, term?: string) {
 		offset += part.length;
 
 		return index % 2 === 1 ? (
-			<mark
-				key={key}
-				className="rounded-sm bg-purpleContrast/35 px-0.5 text-inherit"
-			>
+			<mark key={key} className="rounded-sm bg-purpleContrast/35 px-0.5 text-inherit">
 				{part}
 			</mark>
 		) : (
@@ -99,10 +96,7 @@ export default function PostsGrid({ posts, heading, highlightTerm }: Props) {
 									>
 										{highlight(post.mainTag, highlightTerm)}
 									</LocalizedLink>
-									<time
-										title={fullFormattedDate(post.date)}
-										dateTime={post.date}
-									>
+									<time title={fullFormattedDate(post.date)} dateTime={post.date}>
 										{formattedDate(post.date)}
 									</time>
 								</div>

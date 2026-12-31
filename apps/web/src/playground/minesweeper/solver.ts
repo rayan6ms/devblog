@@ -531,8 +531,7 @@ export function analyzeMinesweeperBoard(board: SolverBoardView): SolverInsight {
 	}
 
 	const nCells = board.cells.length;
-	const { safe, mines, constraints, contradiction } =
-		collectDeterministicAndConstraints(board);
+	const { safe, mines, constraints, contradiction } = collectDeterministicAndConstraints(board);
 
 	if (safe.length > 0 || mines.length > 0) {
 		return {
@@ -606,10 +605,8 @@ export function analyzeMinesweeperBoard(board: SolverBoardView): SolverInsight {
 		for (const idx of outsideCells) {
 			const r = Math.floor(idx / board.cols);
 			const c = idx % board.cols;
-			const isCorner =
-				(r === 0 || r === board.rows - 1) && (c === 0 || c === board.cols - 1);
-			const isEdge =
-				r === 0 || r === board.rows - 1 || c === 0 || c === board.cols - 1;
+			const isCorner = (r === 0 || r === board.rows - 1) && (c === 0 || c === board.cols - 1);
+			const isEdge = r === 0 || r === board.rows - 1 || c === 0 || c === board.cols - 1;
 			const sc = isCorner ? 2 : isEdge ? 1 : 0;
 			if (sc > bestEdgeScore) {
 				bestEdgeScore = sc;
@@ -622,9 +619,7 @@ export function analyzeMinesweeperBoard(board: SolverBoardView): SolverInsight {
 			target: bestCell,
 			targetRisk: risk,
 			label: contradiction ? "Check flags — open guess" : "Open field search",
-			probabilities: new Map(
-				bestCell !== null && risk !== null ? [[bestCell, risk]] : [],
-			),
+			probabilities: new Map(bestCell !== null && risk !== null ? [[bestCell, risk]] : []),
 		};
 	}
 
@@ -736,8 +731,7 @@ export function analyzeMinesweeperBoard(board: SolverBoardView): SolverInsight {
 				}
 			}
 
-			outsideRisk =
-				outsideCnt > 0 ? clamp01(expOutMines / totalWeight / outsideCnt) : 1;
+			outsideRisk = outsideCnt > 0 ? clamp01(expOutMines / totalWeight / outsideCnt) : 1;
 
 			if (outsideCnt > 0) {
 				if (expOutMines <= 1e-12) {
@@ -849,10 +843,7 @@ export function analyzeMinesweeperBoard(board: SolverBoardView): SolverInsight {
 	}
 
 	if (outsideRisk < 0) {
-		outsideRisk =
-			outsideCnt > 0
-				? clamp01((mineBudget - expFrontierMines) / outsideCnt)
-				: 1;
+		outsideRisk = outsideCnt > 0 ? clamp01((mineBudget - expFrontierMines) / outsideCnt) : 1;
 	}
 	for (const cell of outsideCells) {
 		probArr[cell] = outsideRisk;
@@ -878,13 +869,9 @@ export function analyzeMinesweeperBoard(board: SolverBoardView): SolverInsight {
 		const prog = calcRealProgressProb(board, i, probArr, constraints);
 		const r = Math.floor(i / board.cols);
 		const c = i % board.cols;
-		const isCorner =
-			(r === 0 || r === board.rows - 1) && (c === 0 || c === board.cols - 1);
-		const isEdge =
-			r === 0 || r === board.rows - 1 || c === 0 || c === board.cols - 1;
-		const tie =
-			(isCorner ? 0.0025 : isEdge ? 0.0008 : 0) +
-			(isFrontier[i] !== 0 ? 0.001 : 0);
+		const isCorner = (r === 0 || r === board.rows - 1) && (c === 0 || c === board.cols - 1);
+		const isEdge = r === 0 || r === board.rows - 1 || c === 0 || c === board.cols - 1;
+		const tie = (isCorner ? 0.0025 : isEdge ? 0.0008 : 0) + (isFrontier[i] !== 0 ? 0.001 : 0);
 		const score = safeP * (1 + PROGRESS_WEIGHT * prog) + tie;
 
 		if (score > bestScore) {

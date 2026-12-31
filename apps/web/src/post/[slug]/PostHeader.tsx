@@ -3,11 +3,7 @@ import { FaClock, FaEye } from "react-icons/fa6";
 import { useI18n } from "@/components/LocaleProvider";
 import LocalizedLink from "@/components/LocalizedLink";
 import { getIntlLocale, getLocaleLabel, type Locale } from "@/lib/i18n-shared";
-import {
-	getReadingTimeMinutes,
-	type PostPageData,
-	slugifyPostValue,
-} from "@/lib/post-shared";
+import { getReadingTimeMinutes, type PostPageData, slugifyPostValue } from "@/lib/post-shared";
 import PostActions from "./PostActions";
 
 function formatViews(value: number) {
@@ -43,13 +39,9 @@ export default function PostHeader({
 	);
 	const formattedEditedDate =
 		post.edited && post.lastEditedAt
-			? new Date(post.lastEditedAt).toLocaleDateString(
-					getIntlLocale(locale),
-					dateFormat,
-				)
+			? new Date(post.lastEditedAt).toLocaleDateString(getIntlLocale(locale), dateFormat)
 			: null;
-	const showEditedDate =
-		Boolean(formattedEditedDate) && formattedEditedDate !== formattedDate;
+	const showEditedDate = Boolean(formattedEditedDate) && formattedEditedDate !== formattedDate;
 	const statusLabel =
 		post.status === "pending_review"
 			? messages.post.statusPendingReview
@@ -86,9 +78,7 @@ export default function PostHeader({
 						{post.isTranslated ? (
 							<span
 								className="rounded-lg border border-emerald-400/30 bg-emerald-400/10 px-2.5 py-1 text-xs font-medium text-emerald-200"
-								title={messages.post.translationFromLanguage(
-									getLocaleLabel(post.originalLocale),
-								)}
+								title={messages.post.translationFromLanguage(getLocaleLabel(post.originalLocale))}
 							>
 								{messages.post.translatedToCurrentLanguage}
 							</span>
@@ -132,10 +122,7 @@ export default function PostHeader({
 
 						{showEditedDate && post.lastEditedAt ? (
 							<>
-								<span
-									className="h-1 w-1 rounded-full bg-zinc-700"
-									aria-hidden="true"
-								/>
+								<span className="h-1 w-1 rounded-full bg-zinc-700" aria-hidden="true" />
 								<span>
 									{messages.common.edited}{" "}
 									<time dateTime={post.lastEditedAt}>{formattedEditedDate}</time>

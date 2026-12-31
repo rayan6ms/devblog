@@ -90,12 +90,10 @@ export const ruMessages: MessageDictionary = {
 		recommended: "Рекомендуемое",
 		trendingSnapshot: "Сейчас в тренде",
 		trendingTitle: "Посты, которые замечают прямо сейчас",
-		trendingDescription:
-			"Короткий взгляд на посты, которые сейчас читают чаще всего.",
+		trendingDescription: "Короткий взгляд на посты, которые сейчас читают чаще всего.",
 		exploreFurther: "Смотреть дальше",
 		exploreTitle: "Больше способов посмотреть сайт",
-		exploreDescription:
-			"Смотрите новые посты, тренды или самые популярные посты за все время.",
+		exploreDescription: "Смотрите новые посты, тренды или самые популярные посты за все время.",
 		editorPicks: "Выбор редактора",
 		noRecommended:
 			"Рекомендованных постов пока нет. Раздел обновится, когда появится больше опубликованных материалов.",
@@ -109,8 +107,7 @@ export const ruMessages: MessageDictionary = {
 		recentPosts: "Недавние посты",
 		recentPostsDescription: "Начните с самых новых постов.",
 		browseByTag: "Популярные посты",
-		browseByTagDescription:
-			"Читайте посты с самым большим числом просмотров за все время.",
+		browseByTagDescription: "Читайте посты с самым большим числом просмотров за все время.",
 		noSectionPost: "Для этого раздела пока нет доступных постов.",
 		noRecommendedCallouts:
 			"Рекомендованные посты появятся здесь, когда будет опубликовано больше материалов.",
@@ -136,15 +133,13 @@ export const ruMessages: MessageDictionary = {
 		fieldTitle: "Заголовок",
 		titlePlaceholder: "например: Понимание React Server Components в Next 14",
 		fieldIdea: "В чём идея?",
-		ideaPlaceholder:
-			"Добавьте краткий план, пункты или ссылки для контекста (необязательно).",
+		ideaPlaceholder: "Добавьте краткий план, пункты или ссылки для контекста (необязательно).",
 		reviewNote:
 			"Предложения проверяются перед публикацией. Пожалуйста, не указывайте чувствительные данные или личную информацию.",
 		submitted: "Отправлено!",
 		submitting: "Отправка...",
 		submit: "Отправить предложение",
-		titleTooShort: (min: number) =>
-			`Заголовок должен содержать минимум ${min} символов.`,
+		titleTooShort: (min: number) => `Заголовок должен содержать минимум ${min} символов.`,
 		maxChars: (max: number) => `Максимум ${max} символов.`,
 	},
 	about: {
@@ -179,11 +174,9 @@ export const ruMessages: MessageDictionary = {
 		totalProjects: "Всего проектов",
 		projects: "Проекты",
 		playableTitle: "Играбельные",
-		playableDescription:
-			"Проекты, с которыми можно взаимодействовать напрямую.",
+		playableDescription: "Проекты, с которыми можно взаимодействовать напрямую.",
 		watchOnlyTitle: "Только смотреть",
-		watchOnlyDescription:
-			"Визуальные эксперименты, на которые скорее смотришь, чем играешь.",
+		watchOnlyDescription: "Визуальные эксперименты, на которые скорее смотришь, чем играешь.",
 		mode: "Режим",
 		loading: "Загрузка...",
 		closeGame: "Закрыть игру",
@@ -264,14 +257,12 @@ export const ruMessages: MessageDictionary = {
 		...enMessages.recent,
 		eyebrow: "Последние посты",
 		title: "Новые посты",
-		description:
-			"Эта страница показывает посты в порядке публикации, начиная с самых новых.",
+		description: "Эта страница показывает посты в порядке публикации, начиная с самых новых.",
 		postCount: "Количество постов",
 		currentPage: "Текущая страница",
 		totalViews: "Всего просмотров",
 		latestArrival: "Последний пост",
-		noPublished:
-			"Опубликованных постов пока нет. Ваш первый пост появится здесь.",
+		noPublished: "Опубликованных постов пока нет. Ваш первый пост появится здесь.",
 		readingGuide: "Гид по чтению",
 		stayOriented: "Листать по страницам",
 		stayOrientedDescription:
@@ -285,8 +276,7 @@ export const ruMessages: MessageDictionary = {
 		recentPostsDescription: "Посты отсортированы по дате публикации.",
 		noPosts: "Постов пока нет.",
 		noPublishedShort: "Опубликованных постов пока нет",
-		relatedTags: (count: number) =>
-			`${count} связанных ${count === 1 ? "тега" : "тегов"}`,
+		relatedTags: (count: number) => `${count} связанных ${count === 1 ? "тега" : "тегов"}`,
 		visibleRange: (start: number, end: number, total: number) =>
 			`Посты ${start}-${end} из ${total}`,
 		pageOf: (page: number, total: number) => `Страница ${page} из ${total}`,
@@ -295,8 +285,7 @@ export const ruMessages: MessageDictionary = {
 		...enMessages.trending,
 		eyebrow: "Сейчас в тренде",
 		title: "Посты, на которые читатели смотрят сейчас",
-		description:
-			"Эта страница показывает посты, которые сейчас получают больше всего просмотров.",
+		description: "Эта страница показывает посты, которые сейчас получают больше всего просмотров.",
 		trackedPosts: "Отслеживаемые посты",
 		topPost: "Топ-пост",
 		totalViews: "Всего просмотров",
@@ -304,20 +293,16 @@ export const ruMessages: MessageDictionary = {
 			"Трендовых постов пока нет. Раздел обновится, когда опубликованные посты начнут набирать просмотры.",
 		trendSignals: "Сигналы тренда",
 		topicRadar: "Популярные темы",
-		topicRadarDescription:
-			"Темы, которые чаще всего встречаются в текущих трендовых постах.",
-		topicSignalsLater:
-			"Данные по темам появятся здесь, когда посты будут опубликованы.",
+		topicRadarDescription: "Темы, которые чаще всего встречаются в текущих трендовых постах.",
+		topicSignalsLater: "Данные по темам появятся здесь, когда посты будут опубликованы.",
 		leadingPost: "Лидирующий пост",
 		leadingPostEmpty: "Лидирующего поста пока нет.",
 		ranking: "Рейтинг",
 		topMomentum: "Топ-посты",
-		topMomentumDescription:
-			"Самые читаемые посты прямо сейчас, отсортированные по просмотрам.",
+		topMomentumDescription: "Самые читаемые посты прямо сейчас, отсортированные по просмотрам.",
 		moreToWatch: "Ещё стоит посмотреть",
 		risingPosts: "Растущие посты",
-		risingPostsDescription:
-			"Посты сразу за лидерами, которые тоже показывают хороший результат.",
+		risingPostsDescription: "Посты сразу за лидерами, которые тоже показывают хороший результат.",
 		notEnoughPosts: "Пока недостаточно постов для второго списка.",
 		readPost: "Читать пост",
 		focusPost: (title: string) => `Фокус на ${title}`,
@@ -347,11 +332,9 @@ export const ruMessages: MessageDictionary = {
 		mainTopics: "Основные темы",
 		mainTopicsDescription: "Главная категория каждого поста.",
 		supportingTags: "Дополнительные теги",
-		supportingTagsDescription:
-			"Используйте их, чтобы сузить результаты ещё сильнее.",
+		supportingTagsDescription: "Используйте их, чтобы сузить результаты ещё сильнее.",
 		noPostsYet: "Постов пока нет",
-		unlockAfterFirstPost:
-			"Навигация по тегам станет доступна после первого опубликованного поста.",
+		unlockAfterFirstPost: "Навигация по тегам станет доступна после первого опубликованного поста.",
 		tagBrowsingDescription:
 			"Страница останется пустой, пока не появятся опубликованные посты и теги.",
 		noMatches: "Нет совпадений",
@@ -367,8 +350,7 @@ export const ruMessages: MessageDictionary = {
 		selectedTags: "Выбранные теги",
 		selectedTagsHint:
 			"Добавьте ещё один тег, чтобы сузить результаты, или сбросьте фильтры, чтобы увидеть больше постов.",
-		selectedTagsEmpty:
-			"Начните с широкой темы, а потом добавьте теги, чтобы сузить результаты.",
+		selectedTagsEmpty: "Начните с широкой темы, а потом добавьте теги, чтобы сузить результаты.",
 		clearFilters: "Очистить фильтры",
 		quickPicks: "Быстрые подборки",
 		quickPicksDescription: "Популярные теги для быстрого старта.",
@@ -421,8 +403,7 @@ export const ruMessages: MessageDictionary = {
 		haveAccount: "Уже есть аккаунт?",
 		login: "Войти",
 		unableToCreate: "Сейчас не удаётся создать аккаунт.",
-		accountCreatedLoginFailed:
-			"Аккаунт создан, но автоматический вход не удался.",
+		accountCreatedLoginFailed: "Аккаунт создан, но автоматический вход не удался.",
 		unableToCreateShort: "Не удалось создать аккаунт.",
 	},
 	profile: {
@@ -450,8 +431,7 @@ export const ruMessages: MessageDictionary = {
 		recentActivity: "Недавняя активность",
 		noCommentsYet: "Комментариев пока нет.",
 		editedOn: (date: string) => `Изменено ${date}`,
-		itemCount: (count: number) =>
-			`${count} ${count === 1 ? "элемент" : "элементов"}`,
+		itemCount: (count: number) => `${count} ${count === 1 ? "элемент" : "элементов"}`,
 		loadLoginRequired: "Пожалуйста, войдите, чтобы открыть профиль.",
 		loadNotFound: "Этот профиль не найден.",
 		loadError: "Сейчас не удаётся загрузить этот профиль.",
@@ -477,10 +457,8 @@ export const ruMessages: MessageDictionary = {
 		description: "Описание",
 		changePassword: "Изменить пароль",
 		createPassword: "Создать пароль",
-		changePasswordDescription:
-			"Обновите пароль, не убирая возможность входа через соцсети.",
-		createPasswordDescription:
-			"Добавьте пароль, чтобы можно было входить и по email.",
+		changePasswordDescription: "Обновите пароль, не убирая возможность входа через соцсети.",
+		createPasswordDescription: "Добавьте пароль, чтобы можно было входить и по email.",
 		optional: "Необязательно",
 		currentPassword: "Текущий пароль",
 		newPassword: "Новый пароль",
@@ -497,15 +475,12 @@ export const ruMessages: MessageDictionary = {
 		maxChars: (max: number) => `Максимум ${max} символов.`,
 		handleRequired: "Хэндл обязателен.",
 		handleLettersNumbersOnly: "Используйте только буквы и цифры.",
-		handleMin: (min: number) =>
-			`Хэндл должен содержать минимум ${min} символов.`,
-		handleMax: (max: number) =>
-			`Хэндл должен содержать не более ${max} символов.`,
+		handleMin: (min: number) => `Хэндл должен содержать минимум ${min} символов.`,
+		handleMax: (max: number) => `Хэндл должен содержать не более ${max} символов.`,
 		uploadRequired: "Загрузите изображение JPG, PNG или WEBP.",
 		uploadAllowed: "Разрешены только изображения JPG, PNG или WEBP.",
 		uploadMaxSize: "Максимальный размер изображения 2 МБ.",
-		invalidProviderUrl: (provider: string) =>
-			`Некорректный URL для ${provider}.`,
+		invalidProviderUrl: (provider: string) => `Некорректный URL для ${provider}.`,
 		currentPasswordIncorrect: "Текущий пароль неверный.",
 		handleTaken: "Этот хэндл уже занят.",
 		unableToSave: "Не удалось сохранить профиль.",
@@ -514,15 +489,12 @@ export const ruMessages: MessageDictionary = {
 		...enMessages.newPost,
 		createPageEyebrow: "Новый пост",
 		createPageTitle: "Создать пост",
-		createPageDescription:
-			"Пишите пост, добавляйте медиа и сохраняйте всё здесь.",
+		createPageDescription: "Пишите пост, добавляйте медиа и сохраняйте всё здесь.",
 		accessRequiredTitle: "Требуется доступ автора",
-		accessRequiredDescription:
-			"Эта страница доступна только аккаунтам участников команды.",
+		accessRequiredDescription: "Эта страница доступна только аккаунтам участников команды.",
 		editPageEyebrow: "Редактировать пост",
 		editPageTitle: "Редактировать пост",
-		editPageDescription:
-			"Обновляйте содержимое, метаданные и медиа этого поста.",
+		editPageDescription: "Обновляйте содержимое, метаданные и медиа этого поста.",
 		editAccessDeniedTitle: "Доступ запрещён",
 		editAccessDeniedDescription:
 			"Редактировать этот пост может только автор или администраторы сайта.",
@@ -539,8 +511,7 @@ export const ruMessages: MessageDictionary = {
 		editorEyebrowEdit: "Редактировать пост",
 		editorTitleCreate: "Напишите свой пост",
 		editorTitleEdit: "Обновите свой пост",
-		editorDescription:
-			"Используйте редактор, чтобы писать, смотреть превью и сохранять пост.",
+		editorDescription: "Используйте редактор, чтобы писать, смотреть превью и сохранять пост.",
 		storySetupEyebrow: "Настройка поста",
 		storySetupTitle: "Сначала заполните основное",
 		title: "Заголовок",
@@ -555,8 +526,7 @@ export const ruMessages: MessageDictionary = {
 		visualsEyebrow: "Визуал",
 		visualsTitle: "Миниатюра поста",
 		thumbnail: "Миниатюра",
-		thumbnailDescription:
-			"Это изображение используется на странице поста и в карточках.",
+		thumbnailDescription: "Это изображение используется на странице поста и в карточках.",
 		upload: "Загрузить",
 		uploading: "Загрузка...",
 		thumbnailPreviewAlt: "Миниатюра поста",
@@ -567,8 +537,7 @@ export const ruMessages: MessageDictionary = {
 		thumbnailAltPlaceholder: "Опишите изображение миниатюры",
 		bodyEyebrow: "Содержимое",
 		bodyTitle: "Пишите и смотрите превью",
-		bodyDescription:
-			"Пишите в markdown и смотрите итоговый результат перед сохранением.",
+		bodyDescription: "Пишите в markdown и смотрите итоговый результат перед сохранением.",
 		readTime: "Время чтения",
 		taxonomyEyebrow: "Теги",
 		taxonomyTitle: "Категория поста",
@@ -585,8 +554,7 @@ export const ruMessages: MessageDictionary = {
 		ready: "Готово",
 		missing: "Отсутствует",
 		wordCount: (count: number) => `${count} слов`,
-		tagCount: (count: number) =>
-			`${count} ${count === 1 ? "тег" : "тегов"} прикреплено`,
+		tagCount: (count: number) => `${count} ${count === 1 ? "тег" : "тегов"} прикреплено`,
 		currentTarget: (status: string) => `Текущая цель: ${status}`,
 		currentLanguage: (language: string) => `Исходный язык: ${language}`,
 		publishEyebrow: "Публикация",
@@ -639,8 +607,7 @@ export const ruMessages: MessageDictionary = {
 		markdownPlaceholder:
 			"Пишите статью в Markdown.\n\nПример:\n## Заголовок раздела\n\nАбзац с **выделением** и [ссылкой](https://example.com).\n",
 		previewEyebrow: "Предпросмотр",
-		previewDescription:
-			"Этот предпросмотр совпадает с макетом опубликованного поста.",
+		previewDescription: "Этот предпросмотр совпадает с макетом опубликованного поста.",
 		finalRendering: "Финальный рендер",
 		emptyPreview: "Начните писать, чтобы увидеть превью поста.",
 		editorWordCount: (count: number) => `${count} слов`,
@@ -657,23 +624,19 @@ export const ruMessages: MessageDictionary = {
 		translationOriginalLanguage: "Исходный язык поста",
 		translationNoLocales: "Все поддерживаемые языки уже покрыты.",
 		translationLanguage: "Язык перевода",
-		translationLanguageHelp:
-			"Выберите, для какого языка сайта использовать этот перевод.",
+		translationLanguageHelp: "Выберите, для какого языка сайта использовать этот перевод.",
 		translationExisting: "Сохранённые переводы",
 		translationNoneYet: "Сохранённых переводов пока нет.",
 		translationStatusExisting: "Редактируется сохранённый перевод",
 		translationStatusNew: "Создаётся новый перевод",
 		translationCopyFromOriginal: "Копировать исходный текст",
-		translationCopiedFromOriginal:
-			"Содержимое исходного поста скопировано в редактор перевода.",
-		translationBodyDescription:
-			"Напишите переведённый markdown для этого языка.",
+		translationCopiedFromOriginal: "Содержимое исходного поста скопировано в редактор перевода.",
+		translationBodyDescription: "Напишите переведённый markdown для этого языка.",
 		translationSave: "Сохранить перевод",
 		translationBackToPost: "Вернуться к посту",
 		translationSaving: "Сохранение перевода...",
 		translationSaveSuccess: "Перевод сохранён.",
-		translationSaveError:
-			"Сейчас не удаётся сохранить перевод. Попробуйте ещё раз.",
+		translationSaveError: "Сейчас не удаётся сохранить перевод. Попробуйте ещё раз.",
 		translationMustDiffer: "Выберите язык, отличный от языка исходного поста.",
 		progressAria: (progress: number, remaining: number) =>
 			`${progress}% прогресса, осталось ${remaining} мин.`,
@@ -682,28 +645,22 @@ export const ruMessages: MessageDictionary = {
 		...enMessages.postValidation,
 		localeRequired: "Язык поста обязателен.",
 		imageRequired: "Изображение обязательно.",
-		imageInvalid:
-			"Изображение должно быть путём к загруженному файлу или корректным URL.",
+		imageInvalid: "Изображение должно быть путём к загруженному файлу или корректным URL.",
 		tagEmpty: "Теги не могут быть пустыми.",
-		tagMaxLength: (max: number) =>
-			`Теги должны содержать не более ${max} символов.`,
+		tagMaxLength: (max: number) => `Теги должны содержать не более ${max} символов.`,
 		titleMin: "Заголовок должен содержать минимум 3 символа.",
-		titleMax: (max: number) =>
-			`Заголовок должен содержать не более ${max} символов.`,
+		titleMax: (max: number) => `Заголовок должен содержать не более ${max} символов.`,
 		slugMax: (max: number) => `Slug должен содержать не более ${max} символов.`,
 		slugInvalid: "Slug может содержать только строчные буквы, цифры и дефисы.",
 		contentMin: "Контент должен содержать минимум 30 символов.",
-		contentMax: (max: number) =>
-			`Контент должен содержать не более ${max} символов.`,
+		contentMax: (max: number) => `Контент должен содержать не более ${max} символов.`,
 		thumbnailAltMax: (max: number) =>
 			`Alt-текст миниатюры должен содержать не более ${max} символов.`,
 		mainTagRequired: "Основной тег обязателен.",
 		tagsRequired: "Требуется хотя бы один тег.",
-		tagsMaxItems: (max: number) =>
-			`Теги должны содержать не более ${max} элементов.`,
+		tagsMaxItems: (max: number) => `Теги должны содержать не более ${max} элементов.`,
 		tagsUnique: "Теги должны быть уникальными.",
-		descriptionMax: (max: number) =>
-			`Описание должно содержать не более ${max} символов.`,
+		descriptionMax: (max: number) => `Описание должно содержать не более ${max} символов.`,
 	},
 	post: {
 		...enMessages.post,
@@ -713,18 +670,13 @@ export const ruMessages: MessageDictionary = {
 		statusPendingReview: "На проверке",
 		statusDraft: "Черновик",
 		translatedToCurrentLanguage: "Переведено на ваш текущий язык",
-		translationFromLanguage: (language: string) =>
-			`Изначально написано на ${language}`,
+		translationFromLanguage: (language: string) => `Изначально написано на ${language}`,
 		writtenBy: "Автор",
 		editPost: "Редактировать пост",
 		edit: "Изменить",
 		authorProfile: "Профиль автора",
 		moreIn: (tag: string) => `Ещё в ${tag}`,
-		authorDescription: (
-			name: string,
-			mainTag: string,
-			relatedTopics: string[],
-		) =>
+		authorDescription: (name: string, mainTag: string, relatedTopics: string[]) =>
 			relatedTopics.length > 0
 				? `${name} пишет в основном о ${mainTag}, а ещё о ${relatedTopics.join(" и ")}.`
 				: `${name} пишет в основном о ${mainTag}.`,
@@ -738,8 +690,7 @@ export const ruMessages: MessageDictionary = {
 		loginModalTitle: "Для этого нужно войти в систему.",
 		loginModalDescription: "Войдите, чтобы продолжить.",
 		reportCommentTitle: "Пожаловаться на комментарий",
-		reportingCommentBy: (author: string) =>
-			`Жалоба на комментарий автора ${author}:`,
+		reportingCommentBy: (author: string) => `Жалоба на комментарий автора ${author}:`,
 		reason: "Причина",
 		chooseReason: "Выберите причину...",
 		details: "Детали",
@@ -751,8 +702,7 @@ export const ruMessages: MessageDictionary = {
 		submitting: "Отправка...",
 		reportValidation: "Пожалуйста, заполните все обязательные поля.",
 		galleryLabel: "Галерея",
-		galleryImageCounter: (current: number, total: number) =>
-			`Изображение ${current} из ${total}`,
+		galleryImageCounter: (current: number, total: number) => `Изображение ${current} из ${total}`,
 		galleryOpenImage: "Открыть изображение в галерее",
 		galleryZoomIn: "Увеличить",
 		galleryZoomOut: "Уменьшить",
@@ -764,8 +714,7 @@ export const ruMessages: MessageDictionary = {
 		...enMessages.authValidation,
 		emailRequired: "Email обязателен.",
 		emailInvalid: "Введите корректный email.",
-		passwordTooLong: (max: number) =>
-			`Пароль должен содержать не более ${max} символов.`,
+		passwordTooLong: (max: number) => `Пароль должен содержать не более ${max} символов.`,
 		passwordRequired: "Пароль обязателен.",
 		passwordTooShort: "Пароль должен содержать минимум 8 символов.",
 		nameTooShort: "Имя должно содержать минимум 2 символа.",

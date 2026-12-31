@@ -18,10 +18,7 @@ const VIEWPORT_MARGIN = 12;
 const FALLBACK_MENU_WIDTH = 240;
 const FALLBACK_MENU_HEIGHT = 280;
 
-export default function LanguageSwitcher({
-	className = "",
-	...props
-}: LanguageSwitcherProps) {
+export default function LanguageSwitcher({ className = "", ...props }: LanguageSwitcherProps) {
 	const { locale, messages } = useI18n();
 	const { replaceWithLocale } = useLocaleNavigation();
 	const [isOpen, setIsOpen] = useState(false);
@@ -45,20 +42,12 @@ export default function LanguageSwitcher({
 			const rect = trigger.getBoundingClientRect();
 			const menuWidth = menuRef.current?.offsetWidth ?? FALLBACK_MENU_WIDTH;
 			const menuHeight = menuRef.current?.offsetHeight ?? FALLBACK_MENU_HEIGHT;
-			const maxLeft = Math.max(
-				VIEWPORT_MARGIN,
-				window.innerWidth - menuWidth - VIEWPORT_MARGIN,
-			);
-			const nextLeft = Math.min(
-				maxLeft,
-				Math.max(VIEWPORT_MARGIN, rect.right - menuWidth),
-			);
+			const maxLeft = Math.max(VIEWPORT_MARGIN, window.innerWidth - menuWidth - VIEWPORT_MARGIN);
+			const nextLeft = Math.min(maxLeft, Math.max(VIEWPORT_MARGIN, rect.right - menuWidth));
 			const showBelow =
 				window.innerHeight - rect.bottom >= menuHeight + VIEWPORT_MARGIN ||
 				rect.top < menuHeight + VIEWPORT_MARGIN;
-			const nextTop = showBelow
-				? rect.bottom + MENU_OFFSET
-				: rect.top - menuHeight - MENU_OFFSET;
+			const nextTop = showBelow ? rect.bottom + MENU_OFFSET : rect.top - menuHeight - MENU_OFFSET;
 
 			setMenuPosition({
 				left: nextLeft,
@@ -156,10 +145,7 @@ export default function LanguageSwitcher({
 												typeof window !== "undefined"
 													? window.location.search.replace(/^\?/, "")
 													: "";
-											replaceWithLocale(
-												currentQuery ? `?${currentQuery}` : "?",
-												option.value,
-											);
+											replaceWithLocale(currentQuery ? `?${currentQuery}` : "?", option.value);
 										}}
 										className={`flex w-full items-center justify-between gap-3 rounded-2xl border px-3 py-2.5 text-left transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purpleContrast/70 ${
 											isActive
@@ -168,9 +154,7 @@ export default function LanguageSwitcher({
 										}`}
 									>
 										<div className="min-w-0">
-											<p className="text-sm font-semibold text-wheat">
-												{option.label}
-											</p>
+											<p className="text-sm font-semibold text-wheat">{option.label}</p>
 											<p className="text-xs uppercase tracking-[0.16em] text-zinc-500">
 												{option.shortLabel}
 											</p>
