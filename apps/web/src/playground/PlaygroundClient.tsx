@@ -132,6 +132,7 @@ const games: Game[] = [
 		id: "binaryPong",
 		img: "playground/binary-pong.png",
 		mode: "watch",
+		mobileSupport: "playable",
 		importer: () => import("./binary-pong/BinaryPong"),
 	},
 	{
