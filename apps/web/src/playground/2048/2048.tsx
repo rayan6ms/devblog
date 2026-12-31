@@ -12,6 +12,26 @@ import {
 	measureHostMetrics,
 	type PhaserResizeHandle,
 } from "../phaserResize";
+import {
+	addRandomTile,
+	applyMove,
+	BOARD_SIZE,
+	cloneGrid,
+	type Dir,
+	emptyGrid,
+	type Grid,
+	getEmptyCells,
+	hasMovesAvailable,
+	type MoveTransition,
+	maxExp,
+	maxTile,
+	packGridToHi,
+	packGridToLo,
+	type SpawnTile,
+	valueFromExp,
+} from "./engine";
+import type { SolveOptions } from "./solver";
+import { createSolverClient } from "./solverClient";
 
 type PhaserModule = typeof import("phaser");
 type PhaserGame = import("phaser").Game;
@@ -20,25 +40,7 @@ type PhaserGraphics = import("phaser").GameObjects.Graphics;
 type PhaserText = import("phaser").GameObjects.Text;
 type PhaserContainer = import("phaser").GameObjects.Container;
 
-type SpeedMode = "Slow" | "Normal" | "Fast";
-type Dir = 0 | 1 | 2 | 3;
-type Grid = number[][];
-type PackedBoard = bigint;
-
-type MoveTransition = {
-	fromRow: number;
-	fromCol: number;
-	toRow: number;
-	toCol: number;
-	exp: number;
-	merged: boolean;
-};
-
-type SpawnTile = {
-	row: number;
-	col: number;
-	exp: number;
-};
+type SpeedMode = "Slow" | "Normal" | "Fast" | "Turbo";
 
 type AnimationState = {
 	startedAt: number;
@@ -53,6 +55,7 @@ type UndoSnapshot = {
 	grid: Grid;
 	score: number;
 	moves: number;
+	highestMilestoneExp: number;
 	won: boolean;
 	over: boolean;
 	bannerText: string;
@@ -64,6 +67,7 @@ type RuntimeState = {
 	score: number;
 	best: number;
 	moves: number;
+	highestMilestoneExp: number;
 	won: boolean;
 	over: boolean;
 	autoplay: boolean;
@@ -85,7 +89,7 @@ type UiState = {
 	speed: SpeedMode;
 	status: "playing" | "won" | "over";
 	canUndo: boolean;
-	justReached2048: boolean;
+	milestoneBanner: string | null;
 };
 
 type Game2048Controls = {
@@ -108,35 +112,11 @@ type TileView = {
 	cacheKey: string;
 };
 
-type SolverCacheEntry = {
-	generation: number;
-	depth: number;
-	isPlayerTurn: boolean;
-	value: number;
-};
-
-type SearchContext = {
-	deadline: number;
-	generation: number;
-};
-
-type PackedMoveResult = {
-	board: PackedBoard;
-	gained: number;
-	moved: boolean;
-};
-
-type OrderedPackedMove = PackedMoveResult & {
+type PrefetchedMove = {
+	boardKey: string;
 	dir: Dir;
-	heuristic: number;
 };
 
-type AutoplaySolver = {
-	findBestMove: (grid: Grid, budgetMs: number) => Dir | null;
-};
-
-const BOARD_SIZE = 4;
-const SPAWN_FOUR_CHANCE = 0.1;
 const MAX_RENDER_TILES = 20;
 const STORAGE_KEY = "phaser-2048-best";
 const FONT_STACK =
@@ -150,16 +130,49 @@ const EMPTY_UI_STATE: UiState = {
 	speed: "Normal",
 	status: "playing",
 	canUndo: false,
-	justReached2048: false,
+	milestoneBanner: null,
 };
+
+const SPEED_ORDER: readonly SpeedMode[] = ["Slow", "Normal", "Fast", "Turbo"];
 
 const SPEED_SETTINGS: Record<
 	SpeedMode,
-	{ animationMs: number; autoplayMs: number; searchBudgetMs: number }
+	{
+		animationMs: number;
+		cadenceMs: number;
+		baseBudgetMs: number;
+		tightBudgetMs: number;
+		maxStep: number;
+	}
 > = {
-	Slow: { animationMs: 220, autoplayMs: 260, searchBudgetMs: 96 },
-	Normal: { animationMs: 140, autoplayMs: 125, searchBudgetMs: 44 },
-	Fast: { animationMs: 90, autoplayMs: 56, searchBudgetMs: 20 },
+	Slow: {
+		animationMs: 200,
+		cadenceMs: 250,
+		baseBudgetMs: 85,
+		tightBudgetMs: 145,
+		maxStep: 6,
+	},
+	Normal: {
+		animationMs: 125,
+		cadenceMs: 145,
+		baseBudgetMs: 52,
+		tightBudgetMs: 105,
+		maxStep: 6,
+	},
+	Fast: {
+		animationMs: 62,
+		cadenceMs: 68,
+		baseBudgetMs: 26,
+		tightBudgetMs: 62,
+		maxStep: 5,
+	},
+	Turbo: {
+		animationMs: 0,
+		cadenceMs: 0,
+		baseBudgetMs: 8,
+		tightBudgetMs: 22,
+		maxStep: 5,
+	},
 };
 
 const TILE_COLORS: Record<
@@ -177,655 +190,40 @@ const TILE_COLORS: Record<
 	512: { fill: 0x2c5e3b, stroke: 0x4ead69, text: "#f0fdf4" },
 	1024: { fill: 0x1d5f5b, stroke: 0x2dd4bf, text: "#f0fdfa" },
 	2048: { fill: 0x5842db, stroke: 0xa99bff, text: "#ffffff" },
+	4096: { fill: 0x7e22ce, stroke: 0xd8b4fe, text: "#ffffff" },
+	8192: { fill: 0x9d174d, stroke: 0xf9a8d4, text: "#ffffff" },
+	16384: { fill: 0x0f766e, stroke: 0x5eead4, text: "#ffffff" },
+	32768: { fill: 0xb45309, stroke: 0xfcd34d, text: "#ffffff" },
+	65536: { fill: 0x1d4ed8, stroke: 0x93c5fd, text: "#ffffff" },
 };
 
-const CELL_MASK = 0xfn;
-const ROW_TABLE_SIZE = 1 << 16;
-const ROW_MOVE_LEFT = new Uint16Array(ROW_TABLE_SIZE);
-const ROW_MOVE_RIGHT = new Uint16Array(ROW_TABLE_SIZE);
-const ROW_GAIN_LEFT = new Float64Array(ROW_TABLE_SIZE);
-const ROW_GAIN_RIGHT = new Float64Array(ROW_TABLE_SIZE);
-const ROW_EMPTY_COUNT = new Uint8Array(ROW_TABLE_SIZE);
-const SOLVER_CACHE_LIMIT = 250_000;
-const SNAKE_PATHS = [
-	[0, 1, 2, 3, 7, 6, 5, 4, 8, 9, 10, 11, 15, 14, 13, 12],
-	[3, 2, 1, 0, 4, 5, 6, 7, 11, 10, 9, 8, 12, 13, 14, 15],
-	[12, 13, 14, 15, 11, 10, 9, 8, 4, 5, 6, 7, 3, 2, 1, 0],
-	[15, 14, 13, 12, 8, 9, 10, 11, 7, 6, 5, 4, 0, 1, 2, 3],
-] as const;
-
-initializeSolverTables();
-
-function emptyGrid(): Grid {
-	return Array.from({ length: BOARD_SIZE }, () =>
-		Array.from({ length: BOARD_SIZE }, () => 0),
-	);
-}
-
-function cloneGrid(grid: Grid): Grid {
-	return grid.map((row) => row.slice());
-}
-
-function valueFromExp(exp: number): number {
-	return exp === 0 ? 0 : 2 ** exp;
-}
-
-function maxExp(grid: Grid): number {
-	let best = 0;
-	for (const row of grid) {
-		for (const cell of row) {
-			if (cell > best) best = cell;
-		}
+function boardKey(grid: Grid): string {
+	const lo = packGridToLo(grid);
+	const hi = packGridToHi(grid);
+	// Include exact overflow suffix if a 65536+ tile ever appears
+	if (maxExp(grid) >= 16) {
+		return `${lo}:${hi}:${grid.map((row) => row.join(",")).join(";")}`;
 	}
-	return best;
+	return `${lo}:${hi}`;
 }
 
-function maxTile(grid: Grid): number {
-	return valueFromExp(maxExp(grid));
-}
+function buildSolveOptions(grid: Grid, speed: SpeedMode): SolveOptions {
+	const cfg = SPEED_SETTINGS[speed];
+	const empties = getEmptyCells(grid).length;
+	const topExp = maxExp(grid);
+	const isTight = empties <= 4 || (empties <= 6 && topExp >= 11);
+	const isCritical = empties <= 2 && topExp >= 10;
 
-function getEmptyCells(grid: Grid): Array<{ row: number; col: number }> {
-	const cells: Array<{ row: number; col: number }> = [];
-	for (let row = 0; row < BOARD_SIZE; row += 1) {
-		for (let col = 0; col < BOARD_SIZE; col += 1) {
-			if (grid[row][col] === 0) cells.push({ row, col });
-		}
-	}
-	return cells;
-}
-
-function hasMovesAvailable(grid: Grid): boolean {
-	if (getEmptyCells(grid).length > 0) return true;
-
-	for (let row = 0; row < BOARD_SIZE; row += 1) {
-		for (let col = 0; col < BOARD_SIZE; col += 1) {
-			const current = grid[row][col];
-			if (
-				(row + 1 < BOARD_SIZE && grid[row + 1][col] === current) ||
-				(col + 1 < BOARD_SIZE && grid[row][col + 1] === current)
-			) {
-				return true;
-			}
-		}
-	}
-
-	return false;
-}
-
-function rotateLeft(grid: Grid): Grid {
-	const rotated = emptyGrid();
-	for (let row = 0; row < BOARD_SIZE; row += 1) {
-		for (let col = 0; col < BOARD_SIZE; col += 1) {
-			rotated[BOARD_SIZE - col - 1][row] = grid[row][col];
-		}
-	}
-	return rotated;
-}
-
-function rotateTransition(transition: MoveTransition, turns: number): MoveTransition {
-	let { fromRow, fromCol, toRow, toCol } = transition;
-	for (let turn = 0; turn < turns; turn += 1) {
-		const nextFromRow = BOARD_SIZE - fromCol - 1;
-		const nextFromCol = fromRow;
-		const nextToRow = BOARD_SIZE - toCol - 1;
-		const nextToCol = toRow;
-		fromRow = nextFromRow;
-		fromCol = nextFromCol;
-		toRow = nextToRow;
-		toCol = nextToCol;
-	}
-	return { ...transition, fromRow, fromCol, toRow, toCol };
-}
-
-function applyMoveLeft(grid: Grid): {
-	grid: Grid;
-	moved: boolean;
-	transitions: MoveTransition[];
-	gained: number;
-} {
-	const nextGrid = emptyGrid();
-	const transitions: MoveTransition[] = [];
-	let moved = false;
-	let gained = 0;
-
-	for (let row = 0; row < BOARD_SIZE; row += 1) {
-		const tiles: Array<{ exp: number; fromCol: number }> = [];
-		for (let col = 0; col < BOARD_SIZE; col += 1) {
-			const exp = grid[row][col];
-			if (exp > 0) tiles.push({ exp, fromCol: col });
-		}
-
-		let writeCol = 0;
-		for (let index = 0; index < tiles.length; index += 1) {
-			const current = tiles[index];
-			const next = tiles[index + 1];
-
-			if (next && next.exp === current.exp) {
-				const mergedExp = current.exp + 1;
-				nextGrid[row][writeCol] = mergedExp;
-				gained += valueFromExp(mergedExp);
-				moved =
-					moved || current.fromCol !== writeCol || next.fromCol !== writeCol;
-				transitions.push({
-					fromRow: row,
-					fromCol: current.fromCol,
-					toRow: row,
-					toCol: writeCol,
-					exp: current.exp,
-					merged: true,
-				});
-				transitions.push({
-					fromRow: row,
-					fromCol: next.fromCol,
-					toRow: row,
-					toCol: writeCol,
-					exp: next.exp,
-					merged: true,
-				});
-				writeCol += 1;
-				index += 1;
-				continue;
-			}
-
-			nextGrid[row][writeCol] = current.exp;
-			moved = moved || current.fromCol !== writeCol;
-			transitions.push({
-				fromRow: row,
-				fromCol: current.fromCol,
-				toRow: row,
-				toCol: writeCol,
-				exp: current.exp,
-				merged: false,
-			});
-			writeCol += 1;
-		}
-	}
-
-	return { grid: nextGrid, moved, transitions, gained };
-}
-
-function applyMove(grid: Grid, dir: Dir): {
-	grid: Grid;
-	moved: boolean;
-	transitions: MoveTransition[];
-	gained: number;
-} {
-	let rotated = cloneGrid(grid);
-	for (let turn = 0; turn < dir; turn += 1) {
-		rotated = rotateLeft(rotated);
-	}
-
-	const moved = applyMoveLeft(rotated);
-	let restored = moved.grid;
-	for (let turn = 0; turn < (4 - dir) % 4; turn += 1) {
-		restored = rotateLeft(restored);
+	let budgetMs = cfg.baseBudgetMs;
+	if (isCritical) {
+		budgetMs = cfg.tightBudgetMs;
+	} else if (isTight) {
+		budgetMs = Math.round((cfg.baseBudgetMs + cfg.tightBudgetMs) * 0.5);
 	}
 
 	return {
-		grid: restored,
-		moved: moved.moved,
-		gained: moved.gained,
-		transitions: moved.transitions.map((transition) =>
-			rotateTransition(transition, (4 - dir) % 4),
-		),
-	};
-}
-
-function addRandomTile(grid: Grid): SpawnTile | null {
-	const emptyCells = getEmptyCells(grid);
-	if (emptyCells.length === 0) return null;
-
-	const cell = emptyCells[Math.floor(Math.random() * emptyCells.length)];
-	const exp = Math.random() < SPAWN_FOUR_CHANCE ? 2 : 1;
-	grid[cell.row][cell.col] = exp;
-	return { row: cell.row, col: cell.col, exp };
-}
-
-function reverseRow(row: number): number {
-	return (
-		((row & 0x000f) << 12) |
-		((row & 0x00f0) << 4) |
-		((row & 0x0f00) >> 4) |
-		((row & 0xf000) >> 12)
-	);
-}
-
-function initializeSolverTables(): void {
-	for (let row = 0; row < ROW_TABLE_SIZE; row += 1) {
-		const cells = [
-			row & 0x000f,
-			(row >> 4) & 0x000f,
-			(row >> 8) & 0x000f,
-			(row >> 12) & 0x000f,
-		];
-		ROW_EMPTY_COUNT[row] = cells.reduce(
-			(total, cell) => total + (cell === 0 ? 1 : 0),
-			0,
-		);
-
-		const compacted = cells.filter((cell) => cell !== 0);
-		const nextRow = [0, 0, 0, 0];
-		let gained = 0;
-		let writeIndex = 0;
-
-		for (let index = 0; index < compacted.length; index += 1) {
-			const current = compacted[index];
-			const next = compacted[index + 1];
-			if (next !== undefined && next === current) {
-				const merged = current + 1;
-				nextRow[writeIndex] = merged;
-				gained += valueFromExp(merged);
-				writeIndex += 1;
-				index += 1;
-				continue;
-			}
-			nextRow[writeIndex] = current;
-			writeIndex += 1;
-		}
-
-		const packedLeft =
-			nextRow[0] |
-			(nextRow[1] << 4) |
-			(nextRow[2] << 8) |
-			(nextRow[3] << 12);
-		ROW_MOVE_LEFT[row] = packedLeft;
-		ROW_GAIN_LEFT[row] = gained;
-
-		const reversed = reverseRow(row);
-		const reversedCompacted = [
-			reversed & 0x000f,
-			(reversed >> 4) & 0x000f,
-			(reversed >> 8) & 0x000f,
-			(reversed >> 12) & 0x000f,
-		].filter((cell) => cell !== 0);
-		const nextRight = [0, 0, 0, 0];
-		let rightGain = 0;
-		let rightIndex = 0;
-		for (let index = 0; index < reversedCompacted.length; index += 1) {
-			const current = reversedCompacted[index];
-			const next = reversedCompacted[index + 1];
-			if (next !== undefined && next === current) {
-				const merged = current + 1;
-				nextRight[rightIndex] = merged;
-				rightGain += valueFromExp(merged);
-				rightIndex += 1;
-				index += 1;
-				continue;
-			}
-			nextRight[rightIndex] = current;
-			rightIndex += 1;
-		}
-		const packedRight = reverseRow(
-			nextRight[0] |
-				(nextRight[1] << 4) |
-				(nextRight[2] << 8) |
-				(nextRight[3] << 12),
-		);
-		ROW_MOVE_RIGHT[row] = packedRight;
-		ROW_GAIN_RIGHT[row] = rightGain;
-	}
-}
-
-function packGrid(grid: Grid): PackedBoard {
-	let board = 0n;
-	for (let row = 0; row < BOARD_SIZE; row += 1) {
-		for (let col = 0; col < BOARD_SIZE; col += 1) {
-			const shift = BigInt((row * BOARD_SIZE + col) * 4);
-			board |= BigInt(grid[row][col]) << shift;
-		}
-	}
-	return board;
-}
-
-function extractPackedRow(board: PackedBoard, rowIndex: number): number {
-	return Number((board >> BigInt(rowIndex * 16)) & 0xffffn);
-}
-
-function transposePackedBoard(board: PackedBoard): PackedBoard {
-	let transposed = 0n;
-	for (let row = 0; row < BOARD_SIZE; row += 1) {
-		for (let col = 0; col < BOARD_SIZE; col += 1) {
-			const sourceShift = BigInt((row * BOARD_SIZE + col) * 4);
-			const targetShift = BigInt((col * BOARD_SIZE + row) * 4);
-			transposed |= ((board >> sourceShift) & CELL_MASK) << targetShift;
-		}
-	}
-	return transposed;
-}
-
-function movePackedLeft(board: PackedBoard): PackedMoveResult {
-	let nextBoard = 0n;
-	let gained = 0;
-	for (let row = 0; row < BOARD_SIZE; row += 1) {
-		const sourceRow = extractPackedRow(board, row);
-		nextBoard |= BigInt(ROW_MOVE_LEFT[sourceRow]) << BigInt(row * 16);
-		gained += ROW_GAIN_LEFT[sourceRow];
-	}
-	return { board: nextBoard, gained, moved: nextBoard !== board };
-}
-
-function movePackedRight(board: PackedBoard): PackedMoveResult {
-	let nextBoard = 0n;
-	let gained = 0;
-	for (let row = 0; row < BOARD_SIZE; row += 1) {
-		const sourceRow = extractPackedRow(board, row);
-		nextBoard |= BigInt(ROW_MOVE_RIGHT[sourceRow]) << BigInt(row * 16);
-		gained += ROW_GAIN_RIGHT[sourceRow];
-	}
-	return { board: nextBoard, gained, moved: nextBoard !== board };
-}
-
-function movePacked(board: PackedBoard, dir: Dir): PackedMoveResult {
-	if (dir === 0) return movePackedLeft(board);
-	if (dir === 2) return movePackedRight(board);
-
-	const transposed = transposePackedBoard(board);
-	const shifted = dir === 1 ? movePackedLeft(transposed) : movePackedRight(transposed);
-	return {
-		board: transposePackedBoard(shifted.board),
-		gained: shifted.gained,
-		moved: shifted.moved,
-	};
-}
-
-function countPackedEmpties(board: PackedBoard): number {
-	return (
-		ROW_EMPTY_COUNT[extractPackedRow(board, 0)] +
-		ROW_EMPTY_COUNT[extractPackedRow(board, 1)] +
-		ROW_EMPTY_COUNT[extractPackedRow(board, 2)] +
-		ROW_EMPTY_COUNT[extractPackedRow(board, 3)]
-	);
-}
-
-function hasPackedMoves(board: PackedBoard): boolean {
-	if (countPackedEmpties(board) > 0) return true;
-	return (
-		movePackedLeft(board).moved ||
-		movePackedRight(board).moved ||
-		movePacked(board, 1).moved ||
-		movePacked(board, 3).moved
-	);
-}
-
-function evaluatePackedBoard(board: PackedBoard): number {
-	const cells = Array.from({ length: 16 }, () => 0);
-	const values = Array.from({ length: 16 }, () => 0);
-	let emptyCount = 0;
-	let highestExp = 0;
-
-	for (let index = 0; index < 16; index += 1) {
-		const exp = Number((board >> BigInt(index * 4)) & CELL_MASK);
-		cells[index] = exp;
-		values[index] = valueFromExp(exp);
-		if (exp === 0) emptyCount += 1;
-		if (exp > highestExp) highestExp = exp;
-	}
-
-	let smoothness = 0;
-	for (let row = 0; row < BOARD_SIZE; row += 1) {
-		for (let col = 0; col < BOARD_SIZE; col += 1) {
-			const index = row * BOARD_SIZE + col;
-			const value = cells[index];
-			if (value === 0) continue;
-
-			for (let nextCol = col + 1; nextCol < BOARD_SIZE; nextCol += 1) {
-				const rightValue = cells[row * BOARD_SIZE + nextCol];
-				if (rightValue !== 0) {
-					smoothness -= Math.abs(value - rightValue);
-					break;
-				}
-			}
-
-			for (let nextRow = row + 1; nextRow < BOARD_SIZE; nextRow += 1) {
-				const belowValue = cells[nextRow * BOARD_SIZE + col];
-				if (belowValue !== 0) {
-					smoothness -= Math.abs(value - belowValue);
-					break;
-				}
-			}
-		}
-	}
-
-	let monotonicity = 0;
-	for (let row = 0; row < BOARD_SIZE; row += 1) {
-		let descending = 0;
-		let ascending = 0;
-		for (let col = 0; col < BOARD_SIZE - 1; col += 1) {
-			const current = cells[row * BOARD_SIZE + col];
-			const next = cells[row * BOARD_SIZE + col + 1];
-			if (current > next) descending += current - next;
-			else if (next > current) ascending += next - current;
-		}
-		monotonicity += Math.max(descending, ascending);
-	}
-
-	for (let col = 0; col < BOARD_SIZE; col += 1) {
-		let descending = 0;
-		let ascending = 0;
-		for (let row = 0; row < BOARD_SIZE - 1; row += 1) {
-			const current = cells[row * BOARD_SIZE + col];
-			const next = cells[(row + 1) * BOARD_SIZE + col];
-			if (current > next) descending += current - next;
-			else if (next > current) ascending += next - current;
-		}
-		monotonicity += Math.max(descending, ascending);
-	}
-
-	const cornerValues = [values[0], values[3], values[12], values[15]];
-	let anchorIndex = 0;
-	for (let index = 1; index < cornerValues.length; index += 1) {
-		if (cornerValues[index] > cornerValues[anchorIndex]) {
-			anchorIndex = index;
-		}
-	}
-	const highestCornerValue = Math.max(...cornerValues);
-	const highestInCorner = highestCornerValue === valueFromExp(highestExp);
-	const snakePath = SNAKE_PATHS[anchorIndex];
-
-	let gradientScore = 0;
-	let snakeMonotonicity = 0;
-	for (let index = 0; index < snakePath.length; index += 1) {
-		const currentIndex = snakePath[index];
-		gradientScore += values[currentIndex] * (snakePath.length - index);
-		if (index + 1 < snakePath.length) {
-			const nextIndex = snakePath[index + 1];
-			if (cells[currentIndex] < cells[nextIndex]) {
-				snakeMonotonicity -= cells[nextIndex] - cells[currentIndex];
-			}
-		}
-	}
-
-	return (
-		smoothness * 0.45 +
-		monotonicity * 5.4 +
-		Math.log(emptyCount + 1) * 18 +
-		highestExp * 3 +
-		snakeMonotonicity * 16 +
-		gradientScore * 0.0042 +
-		(highestInCorner ? highestCornerValue * 0.55 : -valueFromExp(highestExp) * 0.45)
-	);
-}
-
-function orderPackedMoves(board: PackedBoard): OrderedPackedMove[] {
-	const moves: OrderedPackedMove[] = [];
-	for (const dir of [0, 1, 2, 3] as const) {
-		const result = movePacked(board, dir);
-		if (!result.moved) continue;
-		moves.push({
-			...result,
-			dir,
-			heuristic:
-				evaluatePackedBoard(result.board) +
-				result.gained * 0.08 +
-				countPackedEmpties(result.board) * 7,
-		});
-	}
-	return moves.sort((left, right) => right.heuristic - left.heuristic);
-}
-
-function createAutoplaySolver(): AutoplaySolver {
-	const cache = new Map<bigint, SolverCacheEntry>();
-	let generation = 0;
-
-	const makeCacheKey = (board: PackedBoard, isPlayerTurn: boolean) =>
-		(board << 1n) | (isPlayerTurn ? 1n : 0n);
-
-	const expectimax = (
-		board: PackedBoard,
-		depth: number,
-		isPlayerTurn: boolean,
-		probability: number,
-		context: SearchContext,
-	): number => {
-		if (
-			depth <= 0 ||
-			probability < 0.00004 ||
-			!hasPackedMoves(board) ||
-			performance.now() >= context.deadline
-		) {
-			return evaluatePackedBoard(board);
-		}
-
-		const cacheKey = makeCacheKey(board, isPlayerTurn);
-		const cached = cache.get(cacheKey);
-		if (
-			cached &&
-			cached.generation === context.generation &&
-			cached.isPlayerTurn === isPlayerTurn &&
-			cached.depth >= depth
-		) {
-			return cached.value;
-		}
-
-		let resolved = evaluatePackedBoard(board);
-
-		if (isPlayerTurn) {
-			let best = -Infinity;
-			const moves = orderPackedMoves(board);
-			for (const move of moves) {
-				if (performance.now() >= context.deadline) break;
-				const value = expectimax(
-					move.board,
-					depth - 1,
-					false,
-					probability,
-					context,
-				);
-				if (value > best) best = value;
-			}
-			if (best !== -Infinity) resolved = best;
-		} else {
-			const emptyIndices: number[] = [];
-			for (let index = 0; index < 16; index += 1) {
-				if (((board >> BigInt(index * 4)) & CELL_MASK) === 0n) {
-					emptyIndices.push(index);
-				}
-			}
-
-			if (emptyIndices.length > 0) {
-				let total = 0;
-				let completed = 0;
-				const cellWeight = 1 / emptyIndices.length;
-				for (const index of emptyIndices) {
-					if (performance.now() >= context.deadline) break;
-					const shift = BigInt(index * 4);
-					const boardWithTwo = board | (1n << shift);
-					const boardWithFour = board | (2n << shift);
-					total +=
-						cellWeight *
-						(0.9 *
-							expectimax(
-								boardWithTwo,
-								depth - 1,
-								true,
-								probability * 0.9 * cellWeight,
-								context,
-							) +
-							0.1 *
-								expectimax(
-									boardWithFour,
-									depth - 1,
-									true,
-									probability * 0.1 * cellWeight,
-									context,
-								));
-					completed += 1;
-				}
-				if (completed === emptyIndices.length) resolved = total;
-			}
-		}
-
-		cache.set(cacheKey, {
-			generation: context.generation,
-			depth,
-			isPlayerTurn,
-			value: resolved,
-		});
-		return resolved;
-	};
-
-	const startingDepthForBoard = (board: PackedBoard): number => {
-		const emptyCount = countPackedEmpties(board);
-		if (emptyCount >= 8) return 4;
-		if (emptyCount >= 6) return 5;
-		if (emptyCount >= 4) return 6;
-		if (emptyCount >= 2) return 7;
-		return 8;
-	};
-
-	return {
-		findBestMove(grid: Grid, budgetMs: number): Dir | null {
-			const board = packGrid(grid);
-			const orderedMoves = orderPackedMoves(board);
-			if (orderedMoves.length === 0) return null;
-
-			generation += 1;
-			if (cache.size > SOLVER_CACHE_LIMIT) cache.clear();
-
-			const context: SearchContext = {
-				deadline: performance.now() + budgetMs,
-				generation,
-			};
-
-			let bestMove = orderedMoves[0]?.dir ?? null;
-			let principalVariation = orderedMoves;
-			let depth = startingDepthForBoard(board);
-
-			while (performance.now() < context.deadline - 1 && depth <= 10) {
-				let completedDepth = true;
-				let depthBestMove = bestMove;
-				let depthBestScore = -Infinity;
-				const depthScores = new Map<Dir, number>();
-
-				for (const move of principalVariation) {
-					if (performance.now() >= context.deadline) {
-						completedDepth = false;
-						break;
-					}
-					const score =
-						expectimax(move.board, depth - 1, false, 1, context) +
-						move.gained * 0.04;
-					depthScores.set(move.dir, score);
-					if (score > depthBestScore) {
-						depthBestScore = score;
-						depthBestMove = move.dir;
-					}
-				}
-
-				if (completedDepth && depthBestMove !== null) {
-					bestMove = depthBestMove;
-					principalVariation = [...principalVariation].sort(
-						(left, right) =>
-							(depthScores.get(right.dir) ?? right.heuristic) -
-							(depthScores.get(left.dir) ?? left.heuristic),
-					);
-				}
-
-				depth += 1;
-			}
-
-			return bestMove;
-		},
+		budgetMs,
+		maxStep: isCritical ? 6 : cfg.maxStep,
 	};
 }
 
@@ -856,7 +254,11 @@ function easeOutBack(value: number): number {
 	return 1 + c3 * (value - 1) ** 3 + c1 * (value - 1) ** 2;
 }
 
-function mount2048(host: HTMLDivElement, PhaserLib: PhaserModule, bridge: Bridge) {
+function mount2048(
+	host: HTMLDivElement,
+	PhaserLib: PhaserModule,
+	bridge: Bridge,
+) {
 	let game: PhaserGame | null = null;
 	let resizeHandle: PhaserResizeHandle | null = null;
 	let graphics: PhaserGraphics | null = null;
@@ -864,13 +266,19 @@ function mount2048(host: HTMLDivElement, PhaserLib: PhaserModule, bridge: Bridge
 	let sceneRef: PhaserScene | null = null;
 	let canvasEl: HTMLCanvasElement | null = null;
 	let activeSwipe: { id: number; x: number; y: number } | null = null;
-	const solver = createAutoplaySolver();
+	let destroyed = false;
+
+	const solverClient = createSolverClient();
+	let prefetchedMove: PrefetchedMove | null = null;
+	let inFlightBoardKey: string | null = null;
+	let lastBannerVisible = false;
 
 	const state: RuntimeState = {
 		grid: emptyGrid(),
 		score: 0,
 		best: 0,
 		moves: 0,
+		highestMilestoneExp: 10, // First milestone banner triggers at 2048 (exp 11)
 		won: false,
 		over: false,
 		autoplay: false,
@@ -887,6 +295,11 @@ function mount2048(host: HTMLDivElement, PhaserLib: PhaserModule, bridge: Bridge
 
 	const syncUi = () => {
 		const displayGrid = state.animation?.boardAfterSpawn ?? state.grid;
+		const bannerActive =
+			!state.over &&
+			state.bannerText.length > 0 &&
+			state.bannerUntil > performance.now();
+		lastBannerVisible = bannerActive;
 		bridge.onUiState({
 			score: state.score,
 			best: state.best,
@@ -896,8 +309,42 @@ function mount2048(host: HTMLDivElement, PhaserLib: PhaserModule, bridge: Bridge
 			speed: state.speed,
 			status: state.over ? "over" : state.won ? "won" : "playing",
 			canUndo: Boolean(state.undo) && state.animation === null,
-			justReached2048:
-				state.won && !state.over && state.bannerUntil > performance.now(),
+			milestoneBanner: bannerActive ? state.bannerText : null,
+		});
+	};
+
+	const clearAutoQueue = () => {
+		prefetchedMove = null;
+		inFlightBoardKey = null;
+		solverClient.cancelPending();
+	};
+
+	const getAutoTargetGrid = (): Grid =>
+		state.animation?.boardAfterSpawn ?? state.grid;
+
+	const scheduleAutoPrefetch = () => {
+		if (destroyed || !state.autoplay || state.over) return;
+		const targetGrid = getAutoTargetGrid();
+		if (!hasMovesAvailable(targetGrid)) return;
+
+		const key = boardKey(targetGrid);
+		if (prefetchedMove?.boardKey === key || inFlightBoardKey === key) return;
+
+		inFlightBoardKey = key;
+		const snapshot = cloneGrid(targetGrid);
+		const options = buildSolveOptions(snapshot, state.speed);
+
+		void solverClient.solveAsync(snapshot, options).then((result) => {
+			if (inFlightBoardKey === key) {
+				inFlightBoardKey = null;
+			}
+			if (destroyed || !state.autoplay || state.over || !result || result.dir === null) {
+				return;
+			}
+			// Verify the board hasn't moved on while the worker was searching
+			const expectedKey = boardKey(getAutoTargetGrid());
+			if (expectedKey !== key) return;
+			prefetchedMove = { boardKey: key, dir: result.dir };
 		});
 	};
 
@@ -915,12 +362,15 @@ function mount2048(host: HTMLDivElement, PhaserLib: PhaserModule, bridge: Bridge
 		}
 	};
 
-	const beginNewGame = () => {
+	const beginNewGame = (keepAutoplay = state.autoplay) => {
+		clearAutoQueue();
 		state.grid = emptyGrid();
 		state.score = 0;
 		state.moves = 0;
+		state.highestMilestoneExp = 10;
 		state.won = false;
 		state.over = false;
+		state.autoplay = keepAutoplay;
 		state.animation = null;
 		state.undo = null;
 		state.bannerText = "";
@@ -930,29 +380,41 @@ function mount2048(host: HTMLDivElement, PhaserLib: PhaserModule, bridge: Bridge
 		addRandomTile(state.grid);
 		addRandomTile(state.grid);
 		syncUi();
+		if (state.autoplay) {
+			scheduleAutoPrefetch();
+		}
 	};
 
 	const cycleSpeed = () => {
-		state.speed =
-			state.speed === "Slow"
-				? "Normal"
-				: state.speed === "Normal"
-					? "Fast"
-					: "Slow";
+		const currentIdx = SPEED_ORDER.indexOf(state.speed);
+		state.speed = SPEED_ORDER[(currentIdx + 1) % SPEED_ORDER.length];
+		state.nextAutoAt = performance.now();
 		syncUi();
 	};
 
 	const toggleAutoplay = () => {
+		if (state.over && !state.autoplay) {
+			beginNewGame(true);
+			return;
+		}
 		state.autoplay = !state.autoplay;
 		state.nextAutoAt = performance.now();
+		if (state.autoplay) {
+			scheduleAutoPrefetch();
+		} else {
+			clearAutoQueue();
+		}
 		syncUi();
 	};
 
 	const undo = () => {
 		if (!state.undo || state.animation) return;
+		clearAutoQueue();
+		state.autoplay = false;
 		state.grid = cloneGrid(state.undo.grid);
 		state.score = state.undo.score;
 		state.moves = state.undo.moves;
+		state.highestMilestoneExp = state.undo.highestMilestoneExp;
 		state.won = state.undo.won;
 		state.over = state.undo.over;
 		state.bannerText = state.undo.bannerText;
@@ -972,17 +434,23 @@ function mount2048(host: HTMLDivElement, PhaserLib: PhaserModule, bridge: Bridge
 		syncUi();
 	};
 
-	const performMove = (dir: Dir) => {
+	const performMove = (dir: Dir, source: "manual" | "auto" = "manual") => {
 		if (state.animation || state.over) return false;
 
 		const before = cloneGrid(state.grid);
 		const result = applyMove(state.grid, dir);
 		if (!result.moved) return false;
 
+		if (source === "manual" && state.autoplay) {
+			state.autoplay = false;
+			clearAutoQueue();
+		}
+
 		state.undo = {
 			grid: before,
 			score: state.score,
 			moves: state.moves,
+			highestMilestoneExp: state.highestMilestoneExp,
 			won: state.won,
 			over: state.over,
 			bannerText: state.bannerText,
@@ -996,33 +464,59 @@ function mount2048(host: HTMLDivElement, PhaserLib: PhaserModule, bridge: Bridge
 		state.moves += 1;
 		updateBest();
 
-		if (!state.won && maxExp(boardAfterSpawn) >= 11) {
+		const topExp = maxExp(boardAfterSpawn);
+		if (topExp > state.highestMilestoneExp) {
+			state.highestMilestoneExp = topExp;
 			state.won = true;
-			state.bannerText = "2048 reached";
-			state.bannerUntil = performance.now() + 2200;
+			const milestoneValue = valueFromExp(topExp);
+			state.bannerText = `${milestoneValue} reached — keep going!`;
+			state.bannerUntil = performance.now() + 2400;
 		}
 
 		state.over = !hasMovesAvailable(boardAfterSpawn);
 		if (state.over) {
-			state.bannerText = "No more moves";
-			state.bannerUntil = performance.now() + 2400;
+			state.autoplay = false;
+			clearAutoQueue();
+			state.bannerText = "";
+			state.bannerUntil = 0;
 		}
 
-		state.animation = {
-			startedAt: performance.now(),
-			durationMs: SPEED_SETTINGS[state.speed].animationMs,
-			moves: result.transitions,
-			boardAfterSpawn,
-			spawnTile,
-			mergeTargets: result.transitions
-				.filter((transition) => transition.merged)
-				.map((transition) => ({
-					row: transition.toRow,
-					col: transition.toCol,
-				})),
-		};
+		const mergeTargetsMap = new Map<string, { row: number; col: number }>();
+		for (const transition of result.transitions) {
+			if (!transition.merged) continue;
+			mergeTargetsMap.set(`${transition.toRow}:${transition.toCol}`, {
+				row: transition.toRow,
+				col: transition.toCol,
+			});
+		}
+		const mergeTargets = Array.from(mergeTargetsMap.values());
+
+		const animMs = SPEED_SETTINGS[state.speed].animationMs;
+		if (animMs <= 0) {
+			state.grid = boardAfterSpawn;
+			for (const target of mergeTargets) {
+				state.mergePulse[target.row][target.col] = 0.7;
+			}
+			state.animation = null;
+		} else {
+			state.animation = {
+				startedAt: performance.now(),
+				durationMs: animMs,
+				moves: result.transitions,
+				boardAfterSpawn,
+				spawnTile,
+				mergeTargets,
+			};
+		}
 
 		syncUi();
+
+		// Immediately pipeline the next AI search in the background while the
+		// slide animation plays so there is zero pause between moves.
+		if (state.autoplay && !state.over) {
+			scheduleAutoPrefetch();
+		}
+
 		return true;
 	};
 
@@ -1056,8 +550,8 @@ function mount2048(host: HTMLDivElement, PhaserLib: PhaserModule, bridge: Bridge
 		const colors =
 			TILE_COLORS[value] ??
 			({
-				fill: 0x674ff8,
-				stroke: 0xc8c0ff,
+				fill: 0x1d4ed8,
+				stroke: 0x93c5fd,
 				text: "#ffffff",
 			} as const);
 		const digits = String(value).length;
@@ -1068,31 +562,44 @@ function mount2048(host: HTMLDivElement, PhaserLib: PhaserModule, bridge: Bridge
 					? payload.size * 0.31
 					: digits === 4
 						? payload.size * 0.25
-						: payload.size * 0.21;
+						: digits === 5
+							? payload.size * 0.21
+							: payload.size * 0.18;
 		const cacheKey = `${payload.size}:${payload.exp}`;
 
 		if (view.cacheKey !== cacheKey) {
+			const half = payload.size / 2;
 			const radius = Math.max(8, Math.floor(payload.size * 0.14));
 			const strokeW = Math.max(1.5, Math.min(3, payload.size * 0.025));
 			view.background.clear();
 			view.background.fillStyle(colors.fill, 1);
-			view.background.fillRoundedRect(0, 0, payload.size, payload.size, radius);
+			view.background.fillRoundedRect(
+				-half,
+				-half,
+				payload.size,
+				payload.size,
+				radius,
+			);
 			view.background.lineStyle(strokeW, colors.stroke, 0.95);
 			view.background.strokeRoundedRect(
-				strokeW * 0.5,
-				strokeW * 0.5,
+				-half + strokeW * 0.5,
+				-half + strokeW * 0.5,
 				payload.size - strokeW,
 				payload.size - strokeW,
 				radius,
 			);
-			view.label.setPosition(payload.size / 2, payload.size / 2);
+			view.label.setPosition(0, 0);
 			view.cacheKey = cacheKey;
 		}
 
 		view.label.setText(String(value));
 		view.label.setFontSize(`${fontSize}px`);
 		view.label.setColor(colors.text);
-		view.container.setPosition(payload.x, payload.y);
+		// Position container at tile center so spawn/merge scale pops symmetrically
+		view.container.setPosition(
+			payload.x + payload.size / 2,
+			payload.y + payload.size / 2,
+		);
 		view.container.setScale(payload.scale);
 		view.container.setAlpha(payload.alpha);
 		view.container.setVisible(true);
@@ -1268,18 +775,18 @@ function mount2048(host: HTMLDivElement, PhaserLib: PhaserModule, bridge: Bridge
 
 		if (code === "ArrowLeft" || code === "KeyA") {
 			if (state.animation) finalizeAnimation();
-			performMove(0);
+			performMove(0, "manual");
 		} else if (code === "ArrowUp" || code === "KeyW") {
 			if (state.animation) finalizeAnimation();
-			performMove(1);
+			performMove(1, "manual");
 		} else if (code === "ArrowRight" || code === "KeyD") {
 			if (state.animation) finalizeAnimation();
-			performMove(2);
+			performMove(2, "manual");
 		} else if (code === "ArrowDown" || code === "KeyS") {
 			if (state.animation) finalizeAnimation();
-			performMove(3);
+			performMove(3, "manual");
 		} else if (code === "KeyR") {
-			beginNewGame();
+			beginNewGame(false);
 		} else if (code === "KeyZ") {
 			undo();
 		} else if (code === "Space") {
@@ -1288,28 +795,44 @@ function mount2048(host: HTMLDivElement, PhaserLib: PhaserModule, bridge: Bridge
 	};
 
 	const updateScene = () => {
+		const now = performance.now();
+
+		if (lastBannerVisible && now >= state.bannerUntil) {
+			syncUi();
+		}
+
 		if (state.animation) {
-			if (
-				performance.now() - state.animation.startedAt >=
-				state.animation.durationMs
-			) {
+			if (now - state.animation.startedAt >= state.animation.durationMs) {
 				finalizeAnimation();
 			}
-		} else if (state.autoplay && !state.over && performance.now() >= state.nextAutoAt) {
-			const emptyCount = getEmptyCells(state.grid).length;
-			const pressureBudget = Math.max(0, 7 - emptyCount) * 8;
-			const dir = solver.findBestMove(
-				state.grid,
-				SPEED_SETTINGS[state.speed].searchBudgetMs + pressureBudget,
-			);
-			if (dir !== null) performMove(dir);
-			state.nextAutoAt = performance.now() + SPEED_SETTINGS[state.speed].autoplayMs;
+		}
+
+		if (!state.animation && state.autoplay && !state.over) {
+			if (now >= state.nextAutoAt) {
+				const currentKey = boardKey(state.grid);
+				if (prefetchedMove && prefetchedMove.boardKey === currentKey) {
+					const dir = prefetchedMove.dir;
+					prefetchedMove = null;
+					const moved = performMove(dir, "auto");
+					if (moved) {
+						state.nextAutoAt = now + SPEED_SETTINGS[state.speed].cadenceMs;
+					} else {
+						// Safety fallback: force a fresh search if anything was stale
+						scheduleAutoPrefetch();
+					}
+				} else {
+					scheduleAutoPrefetch();
+				}
+			}
 		}
 
 		for (let row = 0; row < BOARD_SIZE; row += 1) {
 			for (let col = 0; col < BOARD_SIZE; col += 1) {
 				if (state.mergePulse[row][col] > 0) {
-					state.mergePulse[row][col] = Math.max(0, state.mergePulse[row][col] - 0.08);
+					state.mergePulse[row][col] = Math.max(
+						0,
+						state.mergePulse[row][col] - 0.1,
+					);
 				}
 			}
 		}
@@ -1318,7 +841,7 @@ function mount2048(host: HTMLDivElement, PhaserLib: PhaserModule, bridge: Bridge
 	};
 
 	bridge.controlsRef.current = {
-		newGame: beginNewGame,
+		newGame: () => beginNewGame(false),
 		undo,
 		toggleAutoplay,
 		cycleSpeed,
@@ -1344,9 +867,9 @@ function mount2048(host: HTMLDivElement, PhaserLib: PhaserModule, bridge: Bridge
 		}
 
 		if (absX > absY) {
-			performMove(deltaX < 0 ? 0 : 2);
+			performMove(deltaX < 0 ? 0 : 2, "manual");
 		} else {
-			performMove(deltaY < 0 ? 1 : 3);
+			performMove(deltaY < 0 ? 1 : 3, "manual");
 		}
 	};
 
@@ -1376,14 +899,16 @@ function mount2048(host: HTMLDivElement, PhaserLib: PhaserModule, bridge: Bridge
 			graphics = this.add.graphics();
 			graphics.setDepth(0);
 
-			tileViews = Array.from({ length: MAX_RENDER_TILES }, () => createTileView(this));
+			tileViews = Array.from({ length: MAX_RENDER_TILES }, () =>
+				createTileView(this),
+			);
 
 			this.scale.on("resize", () => {
 				renderScene();
 			});
 
 			state.best = readBestScore();
-			beginNewGame();
+			beginNewGame(false);
 			renderScene();
 			resizeHandle?.sync(true);
 			bridge.onReady();
@@ -1421,6 +946,8 @@ function mount2048(host: HTMLDivElement, PhaserLib: PhaserModule, bridge: Bridge
 	});
 
 	return () => {
+		destroyed = true;
+		solverClient.destroy();
 		bridge.controlsRef.current = null;
 		resizeHandle?.destroy();
 		resizeHandle = null;
@@ -1585,7 +1112,10 @@ export default function Game2048({ className = "" }: { className?: string }) {
 							title="Cycle speed"
 							className={btnBase}
 						>
-							<FaGaugeHigh className="h-3.5 w-3.5 shrink-0 text-zinc-400" aria-hidden="true" />
+							<FaGaugeHigh
+								className="h-3.5 w-3.5 shrink-0 text-zinc-400"
+								aria-hidden="true"
+							/>
 							<span>{uiState.speed}</span>
 						</button>
 
@@ -1610,7 +1140,10 @@ export default function Game2048({ className = "" }: { className?: string }) {
 							}}
 							className={btnBase}
 						>
-							<FaArrowRotateRight className="h-3 w-3 shrink-0" aria-hidden="true" />
+							<FaArrowRotateRight
+								className="h-3 w-3 shrink-0"
+								aria-hidden="true"
+							/>
 							<span>New</span>
 						</button>
 					</div>
@@ -1625,10 +1158,10 @@ export default function Game2048({ className = "" }: { className?: string }) {
 			>
 				<div ref={hostRef} className="absolute inset-0 touch-none" />
 
-				{status === "ready" && uiState.justReached2048 ? (
+				{status === "ready" && uiState.milestoneBanner ? (
 					<div className="pointer-events-none absolute inset-x-0 top-3 z-10 flex justify-center px-4">
 						<div className="rounded-xl border border-purpleContrast/60 bg-lessDarkBg/95 px-4 py-2 text-xs font-semibold text-[#c8c0ff] shadow-xl backdrop-blur-sm">
-							2048 reached — keep going!
+							{uiState.milestoneBanner}
 						</div>
 					</div>
 				) : null}
@@ -1659,7 +1192,10 @@ export default function Game2048({ className = "" }: { className?: string }) {
 									onClick={() => controlsRef.current?.newGame()}
 									className={`inline-flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-[10px] bg-purpleContrast px-4 text-sm font-semibold text-white transition-colors hover:bg-purpleContrast/90 active:scale-[0.99] ${focusRing}`}
 								>
-									<FaArrowRotateRight className="h-3.5 w-3.5" aria-hidden="true" />
+									<FaArrowRotateRight
+										className="h-3.5 w-3.5"
+										aria-hidden="true"
+									/>
 									<span>Play Again</span>
 								</button>
 								{uiState.canUndo ? (
@@ -1668,7 +1204,10 @@ export default function Game2048({ className = "" }: { className?: string }) {
 										onClick={() => controlsRef.current?.undo()}
 										className={`inline-flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-[10px] border border-zinc-700 bg-darkBg/80 px-4 text-sm font-medium text-wheat transition-colors hover:border-zinc-500 hover:bg-greyBg ${focusRing}`}
 									>
-										<FaRotateLeft className="h-3.5 w-3.5" aria-hidden="true" />
+										<FaRotateLeft
+											className="h-3.5 w-3.5"
+											aria-hidden="true"
+										/>
 										<span>Undo Last Move</span>
 									</button>
 								) : null}
