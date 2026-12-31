@@ -111,6 +111,7 @@ const games: Game[] = [
 		id: "movingMountains",
 		img: "playground/moving-mountains.png",
 		mode: "watch",
+		mobileSupport: "playable",
 		importer: () => import("./moving-mountains/MovinMountains"),
 	},
 	{
