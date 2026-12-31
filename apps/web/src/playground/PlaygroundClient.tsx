@@ -193,7 +193,6 @@ const games: Game[] = [
 		img: "playground/flappy-bird.png",
 		mode: "play",
 		mobileSupport: "playable",
-		usesPhaser: true,
 		importer: () => import("./flappy-bird/FlappyBird"),
 	},
 	{
