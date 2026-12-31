@@ -146,6 +146,7 @@ const games: Game[] = [
 		id: "voronoiWall",
 		img: "playground/voronoi-wall.png",
 		mode: "watch",
+		mobileSupport: "playable",
 		importer: () => import("./voronoi-wall/VoronoiWall"),
 	},
 	{
