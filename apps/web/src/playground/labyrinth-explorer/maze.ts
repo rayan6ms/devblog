@@ -180,11 +180,15 @@ export function generateLabyrinth(floor: number, seed: number): MazeData {
 	const grid = new Uint8Array(mapWidth * mapHeight).fill(1);
 	const explored = new Uint8Array(mapWidth * mapHeight);
 
-	// Sprinkle accented glowing rune walls deterministically for visual landmarks
+	// Sprinkle rune monolith walls (2) and wall torch sconces (3) deterministically for landmarks & lighting
 	for (let gy = 0; gy < mapHeight; gy += 1) {
 		for (let gx = 0; gx < mapWidth; gx += 1) {
-			if ((gx + gy * 3) % 7 === 0 || (gx % 6 === 0 && gy % 6 === 0)) {
-				grid[gy * mapWidth + gx] = 2;
+			if ((gx % 3 === 0 && gy % 3 === 1) || (gx % 3 === 1 && gy % 3 === 0)) {
+				if ((gx + gy) % 2 === 0) {
+					grid[gy * mapWidth + gx] = 3; // Wall sconce / torch alcove
+				}
+			} else if ((gx + gy * 3) % 7 === 0 || (gx % 6 === 0 && gy % 6 === 0)) {
+				grid[gy * mapWidth + gx] = 2; // Carved arcane rune pillar
 			}
 		}
 	}

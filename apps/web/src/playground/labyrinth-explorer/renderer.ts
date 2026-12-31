@@ -1,5 +1,11 @@
 import { castRay, readGrid } from "./maze";
-import { TEX_SIZE, getThemeTextures } from "./textures";
+import { getLabyrinthAtlas } from "./sprites";
+import {
+	TEX_MASK,
+	TEX_SIZE,
+	type TextureBuffer,
+	getThemeTextures,
+} from "./textures";
 import {
 	type Enemy,
 	FOV,
@@ -20,7 +26,7 @@ export const WALL_HEIGHT_SCALE = 0.84;
 
 export function computeProjScale(width: number, height: number): number {
 	const projPlane = (width * 0.5) / Math.tan(FOV * 0.5);
-	// Keeps wall bricks & sprites architecturally proportional on widescreen, landscape, and tall portrait screens
+	// Keeps wall masonry & sprites architecturally proportional across desktop & portrait mobile
 	return clamp(projPlane * 0.82, height * 0.86, height * 1.45);
 }
 
@@ -58,13 +64,65 @@ export type RenderInput = {
 	showMinimap: boolean;
 };
 
+type DynamicLight = {
+	x: number;
+	y: number;
+	r: number;
+	g: number;
+	b: number;
+	radiusSq: number;
+	invRadiusSq: number;
+	intensity: number;
+};
+
 type ProjectedSprite = {
 	perpDist: number;
 	screenX: number;
-	draw: (visLeft: number, visRight: number) => void;
 	left: number;
 	right: number;
+	draw: (visLeft: number, visRight: number) => void;
 };
+
+type FramebufferCache = {
+	canvas: HTMLCanvasElement;
+	ctx: CanvasRenderingContext2D;
+	img: ImageData;
+	zBuffer: Float32Array;
+	w: number;
+	h: number;
+};
+
+let fbCache: FramebufferCache | null = null;
+
+function getFramebuffer(width: number, height: number): FramebufferCache {
+	const aspect = Math.max(0.35, width / Math.max(1, height));
+	// ~92k internal retro-3D pixels -> razor-sharp boomer-shooter look at locked 60fps
+	const targetPixels = 92_000;
+	const fbW = clamp(Math.round(Math.sqrt(targetPixels * aspect)), 180, 440);
+	const fbH = clamp(Math.round(fbW / aspect), 140, 420);
+
+	if (fbCache && fbCache.w === fbW && fbCache.h === fbH) {
+		return fbCache;
+	}
+
+	const canvas = document.createElement("canvas");
+	canvas.width = fbW;
+	canvas.height = fbH;
+	const ctx = canvas.getContext("2d", { alpha: false });
+	if (!ctx) {
+		throw new Error("Could not acquire 2D framebuffer context");
+	}
+	const img = ctx.createImageData(fbW, fbH);
+	fbCache = {
+		canvas,
+		ctx,
+		img,
+		zBuffer: new Float32Array(fbW),
+		w: fbW,
+		h: fbH,
+	};
+	return fbCache;
+}
 
 export function computeHorizonY(height: number, pitch: number): number {
 	return clamp(
@@ -76,14 +134,14 @@ export function computeHorizonY(height: number, pitch: number): number {
 
 function visibleClipRange(
 	zBuffer: Float32Array,
-	sliceW: number,
+	scaleX: number,
 	leftPx: number,
 	rightPx: number,
 	depth: number,
 	width: number,
 ): [number, number] | null {
-	const cStart = clamp(Math.floor(leftPx / sliceW), 0, zBuffer.length - 1);
-	const cEnd = clamp(Math.ceil(rightPx / sliceW), 0, zBuffer.length - 1);
+	const cStart = clamp(Math.floor(leftPx / scaleX), 0, zBuffer.length - 1);
+	const cEnd = clamp(Math.ceil(rightPx / scaleX), 0, zBuffer.length - 1);
 
 	let visStart = -1;
 	let visEnd = -1;
@@ -95,355 +153,296 @@ function visibleClipRange(
 	}
 	if (visStart === -1) return null;
 	return [
-		Math.max(0, visStart * sliceW),
-		Math.min(width, (visEnd + 1) * sliceW),
+		Math.max(0, visStart * scaleX),
+		Math.min(width, (visEnd + 1) * scaleX),
 	];
 }
 
-function drawEnemyBody(
-	ctx: CanvasRenderingContext2D,
-	cx: number,
-	baseY: number,
-	h: number,
-	enemy: Enemy,
-	clock: number,
-): void {
-	const w = h * (enemy.kind === "brute" ? 0.62 : enemy.kind === "wraith" ? 0.52 : 0.46);
-	const bob = Math.sin(clock * 6 + enemy.animPhase) * h * 0.035;
-	const topY = baseY - h + (enemy.kind === "wraith" ? -h * 0.08 + bob * 1.4 : bob * 0.4);
-	const flash = enemy.hitFlash > 0;
-	const windup = enemy.windupTimer > 0;
+function collectDynamicLights(input: RenderInput): DynamicLight[] {
+	const {
+		maze,
+		theme,
+		playerX,
+		playerY,
+		playerAngle,
+		projectiles,
+		muzzleFlash,
+		clock,
+	} = input;
+	const lights: DynamicLight[] = [];
 
-	ctx.save();
-	// Ground contact shadow
-	ctx.fillStyle = "rgba(0, 0, 0, 0.36)";
-	ctx.beginPath();
-	ctx.ellipse(cx, baseY, w * 0.58, h * 0.075, 0, 0, TAU);
-	ctx.fill();
+	// 1. Muzzle flash illuminates nearby walls, floor, and ceiling in real time!
+	if (muzzleFlash > 0.04) {
+		const r = 5.4;
+		lights.push({
+			x: playerX + Math.cos(playerAngle) * 0.45,
+			y: playerY + Math.sin(playerAngle) * 0.45,
+			r: 120,
+			g: 218,
+			b: 255,
+			radiusSq: r * r,
+			invRadiusSq: 1 / (r * r),
+			intensity: muzzleFlash * 0.92,
+		});
+	}
 
-	if (enemy.kind === "wraith") {
-		// Floating arcane plasma sentinel
-		const bodyY = topY + h * 0.42;
-		const r = w * 0.42;
+	// 2. Exit portal emerald beacon
+	const gd2 = (maze.goal.x - playerX) ** 2 + (maze.goal.y - playerY) ** 2;
+	if (gd2 < 14 * 14) {
+		const r = 4.6;
+		const pulse = 0.72 + 0.16 * Math.sin(clock * 4.5);
+		lights.push({
+			x: maze.goal.x,
+			y: maze.goal.y,
+			r: 52,
+			g: 224,
+			b: 158,
+			radiusSq: r * r,
+			invRadiusSq: 1 / (r * r),
+			intensity: pulse,
+		});
+	}
 
-		// Outer rotating energy ring
-		ctx.strokeStyle = flash
-			? "#ffffff"
-			: windup
-				? "#fef08a"
-				: "rgba(192, 132, 252, 0.85)";
-		ctx.lineWidth = Math.max(1.5, h * 0.025);
-		ctx.beginPath();
-		ctx.ellipse(
-			cx,
-			bodyY,
-			r * 1.38,
-			r * 0.55,
-			Math.sin(clock * 2.5 + enemy.animPhase) * 0.35,
-			0,
-			TAU,
-		);
-		ctx.stroke();
+	// 3. Flying enemy plasma bolts cast moving violet-magenta pools across floor & walls
+	for (const proj of projectiles) {
+		if (lights.length >= 6) break;
+		const d2 = (proj.x - playerX) ** 2 + (proj.y - playerY) ** 2;
+		if (d2 > 12 * 12) continue;
+		const r = 3.2;
+		lights.push({
+			x: proj.x,
+			y: proj.y,
+			r: 232,
+			g: 112,
+			b: 252,
+			radiusSq: r * r,
+			invRadiusSq: 1 / (r * r),
+			intensity: 0.78,
+		});
+	}
 
-		// Core sphere
-		const grad = ctx.createRadialGradient(
-			cx - r * 0.25,
-			bodyY - r * 0.25,
-			r * 0.1,
-			cx,
-			bodyY,
-			r,
-		);
-		if (flash) {
-			grad.addColorStop(0, "#ffffff");
-			grad.addColorStop(1, "#e9d5ff");
-		} else {
-			grad.addColorStop(0, "#7e22ce");
-			grad.addColorStop(0.65, "#3b0764");
-			grad.addColorStop(1, "#1e0536");
+	// 4. Nearest wall torch sconces (grid === 3) cast warm flickering light into corridors
+	const minGX = Math.max(0, Math.floor(playerX - 7));
+	const maxGX = Math.min(maze.mapWidth - 1, Math.ceil(playerX + 7));
+	const minGY = Math.max(0, Math.floor(playerY - 7));
+	const maxGY = Math.min(maze.mapHeight - 1, Math.ceil(playerY + 7));
+	const torchCandidates: Array<{ x: number; y: number; d2: number }> = [];
+
+	for (let gy = minGY; gy <= maxGY; gy += 1) {
+		for (let gx = minGX; gx <= maxGX; gx += 1) {
+			if (readGrid(maze, gx, gy) !== 3) continue;
+			const tx = gx + 0.5;
+			const ty = gy + 0.5;
+			const d2 = (tx - playerX) ** 2 + (ty - playerY) ** 2;
+			if (d2 <= 7.5 * 7.5) {
+				torchCandidates.push({ x: tx, y: ty, d2 });
+			}
 		}
-		ctx.fillStyle = grad;
-		ctx.beginPath();
-		ctx.arc(cx, bodyY, r, 0, TAU);
-		ctx.fill();
+	}
+	torchCandidates.sort((a, b) => a.d2 - b.d2);
 
-		// Glowing cyclops iris
-		const eyeR = r * (windup ? 0.52 : 0.38);
-		ctx.fillStyle = windup ? "#fef08a" : "#f472b6";
-		ctx.shadowColor = windup ? "#facc15" : "#e879f9";
-		ctx.shadowBlur = Math.max(6, r * 0.6);
-		ctx.beginPath();
-		ctx.arc(cx, bodyY, eyeR, 0, TAU);
-		ctx.fill();
-		ctx.fillStyle = "#ffffff";
-		ctx.beginPath();
-		ctx.arc(cx, bodyY, eyeR * 0.42, 0, TAU);
-		ctx.fill();
-	} else if (enemy.kind === "brute") {
-		// Heavy armored juggernaut
-		const bodyFill = flash ? "#ffffff" : "#7c2d12";
-		const armorFill = flash ? "#fef3c7" : "#431407";
-		const coreColor = windup ? "#fef08a" : "#fb923c";
-
-		// Heavy legs
-		const stride = Math.sin(clock * 5.5 + enemy.animPhase) * h * 0.035;
-		ctx.fillStyle = armorFill;
-		ctx.fillRect(cx - w * 0.34, topY + h * 0.66, w * 0.24, h * 0.32 + stride);
-		ctx.fillRect(cx + w * 0.1, topY + h * 0.66, w * 0.24, h * 0.32 - stride);
-
-		// Broad torso & pauldrons
-		ctx.fillStyle = bodyFill;
-		ctx.beginPath();
-		ctx.roundRect(cx - w * 0.46, topY + h * 0.2, w * 0.92, h * 0.5, w * 0.12);
-		ctx.fill();
-
-		ctx.fillStyle = armorFill;
-		ctx.beginPath();
-		ctx.arc(cx - w * 0.42, topY + h * 0.3, w * 0.18, 0, TAU);
-		ctx.arc(cx + w * 0.42, topY + h * 0.3, w * 0.18, 0, TAU);
-		ctx.fill();
-
-		// Visored helm
-		ctx.fillStyle = flash ? "#ffffff" : "#270e07";
-		ctx.beginPath();
-		ctx.roundRect(cx - w * 0.22, topY + h * 0.05, w * 0.44, h * 0.22, w * 0.08);
-		ctx.fill();
-
-		// Glowing visor slit + reactor chest core
-		ctx.fillStyle = coreColor;
-		ctx.shadowColor = coreColor;
-		ctx.shadowBlur = 8;
-		ctx.fillRect(cx - w * 0.14, topY + h * 0.13, w * 0.28, Math.max(2, h * 0.035));
-		ctx.beginPath();
-		ctx.arc(cx, topY + h * 0.42, w * 0.13, 0, TAU);
-		ctx.fill();
-	} else {
-		// Crimson Stalker sentinel
-		const cloakFill = flash ? "#ffffff" : enemy.alert ? "#991b1b" : "#7f1d1d";
-		const darkFill = flash ? "#fecaca" : "#2b0909";
-		const eyeColor = windup ? "#fef08a" : "#fb7185";
-		const stride = Math.sin(clock * 8 + enemy.animPhase) * h * 0.04;
-
-		// Tapered mantle & legs
-		ctx.fillStyle = darkFill;
-		ctx.fillRect(cx - w * 0.24, topY + h * 0.68, w * 0.16, h * 0.3 + stride);
-		ctx.fillRect(cx + w * 0.08, topY + h * 0.68, w * 0.16, h * 0.3 - stride);
-
-		ctx.fillStyle = cloakFill;
-		ctx.beginPath();
-		ctx.moveTo(cx, topY + h * 0.06);
-		ctx.lineTo(cx + w * 0.44, topY + h * 0.32);
-		ctx.lineTo(cx + w * 0.3, topY + h * 0.74);
-		ctx.lineTo(cx - w * 0.3, topY + h * 0.74);
-		ctx.lineTo(cx - w * 0.44, topY + h * 0.32);
-		ctx.closePath();
-		ctx.fill();
-
-		// Hood & glowing eyes
-		ctx.fillStyle = darkFill;
-		ctx.beginPath();
-		ctx.arc(cx, topY + h * 0.2, w * 0.22, 0, TAU);
-		ctx.fill();
-
-		ctx.fillStyle = eyeColor;
-		ctx.shadowColor = eyeColor;
-		ctx.shadowBlur = 7;
-		ctx.fillRect(cx - w * 0.12, topY + h * 0.18, w * 0.08, Math.max(2, h * 0.032));
-		ctx.fillRect(cx + w * 0.04, topY + h * 0.18, w * 0.08, Math.max(2, h * 0.032));
-
-		// Glowing chest scar
-		ctx.fillStyle = windup ? "#fef08a" : "rgba(251, 113, 133, 0.7)";
-		ctx.beginPath();
-		ctx.moveTo(cx, topY + h * 0.34);
-		ctx.lineTo(cx + w * 0.07, topY + h * 0.46);
-		ctx.lineTo(cx, topY + h * 0.56);
-		ctx.lineTo(cx - w * 0.07, topY + h * 0.46);
-		ctx.closePath();
-		ctx.fill();
+	const flicker = 0.58 + 0.1 * Math.sin(clock * 11.3) + 0.06 * Math.sin(clock * 19.7);
+	const torchR = 3.7;
+	for (let i = 0; i < Math.min(4, torchCandidates.length); i += 1) {
+		const tc = torchCandidates[i];
+		lights.push({
+			x: tc.x,
+			y: tc.y,
+			r: theme.torchRgb.r,
+			g: theme.torchRgb.g,
+			b: theme.torchRgb.b,
+			radiusSq: torchR * torchR,
+			invRadiusSq: 1 / (torchR * torchR),
+			intensity: flicker,
+		});
 	}
 
-	// Clean HP bar above wounded enemies
-	if (enemy.hp < enemy.maxHp) {
-		ctx.shadowBlur = 0;
-		const barW = Math.max(24, w * 0.85);
-		const barH = Math.max(3.5, h * 0.032);
-		const barX = cx - barW * 0.5;
-		const barY = topY - barH - 6;
-		ctx.fillStyle = "rgba(15, 23, 42, 0.85)";
-		ctx.fillRect(barX - 1, barY - 1, barW + 2, barH + 2);
-		ctx.fillStyle = "#f43f5e";
-		ctx.fillRect(barX, barY, barW * (enemy.hp / enemy.maxHp), barH);
-	}
-	ctx.restore();
+	return lights;
 }
 
-function drawWeaponAndCrosshair(input: RenderInput): void {
+// Compute weapon transform & exact muzzle screen position (shared by viewmodel & shot tracers!)
+function computeWeaponPose(input: RenderInput) {
+	const { width, height, walkBob, recoil, reloading, reloadProgress } = input;
+	const atlas = getLabyrinthAtlas();
+	const sprite = atlas.weaponIdle;
+
+	// Crisp pixel scale proportional to viewport, clearing mobile touch buttons cleanly
+	const isMobileTouch = width < 1024;
+	const scale = isMobileTouch
+		? clamp(Math.min(width, height) / 145, 2.2, 3.6)
+		: clamp(Math.min(width, height) / 128, 3.0, 5.2);
+	const bobX = Math.sin(walkBob) * 7.5 * (scale / 3.8);
+	const bobY = Math.abs(Math.cos(walkBob)) * 6.5 * (scale / 3.8);
+	const reloadDip = reloading
+		? Math.sin(reloadProgress * Math.PI) * 58 * (scale / 3.8)
+		: 0;
+	const kickX = recoil * 6 * (scale / 3.8);
+	const kickY = recoil * 20 * (scale / 3.8);
+	const rot =
+		-recoil * 0.055 + (reloading ? 0.22 * Math.sin(reloadProgress * Math.PI) : 0);
+
+	// Classic Doom/Hexen lower center-right placement (centered enough on mobile to sit between thumbstick & fire button!)
+	const drawW = sprite.width * scale;
+	const drawH = sprite.height * scale;
+	const anchorXRatio = width < 520 ? 0.53 : width < 1024 ? 0.57 : 0.61;
+	const pivotX = width * anchorXRatio + bobX + kickX;
+	const pivotY = height + 6 + bobY + kickY + reloadDip;
+	const offsetX = -drawW * 0.54;
+	const offsetY = -drawH * 0.94;
+
+	// Local pixel (24.5, 6) is exact muzzle bore center inside the 68x54 weapon sprite
+	const localMuzzleX = offsetX + 24.5 * scale;
+	const localMuzzleY = offsetY + 6 * scale;
+	const cosR = Math.cos(rot);
+	const sinR = Math.sin(rot);
+	const muzzleX = pivotX + localMuzzleX * cosR - localMuzzleY * sinR;
+	const muzzleY = pivotY + localMuzzleX * sinR + localMuzzleY * cosR;
+
+	return {
+		scale,
+		drawW,
+		drawH,
+		pivotX,
+		pivotY,
+		offsetX,
+		offsetY,
+		rot,
+		muzzleX,
+		muzzleY,
+	};
+}
+
+function drawWeaponAndCrosshair(
+	input: RenderInput,
+	pose: ReturnType<typeof computeWeaponPose>,
+): void {
 	const {
 		ctx,
 		width,
 		height,
-		clock,
-		walkBob,
-		recoil,
 		muzzleFlash,
 		ammo,
 		magSize,
 		reloading,
 		reloadProgress,
+		recoil,
 		hitMarker,
 		aimingAtEnemy,
 		playing,
 	} = input;
 
-	// --- Sleek First-Person Sci-Fi Pulse Carbine (lower right-center, crisp layered silhouette) ---
-	const gunScale = clamp(Math.min(width, height) / 480, 0.58, 1.15);
-	const reloadDip = reloading
-		? Math.sin(reloadProgress * Math.PI) * 62 * gunScale
-		: 0;
-	const bobX = Math.sin(walkBob * 1.0) * 6 * gunScale;
-	const bobY = Math.abs(Math.cos(walkBob * 1.0)) * 5 * gunScale;
-	const kickY = recoil * 18 * gunScale;
-	const kickScale = 1 + recoil * 0.045;
-
-	const baseX = width * 0.65 + bobX;
-	const baseY = height + 12 * gunScale + bobY + kickY + reloadDip;
+	const atlas = getLabyrinthAtlas();
+	const firing = muzzleFlash > 0.25;
+	const weaponSprite = firing ? atlas.weaponFire : atlas.weaponIdle;
 
 	ctx.save();
-	ctx.globalAlpha = playing ? 1 : 0.42;
-	ctx.translate(baseX, baseY);
-	ctx.scale(gunScale * kickScale, gunScale * kickScale);
-	ctx.rotate(
-		-0.12 - recoil * 0.075 + (reloading ? 0.24 * Math.sin(reloadProgress * Math.PI) : 0),
+	ctx.globalAlpha = playing ? 1 : 0.44;
+	ctx.imageSmoothingEnabled = false;
+
+	// 1. Pixel-art starburst muzzle flash behind/at barrel tip
+	if (muzzleFlash > 0.05) {
+		const mf = muzzleFlash;
+		const flashSize = pose.scale * 22 * (0.72 + 0.42 * mf);
+
+		// Soft cyan bloom behind crisp starburst
+		const glow = ctx.createRadialGradient(
+			pose.muzzleX,
+			pose.muzzleY,
+			2,
+			pose.muzzleX,
+			pose.muzzleY,
+			flashSize * 1.15,
+		);
+		glow.addColorStop(0, `rgba(224, 242, 254, ${(mf * 0.85).toFixed(3)})`);
+		glow.addColorStop(0.45, `rgba(56, 189, 248, ${(mf * 0.45).toFixed(3)})`);
+		glow.addColorStop(1, "rgba(56, 189, 248, 0)");
+		ctx.fillStyle = glow;
+		ctx.beginPath();
+		ctx.arc(pose.muzzleX, pose.muzzleY, flashSize * 1.15, 0, TAU);
+		ctx.fill();
+
+		ctx.save();
+		ctx.translate(Math.round(pose.muzzleX), Math.round(pose.muzzleY));
+		ctx.rotate((1 - mf) * 0.65);
+		ctx.globalAlpha = clamp(mf * 1.25, 0, 1) * (playing ? 1 : 0.44);
+		ctx.drawImage(
+			atlas.muzzleFlash,
+			Math.round(-flashSize * 0.5),
+			Math.round(-flashSize * 0.5),
+			Math.round(flashSize),
+			Math.round(flashSize),
+		);
+		ctx.restore();
+	}
+
+	// 2. Crisp handcrafted pixel-art Runic Rail-Carbine viewmodel
+	ctx.save();
+	ctx.translate(Math.round(pose.pivotX), Math.round(pose.pivotY));
+	ctx.rotate(pose.rot);
+	ctx.drawImage(
+		weaponSprite,
+		Math.round(pose.offsetX),
+		Math.round(pose.offsetY),
+		Math.round(pose.drawW),
+		Math.round(pose.drawH),
 	);
 
-	// Muzzle flash star & ambient gun-barrel rim glow
-	if (muzzleFlash > 0) {
-		const mf = muzzleFlash;
-		const tipX = -52;
-		const tipY = -152;
-		const flashGrad = ctx.createRadialGradient(tipX, tipY, 2, tipX, tipY, 52 * mf);
-		flashGrad.addColorStop(0, `rgba(255, 255, 255, ${mf})`);
-		flashGrad.addColorStop(0.32, `rgba(125, 211, 252, ${mf * 0.88})`);
-		flashGrad.addColorStop(0.7, `rgba(56, 189, 248, ${mf * 0.35})`);
-		flashGrad.addColorStop(1, "rgba(56, 189, 248, 0)");
-		ctx.fillStyle = flashGrad;
-		ctx.beginPath();
-		ctx.arc(tipX, tipY, 52 * mf, 0, TAU);
-		ctx.fill();
-	}
-
-	// Lower receiver & ergonomic grip
-	ctx.fillStyle = "#0b1322";
-	ctx.strokeStyle = "#334155";
-	ctx.lineWidth = 1.6;
-	ctx.beginPath();
-	ctx.moveTo(-20, -68);
-	ctx.lineTo(36, -54);
-	ctx.lineTo(58, 26);
-	ctx.lineTo(-10, 24);
-	ctx.closePath();
-	ctx.fill();
-	ctx.stroke();
-
-	// Chamfered armored side cheek plate
-	const cheekGrad = ctx.createLinearGradient(-40, -135, 38, -28);
-	cheekGrad.addColorStop(0, "#334155");
-	cheekGrad.addColorStop(0.5, "#1e293b");
-	cheekGrad.addColorStop(1, "#0f172a");
-	ctx.fillStyle = cheekGrad;
-	ctx.beginPath();
-	ctx.moveTo(-58, -142);
-	ctx.lineTo(-22, -150);
-	ctx.lineTo(42, -58);
-	ctx.lineTo(20, -34);
-	ctx.lineTo(-26, -46);
-	ctx.closePath();
-	ctx.fill();
-	ctx.stroke();
-
-	// Brushed metallic upper barrel shroud
-	const railGrad = ctx.createLinearGradient(-56, -148, 24, -54);
-	railGrad.addColorStop(0, "#cbd5e1");
-	railGrad.addColorStop(0.35, "#64748b");
-	railGrad.addColorStop(1, "#1e293b");
-	ctx.fillStyle = railGrad;
-	ctx.beginPath();
-	ctx.moveTo(-54, -144);
-	ctx.lineTo(-26, -150);
-	ctx.lineTo(24, -66);
-	ctx.lineTo(-8, -58);
-	ctx.closePath();
-	ctx.fill();
-
-	// Recessed dark muzzle ports / cooling vents along side
-	ctx.fillStyle = "#020617";
-	for (let v = 0; v < 3; v += 1) {
-		const t = 0.28 + v * 0.16;
-		const vx = -52 + t * 62;
-		const vy = -132 + t * 76;
-		ctx.beginPath();
-		ctx.roundRect(vx, vy, 9, 4, 1.5);
-		ctx.fill();
-	}
-
-	// Glowing ammo charge strip embedded along weapon top rail
-	const ammoRatio = reloading ? reloadProgress : magSize > 0 ? ammo / magSize : 0;
+	// 3. Live crystalline energy charge strip embedded along top barrel spine!
+	const ammoRatio = reloading
+		? reloadProgress
+		: magSize > 0
+			? ammo / magSize
+			: 0;
 	const stripColor = reloading
 		? "#fbbf24"
 		: ammoRatio <= 0.25
 			? "#fb7185"
-			: "#38bdf8";
-	ctx.save();
-	ctx.strokeStyle = "rgba(2, 6, 23, 0.92)";
-	ctx.lineWidth = 8.5;
-	ctx.lineCap = "round";
-	ctx.beginPath();
-	ctx.moveTo(-37, -132);
-	ctx.lineTo(4, -66);
-	ctx.stroke();
+			: "#56ccf2";
+	const coreColor = reloading
+		? "#fef3c7"
+		: ammoRatio <= 0.25
+			? "#ffe4e6"
+			: "#e0f2fe";
 
 	if (ammoRatio > 0.01) {
+		// Foreshortened barrel spine channel runs from local (32.4, 30.0) -> (26.8, 13.0)
+		const x0 = pose.offsetX + 32.4 * pose.scale;
+		const y0 = pose.offsetY + 30.0 * pose.scale;
+		const x1 = pose.offsetX + 26.8 * pose.scale;
+		const y1 = pose.offsetY + 13.0 * pose.scale;
+		const ex = x0 + (x1 - x0) * ammoRatio;
+		const ey = y0 + (y1 - y0) * ammoRatio;
+
+		ctx.lineCap = "butt";
 		ctx.strokeStyle = stripColor;
-		ctx.shadowColor = stripColor;
-		ctx.shadowBlur = 10;
-		ctx.lineWidth = 4.2;
+		ctx.lineWidth = Math.max(2.5, pose.scale * 2.8);
 		ctx.beginPath();
-		ctx.moveTo(4, -66);
-		ctx.lineTo(4 + (-37 - 4) * ammoRatio, -66 + (-132 + 66) * ammoRatio);
+		ctx.moveTo(x0, y0);
+		ctx.lineTo(ex, ey);
+		ctx.stroke();
+
+		ctx.strokeStyle = coreColor;
+		ctx.lineWidth = Math.max(1.2, pose.scale * 1.15);
+		ctx.beginPath();
+		ctx.moveTo(x0, y0);
+		ctx.lineTo(ex, ey);
 		ctx.stroke();
 	}
 	ctx.restore();
-
-	// Twin holographic rear sight wings + cyan front bead
-	ctx.strokeStyle = "#475569";
-	ctx.fillStyle = "#1e293b";
-	ctx.lineWidth = 1.4;
-	ctx.beginPath();
-	ctx.roundRect(-14, -68, 8, 12, 2);
-	ctx.roundRect(14, -74, 8, 12, 2);
-	ctx.fill();
-	ctx.stroke();
-
-	ctx.fillStyle = "#67e8f9";
-	ctx.shadowColor = "#38bdf8";
-	ctx.shadowBlur = 6;
-	ctx.beginPath();
-	ctx.arc(-40, -145, 2.8, 0, TAU);
-	ctx.fill();
 	ctx.restore();
 
-	// --- Precision Center Crosshair & Hit Marker ---
+	// 4. Precision Center Crosshair & Reactive Hit-Marker
 	if (!playing) return;
-	const cx = width * 0.5;
-	const cy = height * 0.5;
+	const cx = Math.round(width * 0.5);
+	const cy = Math.round(height * 0.5);
 	const gap = 5 + recoil * 7;
 	const arm = 7;
-	const crossColor = aimingAtEnemy ? "#fb7185" : "rgba(226, 232, 240, 0.88)";
+	const crossColor = aimingAtEnemy ? "#fb7185" : "rgba(236, 232, 224, 0.9)";
 
 	ctx.save();
-	ctx.strokeStyle = "rgba(2, 6, 23, 0.7)";
+	ctx.strokeStyle = "rgba(8, 10, 16, 0.78)";
 	ctx.lineWidth = 3.2;
-	ctx.lineCap = "round";
+	ctx.lineCap = "square";
 	ctx.beginPath();
 	ctx.moveTo(cx - gap - arm, cy);
 	ctx.lineTo(cx - gap, cy);
@@ -459,12 +458,9 @@ function drawWeaponAndCrosshair(input: RenderInput): void {
 	ctx.lineWidth = 1.6;
 	ctx.stroke();
 
-	ctx.fillStyle = aimingAtEnemy ? "#fb7185" : "#38bdf8";
-	ctx.beginPath();
-	ctx.arc(cx, cy, 1.8, 0, TAU);
-	ctx.fill();
+	ctx.fillStyle = aimingAtEnemy ? "#fb7185" : "#67e8f9";
+	ctx.fillRect(cx - 1, cy - 1, 2, 2);
 
-	// Dynamic X hit-marker on enemy hit / crit / kill
 	if (hitMarker.timer > 0) {
 		const a = clamp(hitMarker.timer / 0.18, 0, 1);
 		const spread = 6 + (1 - a) * 4;
@@ -474,7 +470,7 @@ function drawWeaponAndCrosshair(input: RenderInput): void {
 			hitMarker.kind === "kill"
 				? "#f43f5e"
 				: hitMarker.kind === "crit"
-					? "#facc15"
+					? "#fde047"
 					: "#ffffff";
 		ctx.lineWidth = hitMarker.kind === "kill" ? 2.6 : 2;
 		ctx.beginPath();
@@ -490,9 +486,8 @@ function drawWeaponAndCrosshair(input: RenderInput): void {
 		ctx.stroke();
 	}
 
-	// Reload progress arc right around crosshair!
 	if (reloading) {
-		ctx.globalAlpha = 0.85;
+		ctx.globalAlpha = 0.88;
 		ctx.strokeStyle = "#fbbf24";
 		ctx.lineWidth = 2;
 		ctx.beginPath();
@@ -505,9 +500,6 @@ function drawWeaponAndCrosshair(input: RenderInput): void {
 		);
 		ctx.stroke();
 	}
-
-	// Ambient pulse on radar hint when idle
-	void clock;
 	ctx.restore();
 }
 
@@ -528,7 +520,7 @@ function drawMinimap(input: RenderInput): void {
 		radarMaxRange,
 	} = input;
 
-	const maxSize = width < 420 ? 86 : height < 340 ? 84 : 124;
+	const maxSize = width < 420 ? 92 : height < 340 ? 88 : 132;
 	const tilePx = clamp(
 		Math.floor(maxSize / Math.max(maze.mapWidth, maze.mapHeight)),
 		3,
@@ -536,7 +528,7 @@ function drawMinimap(input: RenderInput): void {
 	);
 	const mapW = maze.mapWidth * tilePx;
 	const mapH = maze.mapHeight * tilePx;
-	const pad = 6;
+	const pad = 8;
 	const panelW = mapW + pad * 2;
 	const panelH = mapH + pad * 2;
 	const panelX = width - panelW - 10;
@@ -545,59 +537,112 @@ function drawMinimap(input: RenderInput): void {
 	const oy = panelY + pad;
 
 	ctx.save();
-	ctx.fillStyle = "rgba(4, 10, 20, 0.8)";
-	ctx.strokeStyle = "rgba(100, 116, 139, 0.45)";
+
+	// Outer obsidian frame with subtle antique-brass corner accents
+	ctx.fillStyle = "rgba(8, 10, 16, 0.88)";
+	ctx.strokeStyle = "rgba(148, 163, 184, 0.34)";
 	ctx.lineWidth = 1.25;
 	ctx.beginPath();
 	ctx.roundRect(panelX, panelY, panelW, panelH, 10);
 	ctx.fill();
 	ctx.stroke();
 
-	// Fog-of-war explored maze tiles
+	// Recessed inner map well
+	ctx.fillStyle = "#06080e";
+	ctx.fillRect(ox - 1, oy - 1, mapW + 2, mapH + 2);
+
+	// Crisp corner brass L-brackets
+	ctx.strokeStyle = "rgba(217, 164, 65, 0.58)";
+	ctx.lineWidth = 1.5;
+	const br = 6;
+	ctx.beginPath();
+	ctx.moveTo(panelX + 2, panelY + br + 2);
+	ctx.lineTo(panelX + 2, panelY + 2);
+	ctx.lineTo(panelX + br + 2, panelY + 2);
+	ctx.moveTo(panelX + panelW - br - 2, panelY + 2);
+	ctx.lineTo(panelX + panelW - 2, panelY + 2);
+	ctx.lineTo(panelX + panelW - 2, panelY + br + 2);
+	ctx.moveTo(panelX + 2, panelY + panelH - br - 2);
+	ctx.lineTo(panelX + 2, panelY + panelH - 2);
+	ctx.lineTo(panelX + br + 2, panelY + panelH - 2);
+	ctx.moveTo(panelX + panelW - br - 2, panelY + panelH - 2);
+	ctx.lineTo(panelX + panelW - 2, panelY + panelH - 2);
+	ctx.lineTo(panelX + panelW - 2, panelY + panelH - br - 2);
+	ctx.stroke();
+
+	// Fog-of-war explored tiles with crisp wall top-lip highlight
 	for (let gy = 0; gy < maze.mapHeight; gy += 1) {
 		for (let gx = 0; gx < maze.mapWidth; gx += 1) {
 			const idx = gy * maze.mapWidth + gx;
 			if (!maze.explored[idx]) continue;
 			const cell = maze.grid[idx];
-			ctx.fillStyle = cell !== 0 ? theme.mapWall : theme.mapFloor;
-			ctx.fillRect(ox + gx * tilePx, oy + gy * tilePx, tilePx, tilePx);
+			const tx = ox + gx * tilePx;
+			const ty = oy + gy * tilePx;
+			if (cell !== 0) {
+				ctx.fillStyle = theme.mapWall;
+				ctx.fillRect(tx, ty, tilePx, tilePx);
+				ctx.fillStyle = cell === 2 ? theme.shardColor : theme.mapWallTop;
+				ctx.globalAlpha = cell === 2 ? 0.55 : 0.72;
+				ctx.fillRect(tx, ty, tilePx, 1);
+				ctx.globalAlpha = 1;
+			} else {
+				ctx.fillStyle = theme.mapFloor;
+				ctx.fillRect(tx, ty, tilePx, tilePx);
+			}
 		}
 	}
 
-	// Goal portal (always subtly pulsing so player has directional orientation!)
-	const gPulse = 0.7 + 0.3 * Math.sin(clock * 5);
-	ctx.fillStyle = theme.goalColor;
+	// Goal Portal: pulsing emerald diamond beacon
+	const gx = ox + maze.goal.x * tilePx;
+	const gy = oy + maze.goal.y * tilePx;
+	const gPulse = 0.75 + 0.25 * Math.sin(clock * 5.2);
+	const gr = Math.max(3, tilePx * 0.68);
+	ctx.save();
 	ctx.globalAlpha = gPulse;
+	ctx.fillStyle = theme.goalColor;
 	ctx.beginPath();
-	ctx.arc(
-		ox + maze.goal.x * tilePx,
-		oy + maze.goal.y * tilePx,
-		Math.max(2.6, tilePx * 0.65),
-		0,
-		TAU,
-	);
+	ctx.moveTo(gx, gy - gr);
+	ctx.lineTo(gx + gr, gy);
+	ctx.lineTo(gx, gy + gr);
+	ctx.lineTo(gx - gr, gy);
+	ctx.closePath();
 	ctx.fill();
-	ctx.globalAlpha = 1;
+	ctx.fillStyle = "#ecfdf5";
+	ctx.fillRect(Math.round(gx - 1), Math.round(gy - 1), 2, 2);
+	ctx.restore();
 
-	// Pickups (shown once explored OR within sonar)
+	// Pickups (diamonds for shards, tiny crosses for medkits)
 	for (const p of pickups) {
 		if (p.collected) continue;
 		const idx = Math.floor(p.y) * maze.mapWidth + Math.floor(p.x);
 		if (!maze.explored[idx] && radarPulse <= 0) continue;
-		ctx.fillStyle = p.kind === "medkit" ? "#4ade80" : theme.shardColor;
-		ctx.beginPath();
-		ctx.arc(ox + p.x * tilePx, oy + p.y * tilePx, Math.max(1.8, tilePx * 0.38), 0, TAU);
-		ctx.fill();
+		const px = ox + p.x * tilePx;
+		const py = oy + p.y * tilePx;
+		if (p.kind === "medkit") {
+			ctx.fillStyle = "#4ade80";
+			ctx.fillRect(Math.round(px - 2.5), Math.round(py - 0.8), 5, 1.6);
+			ctx.fillRect(Math.round(px - 0.8), Math.round(py - 2.5), 1.6, 5);
+		} else {
+			const r = Math.max(2, tilePx * 0.44);
+			ctx.fillStyle = theme.shardColor;
+			ctx.beginPath();
+			ctx.moveTo(px, py - r);
+			ctx.lineTo(px + r * 0.85, py);
+			ctx.lineTo(px, py + r);
+			ctx.lineTo(px - r * 0.85, py);
+			ctx.closePath();
+			ctx.fill();
+		}
 	}
 
-	// Sonar radar expanding wave ring
+	// Sonar radar expanding wave
 	if (radarPulse > 0 && radarPulse <= radarMaxRange) {
 		ctx.save();
 		ctx.beginPath();
 		ctx.rect(ox, oy, mapW, mapH);
 		ctx.clip();
-		ctx.strokeStyle = "rgba(56, 189, 248, 0.65)";
-		ctx.lineWidth = 1.5;
+		ctx.strokeStyle = "rgba(86, 204, 242, 0.72)";
+		ctx.lineWidth = 1.6;
 		ctx.beginPath();
 		ctx.arc(
 			ox + playerX * tilePx,
@@ -610,36 +655,73 @@ function drawMinimap(input: RenderInput): void {
 		ctx.restore();
 	}
 
-	// Revealed enemies
+	// Revealed / alerted enemies
 	for (const enemy of enemies) {
 		if (enemy.hp <= 0) continue;
 		if (enemy.revealedUntil < clock && !enemy.alert) continue;
-		ctx.fillStyle = enemy.kind === "wraith" ? "#e879f9" : "#f43f5e";
+		const ex = ox + enemy.x * tilePx;
+		const ey = oy + enemy.y * tilePx;
+		ctx.fillStyle =
+			enemy.kind === "wraith"
+				? "#e879f9"
+				: enemy.kind === "brute"
+					? "#fb923c"
+					: "#f43f5e";
 		ctx.beginPath();
-		ctx.arc(
-			ox + enemy.x * tilePx,
-			oy + enemy.y * tilePx,
-			Math.max(2, tilePx * 0.44),
-			0,
-			TAU,
-		);
+		ctx.arc(ex, ey, Math.max(2.1, tilePx * 0.46), 0, TAU);
 		ctx.fill();
 	}
 
-	// Player FOV cone & dot
+	// Player FOV cone & directional arrow chevron
 	const px = ox + playerX * tilePx;
 	const py = oy + playerY * tilePx;
-	ctx.fillStyle = "rgba(250, 204, 21, 0.22)";
+	ctx.save();
+	ctx.beginPath();
+	ctx.rect(ox, oy, mapW, mapH);
+	ctx.clip();
+	const coneGrad = ctx.createRadialGradient(px, py, 1, px, py, tilePx * 4.2);
+	coneGrad.addColorStop(0, "rgba(250, 204, 21, 0.34)");
+	coneGrad.addColorStop(1, "rgba(250, 204, 21, 0)");
+	ctx.fillStyle = coneGrad;
 	ctx.beginPath();
 	ctx.moveTo(px, py);
-	ctx.arc(px, py, tilePx * 3.2, playerAngle - FOV * 0.5, playerAngle + FOV * 0.5);
+	ctx.arc(px, py, tilePx * 4.2, playerAngle - FOV * 0.5, playerAngle + FOV * 0.5);
+	ctx.closePath();
+	ctx.fill();
+	ctx.restore();
+
+	ctx.save();
+	ctx.translate(px, py);
+	ctx.rotate(playerAngle);
+	const ar = Math.max(3.4, tilePx * 0.72);
+	ctx.fillStyle = "#090b10";
+	ctx.beginPath();
+	ctx.moveTo(ar + 1.2, 0);
+	ctx.lineTo(-ar * 0.85, -ar * 0.75);
+	ctx.lineTo(-ar * 0.35, 0);
+	ctx.lineTo(-ar * 0.85, ar * 0.75);
 	ctx.closePath();
 	ctx.fill();
 
-	ctx.fillStyle = "#facc15";
+	ctx.fillStyle = "#fde047";
 	ctx.beginPath();
-	ctx.arc(px, py, Math.max(2.4, tilePx * 0.5), 0, TAU);
+	ctx.moveTo(ar, 0);
+	ctx.lineTo(-ar * 0.65, -ar * 0.56);
+	ctx.lineTo(-ar * 0.22, 0);
+	ctx.lineTo(-ar * 0.65, ar * 0.56);
+	ctx.closePath();
 	ctx.fill();
+	ctx.restore();
+
+	// Crisp North cardinal pill on top edge of minimap bezel
+	ctx.fillStyle = "rgba(8, 10, 16, 0.92)";
+	ctx.fillRect(panelX + panelW * 0.5 - 6, panelY - 2, 12, 9);
+	ctx.fillStyle = "#d9a441";
+	ctx.font = "700 8px ui-monospace, SFMono-Regular, monospace";
+	ctx.textAlign = "center";
+	ctx.textBaseline = "middle";
+	ctx.fillText("N", panelX + panelW * 0.5, panelY + 3);
+
 	ctx.restore();
 }
 
@@ -669,76 +751,218 @@ export function renderLabyrinthFrame(input: RenderInput): void {
 	ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
 	const horizon = computeHorizonY(height, playerPitch);
-	const textures = getThemeTextures(theme);
-
-	// 1. Atmospheric ceiling & floor gradients
-	const ceilGrad = ctx.createLinearGradient(0, 0, 0, horizon);
-	ceilGrad.addColorStop(0, theme.skyTop);
-	ceilGrad.addColorStop(1, theme.skyBottom);
-	ctx.fillStyle = ceilGrad;
-	ctx.fillRect(0, 0, width, horizon + 1);
-
-	const floorGrad = ctx.createLinearGradient(0, horizon, 0, height);
-	floorGrad.addColorStop(0, theme.floorTop);
-	floorGrad.addColorStop(1, theme.floorBottom);
-	ctx.fillStyle = floorGrad;
-	ctx.fillRect(0, horizon, width, height - horizon);
-
-	// Subtle perspective floor depth lines (gives crisp sense of depth & motion!)
-	ctx.save();
-	ctx.strokeStyle = "rgba(148, 163, 184, 0.055)";
-	ctx.lineWidth = 1;
-	ctx.beginPath();
-	const floorH = Math.max(1, height - horizon);
-	for (let k = 1; k <= 8; k += 1) {
-		const y = horizon + floorH * Math.pow(k / 8, 2.1);
-		ctx.moveTo(0, y);
-		ctx.lineTo(width, y);
-	}
-	ctx.stroke();
-	ctx.restore();
-
-	// 2. Textured DDA raycaster walls
-	const sliceW = 2;
-	const numRays = Math.ceil(width / sliceW);
-	const zBuffer = new Float32Array(numRays);
 	const projPlane = (width * 0.5) / Math.tan(FOV * 0.5);
 	const projScale = computeProjScale(width, height);
+	const textures = getThemeTextures(theme);
+	const atlas = getLabyrinthAtlas();
+	const lights = collectDynamicLights(input);
 
-	ctx.imageSmoothingEnabled = false;
-	for (let i = 0; i < numRays; i += 1) {
-		const camX = ((i + 0.5) / numRays) * 2 - 1;
-		const rayAngle = playerAngle + Math.atan(camX * Math.tan(FOV * 0.5));
-		const hit = castRay(maze, playerX, playerY, rayAngle, playerAngle);
-		zBuffer[i] = hit.perpDist;
+	// =========================================================================
+	// 1. REAL PER-PIXEL 3D TEXTURED FLOOR, CEILING & WALL SOFTWARE FRAMEBUFFER
+	// =========================================================================
+	const fb = getFramebuffer(width, height);
+	const fbW = fb.w;
+	const fbH = fb.h;
+	const data = fb.img.data;
+	const zBuffer = fb.zBuffer;
+	const scaleX = width / fbW;
+	const horizonFb = (horizon / height) * fbH;
+	const projScaleFb = (projScale / height) * fbH;
+	const halfProjFb = projScaleFb * 0.5;
 
-		const wallH = projScale / hit.perpDist;
-		const top = horizon - wallH * 0.5;
-		const x = i * sliceW;
+	const fogR = theme.fogRgb.r;
+	const fogG = theme.fogRgb.g;
+	const fogB = theme.fogRgb.b;
+	const dirX = Math.cos(playerAngle);
+	const dirY = Math.sin(playerAngle);
+	const tanHalfFov = Math.tan(FOV * 0.5);
+	const planeX = -dirY * tanHalfFov;
+	const planeY = dirX * tanHalfFov;
+	const rayDirX0 = dirX - planeX;
+	const rayDirY0 = dirY - planeY;
+	const rayDirX1 = dirX + planeX;
+	const rayDirY1 = dirY + planeY;
+	const invFbW = 1 / fbW;
 
-		const tex = hit.wallType === 2 ? textures.accent : textures.standard;
-		const srcX = clamp(Math.floor(hit.texU * TEX_SIZE), 0, TEX_SIZE - 1);
+	const floorRgba = textures.floor.rgba;
+	const ceilRgba = textures.ceiling.rgba;
+	const numLights = lights.length;
 
-		ctx.drawImage(tex, srcX, 0, 1, TEX_SIZE, x, top, sliceW + 0.6, wallH);
+	// 1a. Perspective Floor & Coffered Ceiling Casting
+	for (let y = 0; y < fbH; y += 1) {
+		const isFloor = y >= horizonFb;
+		const dy = Math.abs(y + 0.5 - horizonFb);
+		const rowOff = y * fbW * 4;
 
-		// Directional lighting (E/W darker) + atmospheric distance fog
-		const fog = clamp((hit.perpDist - 1.2) / 14.5, 0, 0.88);
-		const sideDark = hit.side === 1 ? 0.22 : 0;
-		const combinedShade = clamp(fog + sideDark * (1 - fog * 0.5), 0, 0.92);
-		if (combinedShade > 0.01) {
-			ctx.fillStyle = `rgba(${theme.fogRgb.r}, ${theme.fogRgb.g}, ${theme.fogRgb.b}, ${combinedShade.toFixed(3)})`;
-			ctx.fillRect(x, top, sliceW + 0.6, wallH);
+		if (dy < 0.75) {
+			for (let x = 0; x < fbW; x += 1) {
+				const p = rowOff + x * 4;
+				data[p] = fogR;
+				data[p + 1] = fogG;
+				data[p + 2] = fogB;
+				data[p + 3] = 255;
+			}
+			continue;
+		}
+
+		const rowDist = halfProjFb / dy;
+		// Atmospheric distance fog + subtle player lantern warmth
+		const fog = clamp((rowDist - 0.85) / 11.5, 0, 0.94);
+		const baseLight = (isFloor ? 0.96 : 0.78) * (1 - fog);
+		const fogMulR = fogR * fog;
+		const fogMulG = fogG * fog;
+		const fogMulB = fogB * fog;
+
+		const stepX = (rowDist * (rayDirX1 - rayDirX0)) * invFbW;
+		const stepY = (rowDist * (rayDirY1 - rayDirY0)) * invFbW;
+		let wx = playerX + rowDist * rayDirX0;
+		let wy = playerY + rowDist * rayDirY0;
+
+		const srcRgba = isFloor ? floorRgba : ceilRgba;
+		const applyLights = numLights > 0 && rowDist < 12.5;
+
+		for (let x = 0; x < fbW; x += 1) {
+			const tx = Math.floor(wx * TEX_SIZE) & TEX_MASK;
+			const ty = Math.floor(wy * TEX_SIZE) & TEX_MASK;
+			const ti = (ty * TEX_SIZE + tx) * 4;
+
+			let lr = baseLight;
+			let lg = baseLight;
+			let lb = baseLight;
+
+			if (applyLights) {
+				for (let li = 0; li < numLights; li += 1) {
+					const lt = lights[li];
+					const ldx = wx - lt.x;
+					const ldy = wy - lt.y;
+					const d2 = ldx * ldx + ldy * ldy;
+					if (d2 < lt.radiusSq) {
+						const att = (1 - d2 * lt.invRadiusSq);
+						const w = att * att * lt.intensity * (isFloor ? 0.82 : 0.45);
+						lr += (lt.r / 255) * w;
+						lg += (lt.g / 255) * w;
+						lb += (lt.b / 255) * w;
+					}
+				}
+			}
+
+			const p = rowOff + x * 4;
+			const r = srcRgba[ti] * lr + fogMulR;
+			const g = srcRgba[ti + 1] * lg + fogMulG;
+			const b = srcRgba[ti + 2] * lb + fogMulB;
+			data[p] = r > 255 ? 255 : r;
+			data[p + 1] = g > 255 ? 255 : g;
+			data[p + 2] = b > 255 ? 255 : b;
+			data[p + 3] = 255;
+
+			wx += stepX;
+			wy += stepY;
 		}
 	}
-	ctx.imageSmoothingEnabled = true;
 
-	// 3. Crisp perspective-foreshortened circular scorched plasma wall decals!
-	//    (Replaces the ugly vertical black barcode rectangles from the old game)
+	// 1b. Textured DDA Raycast Walls (Standard Ashlar, Rune Monoliths & Animated Sconces)
+	const sconceFrame = Math.floor(clock * 8) % 3;
+	const sconceTex = textures.sconceFrames[sconceFrame];
+
+	for (let x = 0; x < fbW; x += 1) {
+		const camX = ((x + 0.5) * invFbW) * 2 - 1;
+		const rayAngle = playerAngle + Math.atan(camX * tanHalfFov);
+		const hit = castRay(maze, playerX, playerY, rayAngle, playerAngle);
+		zBuffer[x] = hit.perpDist;
+
+		const wallH = projScaleFb / hit.perpDist;
+		const wallTopF = horizonFb - wallH * 0.5;
+		const drawStart = Math.max(0, Math.floor(wallTopF));
+		const drawEnd = Math.min(fbH - 1, Math.ceil(wallTopF + wallH));
+
+		let tex: TextureBuffer = textures.standard;
+		if (hit.wallType === 2) tex = textures.accent;
+		else if (hit.wallType === 3) tex = sconceTex;
+
+		const texX = clamp(Math.floor(hit.texU * TEX_SIZE), 0, TEX_MASK);
+		const fog = clamp((hit.perpDist - 1.1) / 13.5, 0, 0.92);
+		const sideShade = hit.side === 1 ? 0.78 : 1.0;
+
+		// Dynamic point-light accumulation for this wall strip
+		let addR = 0;
+		let addG = 0;
+		let addB = 0;
+		if (numLights > 0 && hit.perpDist < 14) {
+			for (let li = 0; li < numLights; li += 1) {
+				const lt = lights[li];
+				const ldx = hit.hitX - lt.x;
+				const ldy = hit.hitY - lt.y;
+				const d2 = ldx * ldx + ldy * ldy;
+				if (d2 < lt.radiusSq) {
+					const att = 1 - d2 * lt.invRadiusSq;
+					const w = att * att * lt.intensity * 0.85;
+					addR += (lt.r / 255) * w;
+					addG += (lt.g / 255) * w;
+					addB += (lt.b / 255) * w;
+				}
+			}
+		}
+
+		const baseShade = sideShade * (1 - fog);
+		const lr = baseShade + addR;
+		const lg = baseShade + addG;
+		const lb = baseShade + addB;
+		const fogMulR = fogR * fog;
+		const fogMulG = fogG * fog;
+		const fogMulB = fogB * fog;
+
+		const step = TEX_SIZE / Math.max(1, wallH);
+		let texPos = (drawStart - wallTopF) * step;
+		const tRgba = tex.rgba;
+		const tEm = tex.emissive;
+
+		for (let y = drawStart; y <= drawEnd; y += 1) {
+			const texY = clamp(Math.floor(texPos), 0, TEX_MASK);
+			texPos += step;
+
+			const ti = texY * TEX_SIZE + texX;
+			const t4 = ti * 4;
+			const em = tEm[ti];
+			const p = (y * fbW + x) * 4;
+
+			if (em === 0) {
+				const r = tRgba[t4] * lr + fogMulR;
+				const g = tRgba[t4 + 1] * lg + fogMulG;
+				const b = tRgba[t4 + 2] * lb + fogMulB;
+				data[p] = r > 255 ? 255 : r;
+				data[p + 1] = g > 255 ? 255 : g;
+				data[p + 2] = b > 255 ? 255 : b;
+				data[p + 3] = 255;
+			} else {
+				// Emissive runes & torch flames shine clearly through corridor shadows!
+				const emFrac = em / 255;
+				const effFog = fog * (1 - emFrac * 0.78);
+				const eR = tRgba[t4] * (lr * (1 - emFrac) + emFrac * (1 - effFog)) + fogR * effFog;
+				const eG = tRgba[t4 + 1] * (lg * (1 - emFrac) + emFrac * (1 - effFog)) + fogG * effFog;
+				const eB = tRgba[t4 + 2] * (lb * (1 - emFrac) + emFrac * (1 - effFog)) + fogB * effFog;
+				data[p] = eR > 255 ? 255 : eR;
+				data[p + 1] = eG > 255 ? 255 : eG;
+				data[p + 2] = eB > 255 ? 255 : eB;
+				data[p + 3] = 255;
+			}
+		}
+	}
+
+	// Blit crisp retro-3D framebuffer to display canvas
+	fb.ctx.putImageData(fb.img, 0, 0);
+	ctx.save();
+	ctx.imageSmoothingEnabled = false;
+	ctx.drawImage(fb.canvas, 0, 0, fbW, fbH, 0, 0, width, height);
+	ctx.restore();
+
+	// =========================================================================
+	// 2. PERSPECTIVE-FORESHORTENED WALL IMPACT CRATERS & COOLING EMBERS
+	// =========================================================================
 	for (const decal of decals) {
 		const dx = decal.x - playerX;
 		const dy = decal.y - playerY;
 		const rawDist = Math.hypot(dx, dy);
-		if (rawDist < 0.2 || rawDist > 18) continue;
+		if (rawDist < 0.2 || rawDist > 16) continue;
 
 		const angleToDecal = Math.atan2(dy, dx);
 		const relAngle = wrapAngle(angleToDecal - playerAngle);
@@ -751,18 +975,17 @@ export function renderLabyrinthFrame(input: RenderInput): void {
 		const wallH = projScale / perpDist;
 		const sy = horizon - wallH * 0.5 + wallH * decal.heightRatio;
 
-		// Foreshorten horizontally based on viewing angle relative to the wall surface normal
 		const viewCos = Math.abs(
 			decal.side === 0 ? Math.cos(angleToDecal) : Math.sin(angleToDecal),
 		);
-		const radiusY = clamp(wallH * 0.036, 1.8, 16);
+		const radiusY = clamp(wallH * 0.032, 1.8, 14);
 		const radiusX = Math.max(1.1, radiusY * clamp(viewCos, 0.22, 1));
 
 		const clip = visibleClipRange(
 			zBuffer,
-			sliceW,
-			sx - radiusX * 1.4,
-			sx + radiusX * 1.4,
+			scaleX,
+			sx - radiusX * 1.5,
+			sx + radiusX * 1.5,
 			perpDist - 0.08,
 			width,
 		);
@@ -771,96 +994,115 @@ export function renderLabyrinthFrame(input: RenderInput): void {
 		const lifeRatio = 1 - clamp(decal.age / decal.maxAge, 0, 1);
 		const fadeAlpha = lifeRatio < 0.25 ? lifeRatio / 0.25 : 1;
 		const emberHeat = clamp(1 - decal.age / 2.2, 0, 1);
-		const fogFade = clamp(1 - perpDist / 16, 0.15, 1);
+		const fogFade = clamp(1 - perpDist / 14, 0.14, 1);
 
 		ctx.save();
 		ctx.beginPath();
 		ctx.rect(clip[0], 0, clip[1] - clip[0], height);
 		ctx.clip();
 
-		// Outer soft carbon scorch halo
-		ctx.globalAlpha = 0.52 * fadeAlpha * fogFade;
-		ctx.fillStyle = "#06080d";
+		// Outer charred blast ring
+		ctx.globalAlpha = 0.55 * fadeAlpha * fogFade;
+		ctx.fillStyle = "#07090f";
 		ctx.beginPath();
 		ctx.ellipse(sx, sy, radiusX * 1.35, radiusY * 1.35, 0, 0, TAU);
 		ctx.fill();
 
-		// Crisp inner crater
-		ctx.globalAlpha = 0.85 * fadeAlpha * fogFade;
-		ctx.fillStyle = "#020408";
+		// Dark stone pockmark crater
+		ctx.globalAlpha = 0.9 * fadeAlpha * fogFade;
+		ctx.fillStyle = "#020306";
 		ctx.beginPath();
-		ctx.ellipse(sx, sy, radiusX * 0.68, radiusY * 0.68, 0, 0, TAU);
+		ctx.ellipse(sx, sy, radiusX * 0.65, radiusY * 0.65, 0, 0, TAU);
 		ctx.fill();
 
-		// Cooling glowing plasma ember core right after impact
+		// Hot cooling plasma ember core
 		if (emberHeat > 0.02) {
-			ctx.globalAlpha = emberHeat * 0.9 * fogFade;
+			ctx.globalAlpha = emberHeat * 0.95 * fogFade;
 			ctx.fillStyle = emberHeat > 0.5 ? "#7dd3fc" : "#fb923c";
-			ctx.shadowColor = emberHeat > 0.5 ? "#38bdf8" : "#f97316";
-			ctx.shadowBlur = Math.max(4, radiusY * 0.9);
 			ctx.beginPath();
-			ctx.ellipse(sx, sy, radiusX * 0.44, radiusY * 0.44, 0, 0, TAU);
+			ctx.ellipse(sx, sy, radiusX * 0.42, radiusY * 0.42, 0, 0, TAU);
 			ctx.fill();
 		}
 		ctx.restore();
 	}
 
-	// 4. Collect all 3D billboards (Goal portal, Pickups, Enemies, Projectiles) and sort back-to-front
+	// =========================================================================
+	// 3. PIXEL-ART 3D BILLBOARD SPRITES (Portal, Pickups, Enemies, Fireballs)
+	// =========================================================================
 	const sprites: ProjectedSprite[] = [];
 
-	// Exit Portal Beacon
+	// 3a. Animated Gothic Exit Portal Archway
 	{
 		const dx = maze.goal.x - playerX;
 		const dy = maze.goal.y - playerY;
 		const angle = Math.atan2(dy, dx);
 		const rel = wrapAngle(angle - playerAngle);
-		if (Math.abs(rel) < FOV * 0.65) {
+		if (Math.abs(rel) < FOV * 0.68) {
 			const perpDist = Math.hypot(dx, dy) * Math.cos(rel);
-			if (perpDist > 0.18) {
+			if (perpDist > 0.2) {
 				const sx = width * 0.5 + Math.tan(rel) * projPlane;
 				const unitH = projScale / perpDist;
-				const r = unitH * 0.34;
+				const drawH = unitH * 0.96;
+				const pFrame = atlas.portal[Math.floor(clock * 6) % 3];
+				const drawW = drawH * (pFrame.width / pFrame.height);
 				const baseY = horizon + unitH * 0.5;
-				const cy = baseY - unitH * 0.48;
+				const topY = baseY - drawH;
 
 				sprites.push({
 					perpDist,
 					screenX: sx,
-					left: sx - r * 1.5,
-					right: sx + r * 1.5,
+					left: sx - drawW * 0.72,
+					right: sx + drawW * 0.72,
 					draw: (vl, vr) => {
 						ctx.save();
 						ctx.beginPath();
 						ctx.rect(vl, 0, vr - vl, height);
 						ctx.clip();
 
-						// Vertical emerald light column
-						const beamW = Math.max(4, r * 0.55);
-						const colGrad = ctx.createLinearGradient(sx - beamW, 0, sx + beamW, 0);
-						colGrad.addColorStop(0, "rgba(52, 211, 153, 0)");
-						colGrad.addColorStop(0.5, "rgba(52, 211, 153, 0.38)");
-						colGrad.addColorStop(1, "rgba(52, 211, 153, 0)");
-						ctx.fillStyle = colGrad;
-						ctx.fillRect(sx - beamW, horizon - unitH * 0.5, beamW * 2, unitH);
-
-						// Spinning portal ring + crystal core
-						const pulse = 0.88 + 0.12 * Math.sin(clock * 5.5);
-						ctx.strokeStyle = theme.goalColor;
-						ctx.lineWidth = Math.max(2, unitH * 0.025);
-						ctx.shadowColor = theme.goalColor;
-						ctx.shadowBlur = 14;
+						// Emerald floor light spill beneath archway
+						const g = ctx.createRadialGradient(
+							sx,
+							baseY - drawH * 0.04,
+							2,
+							sx,
+							baseY - drawH * 0.04,
+							drawW * 0.68,
+						);
+						g.addColorStop(0, "rgba(52, 211, 153, 0.44)");
+						g.addColorStop(1, "rgba(52, 211, 153, 0)");
+						ctx.fillStyle = g;
 						ctx.beginPath();
-						ctx.ellipse(sx, cy, r * 0.72 * pulse, r * 1.05 * pulse, 0, 0, TAU);
-						ctx.stroke();
-
-						ctx.fillStyle = "#ecfdf5";
-						ctx.beginPath();
-						ctx.moveTo(sx, cy - r * 0.65);
-						ctx.lineTo(sx + r * 0.3, cy);
-						ctx.lineTo(sx, cy + r * 0.65);
-						ctx.lineTo(sx - r * 0.3, cy);
-						ctx.closePath();
+						ctx.ellipse(
+							sx,
+							baseY - drawH * 0.02,
+							drawW * 0.68,
+							drawH * 0.12,
+							0,
+							0,
+							TAU,
+						);
 						ctx.fill();
+
+						ctx.imageSmoothingEnabled = false;
+						ctx.drawImage(
+							pFrame,
+							Math.round(sx - drawW * 0.5),
+							Math.round(topY),
+							Math.round(drawW),
+							Math.round(drawH),
+						);
+
+						// Subtle rising emerald pixel motes
+						ctx.fillStyle = "#a7f3d0";
+						const moteSz = Math.max(2, Math.round(drawH * 0.026));
+						for (let m = 0; m < 4; m += 1) {
+							const phase = (clock * 0.7 + m * 0.27) % 1;
+							const mx =
+								sx + Math.sin(clock * 3.5 + m * 2.1) * drawW * 0.22;
+							const my = baseY - drawH * (0.14 + phase * 0.66);
+							ctx.globalAlpha = (1 - phase) * 0.85;
+							ctx.fillRect(Math.round(mx), Math.round(my), moteSz, moteSz);
+						}
 						ctx.restore();
 					},
 				});
@@ -868,78 +1110,69 @@ export function renderLabyrinthFrame(input: RenderInput): void {
 		}
 	}
 
-	// Pickups (Shards & Medkits)
+	// 3b. Pixel-Art Pickups (Aether Shards & Medkit Elixirs)
 	for (const pickup of pickups) {
 		if (pickup.collected) continue;
 		const dx = pickup.x - playerX;
 		const dy = pickup.y - playerY;
 		const angle = Math.atan2(dy, dx);
 		const rel = wrapAngle(angle - playerAngle);
-		if (Math.abs(rel) > FOV * 0.62) continue;
+		if (Math.abs(rel) > FOV * 0.64) continue;
 		const perpDist = Math.hypot(dx, dy) * Math.cos(rel);
 		if (perpDist <= 0.18) continue;
 
 		const sx = width * 0.5 + Math.tan(rel) * projPlane;
 		const unitH = projScale / perpDist;
-		const size = unitH * 0.34;
+		const sprite =
+			pickup.kind === "medkit"
+				? atlas.medkit
+				: atlas.shard[Math.floor(clock * 4 + pickup.id) % 2];
+		const drawH = unitH * (pickup.kind === "medkit" ? 0.36 : 0.42);
+		const drawW = drawH * (sprite.width / sprite.height);
 		const baseY = horizon + unitH * 0.5;
-		const hover = Math.sin(clock * 4.5 + pickup.id) * size * 0.14;
-		const cy = baseY - size * 0.85 + hover;
+		const hover = Math.sin(clock * 4.2 + pickup.id) * unitH * 0.04;
+		const topY = baseY - drawH - unitH * 0.12 + hover;
+		const fogDim = clamp(1 - (perpDist - 2) / 14, 0.28, 1);
 
 		sprites.push({
 			perpDist,
 			screenX: sx,
-			left: sx - size,
-			right: sx + size,
+			left: sx - drawW * 0.8,
+			right: sx + drawW * 0.8,
 			draw: (vl, vr) => {
 				ctx.save();
 				ctx.beginPath();
 				ctx.rect(vl, 0, vr - vl, height);
 				ctx.clip();
 
-				const color = pickup.kind === "medkit" ? "#4ade80" : theme.shardColor;
-				ctx.fillStyle = color;
-				ctx.globalAlpha = 0.2;
+				// Ground contact shadow + colored glow pool
+				const col = pickup.kind === "medkit" ? "#4ade80" : theme.shardColor;
+				ctx.fillStyle = "rgba(5, 7, 12, 0.46)";
 				ctx.beginPath();
-				ctx.ellipse(sx, baseY - size * 0.05, size * 0.7, size * 0.18, 0, 0, TAU);
+				ctx.ellipse(sx, baseY - drawH * 0.05, drawW * 0.55, drawH * 0.12, 0, 0, TAU);
 				ctx.fill();
 
-				ctx.globalAlpha = 1;
-				ctx.shadowColor = color;
-				ctx.shadowBlur = 12;
-				if (pickup.kind === "medkit") {
-					const s = size * 0.44;
-					ctx.fillStyle = "#064e3b";
-					ctx.beginPath();
-					ctx.roundRect(sx - s, cy - s, s * 2, s * 2, s * 0.3);
-					ctx.fill();
-					ctx.fillStyle = "#4ade80";
-					ctx.fillRect(sx - s * 0.62, cy - s * 0.2, s * 1.24, s * 0.4);
-					ctx.fillRect(sx - s * 0.2, cy - s * 0.62, s * 0.4, s * 1.24);
-				} else {
-					ctx.fillStyle = color;
-					ctx.beginPath();
-					ctx.moveTo(sx, cy - size * 0.62);
-					ctx.lineTo(sx + size * 0.32, cy);
-					ctx.lineTo(sx, cy + size * 0.62);
-					ctx.lineTo(sx - size * 0.32, cy);
-					ctx.closePath();
-					ctx.fill();
-					ctx.fillStyle = "#f0f9ff";
-					ctx.beginPath();
-					ctx.moveTo(sx, cy - size * 0.35);
-					ctx.lineTo(sx + size * 0.12, cy);
-					ctx.lineTo(sx, cy + size * 0.12);
-					ctx.lineTo(sx - size * 0.12, cy);
-					ctx.closePath();
-					ctx.fill();
-				}
+				ctx.globalAlpha = 0.25 * fogDim;
+				ctx.fillStyle = col;
+				ctx.beginPath();
+				ctx.ellipse(sx, baseY - drawH * 0.05, drawW * 0.72, drawH * 0.16, 0, 0, TAU);
+				ctx.fill();
+
+				ctx.globalAlpha = fogDim;
+				ctx.imageSmoothingEnabled = false;
+				ctx.drawImage(
+					sprite,
+					Math.round(sx - drawW * 0.5),
+					Math.round(topY),
+					Math.round(drawW),
+					Math.round(drawH),
+				);
 				ctx.restore();
 			},
 		});
 	}
 
-	// Enemies
+	// 3c. Handcrafted Pixel-Art Enemies (Stalker, Wraith, Brute)
 	for (const enemy of enemies) {
 		if (enemy.hp <= 0) continue;
 		const dx = enemy.x - playerX;
@@ -948,31 +1181,120 @@ export function renderLabyrinthFrame(input: RenderInput): void {
 		const rel = wrapAngle(angle - playerAngle);
 		if (Math.abs(rel) > FOV * 0.68) continue;
 		const perpDist = Math.hypot(dx, dy) * Math.cos(rel);
-		if (perpDist <= 0.2) continue;
+		if (perpDist <= 0.22) continue;
 
 		const sx = width * 0.5 + Math.tan(rel) * projPlane;
 		const unitH = projScale / perpDist;
-		const enemyH = unitH * (enemy.kind === "brute" ? 0.94 : 0.82);
-		const halfW = enemyH * 0.42;
+		const set =
+			enemy.kind === "brute"
+				? atlas.brute
+				: enemy.kind === "wraith"
+					? atlas.wraith
+					: atlas.stalker;
+		const drawH =
+			unitH *
+			(enemy.kind === "brute" ? 0.94 : enemy.kind === "wraith" ? 0.8 : 0.86);
+		const drawW = drawH * (set.width / set.height);
 		const baseY = horizon + unitH * 0.5;
+		const hover =
+			enemy.kind === "wraith"
+				? -unitH * 0.08 + Math.sin(clock * 4.8 + enemy.animPhase) * unitH * 0.035
+				: 0;
+		const topY = baseY - drawH + hover;
+
+		const walkRate = enemy.kind === "brute" ? 5 : enemy.kind === "wraith" ? 4 : 7.5;
+		const walkIdx = Math.floor(clock * walkRate + enemy.animPhase) % 2;
+		const windup = enemy.windupTimer > 0;
+		const flash = enemy.hitFlash > 0;
+
+		const sprite = flash
+			? windup
+				? set.flash[2]
+				: set.flash[walkIdx]
+			: windup
+				? set.attack
+				: set.walk[walkIdx];
+
+		const fogVis = clamp(1 - (perpDist - 2.4) / 14.5, 0.22, 1);
 
 		sprites.push({
 			perpDist,
 			screenX: sx,
-			left: sx - halfW,
-			right: sx + halfW,
+			left: sx - drawW * 0.6,
+			right: sx + drawW * 0.6,
 			draw: (vl, vr) => {
 				ctx.save();
 				ctx.beginPath();
 				ctx.rect(vl, 0, vr - vl, height);
 				ctx.clip();
-				drawEnemyBody(ctx, sx, baseY, enemyH, enemy, clock);
+
+				// Ground contact shadow anchoring enemy onto flagstones
+				ctx.fillStyle = "rgba(4, 6, 10, 0.56)";
+				ctx.beginPath();
+				ctx.ellipse(
+					sx,
+					baseY - unitH * 0.02,
+					drawW * 0.42,
+					unitH * 0.065,
+					0,
+					0,
+					TAU,
+				);
+				ctx.fill();
+
+				// Subtle telegraph warning aura when enemy winds up an attack
+				if (windup && !flash) {
+					const aura = ctx.createRadialGradient(
+						sx,
+						topY + drawH * 0.44,
+						2,
+						sx,
+						topY + drawH * 0.44,
+						drawW * 0.62,
+					);
+					aura.addColorStop(0, "rgba(253, 224, 71, 0.36)");
+					aura.addColorStop(1, "rgba(253, 224, 71, 0)");
+					ctx.fillStyle = aura;
+					ctx.beginPath();
+					ctx.arc(sx, topY + drawH * 0.44, drawW * 0.62, 0, TAU);
+					ctx.fill();
+				}
+
+				ctx.globalAlpha = flash ? 1 : fogVis;
+				ctx.imageSmoothingEnabled = false;
+				ctx.drawImage(
+					sprite,
+					Math.round(sx - drawW * 0.5),
+					Math.round(topY),
+					Math.round(drawW),
+					Math.round(drawH),
+				);
+
+				// Crisp pixel-bordered mini HP bar above wounded enemies
+				if (enemy.hp < enemy.maxHp) {
+					ctx.globalAlpha = clamp(fogVis + 0.15, 0.4, 1);
+					const barW = Math.max(24, Math.round(drawW * 0.68));
+					const barH = Math.max(3, Math.round(drawH * 0.032));
+					const barX = Math.round(sx - barW * 0.5);
+					const barY = Math.round(topY - barH - 6);
+					ctx.fillStyle = "#08090f";
+					ctx.fillRect(barX - 1, barY - 1, barW + 2, barH + 2);
+					ctx.fillStyle = "#2b1d28";
+					ctx.fillRect(barX, barY, barW, barH);
+					ctx.fillStyle = "#e0465c";
+					ctx.fillRect(
+						barX,
+						barY,
+						Math.max(1, Math.round(barW * (enemy.hp / enemy.maxHp))),
+						barH,
+					);
+				}
 				ctx.restore();
 			},
 		});
 	}
 
-	// Enemy plasma projectiles
+	// 3d. Animated Pixel-Art Enemy Plasma Fireballs
 	for (const proj of projectiles) {
 		const dx = proj.x - playerX;
 		const dy = proj.y - playerY;
@@ -984,27 +1306,37 @@ export function renderLabyrinthFrame(input: RenderInput): void {
 
 		const sx = width * 0.5 + Math.tan(rel) * projPlane;
 		const unitH = projScale / perpDist;
-		const r = clamp(unitH * 0.11, 3, 28);
+		const size = clamp(unitH * 0.28, 10, 68);
 		const cy = horizon;
+		const fbSprite = atlas.fireball[Math.floor(clock * 12 + proj.id) % 2];
 
 		sprites.push({
 			perpDist,
 			screenX: sx,
-			left: sx - r * 2,
-			right: sx + r * 2,
+			left: sx - size * 0.9,
+			right: sx + size * 0.9,
 			draw: (vl, vr) => {
 				ctx.save();
 				ctx.beginPath();
 				ctx.rect(vl, 0, vr - vl, height);
 				ctx.clip();
-				const g = ctx.createRadialGradient(sx, cy, r * 0.1, sx, cy, r * 1.9);
-				g.addColorStop(0, "#ffffff");
-				g.addColorStop(0.35, proj.color);
-				g.addColorStop(1, "rgba(232, 121, 249, 0)");
-				ctx.fillStyle = g;
+
+				const glow = ctx.createRadialGradient(sx, cy, 2, sx, cy, size * 0.85);
+				glow.addColorStop(0, "rgba(240, 171, 252, 0.55)");
+				glow.addColorStop(1, "rgba(192, 38, 211, 0)");
+				ctx.fillStyle = glow;
 				ctx.beginPath();
-				ctx.arc(sx, cy, r * 1.9, 0, TAU);
+				ctx.arc(sx, cy, size * 0.85, 0, TAU);
 				ctx.fill();
+
+				ctx.imageSmoothingEnabled = false;
+				ctx.drawImage(
+					fbSprite,
+					Math.round(sx - size * 0.5),
+					Math.round(cy - size * 0.5),
+					Math.round(size),
+					Math.round(size),
+				);
 				ctx.restore();
 			},
 		});
@@ -1014,7 +1346,7 @@ export function renderLabyrinthFrame(input: RenderInput): void {
 	for (const sp of sprites) {
 		const clip = visibleClipRange(
 			zBuffer,
-			sliceW,
+			scaleX,
 			sp.left,
 			sp.right,
 			sp.perpDist,
@@ -1024,13 +1356,18 @@ export function renderLabyrinthFrame(input: RenderInput): void {
 		sp.draw(clip[0], clip[1]);
 	}
 
-	// 5. Energy shot tracer beams (gun muzzle -> exact 3D hit point)
+	// Compute weapon pose once so shot tracers launch straight out of the barrel muzzle!
+	const weaponPose = computeWeaponPose(input);
+
+	// =========================================================================
+	// 4. LAYERED ENERGY BOLT TRACERS (exact gun muzzle -> 3D hit point)
+	// =========================================================================
 	for (const tr of tracers) {
 		const dx = tr.x2 - playerX;
 		const dy = tr.y2 - playerY;
 		const angle = Math.atan2(dy, dx);
 		const rel = wrapAngle(angle - playerAngle);
-		if (Math.abs(rel) > FOV * 0.7) continue;
+		if (Math.abs(rel) > FOV * 0.72) continue;
 		const perpDist = Math.max(0.15, Math.hypot(dx, dy) * Math.cos(rel));
 		const endX = width * 0.5 + Math.tan(rel) * projPlane;
 		const unitH = projScale / perpDist;
@@ -1038,17 +1375,38 @@ export function renderLabyrinthFrame(input: RenderInput): void {
 
 		const a = clamp(tr.life / tr.maxLife, 0, 1);
 		ctx.save();
-		ctx.strokeStyle = `rgba(125, 211, 252, ${a * 0.85})`;
-		ctx.lineWidth = 2.4 * a;
 		ctx.lineCap = "round";
+		// Outer cyan energy aura
+		ctx.strokeStyle = `rgba(56, 189, 248, ${(a * 0.45).toFixed(3)})`;
+		ctx.lineWidth = 6 * a;
 		ctx.beginPath();
-		ctx.moveTo(width * 0.58, height * 0.76);
+		ctx.moveTo(weaponPose.muzzleX, weaponPose.muzzleY);
 		ctx.lineTo(endX, endY);
 		ctx.stroke();
+
+		// Hot white-cyan bolt core
+		ctx.strokeStyle = `rgba(224, 242, 254, ${(a * 0.95).toFixed(3)})`;
+		ctx.lineWidth = 2.2 * a;
+		ctx.beginPath();
+		ctx.moveTo(weaponPose.muzzleX, weaponPose.muzzleY);
+		ctx.lineTo(endX, endY);
+		ctx.stroke();
+
+		// Crisp impact burst flash at hit point
+		const burstR = clamp(12 * a, 2, 12);
+		ctx.fillStyle = `rgba(224, 242, 254, ${(a * 0.9).toFixed(3)})`;
+		ctx.fillRect(
+			Math.round(endX - burstR * 0.5),
+			Math.round(endY - burstR * 0.5),
+			Math.round(burstR),
+			Math.round(burstR),
+		);
 		ctx.restore();
 	}
 
-	// 6. Flying 3D sparks (wall ricochets & enemy hit bursts!)
+	// =========================================================================
+	// 5. CRISP PIXEL-SQUARE 3D RICOCHET & HIT SPARKS
+	// =========================================================================
 	for (const sp of sparks) {
 		const dx = sp.x - playerX;
 		const dy = sp.y - playerY;
@@ -1059,47 +1417,65 @@ export function renderLabyrinthFrame(input: RenderInput): void {
 		if (perpDist <= 0.14) continue;
 
 		const sx = width * 0.5 + Math.tan(rel) * projPlane;
-		const col = clamp(Math.floor(sx / sliceW), 0, zBuffer.length - 1);
+		const col = clamp(Math.floor(sx / scaleX), 0, zBuffer.length - 1);
 		if (perpDist > zBuffer[col] + 0.25) continue;
 
 		const unitH = projScale / perpDist;
 		const sy = horizon - unitH * 0.5 + unitH * sp.z;
-		const r = clamp((sp.size * unitH) / 130, 1.2, 6);
+		const sz = Math.max(2, Math.round(clamp((sp.size * unitH) / 72, 2, 9)));
 		const a = clamp(sp.life / sp.maxLife, 0, 1);
 
 		ctx.save();
 		ctx.globalAlpha = a;
+		ctx.fillStyle = "#08090f";
+		ctx.fillRect(Math.round(sx - sz * 0.5) - 1, Math.round(sy - sz * 0.5) - 1, sz + 2, sz + 2);
 		ctx.fillStyle = sp.color;
-		ctx.beginPath();
-		ctx.arc(sx, sy, r, 0, TAU);
-		ctx.fill();
+		ctx.fillRect(Math.round(sx - sz * 0.5), Math.round(sy - sz * 0.5), sz, sz);
 		ctx.restore();
 	}
 
-	// 7. First-person weapon & crosshair
-	drawWeaponAndCrosshair(input);
+	// =========================================================================
+	// 6. SUBTLE ATMOSPHERIC DUNGEON EDGE VIGNETTE
+	// =========================================================================
+	const vig = ctx.createRadialGradient(
+		width * 0.5,
+		height * 0.5,
+		Math.min(width, height) * 0.34,
+		width * 0.5,
+		height * 0.5,
+		Math.max(width, height) * 0.74,
+	);
+	vig.addColorStop(0, "rgba(6, 8, 14, 0)");
+	vig.addColorStop(1, "rgba(4, 6, 12, 0.44)");
+	ctx.fillStyle = vig;
+	ctx.fillRect(0, 0, width, height);
+
+	// =========================================================================
+	// 7. FIRST-PERSON PIXEL-ART WEAPON VIEWMODEL & CROSSHAIR
+	// =========================================================================
+	drawWeaponAndCrosshair(input, weaponPose);
 
 	// 8. Red damage vignette flash
 	if (hurtFlash > 0.01) {
-		const vig = ctx.createRadialGradient(
+		const hurtVig = ctx.createRadialGradient(
 			width * 0.5,
 			height * 0.5,
-			Math.min(width, height) * 0.25,
+			Math.min(width, height) * 0.24,
 			width * 0.5,
 			height * 0.5,
 			Math.max(width, height) * 0.7,
 		);
-		vig.addColorStop(0, "rgba(239, 68, 68, 0)");
-		vig.addColorStop(1, `rgba(220, 38, 38, ${(hurtFlash * 0.48).toFixed(3)})`);
-		ctx.fillStyle = vig;
+		hurtVig.addColorStop(0, "rgba(239, 68, 68, 0)");
+		hurtVig.addColorStop(
+			1,
+			`rgba(205, 32, 48, ${(hurtFlash * 0.5).toFixed(3)})`,
+		);
+		ctx.fillStyle = hurtVig;
 		ctx.fillRect(0, 0, width, height);
 	}
 
-	// 9. Tactical fog-of-war minimap
+	// 9. Tactical dungeon cartographer minimap
 	if (showMinimap) {
 		drawMinimap(input);
 	}
-
-	// Keep readGrid referenced for clean builds if needed
-	void readGrid;
 }

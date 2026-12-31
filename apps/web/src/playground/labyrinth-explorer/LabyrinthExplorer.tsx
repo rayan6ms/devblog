@@ -1146,6 +1146,22 @@ export default function LabyrinthExplorer() {
 				proj.y += proj.vy * dt;
 				proj.life -= dt;
 
+				// Emit crisp trailing eldritch ember sparks along projectile flight
+				if (Math.random() < 0.45 && s.sparks.length < 90) {
+					s.sparks.push({
+						x: proj.x + (Math.random() - 0.5) * 0.08,
+						y: proj.y + (Math.random() - 0.5) * 0.08,
+						z: 0.48 + (Math.random() - 0.5) * 0.06,
+						vx: (Math.random() - 0.5) * 0.45,
+						vy: (Math.random() - 0.5) * 0.45,
+						vz: -0.35 + (Math.random() - 0.5) * 0.5,
+						color: Math.random() < 0.4 ? "#fde047" : "#f0abfc",
+						life: 0.16,
+						maxLife: 0.16,
+						size: 1.9,
+					});
+				}
+
 				if (
 					proj.life <= 0 ||
 					readGrid(s.maze, Math.floor(proj.x), Math.floor(proj.y)) !== 0
