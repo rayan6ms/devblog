@@ -645,19 +645,31 @@ export default function NewtonCannon() {
 		};
 	}, []);
 
+	// Focus stage on mount so Space fires the cannon instead of triggering the modal close button
+	useEffect(() => {
+		stageRef.current?.focus({ preventScroll: true });
+	}, []);
+
 	// Keyboard shortcuts (including A/D & Left/Right thrusters)
 	useEffect(() => {
 		const onKeyDown = (event: KeyboardEvent) => {
 			const target = event.target;
-			if (
-				target instanceof HTMLElement &&
-				(target.isContentEditable ||
-					target.closest("input, textarea, select"))
-			) {
-				return;
+			if (target instanceof HTMLElement) {
+				if (
+					target.isContentEditable ||
+					target.closest("input, textarea, select")
+				) {
+					return;
+				}
+				if (
+					(event.code === "Space" || event.code === "Enter") &&
+					target.closest("button, a")
+				) {
+					return;
+				}
 			}
 			const key = event.key.toLowerCase();
-			if (event.code === "Space") {
+			if (event.code === "Space" && !event.repeat) {
 				event.preventDefault();
 				fireCannon();
 			} else if (key === "a" || event.key === "ArrowLeft") {
@@ -2158,13 +2170,20 @@ export default function NewtonCannon() {
 			? Math.max(0, Math.round(shownPred.closestMoonDist - MOON_RADIUS))
 			: null;
 
+	const focusRing =
+		"focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a99bff]";
+	const topBtnSurfaceBase = `h-11 cursor-pointer items-center justify-center gap-1.5 rounded-[10px] border border-zinc-800 bg-darkBg/80 px-2.5 text-xs font-medium leading-none text-wheat transition-colors hover:border-zinc-600 hover:bg-greyBg disabled:cursor-not-allowed disabled:opacity-40 @[820px]:h-9 ${focusRing}`;
+	const topBtnSurfaceActive = `h-11 cursor-pointer items-center justify-center gap-1.5 rounded-[10px] border border-purpleContrast/60 bg-purpleContrast/20 px-2.5 text-xs font-semibold leading-none text-wheat transition-colors hover:bg-purpleContrast/28 @[820px]:h-9 ${focusRing}`;
+	const topBtnBase = `inline-flex ${topBtnSurfaceBase}`;
+	const topBtnActive = `inline-flex ${topBtnSurfaceActive}`;
+
 	return (
-		<div className="@container relative flex h-full min-h-0 w-full select-none flex-col overflow-hidden bg-[#050811] text-slate-100">
-			{/* Top bar: Camera views + Simulation controls */}
-			<div className="shrink-0 border-b border-slate-800/80 bg-[#080e1c]/95 px-2.5 py-2 backdrop-blur @[760px]:px-4">
-				<div className="flex flex-wrap items-center justify-between gap-2">
+		<div className="@container relative flex h-full min-h-0 w-full select-none flex-col overflow-hidden bg-darkBg font-sans text-wheat">
+			{/* Top bar: Camera views + Simulation controls + Presets */}
+			<div className="shrink-0 border-b border-zinc-800 bg-lessDarkBg/95 px-3 py-2 @[760px]:px-5 @[760px]:py-2.5">
+				<div className="flex flex-col gap-2 @[820px]:flex-row @[820px]:items-center @[820px]:justify-between @[820px]:gap-3">
 					{/* Camera presets */}
-					<div className="inline-flex overflow-hidden rounded-lg border border-slate-700/70 bg-slate-900/80">
+					<div className="grid grid-cols-3 overflow-hidden rounded-[10px] border border-zinc-800 bg-darkBg/80 @[820px]:inline-flex">
 						{(
 							[
 								["earth", "Earth"],
@@ -2175,14 +2194,15 @@ export default function NewtonCannon() {
 							<button
 								key={id}
 								type="button"
+								aria-pressed={cameraMode === id}
 								onClick={(event) => {
 									event.currentTarget.blur();
 									snapCamera(id);
 								}}
-								className={`inline-flex h-8 items-center justify-center px-2.5 font-mono text-[11px] font-semibold leading-none transition pointer-coarse:h-9 @[760px]:px-3 ${
+								className={`inline-flex h-11 cursor-pointer items-center justify-center whitespace-nowrap px-2.5 text-xs leading-none transition-colors @[820px]:h-9 @[820px]:px-3 ${focusRing} ${
 									cameraMode === id
-										? "bg-sky-400/20 text-sky-200"
-										: "text-slate-400 hover:bg-slate-800 hover:text-slate-200"
+										? "bg-purpleContrast/25 font-semibold text-wheat"
+										: "font-medium text-zinc-400 hover:bg-greyBg hover:text-wheat"
 								}`}
 							>
 								{label}
@@ -2191,17 +2211,16 @@ export default function NewtonCannon() {
 					</div>
 
 					{/* Sim toggles + playback + Discoveries */}
-					<div className="flex items-center gap-1.5">
+					<div className="grid grid-cols-5 gap-1.5 @[820px]:flex @[820px]:items-center @[820px]:gap-1.5">
 						<button
 							type="button"
+							aria-pressed={moonMode !== "off"}
 							onClick={(event) => {
 								event.currentTarget.blur();
 								cycleMoonMode();
 							}}
-							className={`hidden h-8 items-center justify-center rounded-lg border px-2.5 font-mono text-[11px] font-medium leading-none transition @[860px]:inline-flex ${
-								moonMode === "off"
-									? "border-slate-700/60 bg-slate-900 text-slate-400"
-									: "border-violet-400/45 bg-violet-500/15 text-violet-200"
+							className={`hidden @[820px]:inline-flex ${
+								moonMode === "off" ? topBtnSurfaceBase : topBtnSurfaceActive
 							}`}
 						>
 							Moon:{" "}
@@ -2213,28 +2232,26 @@ export default function NewtonCannon() {
 						</button>
 						<button
 							type="button"
+							aria-pressed={atmosphere}
 							onClick={(event) => {
 								event.currentTarget.blur();
 								setAtmosphere((v) => !v);
 							}}
-							className={`hidden h-8 items-center justify-center rounded-lg border px-2.5 font-mono text-[11px] font-medium leading-none transition @[860px]:inline-flex ${
-								atmosphere
-									? "border-sky-400/50 bg-sky-500/20 text-sky-200"
-									: "border-slate-700/60 bg-slate-900 text-slate-400"
+							className={`hidden @[820px]:inline-flex ${
+								atmosphere ? topBtnSurfaceActive : topBtnSurfaceBase
 							}`}
 						>
 							Atmo {atmosphere ? "On" : "Off"}
 						</button>
 						<button
 							type="button"
+							aria-pressed={showGravity}
 							onClick={(event) => {
 								event.currentTarget.blur();
 								setShowGravity((v) => !v);
 							}}
-							className={`hidden h-8 items-center justify-center rounded-lg border px-2.5 font-mono text-[11px] font-medium leading-none transition @[960px]:inline-flex ${
-								showGravity
-									? "border-cyan-400/45 bg-cyan-500/15 text-cyan-200"
-									: "border-slate-700/60 bg-slate-900 text-slate-400"
+							className={`hidden @[960px]:inline-flex ${
+								showGravity ? topBtnSurfaceActive : topBtnSurfaceBase
 							}`}
 						>
 							Wells
@@ -2245,18 +2262,24 @@ export default function NewtonCannon() {
 							type="button"
 							aria-expanded={discoveriesOpen}
 							aria-label="Orbital discoveries"
+							title="Orbital discoveries"
 							onClick={(event) => {
 								event.currentTarget.blur();
 								setSimMenuOpen(false);
 								setDiscoveriesOpen((v) => !v);
 							}}
-							className={`inline-flex h-8 items-center justify-center gap-1 rounded-lg border px-2 font-mono text-[11px] font-semibold leading-none tabular-nums transition pointer-coarse:h-9 ${
-								discoveriesOpen || unlockedIds.length > 0
-									? "border-amber-400/50 bg-amber-500/15 text-amber-200"
-									: "border-slate-700/70 bg-slate-900 text-slate-300 hover:bg-slate-800"
-							}`}
+							className={
+								discoveriesOpen
+									? `${topBtnActive} font-mono tabular-nums`
+									: `${topBtnBase} font-mono tabular-nums`
+							}
 						>
-							<FaStar className="h-3 w-3 text-amber-300" aria-hidden="true" />
+							<FaStar
+								className={`h-3 w-3 shrink-0 ${
+									unlockedIds.length > 0 ? "text-amber-300" : "text-zinc-400"
+								}`}
+								aria-hidden="true"
+							/>
 							<span>
 								{unlockedIds.length}/{DISCOVERIES.length}
 							</span>
@@ -2268,26 +2291,35 @@ export default function NewtonCannon() {
 								event.currentTarget.blur();
 								cycleTimeScale();
 							}}
-							aria-label="Cycle time warp"
-							className="inline-flex h-8 items-center justify-center rounded-lg border border-slate-700/70 bg-slate-900 px-2.5 font-mono text-[11px] font-semibold leading-none tabular-nums text-amber-200 hover:bg-slate-800 pointer-coarse:h-9"
+							aria-label={`Time warp: ${timeScale}x`}
+							title="Cycle time warp"
+							className={`${topBtnBase} font-mono tabular-nums`}
 						>
 							{timeScale}×
 						</button>
+
 						<button
 							type="button"
+							aria-pressed={paused}
 							onClick={(event) => {
 								event.currentTarget.blur();
 								setPaused((v) => !v);
 							}}
 							aria-label={paused ? "Resume simulation" : "Pause simulation"}
-							className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-700/70 bg-slate-900 text-slate-200 hover:bg-slate-800 pointer-coarse:h-9 pointer-coarse:w-9"
+							title={paused ? "Resume (P)" : "Pause (P)"}
+							className={
+								paused
+									? `inline-flex h-11 cursor-pointer items-center justify-center rounded-[10px] border border-purpleContrast bg-purpleContrast text-white transition-colors hover:bg-purpleContrast/90 @[820px]:h-9 @[820px]:w-9 ${focusRing}`
+									: `${topBtnBase} @[820px]:w-9 @[820px]:px-0`
+							}
 						>
 							{paused ? (
-								<FaPlay className="h-3 w-3" />
+								<FaPlay className="h-3 w-3" aria-hidden="true" />
 							) : (
-								<FaPause className="h-3 w-3" />
+								<FaPause className="h-3 w-3" aria-hidden="true" />
 							)}
 						</button>
+
 						<button
 							type="button"
 							onClick={(event) => {
@@ -2296,62 +2328,69 @@ export default function NewtonCannon() {
 							}}
 							disabled={probeCount === 0}
 							aria-label="Clear probes"
-							title="Clear active probes"
-							className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-700/70 bg-slate-900 text-slate-200 hover:bg-slate-800 disabled:opacity-40 pointer-coarse:h-9 pointer-coarse:w-9"
+							title="Clear active probes (C)"
+							className={`${topBtnBase} @[820px]:w-9 @[820px]:px-0`}
 						>
-							<FaEraser className="h-3.5 w-3.5" />
+							<FaEraser className="h-3.5 w-3.5" aria-hidden="true" />
 						</button>
+
 						<button
 							type="button"
+							aria-pressed={soundOn}
 							onClick={(event) => {
 								event.currentTarget.blur();
 								setSoundOn((v) => !v);
 							}}
 							aria-label={soundOn ? "Mute sound" : "Enable sound"}
-							className="hidden h-8 w-8 items-center justify-center rounded-lg border border-slate-700/70 bg-slate-900 text-slate-200 hover:bg-slate-800 @[560px]:inline-flex"
+							title={soundOn ? "Mute sound" : "Enable sound"}
+							className={`hidden @[820px]:inline-flex @[820px]:w-9 @[820px]:px-0 ${topBtnSurfaceBase}`}
 						>
 							{soundOn ? (
-								<FaVolumeHigh className="h-3.5 w-3.5" />
+								<FaVolumeHigh className="h-3.5 w-3.5" aria-hidden="true" />
 							) : (
-								<FaVolumeXmark className="h-3.5 w-3.5 text-slate-500" />
+								<FaVolumeXmark
+									className="h-3.5 w-3.5 text-zinc-500"
+									aria-hidden="true"
+								/>
 							)}
 						</button>
+
 						<button
 							type="button"
 							aria-expanded={simMenuOpen}
 							aria-label="Simulation options"
+							title="Simulation options"
 							onClick={(event) => {
 								event.currentTarget.blur();
 								setDiscoveriesOpen(false);
 								setSimMenuOpen((v) => !v);
 							}}
-							className={`inline-flex h-8 w-8 items-center justify-center rounded-lg border text-xs pointer-coarse:h-9 pointer-coarse:w-9 @[860px]:hidden ${
-								simMenuOpen
-									? "border-purpleContrast/70 bg-purpleContrast/25 text-wheat"
-									: "border-slate-700/70 bg-slate-900 text-slate-200"
+							className={`inline-flex @[820px]:hidden ${
+								simMenuOpen ? topBtnSurfaceActive : topBtnSurfaceBase
 							}`}
 						>
-							<FaSliders className="h-3.5 w-3.5" />
+							<FaSliders className="h-3.5 w-3.5" aria-hidden="true" />
 						</button>
 					</div>
 				</div>
 
 				{/* Curated trajectory presets strip */}
-				<div className="mt-2 flex items-center gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none]">
+				<div className="mt-2 flex items-center gap-1.5 overflow-x-auto pr-4 [mask-image:linear-gradient(to_right,black_90%,transparent)] [scrollbar-width:none] @[820px]:pr-0 @[820px]:[mask-image:none]">
 					{PRESETS.map((preset) => {
 						const active = activePreset === preset.id;
 						return (
 							<button
 								key={preset.id}
 								type="button"
+								aria-pressed={active}
 								onClick={(event) => {
 									event.currentTarget.blur();
 									applyPreset(preset);
 								}}
-								className={`inline-flex h-7 shrink-0 items-center justify-center rounded-full border px-2.5 font-mono text-[11px] font-medium leading-none transition pointer-coarse:h-8 ${
+								className={`inline-flex h-11 shrink-0 cursor-pointer items-center justify-center rounded-[10px] border px-3 text-xs leading-none transition-colors @[820px]:h-8 @[820px]:px-2.5 ${focusRing} ${
 									active
-										? "border-amber-300/70 bg-amber-400/20 text-amber-100"
-										: "border-slate-700/70 bg-slate-900/70 text-slate-300 hover:border-slate-600 hover:text-white"
+										? "border-purpleContrast/60 bg-purpleContrast/20 font-semibold text-wheat"
+										: "border-zinc-800 bg-darkBg/80 font-medium text-zinc-300 hover:border-zinc-600 hover:bg-greyBg hover:text-wheat"
 								}`}
 							>
 								{preset.label}
@@ -2361,110 +2400,12 @@ export default function NewtonCannon() {
 				</div>
 			</div>
 
-			{/* Mobile Sim Options overlay */}
-			{simMenuOpen ? (
-				<div className="absolute inset-x-2.5 top-[92px] z-30 flex flex-wrap items-center gap-2 rounded-xl border border-slate-700/80 bg-[#080f1f]/95 p-3 shadow-2xl backdrop-blur-md @[860px]:hidden">
-					<button
-						type="button"
-						onClick={cycleMoonMode}
-						className={`inline-flex h-9 items-center justify-center rounded-lg border px-3 font-mono text-xs font-medium leading-none ${
-							moonMode === "off"
-								? "border-slate-700 bg-slate-900 text-slate-400"
-								: "border-violet-400/50 bg-violet-500/20 text-violet-200"
-						}`}
-					>
-						Moon:{" "}
-						{moonMode === "orbit"
-							? "Orbit"
-							: moonMode === "static"
-								? "Static"
-								: "Off"}
-					</button>
-					<button
-						type="button"
-						onClick={() => setAtmosphere((v) => !v)}
-						className={`inline-flex h-9 items-center justify-center rounded-lg border px-3 font-mono text-xs font-medium leading-none ${
-							atmosphere
-								? "border-sky-400/50 bg-sky-500/20 text-sky-200"
-								: "border-slate-700 bg-slate-900 text-slate-400"
-						}`}
-					>
-						Atmo {atmosphere ? "On" : "Off"}
-					</button>
-					<button
-						type="button"
-						onClick={() => setShowGravity((v) => !v)}
-						className={`inline-flex h-9 items-center justify-center rounded-lg border px-3 font-mono text-xs font-medium leading-none ${
-							showGravity
-								? "border-cyan-400/50 bg-cyan-500/20 text-cyan-200"
-								: "border-slate-700 bg-slate-900 text-slate-400"
-						}`}
-					>
-						Wells {showGravity ? "On" : "Off"}
-					</button>
-					<button
-						type="button"
-						onClick={() => setSoundOn((v) => !v)}
-						className="inline-flex h-9 items-center justify-center rounded-lg border border-slate-700 bg-slate-900 px-3 font-mono text-xs font-medium leading-none text-slate-200"
-					>
-						Sound {soundOn ? "On" : "Off"}
-					</button>
-					<p className="w-full text-[11px] leading-relaxed text-slate-400">
-						Drag the aim reticle to aim, drag the Moon to line up transfers, or
-						use Brake/Boost in flight to capture into Moon orbit.
-					</p>
-				</div>
-			) : null}
-
-			{/* Discoveries popover */}
-			{discoveriesOpen ? (
-				<div className="absolute right-2.5 top-[92px] z-30 w-[min(19rem,calc(100%-1.25rem))] rounded-xl border border-slate-700/80 bg-[#080f1f]/95 p-3 shadow-2xl backdrop-blur-md">
-					<div className="mb-2 flex items-center justify-between">
-						<span className="font-mono text-[11px] font-bold uppercase tracking-wider text-amber-200">
-							Orbital Discoveries
-						</span>
-						<span className="font-mono text-[11px] tabular-nums text-slate-400">
-							{unlockedIds.length}/{DISCOVERIES.length}
-						</span>
-					</div>
-					<ul className="space-y-1.5">
-						{DISCOVERIES.map((item) => {
-							const done = unlockedIds.includes(item.id);
-							return (
-								<li
-									key={item.id}
-									className={`flex items-start gap-2 rounded-lg border px-2.5 py-1.5 ${
-										done
-											? "border-emerald-500/40 bg-emerald-500/10 text-emerald-100"
-											: "border-slate-800 bg-slate-900/60 text-slate-300"
-									}`}
-								>
-									<span
-										className={`mt-0.5 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full ${
-											done
-												? "bg-emerald-400 text-slate-950"
-												: "border border-slate-600 text-transparent"
-										}`}
-									>
-										<FaCheck className="h-2.5 w-2.5" />
-									</span>
-									<div className="min-w-0">
-										<div className="font-mono text-[11px] font-semibold leading-tight">
-											{item.label}
-										</div>
-										<div className="mt-0.5 text-[10px] leading-snug text-slate-400">
-											{item.hint}
-										</div>
-									</div>
-								</li>
-							);
-						})}
-					</ul>
-				</div>
-			) : null}
-
 			{/* Main interactive space canvas */}
-			<div ref={stageRef} className="relative min-h-0 flex-1 overflow-hidden">
+			<div
+				ref={stageRef}
+				tabIndex={-1}
+				className="relative min-h-0 flex-1 overflow-hidden bg-[#050811] outline-none"
+			>
 				<canvas
 					ref={canvasRef}
 					onPointerDown={handlePointerDown}
@@ -2475,19 +2416,115 @@ export default function NewtonCannon() {
 					className="block h-full w-full cursor-grab touch-none active:cursor-grabbing"
 				/>
 
+				{/* Mobile Sim Options popover (anchored cleanly inside stage) */}
+				{simMenuOpen ? (
+					<div className="absolute inset-x-3 top-3 z-30 flex flex-col gap-2.5 rounded-2xl border border-zinc-800 bg-lessDarkBg/96 p-3.5 shadow-2xl shadow-black/60 backdrop-blur-md @[820px]:hidden">
+						<div className="grid grid-cols-2 gap-2">
+							<button
+								type="button"
+								aria-pressed={moonMode !== "off"}
+								onClick={cycleMoonMode}
+								className={moonMode === "off" ? topBtnBase : topBtnActive}
+							>
+								Moon:{" "}
+								{moonMode === "orbit"
+									? "Orbit"
+									: moonMode === "static"
+										? "Static"
+										: "Off"}
+							</button>
+							<button
+								type="button"
+								aria-pressed={atmosphere}
+								onClick={() => setAtmosphere((v) => !v)}
+								className={atmosphere ? topBtnActive : topBtnBase}
+							>
+								Atmo {atmosphere ? "On" : "Off"}
+							</button>
+							<button
+								type="button"
+								aria-pressed={showGravity}
+								onClick={() => setShowGravity((v) => !v)}
+								className={showGravity ? topBtnActive : topBtnBase}
+							>
+								Wells {showGravity ? "On" : "Off"}
+							</button>
+							<button
+								type="button"
+								aria-pressed={soundOn}
+								onClick={() => setSoundOn((v) => !v)}
+								className={soundOn ? topBtnActive : topBtnBase}
+							>
+								Sound {soundOn ? "On" : "Off"}
+							</button>
+						</div>
+						<p className="text-xs leading-relaxed text-zinc-400">
+							Drag the reticle to aim, drag the Moon to align transfers, or hold
+							Brake/Boost in flight to capture into lunar orbit.
+						</p>
+					</div>
+				) : null}
+
+				{/* Discoveries popover (anchored cleanly inside stage) */}
+				{discoveriesOpen ? (
+					<div className="absolute right-3 top-3 z-30 w-[min(19.5rem,calc(100%-1.5rem))] rounded-2xl border border-zinc-800 bg-lessDarkBg/96 p-3.5 shadow-2xl shadow-black/60 backdrop-blur-md">
+						<div className="mb-2.5 flex items-center justify-between">
+							<span className="text-xs font-semibold text-wheat">
+								Orbital Discoveries
+							</span>
+							<span className="font-mono text-xs tabular-nums text-zinc-400">
+								{unlockedIds.length}/{DISCOVERIES.length}
+							</span>
+						</div>
+						<ul className="space-y-1.5">
+							{DISCOVERIES.map((item) => {
+								const done = unlockedIds.includes(item.id);
+								return (
+									<li
+										key={item.id}
+										className={`flex items-start gap-2.5 rounded-xl border px-2.5 py-2 ${
+											done
+												? "border-emerald-500/35 bg-emerald-500/10 text-emerald-100"
+												: "border-zinc-800 bg-darkBg/70 text-zinc-300"
+										}`}
+									>
+										<span
+											className={`mt-0.5 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full ${
+												done
+													? "bg-emerald-400 text-zinc-950"
+													: "border border-zinc-600 text-transparent"
+											}`}
+										>
+											<FaCheck className="h-2.5 w-2.5" aria-hidden="true" />
+										</span>
+										<div className="min-w-0">
+											<div className="text-xs font-semibold leading-tight text-wheat">
+												{item.label}
+											</div>
+											<div className="mt-0.5 text-[11px] leading-snug text-zinc-400">
+												{item.hint}
+											</div>
+										</div>
+									</li>
+								);
+							})}
+						</ul>
+					</div>
+				) : null}
+
 				{/* Live orbital telemetry pill */}
-				<div className="pointer-events-none absolute left-2.5 top-2.5 flex flex-wrap items-center gap-1.5">
+				<div className="pointer-events-none absolute left-3 top-3 flex flex-wrap items-center gap-1.5">
 					<span
-						className={`inline-flex h-6 items-center justify-center rounded-full border px-2.5 font-mono text-[11px] font-semibold leading-none backdrop-blur-sm ${badge.tone}`}
+						className={`inline-flex h-7 items-center justify-center rounded-lg border px-2.5 text-xs font-medium leading-none backdrop-blur-sm ${badge.tone}`}
 					>
 						{activePredKind ? `Probe: ${badge.label}` : badge.label}
 					</span>
-					<span className="hidden h-6 items-center justify-center rounded-full border border-slate-700/60 bg-slate-950/70 px-2.5 font-mono text-[11px] leading-none tabular-nums text-slate-300 backdrop-blur-sm @[520px]:inline-flex">
-						Ap {shownPred.apoapsisAlt} • Pe {shownPred.periapsisAlt}
+					<span className="hidden h-7 items-center justify-center rounded-lg border border-zinc-800/90 bg-lessDarkBg/85 px-2.5 font-mono text-[11px] leading-none tabular-nums text-zinc-300 backdrop-blur-sm @[520px]:inline-flex">
+						Ap {shownPred.apoapsisAlt} · Pe {shownPred.periapsisAlt}
 					</span>
 					{moonDistAlt !== null &&
 					shownPred.closestMoonDist < MOON_SOI_RADIUS * 1.45 ? (
-						<span className="inline-flex h-6 items-center justify-center rounded-full border border-violet-400/40 bg-violet-950/75 px-2.5 font-mono text-[11px] leading-none tabular-nums text-violet-200 backdrop-blur-sm">
+						<span className="inline-flex h-7 items-center justify-center rounded-lg border border-purpleContrast/50 bg-lessDarkBg/85 px-2.5 font-mono text-[11px] leading-none tabular-nums text-[#c8c0ff] backdrop-blur-sm">
 							Moon CA {moonDistAlt}
 						</span>
 					) : null}
@@ -2495,13 +2532,13 @@ export default function NewtonCannon() {
 
 				{/* Mid-flight orbital thrusters (holdable Brake / Boost for active probe) */}
 				{probeCount > 0 ? (
-					<div className="absolute bottom-2.5 left-2.5 flex flex-col items-start gap-1.5">
+					<div className="absolute bottom-3 left-3 flex flex-col items-start gap-1.5">
 						{activeInMoonSoi ? (
-							<span className="pointer-events-none inline-flex h-5 items-center justify-center rounded-full border border-violet-400/50 bg-violet-950/85 px-2 font-mono text-[10px] font-semibold leading-none text-violet-200 backdrop-blur">
+							<span className="pointer-events-none inline-flex h-6 items-center justify-center rounded-lg border border-purpleContrast/50 bg-lessDarkBg/90 px-2.5 text-[11px] font-medium leading-none text-[#c8c0ff] backdrop-blur">
 								Moon SOI · Hold Brake to orbit
 							</span>
 						) : null}
-						<div className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700/80 bg-slate-950/82 p-1 shadow-lg backdrop-blur">
+						<div className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-800 bg-lessDarkBg/90 p-1 shadow-xl backdrop-blur">
 							<button
 								type="button"
 								onPointerDown={(event) => {
@@ -2513,13 +2550,13 @@ export default function NewtonCannon() {
 									if (thrustRef.current === -1) setThrustDir(0);
 								}}
 								onPointerCancel={() => setThrustDir(0)}
-								className={`inline-flex h-8 items-center justify-center gap-1.5 rounded-lg border px-2.5 font-mono text-[11px] font-semibold leading-none transition pointer-coarse:h-9 ${
+								className={`inline-flex h-11 cursor-pointer items-center justify-center gap-1.5 rounded-[10px] border px-3 text-xs font-medium leading-none transition-colors @[760px]:h-9 ${focusRing} ${
 									thrustUi === -1
-										? "border-orange-400 bg-orange-500/30 text-orange-100"
-										: "border-slate-700/70 bg-slate-900/90 text-slate-200 hover:bg-slate-800"
+										? "border-amber-400/70 bg-amber-500/20 text-amber-100"
+										: "border-zinc-800 bg-darkBg/80 text-wheat hover:border-zinc-600 hover:bg-greyBg"
 								}`}
 							>
-								<FaBackward className="h-3 w-3 text-orange-300" aria-hidden="true" />
+								<FaBackward className="h-3 w-3 text-amber-300" aria-hidden="true" />
 								<span>Brake</span>
 							</button>
 							<button
@@ -2533,14 +2570,14 @@ export default function NewtonCannon() {
 									if (thrustRef.current === 1) setThrustDir(0);
 								}}
 								onPointerCancel={() => setThrustDir(0)}
-								className={`inline-flex h-8 items-center justify-center gap-1.5 rounded-lg border px-2.5 font-mono text-[11px] font-semibold leading-none transition pointer-coarse:h-9 ${
+								className={`inline-flex h-11 cursor-pointer items-center justify-center gap-1.5 rounded-[10px] border px-3 text-xs font-medium leading-none transition-colors @[760px]:h-9 ${focusRing} ${
 									thrustUi === 1
-										? "border-sky-400 bg-sky-500/30 text-sky-100"
-										: "border-slate-700/70 bg-slate-900/90 text-slate-200 hover:bg-slate-800"
+										? "border-purpleContrast bg-purpleContrast text-white"
+										: "border-zinc-800 bg-darkBg/80 text-wheat hover:border-zinc-600 hover:bg-greyBg"
 								}`}
 							>
 								<span>Boost</span>
-								<FaForward className="h-3 w-3 text-sky-300" aria-hidden="true" />
+								<FaForward className="h-3 w-3 text-[#c8c0ff]" aria-hidden="true" />
 							</button>
 						</div>
 					</div>
@@ -2548,41 +2585,49 @@ export default function NewtonCannon() {
 
 				{/* Toast notification */}
 				{toast ? (
-					<div className="pointer-events-none absolute inset-x-14 top-10 flex justify-center @[560px]:top-2.5">
-						<div className="max-w-full rounded-xl border border-slate-700/80 bg-slate-950/90 px-3 py-1.5 text-center font-mono text-[11px] leading-4 text-slate-100 shadow-lg backdrop-blur">
+					<div className="pointer-events-none absolute inset-x-14 top-12 flex justify-center @[560px]:top-3">
+						<div className="max-w-full rounded-xl border border-zinc-800 bg-lessDarkBg/95 px-3.5 py-2 text-center text-xs leading-4 text-wheat shadow-xl backdrop-blur">
 							{toast}
 						</div>
 					</div>
 				) : null}
 
 				{/* 1-thumb zoom controls */}
-				<div className="absolute right-2.5 bottom-2.5 flex flex-col gap-1.5">
+				<div className="absolute right-3 bottom-3 flex flex-col gap-1.5">
 					<button
 						type="button"
 						aria-label="Zoom in"
-						onClick={() => zoomBy(1.3)}
-						className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-slate-700/80 bg-slate-950/80 text-slate-200 backdrop-blur hover:bg-slate-800 pointer-coarse:h-10 pointer-coarse:w-10"
+						title="Zoom in (+)"
+						onClick={(event) => {
+							if (event.detail > 0) event.currentTarget.blur();
+							zoomBy(1.3);
+						}}
+						className={`inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-[10px] border border-zinc-800 bg-lessDarkBg/90 text-wheat backdrop-blur transition-colors hover:border-zinc-600 hover:bg-greyBg @[760px]:h-9 @[760px]:w-9 ${focusRing}`}
 					>
-						<FaMagnifyingGlassPlus className="h-3.5 w-3.5" />
+						<FaMagnifyingGlassPlus className="h-3.5 w-3.5" aria-hidden="true" />
 					</button>
 					<button
 						type="button"
 						aria-label="Zoom out"
-						onClick={() => zoomBy(1 / 1.3)}
-						className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-slate-700/80 bg-slate-950/80 text-slate-200 backdrop-blur hover:bg-slate-800 pointer-coarse:h-10 pointer-coarse:w-10"
+						title="Zoom out (-)"
+						onClick={(event) => {
+							if (event.detail > 0) event.currentTarget.blur();
+							zoomBy(1 / 1.3);
+						}}
+						className={`inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-[10px] border border-zinc-800 bg-lessDarkBg/90 text-wheat backdrop-blur transition-colors hover:border-zinc-600 hover:bg-greyBg @[760px]:h-9 @[760px]:w-9 ${focusRing}`}
 					>
-						<FaMagnifyingGlassMinus className="h-3.5 w-3.5" />
+						<FaMagnifyingGlassMinus className="h-3.5 w-3.5" aria-hidden="true" />
 					</button>
 				</div>
 			</div>
 
 			{/* Bottom launch dock */}
-			<div className="shrink-0 border-t border-slate-800/80 bg-[#080e1c]/95 px-3 pt-2 pb-[max(0.625rem,env(safe-area-inset-bottom))] backdrop-blur @[760px]:px-4 @[760px]:py-2.5">
-				<div className="mx-auto flex max-w-4xl flex-col gap-2 @[640px]:flex-row @[640px]:items-center @[640px]:gap-4">
-					<div className="grid flex-1 grid-cols-1 gap-2 @[440px]:grid-cols-2 @[640px]:gap-4">
+			<div className="shrink-0 border-t border-zinc-800 bg-lessDarkBg/95 px-3 pt-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] @[760px]:px-5 @[760px]:py-2.5">
+				<div className="flex flex-col gap-2.5 @[680px]:flex-row @[680px]:items-center @[680px]:gap-5">
+					<div className="grid flex-1 grid-cols-1 gap-2 @[480px]:grid-cols-2 @[680px]:gap-6">
 						{/* Power control with 0.5% fine nudge */}
 						<div className="flex items-center gap-2">
-							<span className="w-11 shrink-0 font-mono text-[11px] leading-none uppercase tracking-wider text-slate-400">
+							<span className="w-11 shrink-0 text-xs text-zinc-400">
 								Power
 							</span>
 							<button
@@ -2598,7 +2643,7 @@ export default function NewtonCannon() {
 										),
 									);
 								}}
-								className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-700/70 bg-slate-900 text-slate-200 hover:bg-slate-800 pointer-coarse:h-9 pointer-coarse:w-9"
+								className={`inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-[10px] border border-zinc-800 bg-darkBg/80 text-wheat transition-colors hover:border-zinc-600 hover:bg-greyBg @[680px]:h-9 @[680px]:w-9 ${focusRing}`}
 							>
 								<FaMinus className="h-3 w-3" aria-hidden="true" />
 							</button>
@@ -2613,7 +2658,7 @@ export default function NewtonCannon() {
 									setActivePreset(null);
 									setSpeedPct(Number(event.target.value));
 								}}
-								className="h-2 min-w-0 flex-1 cursor-pointer accent-amber-400"
+								className="h-2 min-w-0 flex-1 cursor-pointer accent-[#7c66ff]"
 							/>
 							<button
 								type="button"
@@ -2628,18 +2673,18 @@ export default function NewtonCannon() {
 										),
 									);
 								}}
-								className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-700/70 bg-slate-900 text-slate-200 hover:bg-slate-800 pointer-coarse:h-9 pointer-coarse:w-9"
+								className={`inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-[10px] border border-zinc-800 bg-darkBg/80 text-wheat transition-colors hover:border-zinc-600 hover:bg-greyBg @[680px]:h-9 @[680px]:w-9 ${focusRing}`}
 							>
 								<FaPlus className="h-3 w-3" aria-hidden="true" />
 							</button>
-							<span className="w-13 shrink-0 text-right font-mono text-xs font-semibold leading-none tabular-nums text-amber-200">
+							<span className="w-13 shrink-0 text-right font-mono text-xs font-semibold leading-none tabular-nums text-wheat">
 								{speedPct.toFixed(1)}%
 							</span>
 						</div>
 
 						{/* Angle control */}
 						<div className="flex items-center gap-2">
-							<span className="w-11 shrink-0 font-mono text-[11px] leading-none uppercase tracking-wider text-slate-400">
+							<span className="w-11 shrink-0 text-xs text-zinc-400">
 								Angle
 							</span>
 							<input
@@ -2653,7 +2698,7 @@ export default function NewtonCannon() {
 									setActivePreset(null);
 									setAimDeg(Number(event.target.value));
 								}}
-								className="h-2 min-w-0 flex-1 cursor-pointer accent-sky-400"
+								className="h-2 min-w-0 flex-1 cursor-pointer accent-[#7c66ff]"
 							/>
 							<button
 								type="button"
@@ -2662,26 +2707,26 @@ export default function NewtonCannon() {
 									setActivePreset(null);
 									setAimDeg(0);
 								}}
-								className="inline-flex h-7 w-12 shrink-0 items-center justify-center rounded-md border border-slate-700/60 bg-slate-900/80 font-mono text-xs font-semibold leading-none tabular-nums text-sky-200 hover:bg-slate-800 pointer-coarse:h-8"
+								className={`inline-flex h-11 min-w-12 shrink-0 cursor-pointer items-center justify-center rounded-[10px] border border-zinc-800 bg-darkBg/80 px-2.5 font-mono text-xs font-semibold leading-none tabular-nums text-wheat transition-colors hover:border-zinc-600 hover:bg-greyBg @[680px]:h-9 ${focusRing}`}
 							>
 								{aimDeg > 0 ? `+${aimDeg}°` : `${aimDeg}°`}
 							</button>
 						</div>
 					</div>
 
-					{/* Primary FIRE button */}
+					{/* Primary Fire button */}
 					<button
 						type="button"
 						onClick={(event) => {
 							event.currentTarget.blur();
 							fireCannon();
 						}}
-						className="inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-amber-400 px-5 font-mono text-xs font-bold leading-none uppercase tracking-[0.18em] text-slate-950 shadow-lg shadow-amber-500/20 transition hover:bg-amber-300 active:scale-[0.98] @[640px]:min-w-[126px]"
+						className={`inline-flex h-11 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-[10px] bg-purpleContrast px-5 text-sm font-semibold leading-none text-white transition-colors hover:bg-purpleContrast/90 active:scale-[0.98] @[680px]:h-10 @[680px]:min-w-[120px] ${focusRing}`}
 					>
 						<FaFire className="h-3.5 w-3.5" aria-hidden="true" />
 						<span>Fire</span>
 						{probeCount > 0 ? (
-							<span className="inline-flex h-4.5 min-w-4.5 items-center justify-center rounded-md bg-slate-950/20 px-1 text-[10px] leading-none tabular-nums">
+							<span className="inline-flex h-5 min-w-5 items-center justify-center rounded-md bg-white/20 px-1 font-mono text-[11px] leading-none tabular-nums">
 								{probeCount}
 							</span>
 						) : null}
