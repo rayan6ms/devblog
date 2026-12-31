@@ -1,4 +1,15 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import {
+	FaCloud,
+	FaCloudSun,
+	FaMoon,
+	FaPause,
+	FaPlay,
+	FaRotateRight,
+	FaSmog,
+	FaSnowflake,
+	FaSun,
+} from "react-icons/fa6";
 import {
 	createMountainWorld,
 	type MountainWorld,
@@ -32,12 +43,25 @@ const WEATHER_LABELS: Record<WeatherMode, string> = {
 	snow: "Snow",
 };
 
-const PHASE_DOT_COLORS: Record<Exclude<TimeMood, "cycle">, string> = {
-	sunset: "bg-amber-400 shadow-[0_0_8px_rgba(251,191,36,0.8)]",
-	night: "bg-emerald-300 shadow-[0_0_8px_rgba(110,231,183,0.8)]",
-	dawn: "bg-rose-300 shadow-[0_0_8px_rgba(253,164,175,0.8)]",
-	day: "bg-sky-300 shadow-[0_0_8px_rgba(125,211,252,0.8)]",
-};
+function MoodIcon({ phase }: { phase: Exclude<TimeMood, "cycle"> }) {
+	if (phase === "night") {
+		return <FaMoon className="h-3.5 w-3.5 shrink-0 text-[#c8c0ff]" aria-hidden="true" />;
+	}
+	if (phase === "day") {
+		return <FaSun className="h-3.5 w-3.5 shrink-0 text-amber-200" aria-hidden="true" />;
+	}
+	return <FaCloudSun className="h-3.5 w-3.5 shrink-0 text-amber-300" aria-hidden="true" />;
+}
+
+function WeatherIcon({ weather }: { weather: WeatherMode }) {
+	if (weather === "snow") {
+		return <FaSnowflake className="h-3.5 w-3.5 shrink-0 text-sky-200" aria-hidden="true" />;
+	}
+	if (weather === "mist") {
+		return <FaSmog className="h-3.5 w-3.5 shrink-0 text-zinc-300" aria-hidden="true" />;
+	}
+	return <FaCloud className="h-3.5 w-3.5 shrink-0 text-zinc-400" aria-hidden="true" />;
+}
 
 export default function MovinMountains() {
 	const containerRef = useRef<HTMLDivElement>(null);
@@ -241,20 +265,60 @@ export default function MovinMountains() {
 		);
 	};
 
-	const handleNewRange = () => {
+	const handleNewRange = useCallback(() => {
 		const world = worldRef.current;
 		if (!world) return;
 		const nextSeed = Math.floor(Math.random() * 900000) + 100000;
 		reseedMountainWorld(world, nextSeed);
-	};
+	}, []);
 
-	const btnClass =
-		"inline-flex h-8 cursor-pointer items-center justify-center gap-1.5 rounded-full px-2.5 text-[11px] font-medium leading-none text-white/90 transition-colors hover:bg-white/14 active:scale-[0.97] @[440px]:px-3 @[440px]:text-xs";
+	// Focus container on mount so Space toggles pause instead of activating modal close button
+	useEffect(() => {
+		containerRef.current?.focus({ preventScroll: true });
+	}, []);
+
+	// Keyboard shortcuts: Space pause/resume, R new range
+	useEffect(() => {
+		const onKeyDown = (event: KeyboardEvent) => {
+			const target = event.target;
+			if (target instanceof HTMLElement) {
+				if (
+					target.isContentEditable ||
+					target.closest("input, textarea, select")
+				) {
+					return;
+				}
+				if (
+					(event.code === "Space" || event.code === "Enter") &&
+					target.closest("button, a")
+				) {
+					return;
+				}
+			}
+
+			if (event.code === "Space" && !event.repeat) {
+				event.preventDefault();
+				setPaused((p) => !p);
+			} else if (event.code === "KeyR" && !event.repeat) {
+				event.preventDefault();
+				handleNewRange();
+			}
+		};
+
+		window.addEventListener("keydown", onKeyDown);
+		return () => window.removeEventListener("keydown", onKeyDown);
+	}, [handleNewRange]);
+
+	const focusRing =
+		"focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a99bff]";
+	const btnClass = `inline-flex h-11 cursor-pointer items-center justify-center gap-1.5 rounded-[10px] px-2.5 text-xs font-medium leading-none text-wheat/95 transition-colors hover:bg-greyBg/90 active:scale-[0.98] @[520px]:h-9 @[520px]:px-3 ${focusRing}`;
+	const iconBtnClass = `inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-[10px] leading-none text-wheat/95 transition-colors hover:bg-greyBg/90 active:scale-[0.96] @[520px]:h-9 @[520px]:w-9 ${focusRing}`;
 
 	return (
 		<div
 			ref={containerRef}
-			className="relative h-full w-full overflow-hidden bg-slate-950 select-none touch-none @container"
+			tabIndex={-1}
+			className="@container relative h-full w-full select-none overflow-hidden bg-darkBg font-sans touch-none outline-none"
 		>
 			<canvas
 				ref={canvasRef}
@@ -266,126 +330,97 @@ export default function MovinMountains() {
 				onPointerLeave={handlePointerLeave}
 			/>
 
-			{/* Minimal corner sky mood indicator */}
-			<div className="pointer-events-none absolute top-2.5 left-2.5 flex items-center gap-2 rounded-full border border-white/12 bg-slate-950/35 px-2.5 py-1 text-[11px] font-medium text-white/85 backdrop-blur-md @[480px]:top-3.5 @[480px]:left-3.5">
-				<span
-					className={`h-2 w-2 shrink-0 rounded-full ${PHASE_DOT_COLORS[activePhase.id]}`}
-				/>
-				<span className="leading-none">
-					{mood === "cycle"
-						? `Cycle · ${activePhase.label}`
-						: activePhase.label}
-				</span>
-			</div>
-
-			{/* Compact single-row floating control pill docked over the lower lake */}
-			<div className="pointer-events-none absolute inset-x-2 bottom-2.5 flex justify-center @[480px]:bottom-3.5">
-				<div className="pointer-events-auto inline-flex max-w-full items-center gap-0.5 rounded-full border border-white/14 bg-slate-950/55 p-1 shadow-[0_8px_28px_rgba(0,0,0,0.42)] backdrop-blur-md @[440px]:gap-1">
+			{/* Compact single-row floating control dock */}
+			<div className="pointer-events-none absolute inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] flex justify-center @[520px]:bottom-4">
+				<div className="pointer-events-auto inline-flex max-w-full items-center gap-0.5 rounded-2xl border border-zinc-800/90 bg-lessDarkBg/85 p-1 shadow-2xl shadow-black/50 backdrop-blur-md @[520px]:gap-1">
 					<button
 						type="button"
-						onClick={cycleMood}
-						aria-label={`Time of day: ${MOOD_LABELS[mood]}`}
+						onClick={(e) => {
+							if (e.detail > 0) e.currentTarget.blur();
+							cycleMood();
+						}}
+						aria-label={`Time of day: ${mood === "cycle" ? `Cycle (${MOOD_LABELS[activePhase.id]})` : MOOD_LABELS[mood]}`}
+						title="Cycle time of day"
 						className={btnClass}
 					>
-						<svg
-							aria-hidden="true"
-							viewBox="0 0 16 16"
-							className="h-3.5 w-3.5 shrink-0 opacity-85"
-							fill="none"
-							stroke="currentColor"
-							strokeWidth="1.5"
-							strokeLinecap="round"
-							strokeLinejoin="round"
-						>
-							<circle cx="8" cy="8" r="3" />
-							<path d="M8 1.5v1.6M8 12.9v1.6M1.5 8h1.6M12.9 8h1.6M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M12.6 3.4l-1.1 1.1M4.5 11.5l-1.1 1.1" />
-						</svg>
-						<span>{MOOD_LABELS[mood]}</span>
+						<MoodIcon phase={activePhase.id} />
+						<span className="whitespace-nowrap">
+							{MOOD_LABELS[mood]}
+							{mood === "cycle" ? (
+								<span className="hidden text-zinc-400 @[520px]:inline">
+									{" "}
+									· {MOOD_LABELS[activePhase.id]}
+								</span>
+							) : null}
+						</span>
 					</button>
 
-					<span className="h-3.5 w-px bg-white/14" aria-hidden="true" />
+					<span className="h-4 w-px bg-zinc-800" aria-hidden="true" />
 
 					<button
 						type="button"
-						onClick={cycleWeather}
+						onClick={(e) => {
+							if (e.detail > 0) e.currentTarget.blur();
+							cycleWeather();
+						}}
 						aria-label={`Weather: ${WEATHER_LABELS[weather]}`}
+						title="Cycle weather"
 						className={btnClass}
 					>
-						<svg
-							aria-hidden="true"
-							viewBox="0 0 16 16"
-							className="h-3.5 w-3.5 shrink-0 opacity-85"
-							fill="none"
-							stroke="currentColor"
-							strokeWidth="1.5"
-							strokeLinecap="round"
-							strokeLinejoin="round"
-						>
-							<path d="M4.2 11.5h7.6a2.4 2.4 0 0 0 .4-4.76A3.6 3.6 0 0 0 5.3 5.9a2.8 2.8 0 0 0-1.1 5.6Z" />
-						</svg>
-						<span>{WEATHER_LABELS[weather]}</span>
+						<WeatherIcon weather={weather} />
+						<span className="whitespace-nowrap">{WEATHER_LABELS[weather]}</span>
 					</button>
 
-					<span className="h-3.5 w-px bg-white/14" aria-hidden="true" />
+					<span className="h-4 w-px bg-zinc-800" aria-hidden="true" />
 
 					<button
 						type="button"
-						onClick={cycleSpeed}
+						onClick={(e) => {
+							if (e.detail > 0) e.currentTarget.blur();
+							cycleSpeed();
+						}}
 						aria-label={`Speed: ${speed}x`}
-						className={`${btnClass} tabular-nums`}
+						title="Change scroll speed"
+						className={`${btnClass} min-w-11 font-mono tabular-nums @[520px]:min-w-10`}
 					>
 						<span>{speed}×</span>
 					</button>
 
-					<span className="h-3.5 w-px bg-white/14" aria-hidden="true" />
+					<span className="h-4 w-px bg-zinc-800" aria-hidden="true" />
 
 					<button
 						type="button"
-						onClick={() => setPaused((p) => !p)}
-						aria-label={paused ? "Play" : "Pause"}
-						className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full leading-none text-white/90 transition-colors hover:bg-white/14 active:scale-[0.95]"
+						aria-pressed={paused}
+						onClick={(e) => {
+							if (e.detail > 0) e.currentTarget.blur();
+							setPaused((p) => !p);
+						}}
+						aria-label={paused ? "Resume animation" : "Pause animation"}
+						title={paused ? "Resume (Space)" : "Pause (Space)"}
+						className={
+							paused
+								? `inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-[10px] bg-purpleContrast leading-none text-white transition-colors hover:bg-purpleContrast/90 active:scale-[0.96] @[520px]:h-9 @[520px]:w-9 ${focusRing}`
+								: iconBtnClass
+						}
 					>
 						{paused ? (
-							<svg
-								aria-hidden="true"
-								viewBox="0 0 16 16"
-								className="h-3.5 w-3.5 translate-x-[0.5px]"
-								fill="currentColor"
-							>
-								<path d="M4.5 3.2v9.6L12.8 8 4.5 3.2Z" />
-							</svg>
+							<FaPlay className="h-3.5 w-3.5 translate-x-[0.5px]" aria-hidden="true" />
 						) : (
-							<svg
-								aria-hidden="true"
-								viewBox="0 0 16 16"
-								className="h-3.5 w-3.5"
-								fill="currentColor"
-							>
-								<rect x="4" y="3.2" width="2.8" height="9.6" rx="0.8" />
-								<rect x="9.2" y="3.2" width="2.8" height="9.6" rx="0.8" />
-							</svg>
+							<FaPause className="h-3.5 w-3.5" aria-hidden="true" />
 						)}
 					</button>
 
 					<button
 						type="button"
-						onClick={handleNewRange}
+						onClick={(e) => {
+							if (e.detail > 0) e.currentTarget.blur();
+							handleNewRange();
+						}}
 						aria-label="New mountain range"
-						className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full leading-none text-white/90 transition-colors hover:bg-white/14 active:scale-[0.95]"
+						title="New mountain range (R)"
+						className={iconBtnClass}
 					>
-						<svg
-							aria-hidden="true"
-							viewBox="0 0 16 16"
-							className="h-3.5 w-3.5"
-							fill="none"
-							stroke="currentColor"
-							strokeWidth="1.5"
-							strokeLinecap="round"
-							strokeLinejoin="round"
-						>
-							<path d="M13 8a5 5 0 1 1-1.46-3.54L13 6" />
-							<path d="M13 2.8V6H9.8" />
-						</svg>
+						<FaRotateRight className="h-3.5 w-3.5" aria-hidden="true" />
 					</button>
 				</div>
 			</div>
