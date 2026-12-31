@@ -1,10 +1,4 @@
-import {
-	type MutableRefObject,
-	useCallback,
-	useEffect,
-	useRef,
-	useState,
-} from "react";
+import { type MutableRefObject, useCallback, useEffect, useRef, useState } from "react";
 import {
 	FaArrowRotateRight,
 	FaCube,
@@ -14,66 +8,20 @@ import {
 	FaXmark,
 } from "react-icons/fa6";
 import { useRegisterPlaygroundDismiss } from "../dismissContext";
-import { loadPhaserModule } from "../gameLoader";
+import { hexToHsv } from "./color";
+import { FallingSandEngine } from "./engine";
+import { FallingSandRenderer } from "./renderer";
 import {
-	bindPhaserResize,
-	measureHostMetrics,
-	type PhaserResizeHandle,
-} from "../phaserResize";
-
-type PhaserModule = typeof import("phaser");
-type PhaserGame = import("phaser").Game;
-type PhaserScene = import("phaser").Scene;
-type PhaserCanvasRenderer = import("phaser").Renderer.Canvas.CanvasRenderer;
-
-const CANVAS_BG = "#0E1116";
-const DEFAULT_CELL = 4;
-const DEFAULT_BRUSH_DIAM = 7;
-const BRUSH_DENSITY = 0.75;
-const GRAVITY = 0.12;
-const VEL_MAX = 14;
-const SLEEP_CHECK = 8;
-const NOISE_Z1 = 83492791;
-const NOISE_Z2 = 196613;
-
-type Particle = {
-	col: number;
-	row: number;
-	v: number;
-	hue: number;
-	stuck: number;
-	vMul: number;
-};
-
-type ToolMode = "sand" | "wall" | "eraser";
-type Brush = "circle" | "square" | "spray";
-type HueMode = "cycle" | "random" | "randomLerp" | "single";
-type Cohesion = "none" | "checker" | "rings" | "cross";
-type Palette = "off" | "analogous" | "complementary" | "triad" | "mono";
-type NoiseMode = "off" | "hue" | "liquid" | "granular";
-
-type SettingsSnapshot = {
-	brush: Brush;
-	hueMode: HueMode;
-	cohesion: Cohesion;
-	singleHue: number;
-	singleHex: string;
-	singleS: number;
-	singleV: number;
-	randTargetHue: number;
-	randCurrentHue: number;
-	randT: number;
-	solid: boolean;
-	cell: number;
-	brushDiam: number;
-	eraser: boolean;
-	palette: Palette;
-	noiseMode: NoiseMode;
-	noiseScale: number;
-	shadow: boolean;
-	shadowLayers: number;
-	shadowDist: number;
-};
+	type Brush,
+	type Cohesion,
+	DEFAULT_BRUSH_DIAM,
+	DEFAULT_CELL,
+	type HueMode,
+	type NoiseMode,
+	type Palette,
+	type SettingsSnapshot,
+	type ToolMode,
+} from "./types";
 
 type MountOptions = {
 	settingsRef: MutableRefObject<SettingsSnapshot>;
@@ -81,737 +29,150 @@ type MountOptions = {
 	onSpawnChange: (spawned: boolean) => void;
 };
 
-type Surface = {
-	canvas: HTMLCanvasElement;
-	context: CanvasRenderingContext2D;
-};
-
-const COLOR_CACHE = new Map<number, string>();
-
-function fastNoise(c: number, r: number, z: number) {
-	let n = (c * 73856093) ^ (r * 19349663) ^ (z * NOISE_Z1);
-	n = (n ^ (n >>> 13)) * 1274126177;
-	n ^= n >>> 16;
-	return ((n >>> 8) & 0xffff) / 65535 - 0.5;
-}
-
-function lerpHue(a: number, b: number, t: number) {
-	const d = ((b - a + 540) % 360) - 180;
-	return (a + d * t + 360) % 360;
-}
-
-function hexToHsv(hex: string) {
-	const m = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex);
-	if (!m) return { h: 0, s: 0, v: 0 };
-	const r = parseInt(m[1], 16) / 255;
-	const g = parseInt(m[2], 16) / 255;
-	const b = parseInt(m[3], 16) / 255;
-	const max = Math.max(r, g, b);
-	const min = Math.min(r, g, b);
-	const d = max - min;
-	let h = 0;
-
-	if (d !== 0) {
-		switch (max) {
-			case r:
-				h = ((g - b) / d + (g < b ? 6 : 0)) * 60;
-				break;
-			case g:
-				h = ((b - r) / d + 2) * 60;
-				break;
-			case b:
-				h = ((r - g) / d + 4) * 60;
-				break;
-		}
-	}
-
-	const s = max === 0 ? 0 : d / max;
-	const v = max;
-	return { h, s, v };
-}
-
-function clamp01(value: number) {
-	if (value <= 0) return 0;
-	if (value >= 1) return 1;
-	return value;
-}
-
-function smoothstep(t: number) {
-	return t * t * (3 - 2 * t);
-}
-
-function lerp(a: number, b: number, t: number) {
-	return a + (b - a) * t;
-}
-
-function noiseValue(x: number, y: number, z: number) {
-	const x0 = Math.floor(x);
-	const y0 = Math.floor(y);
-	const z0 = Math.floor(z);
-	const tx = smoothstep(x - x0);
-	const ty = smoothstep(y - y0);
-	const tz = smoothstep(z - z0);
-
-	const sample = (sx: number, sy: number, sz: number) =>
-		fastNoise(sx, sy, sz) + 0.5;
-
-	const c000 = sample(x0, y0, z0);
-	const c100 = sample(x0 + 1, y0, z0);
-	const c010 = sample(x0, y0 + 1, z0);
-	const c110 = sample(x0 + 1, y0 + 1, z0);
-	const c001 = sample(x0, y0, z0 + 1);
-	const c101 = sample(x0 + 1, y0, z0 + 1);
-	const c011 = sample(x0, y0 + 1, z0 + 1);
-	const c111 = sample(x0 + 1, y0 + 1, z0 + 1);
-
-	const x00 = lerp(c000, c100, tx);
-	const x10 = lerp(c010, c110, tx);
-	const x01 = lerp(c001, c101, tx);
-	const x11 = lerp(c011, c111, tx);
-	const y0i = lerp(x00, x10, ty);
-	const y1i = lerp(x01, x11, ty);
-
-	return clamp01(lerp(y0i, y1i, tz));
-}
-
-function wrap360(hue: number) {
-	return ((hue % 360) + 360) % 360;
-}
-
-function hsvToRgb(h: number, s255: number, v255: number) {
-	const hue = wrap360(h);
-	const s = clamp01(s255 / 255);
-	const v = clamp01(v255 / 255);
-	const c = v * s;
-	const x = c * (1 - Math.abs(((hue / 60) % 2) - 1));
-	const m = v - c;
-
-	let r1 = 0;
-	let g1 = 0;
-	let b1 = 0;
-
-	if (hue < 60) {
-		r1 = c;
-		g1 = x;
-	} else if (hue < 120) {
-		r1 = x;
-		g1 = c;
-	} else if (hue < 180) {
-		g1 = c;
-		b1 = x;
-	} else if (hue < 240) {
-		g1 = x;
-		b1 = c;
-	} else if (hue < 300) {
-		r1 = x;
-		b1 = c;
-	} else {
-		r1 = c;
-		b1 = x;
-	}
-
-	return {
-		r: Math.round((r1 + m) * 255),
-		g: Math.round((g1 + m) * 255),
-		b: Math.round((b1 + m) * 255),
-	};
-}
-
-function colorFor(h: number, s255: number, v255: number) {
-	const hueKey = Math.round(wrap360(h));
-	const satKey = Math.max(0, Math.min(255, Math.round(s255)));
-	const valKey = Math.max(0, Math.min(255, Math.round(v255)));
-	const key = hueKey * 65536 + satKey * 256 + valKey;
-	const cached = COLOR_CACHE.get(key);
-
-	if (cached) return cached;
-
-	const { r, g, b } = hsvToRgb(hueKey, satKey, valKey);
-	const color = `rgb(${r} ${g} ${b})`;
-	COLOR_CACHE.set(key, color);
-	return color;
-}
-
-function createSurface(width: number, height: number): Surface {
-	const canvas = document.createElement("canvas");
-	canvas.width = Math.max(1, width);
-	canvas.height = Math.max(1, height);
-	const context = canvas.getContext("2d");
-
-	if (!context) {
-		throw new Error("Unable to create drawing surface.");
-	}
-
-	context.imageSmoothingEnabled = false;
-	return { canvas, context };
-}
+const STEP_MS = 1000 / 60;
+const MAX_QUEUED_POINTS = 128;
 
 function mountFallingSand(
 	host: HTMLDivElement,
-	PhaserLib: PhaserModule,
 	{ settingsRef, resetWorldRef, onSpawnChange }: MountOptions,
 ): () => void {
-	let game: PhaserGame | null = null;
-	let renderer: PhaserCanvasRenderer | null = null;
-	let canvas: HTMLCanvasElement | null = null;
-	let resizeHandle: PhaserResizeHandle | null = null;
-	let cols = 0;
-	let rows = 0;
+	host.innerHTML = "";
+	const canvas = document.createElement("canvas");
+	canvas.style.display = "block";
+	canvas.style.width = "100%";
+	canvas.style.height = "100%";
+	canvas.style.cursor = "crosshair";
+	canvas.style.touchAction = "none";
+	canvas.style.imageRendering = "pixelated";
+	host.appendChild(canvas);
+
+	const engine = new FallingSandEngine(1, 1);
+	const renderer = new FallingSandRenderer(canvas);
+
 	let lastDrawWidth = 0;
 	let lastDrawHeight = 0;
-	let grid = new Int32Array(0);
-	let particles: Particle[] = [];
-	let active: number[] = [];
-	let nextActive: number[] = [];
-	let hueValue = 200;
-	let frameId = 0;
-	let pointerClientX = 0;
-	let pointerClientY = 0;
-	let pointerInside = false;
-	let pointerDown = false;
-	let hasSpawned = false;
-	let staticSurface = createSurface(1, 1);
+	let lastCell = settingsRef.current.cell;
 
-	const idx = (c: number, r: number) => r * cols + c;
-	const inBounds = (c: number, r: number) =>
-		c >= 0 && c < cols && r >= 0 && r < rows;
+	// Cached bounding rect updated on resize/scroll/pointerdown to avoid per-frame reflows.
+	let cachedRectLeft = 0;
+	let cachedRectTop = 0;
+	let cachedRectWidth = 1;
+	let cachedRectHeight = 1;
 
-	const makeWorld = (width: number, height: number) => {
-		const { cell } = settingsRef.current;
-		cols = Math.max(1, Math.floor(width / cell));
-		rows = Math.max(1, Math.floor(height / cell));
-		grid = new Int32Array(cols * rows);
-		grid.fill(-1);
-		particles = [];
-		active = [];
-		nextActive = [];
+	const refreshCanvasRect = () => {
+		const rect = canvas.getBoundingClientRect();
+		cachedRectLeft = rect.left;
+		cachedRectTop = rect.top;
+		cachedRectWidth = rect.width > 0 ? rect.width : 1;
+		cachedRectHeight = rect.height > 0 ? rect.height : 1;
 	};
 
-	const clearStatic = () => {
-		staticSurface.context.setTransform(1, 0, 0, 1, 0, 0);
-		staticSurface.context.clearRect(
-			0,
-			0,
-			staticSurface.canvas.width,
-			staticSurface.canvas.height,
-		);
-	};
+	const resizeCanvas = (forceReset = false) => {
+		const rect = host.getBoundingClientRect();
+		const cssW = Math.max(1, Math.floor(host.clientWidth || rect.width || 1));
+		const cssH = Math.max(1, Math.floor(host.clientHeight || rect.height || 1));
+		if (cssW < 2 || cssH < 2) return;
 
-	const resizeCanvas = (width: number, height: number, forceReset = false) => {
-		if (!game) return;
-
-		const { cell } = settingsRef.current;
-		const drawWidth = Math.max(cell, Math.floor(width / cell) * cell);
-		const drawHeight = Math.max(cell, Math.floor(height / cell) * cell);
+		const cell = settingsRef.current.cell;
+		const cols = Math.max(1, Math.floor(cssW / cell));
+		const rows = Math.max(1, Math.floor(cssH / cell));
+		const drawWidth = cols * cell;
+		const drawHeight = rows * cell;
 
 		if (
 			!forceReset &&
 			drawWidth === lastDrawWidth &&
 			drawHeight === lastDrawHeight &&
-			cols > 0
+			cell === lastCell &&
+			engine.cols === cols &&
+			engine.rows === rows
 		) {
-			if (canvas) {
-				canvas.style.width = "100%";
-				canvas.style.height = "100%";
-			}
+			refreshCanvasRect();
 			return;
 		}
 
 		lastDrawWidth = drawWidth;
 		lastDrawHeight = drawHeight;
-		staticSurface = createSurface(drawWidth, drawHeight);
-		makeWorld(drawWidth, drawHeight);
-		frameId = 0;
-		game.scale.resize(drawWidth, drawHeight);
+		lastCell = cell;
 
-		if (canvas) {
-			canvas.style.width = "100%";
-			canvas.style.height = "100%";
-			canvas.style.display = "block";
-			canvas.style.cursor = "crosshair";
-			canvas.style.touchAction = "none";
-			canvas.style.imageRendering = "pixelated";
-		}
-
-		if (renderer) {
-			renderer.gameContext.imageSmoothingEnabled = false;
-			renderer.gameContext.setTransform(1, 0, 0, 1, 0, 0);
-		}
+		engine.resize(cols, rows);
+		renderer.syncSize(cols, rows, cell);
+		refreshCanvasRect();
+		renderer.present(engine, engine.consumeDirtyRect());
 	};
 
+	let hasSpawned = false;
 	const resetWorld = () => {
-		if (!host) return;
-		const size = measureHostMetrics(host, { maxDpr: 1 });
-		clearStatic();
 		if (hasSpawned) {
 			hasSpawned = false;
 			onSpawnChange(false);
 		}
-		resizeCanvas(size.cssWidth, size.cssHeight, true);
+		resizeCanvas(true);
+	};
+	resetWorldRef.current = resetWorld;
+
+	// Pointer & high-frequency stroke queue (pre-allocated flat Float32Array, zero GC).
+	const strokePoints = new Float32Array(MAX_QUEUED_POINTS * 2);
+	let strokeCount = 0;
+	let pointerClientX = 0;
+	let pointerClientY = 0;
+	let pointerInside = false;
+	let pointerDown = false;
+	let hasLastGridPos = false;
+	let lastGridCol = 0;
+	let lastGridRow = 0;
+
+	const clientToGrid = (clientX: number, clientY: number): [number, number] | null => {
+		const nx = (clientX - cachedRectLeft) / cachedRectWidth;
+		const ny = (clientY - cachedRectTop) / cachedRectHeight;
+		if (nx < 0 || nx >= 1 || ny < 0 || ny >= 1) return null;
+		return [Math.floor(nx * engine.cols), Math.floor(ny * engine.rows)];
 	};
 
-	const applyPalette = (base: number) => {
-		const cfg = settingsRef.current;
-		const origin = wrap360(base);
-
-		if (cfg.palette === "mono" || cfg.palette === "off") return origin;
-
-		const jitter = () => Math.random() * 12 - 6;
-
-		if (cfg.palette === "analogous") {
-			const offsets = [-30, -15, 0, 15, 30];
-			return wrap360(
-				origin + offsets[Math.floor(Math.random() * offsets.length)] + jitter(),
-			);
+	const enqueueStrokePoint = (clientX: number, clientY: number) => {
+		if (strokeCount < MAX_QUEUED_POINTS) {
+			const off = strokeCount << 1;
+			strokePoints[off] = clientX;
+			strokePoints[off + 1] = clientY;
+			strokeCount += 1;
+		} else {
+			// Overwrite tail when queue is full so latest cursor position is never lost.
+			const off = (MAX_QUEUED_POINTS - 1) << 1;
+			strokePoints[off] = clientX;
+			strokePoints[off + 1] = clientY;
 		}
-
-		if (cfg.palette === "complementary") {
-			const offset = Math.random() < 0.55 ? 180 : Math.random() < 0.5 ? -20 : 20;
-			return wrap360(origin + offset + jitter());
-		}
-
-		if (cfg.palette === "triad") {
-			const offsets = [0, 120, 240];
-			const pick = offsets[Math.floor(Math.random() * offsets.length)];
-			return wrap360(origin + pick + (Math.random() < 0.5 ? jitter() : 0));
-		}
-
-		return origin;
-	};
-
-	const svFor = (c: number, r: number) => {
-		const cfg = settingsRef.current;
-
-		if (cfg.palette !== "mono") {
-			return {
-				s255: cfg.hueMode === "single" ? Math.round(cfg.singleS * 255) : 255,
-				v255: cfg.hueMode === "single" ? Math.round(cfg.singleV * 255) : 255,
-			};
-		}
-
-		const freq = 1 / Math.max(0.0001, cfg.noiseScale);
-		const n = noiseValue(c / freq, r / freq, frameId * 0.01);
-		return {
-			s255: Math.round(160 + n * 95),
-			v255: Math.round(160 + (1 - n) * 95),
-		};
-	};
-
-	const noiseHueDelta = (c: number, r: number) => {
-		const cfg = settingsRef.current;
-		const freq = 1 / Math.max(0.0001, cfg.noiseScale);
-		const n = fastNoise(
-			Math.floor(c / freq),
-			Math.floor(r / freq),
-			Math.floor(frameId * 0.6),
-		);
-		return n * 90;
-	};
-
-	const drawStaticCell = (c: number, r: number, hue: number, vMul = 1) => {
-		const cfg = settingsRef.current;
-		const { s255, v255 } = svFor(c, r);
-		staticSurface.context.fillStyle = colorFor(
-			hue,
-			s255,
-			Math.max(0, Math.min(255, Math.round(v255 * vMul))),
-		);
-		staticSurface.context.fillRect(c * cfg.cell, r * cfg.cell, cfg.cell, cfg.cell);
-	};
-
-	const addParticle = (c: number, r: number, hue: number, vMul = 1) => {
-		if (!inBounds(c, r)) return;
-		const id = idx(c, r);
-		if (grid[id] !== -1) return;
-
-		const particle: Particle = {
-			col: c,
-			row: r,
-			v: 1,
-			hue,
-			stuck: 0,
-			vMul,
-		};
-
-		const particleId = particles.push(particle) - 1;
-		grid[id] = particleId;
-		active.push(particleId);
-	};
-
-	const drawShadowCell = (c: number, r: number, hue: number) => {
-		const cfg = settingsRef.current;
-		if (!cfg.shadow) return;
-
-		const layers = Math.max(1, cfg.shadowLayers);
-		for (let i = 1; i <= layers; i += 1) {
-			const offset = i * Math.max(0, cfg.shadowDist);
-			const shadowRow = r + offset;
-			if (!inBounds(c, shadowRow)) continue;
-			if (((c + shadowRow) & 1) !== 0) continue;
-
-			const t = i / (layers + 1);
-			const vMul = Math.max(0.18, 0.38 - 0.06 * (i - 1)) * (0.9 + 0.05 * t);
-			const id = idx(c, shadowRow);
-			if (grid[id] !== -1) continue;
-
-			if (cfg.solid) {
-				grid[id] = -2;
-				drawStaticCell(c, shadowRow, hue, vMul);
-			} else {
-				addParticle(c, shadowRow, hue, vMul);
-			}
-		}
-	};
-
-	const hasSolidBelow = (particle: Particle) => {
-		const nextRow = particle.row + 1;
-		if (nextRow >= rows) return true;
-		return grid[idx(particle.col, nextRow)] !== -1;
-	};
-
-	const tryMoveTo = (particleId: number, nextCol: number, nextRow: number) => {
-		const particle = particles[particleId];
-		if (!Number.isInteger(nextCol) || !Number.isInteger(nextRow)) return false;
-		if (!inBounds(nextCol, nextRow)) return false;
-
-		const nextId = idx(nextCol, nextRow);
-		if (grid[nextId] !== -1) return false;
-
-		grid[idx(particle.col, particle.row)] = -1;
-		grid[nextId] = particleId;
-		particle.col = nextCol;
-		particle.row = nextRow;
-		return true;
-	};
-
-	const compactParticles = () => {
-		const map = new Int32Array(particles.length);
-		map.fill(-1);
-
-		let newCount = 0;
-		for (let i = 0; i < grid.length; i += 1) {
-			const old = grid[i];
-			if (old >= 0 && map[old] === -1) {
-				map[old] = newCount;
-				newCount += 1;
-			}
-		}
-
-		if (newCount === particles.length) return;
-
-		const nextParticles = Array.from<Particle>({ length: newCount });
-		for (let i = 0; i < grid.length; i += 1) {
-			const old = grid[i];
-			if (old >= 0) {
-				grid[i] = map[old];
-			}
-		}
-
-		for (let i = 0; i < particles.length; i += 1) {
-			const mapped = map[i];
-			if (mapped !== -1) nextParticles[mapped] = particles[i];
-		}
-
-		const nextActiveIds: number[] = [];
-		for (let i = 0; i < active.length; i += 1) {
-			const mapped = active[i] < map.length ? map[active[i]] : -1;
-			if (mapped !== -1) nextActiveIds.push(mapped);
-		}
-
-		particles = nextParticles;
-		active = nextActiveIds;
-		nextActive.length = 0;
-	};
-
-	const eraseCell = (c: number, r: number) => {
-		if (!inBounds(c, r)) return;
-		const id = idx(c, r);
-		if (grid[id] >= 0) particles[grid[id]].col = -1;
-		grid[id] = -1;
-
-		const { cell } = settingsRef.current;
-		staticSurface.context.clearRect(c * cell, r * cell, cell, cell);
-	};
-
-	const pointerPosition = () => {
-		if (!canvas) return null;
-		const rect = canvas.getBoundingClientRect();
-		if (rect.width <= 0 || rect.height <= 0) return null;
-
-		const localX = (pointerClientX - rect.left) * (canvas.width / rect.width);
-		const localY = (pointerClientY - rect.top) * (canvas.height / rect.height);
-
-		if (localX < 0 || localX >= canvas.width || localY < 0 || localY >= canvas.height) {
-			return null;
-		}
-
-		return { x: localX, y: localY };
-	};
-
-	const spawnAtPointer = () => {
-		if (!pointerDown || !pointerInside) return;
-
-		const pointer = pointerPosition();
-		if (!pointer) return;
-
-		const cfg = settingsRef.current;
-		const midCol = Math.floor(pointer.x / cfg.cell);
-		const midRow = Math.floor(pointer.y / cfg.cell);
-		const brushExtent = Math.floor(cfg.brushDiam / 2);
-		const r2 = brushExtent * brushExtent;
-
-		const mask = (dx: number, dy: number) => {
-			switch (cfg.cohesion) {
-				case "checker":
-					return ((dx & 1) ^ (dy & 1)) === 0;
-				case "rings":
-					return Math.floor(Math.hypot(dx, dy)) % 2 === 0;
-				case "cross":
-					return dx === 0 || dy === 0 || Math.abs(dx) === Math.abs(dy);
-				default:
-					return true;
-			}
-		};
-
-		if (cfg.hueMode === "cycle") {
-			hueValue = (hueValue + 0.9) % 360;
-		} else if (cfg.hueMode === "randomLerp") {
-			cfg.randT += 0.08;
-			if (cfg.randT >= 1) {
-				cfg.randCurrentHue = cfg.randTargetHue;
-				cfg.randTargetHue = Math.random() * 360;
-				cfg.randT = 0;
-			}
-		}
-
-		const hueFor = (c: number, r: number) => {
-			let baseHue: number;
-
-			switch (cfg.hueMode) {
-				case "single":
-					baseHue = cfg.singleHue;
-					break;
-				case "random":
-					baseHue = Math.random() * 360;
-					break;
-				case "randomLerp": {
-					const t = cfg.randT < 0 ? 0 : cfg.randT > 1 ? 1 : cfg.randT;
-					const lerped = lerpHue(cfg.randCurrentHue, cfg.randTargetHue, t);
-					baseHue = wrap360(lerped + (Math.random() * 70 - 35));
-					break;
-				}
-				case "cycle":
-				default:
-					baseHue = hueValue;
-					break;
-			}
-
-			let nextHue = applyPalette(baseHue);
-			if (cfg.noiseMode === "hue") {
-				nextHue = wrap360(nextHue + noiseHueDelta(c, r));
-			}
-			return nextHue;
-		};
-
-		const applyBrushCell = (c: number, r: number) => {
-			if (!inBounds(c, r)) return;
-			if (!(Math.random() < BRUSH_DENSITY)) return;
-
-			if (cfg.eraser) {
-				eraseCell(c, r);
-				return;
-			}
-
-			if (grid[idx(c, r)] !== -1) return;
-
-			const hue = hueFor(c, r);
-			drawShadowCell(c, r, hue);
-
-			if (cfg.solid) {
-				grid[idx(c, r)] = -2;
-				drawStaticCell(c, r, hue, 1);
-			} else {
-				addParticle(c, r, hue, 1);
-			}
-		};
-
-		if (cfg.brush === "spray") {
-			for (let i = 0; i < 96; i += 1) {
-				const dx = Math.floor(Math.random() * (brushExtent * 2 + 1)) - brushExtent;
-				const dy = Math.floor(Math.random() * (brushExtent * 2 + 1)) - brushExtent;
-				if (!mask(dx, dy)) continue;
-				if (dx * dx + dy * dy > r2) continue;
-				applyBrushCell(midCol + dx, midRow + dy);
-			}
-			return;
-		}
-
-		for (let dy = -brushExtent; dy <= brushExtent; dy += 1) {
-			for (let dx = -brushExtent; dx <= brushExtent; dx += 1) {
-				if (!mask(dx, dy)) continue;
-				if (cfg.brush === "circle" && dx * dx + dy * dy > r2) continue;
-				applyBrushCell(midCol + dx, midRow + dy);
-			}
-		}
-	};
-
-	const update = () => {
-		const z1 = frameId * 3 + NOISE_Z2;
-		const z2 = frameId * 2 + NOISE_Z2;
-		const nm = settingsRef.current.noiseMode;
-		const gravityMul = nm === "liquid" ? 0.7 : nm === "granular" ? 1.1 : 1;
-		const sleepThresh =
-			nm === "liquid"
-				? Math.round(SLEEP_CHECK * 1.8)
-				: nm === "granular"
-					? Math.max(3, Math.round(SLEEP_CHECK * 0.75))
-					: SLEEP_CHECK;
-
-		nextActive.length = 0;
-		const leftFirst = (frameId & 1) === 0;
-		const len = active.length;
-		if (len === 0) return;
-
-		const start = (frameId * 9973) % len;
-		for (let t = 0; t < len; t += 1) {
-			const k = (start + t) % len;
-			const particleId = active[k];
-			const particle = particles[particleId];
-			if (!particle) continue;
-
-			const cellId = idx(particle.col, particle.row);
-			if (cellId < 0 || cellId >= grid.length || grid[cellId] !== particleId) continue;
-
-			particle.v = Math.min(VEL_MAX, particle.v + GRAVITY * gravityMul);
-			let moved = false;
-
-			const driftNoise =
-				nm === "hue" || nm === "liquid" ? fastNoise(particle.col, particle.row, z1) : 0;
-			const driftDir = Math.abs(driftNoise) > 0.02 ? (driftNoise >= 0 ? 1 : -1) : 0;
-			const granularJitter =
-				nm === "granular" && Math.random() < 0.25
-					? Math.random() < 0.5
-						? -1
-						: 1
-					: 0;
-
-			const steps = Math.max(1, Math.floor(particle.v));
-			for (let s = 0; s < steps; s += 1) {
-				if (tryMoveTo(particleId, particle.col, particle.row + 1)) {
-					moved = true;
-					continue;
-				}
-
-				const tryDiag = (dc: number) =>
-					tryMoveTo(particleId, particle.col + dc, particle.row + 1);
-
-				if (leftFirst) {
-					if (tryDiag(-1) || tryDiag(1)) {
-						moved = true;
-						continue;
-					}
-				} else if (tryDiag(1) || tryDiag(-1)) {
-					moved = true;
-					continue;
-				}
-
-				if (driftDir !== 0 && tryMoveTo(particleId, particle.col + driftDir, particle.row)) {
-					moved = true;
-					continue;
-				}
-
-				if (
-					granularJitter !== 0 &&
-					tryMoveTo(particleId, particle.col + granularJitter, particle.row)
-				) {
-					moved = true;
-					continue;
-				}
-
-				break;
-			}
-
-			if (!moved && nm === "liquid") {
-				const flow = fastNoise(particle.col, particle.row, z2);
-				const dir = flow >= 0 ? 1 : -1;
-				if (tryMoveTo(particleId, particle.col + dir, particle.row)) {
-					moved = true;
-				}
-			}
-
-			if (moved) {
-				particle.stuck = 0;
-				nextActive.push(particleId);
-				continue;
-			}
-
-			if (hasSolidBelow(particle)) {
-				particle.stuck += 1;
-				if (particle.v > VEL_MAX * 0.9 && particle.stuck >= sleepThresh) {
-					const staticId = idx(particle.col, particle.row);
-					grid[staticId] = -2;
-					drawStaticCell(particle.col, particle.row, particle.hue, particle.vMul);
-					continue;
-				}
-			} else {
-				particle.stuck = Math.max(0, particle.stuck - 1);
-			}
-
-			nextActive.push(particleId);
-		}
-
-		const current = active;
-		active = nextActive;
-		nextActive = current;
-	};
-
-	const drawActive = (context: CanvasRenderingContext2D) => {
-		const { cell } = settingsRef.current;
-		for (let i = 0; i < active.length; i += 1) {
-			const particle = particles[active[i]];
-			if (!particle) continue;
-
-			const { s255, v255 } = svFor(particle.col, particle.row);
-			context.fillStyle = colorFor(
-				particle.hue,
-				s255,
-				Math.max(0, Math.min(255, Math.round(v255 * particle.vMul))),
-			);
-			context.fillRect(particle.col * cell, particle.row * cell, cell, cell);
-		}
-	};
-
-	const drawFrame = () => {
-		if (!renderer || !canvas) return;
-
-		frameId += 1;
-		spawnAtPointer();
-		update();
-		if ((frameId & 511) === 0) compactParticles();
-
-		const context = renderer.gameContext;
-		context.setTransform(1, 0, 0, 1, 0, 0);
-		context.imageSmoothingEnabled = false;
-		context.globalCompositeOperation = "source-over";
-		context.clearRect(0, 0, canvas.width, canvas.height);
-		context.fillStyle = CANVAS_BG;
-		context.fillRect(0, 0, canvas.width, canvas.height);
-		context.drawImage(staticSurface.canvas, 0, 0, canvas.width, canvas.height);
-		drawActive(context);
 	};
 
 	const handlePointerMove = (event: PointerEvent) => {
 		pointerClientX = event.clientX;
 		pointerClientY = event.clientY;
 		pointerInside = true;
+
+		if (!pointerDown) return;
+
+		const coalesced =
+			typeof event.getCoalescedEvents === "function" ? event.getCoalescedEvents() : null;
+		if (coalesced && coalesced.length > 0) {
+			for (let i = 0; i < coalesced.length; i++) {
+				const pt = coalesced[i];
+				enqueueStrokePoint(pt.clientX, pt.clientY);
+			}
+		} else {
+			enqueueStrokePoint(event.clientX, event.clientY);
+		}
 	};
 
 	const handlePointerDown = (event: PointerEvent) => {
 		if (event.pointerType === "mouse" && event.button !== 0) return;
+		refreshCanvasRect();
 		pointerClientX = event.clientX;
 		pointerClientY = event.clientY;
 		pointerInside = true;
 		pointerDown = true;
+		hasLastGridPos = false;
+		strokeCount = 0;
+		enqueueStrokePoint(event.clientX, event.clientY);
+
 		if (!hasSpawned) {
 			hasSpawned = true;
 			onSpawnChange(true);
@@ -820,86 +181,140 @@ function mountFallingSand(
 
 	const handlePointerLeave = () => {
 		pointerInside = false;
+		hasLastGridPos = false;
 	};
 
 	const handlePointerUp = () => {
 		pointerDown = false;
+		hasLastGridPos = false;
+		strokeCount = 0;
 	};
 
-	class FallingSandScene extends PhaserLib.Scene {
-		constructor() {
-			super("falling-sand-phaser");
+	const handleVisibilityChange = () => {
+		if (!document.hidden) {
+			engine.markFullDirty();
+			refreshCanvasRect();
+		}
+	};
+
+	canvas.addEventListener("pointermove", handlePointerMove);
+	canvas.addEventListener("pointerdown", handlePointerDown);
+	canvas.addEventListener("pointerleave", handlePointerLeave);
+	window.addEventListener("pointerup", handlePointerUp);
+	window.addEventListener("pointercancel", handlePointerUp);
+	window.addEventListener("resize", refreshCanvasRect, { passive: true });
+	window.addEventListener("scroll", refreshCanvasRect, { passive: true, capture: true });
+	document.addEventListener("visibilitychange", handleVisibilityChange);
+
+	const observer = new ResizeObserver(() => {
+		resizeCanvas(false);
+	});
+	observer.observe(host);
+
+	// Initial size sync + settling checks for modal transitions.
+	resizeCanvas(true);
+	const settleTimers = [80, 220, 480].map((delay) =>
+		window.setTimeout(() => resizeCanvas(false), delay),
+	);
+
+	let rafId = 0;
+	let destroyed = false;
+	let lastTime = performance.now();
+	let accumulator = 0;
+
+	const flushPointerStrokes = (cfg: SettingsSnapshot): boolean => {
+		if (strokeCount === 0) return false;
+		let stamped = false;
+		for (let i = 0; i < strokeCount; i++) {
+			const off = i << 1;
+			const pos = clientToGrid(strokePoints[off], strokePoints[off + 1]);
+			if (!pos) {
+				hasLastGridPos = false;
+				continue;
+			}
+			const [col, row] = pos;
+			if (hasLastGridPos) {
+				engine.strokeBrush(lastGridCol, lastGridRow, col, row, cfg);
+			} else {
+				engine.stampBrush(col, row, cfg, 1);
+				hasLastGridPos = true;
+			}
+			lastGridCol = col;
+			lastGridRow = row;
+			stamped = true;
+		}
+		strokeCount = 0;
+		return stamped;
+	};
+
+	const tick = (now: number) => {
+		if (destroyed) return;
+		rafId = window.requestAnimationFrame(tick);
+
+		let dt = now - lastTime;
+		lastTime = now;
+		if (dt < 0) dt = STEP_MS;
+		else if (dt > 40) dt = 40;
+
+		const cfg = settingsRef.current;
+
+		// Apply moving pointer strokes immediately for zero-latency native refresh response.
+		const movedStroke = flushPointerStrokes(cfg);
+
+		// Snap standard 60Hz frame intervals cleanly to 1 step/frame; cap high-refresh monitors
+		// to consistent 60Hz physics speed while still presenting strokes at native refresh rate.
+		if (dt >= 13 && dt <= 22 && accumulator < STEP_MS * 0.5) {
+			accumulator = STEP_MS;
+		} else {
+			accumulator += dt;
 		}
 
-		create() {
-			renderer = this.sys.game.renderer as PhaserCanvasRenderer;
-			canvas = this.game.canvas;
-			canvas.style.display = "block";
-			canvas.style.width = "100%";
-			canvas.style.height = "100%";
-			canvas.style.cursor = "crosshair";
-			canvas.style.touchAction = "none";
-			canvas.style.imageRendering = "pixelated";
-			renderer.gameContext.imageSmoothingEnabled = false;
-			canvas.addEventListener("pointermove", handlePointerMove);
-			canvas.addEventListener("pointerdown", handlePointerDown);
-			canvas.addEventListener("pointerleave", handlePointerLeave);
-			window.addEventListener("pointerup", handlePointerUp);
-			window.addEventListener("pointercancel", handlePointerUp);
-			this.game.events.on(PhaserLib.Core.Events.POST_RENDER, drawFrame);
-			resetWorldRef.current = resetWorld;
-			resizeHandle?.sync(true);
+		let stepsRun = 0;
+		while (accumulator >= STEP_MS && stepsRun < 2) {
+			// Continuous pour while holding pointer stationary on the canvas.
+			if (pointerDown && pointerInside && !movedStroke && stepsRun === 0) {
+				const pos = clientToGrid(pointerClientX, pointerClientY);
+				if (pos) {
+					engine.stampBrush(pos[0], pos[1], cfg, 1);
+					lastGridCol = pos[0];
+					lastGridRow = pos[1];
+					hasLastGridPos = true;
+				}
+			}
+			engine.step(cfg);
+			accumulator -= STEP_MS;
+			stepsRun += 1;
 		}
-	}
+		if (accumulator > STEP_MS * 2) {
+			accumulator = 0;
+		}
 
-	host.innerHTML = "";
-	const initialSize = measureHostMetrics(host, { maxDpr: 1 });
+		const dirty = engine.consumeDirtyRect();
+		renderer.present(engine, dirty);
+	};
 
-	game = new PhaserLib.Game({
-		type: PhaserLib.CANVAS,
-		parent: host,
-		width: initialSize.cssWidth,
-		height: initialSize.cssHeight,
-		scene: new FallingSandScene() as PhaserScene,
-		banner: false,
-		disableContextMenu: true,
-		audio: { noAudio: true },
-		clearBeforeRender: false,
-		transparent: false,
-		antialias: false,
-		pixelArt: true,
-		backgroundColor: CANVAS_BG,
-	});
-
-	resizeHandle = bindPhaserResize(host, game, PhaserLib, {
-		maxDpr: 1,
-		onResize: (metrics) => {
-			resizeCanvas(metrics.cssWidth, metrics.cssHeight);
-		},
-	});
+	rafId = window.requestAnimationFrame(tick);
 
 	return () => {
-		resizeHandle?.destroy();
-		resizeHandle = null;
+		destroyed = true;
+		window.cancelAnimationFrame(rafId);
+		for (const id of settleTimers) {
+			window.clearTimeout(id);
+		}
+		observer.disconnect();
 		resetWorldRef.current = undefined;
 
-		if (canvas) {
-			canvas.removeEventListener("pointermove", handlePointerMove);
-			canvas.removeEventListener("pointerdown", handlePointerDown);
-			canvas.removeEventListener("pointerleave", handlePointerLeave);
-		}
-
+		canvas.removeEventListener("pointermove", handlePointerMove);
+		canvas.removeEventListener("pointerdown", handlePointerDown);
+		canvas.removeEventListener("pointerleave", handlePointerLeave);
 		window.removeEventListener("pointerup", handlePointerUp);
 		window.removeEventListener("pointercancel", handlePointerUp);
+		window.removeEventListener("resize", refreshCanvasRect);
+		window.removeEventListener("scroll", refreshCanvasRect, true);
+		document.removeEventListener("visibilitychange", handleVisibilityChange);
 
-		if (game) {
-			game.events.off(PhaserLib.Core.Events.POST_RENDER, drawFrame);
-			game.destroy(true);
-			game = null;
-		}
-
-		renderer = null;
-		canvas = null;
+		renderer.destroy();
+		canvas.remove();
 	};
 }
 
@@ -1075,10 +490,7 @@ export default function FallingSand() {
 			) {
 				return;
 			}
-			if (
-				(event.code === "Space" || event.code === "Enter") &&
-				target?.closest("button, a")
-			) {
+			if ((event.code === "Space" || event.code === "Enter") && target?.closest("button, a")) {
 				return;
 			}
 
@@ -1111,35 +523,12 @@ export default function FallingSand() {
 	}, [effectsOpen, mobileToolsOpen]);
 
 	useEffect(() => {
-		let cleanup: (() => void) | null = null;
-		const controller = new AbortController();
-
-		void (async () => {
-			if (!hostRef.current) return;
-
-			try {
-				const PhaserLib = await loadPhaserModule({
-					gameId: "fallingSand",
-					signal: controller.signal,
-				});
-				if (controller.signal.aborted || !hostRef.current) return;
-
-				cleanup = mountFallingSand(hostRef.current, PhaserLib, {
-					settingsRef,
-					resetWorldRef,
-					onSpawnChange: handleSpawnChange,
-				});
-			} catch (error) {
-				if (!controller.signal.aborted) {
-					console.error("Falling Sand failed to initialize", error);
-				}
-			}
-		})();
-
-		return () => {
-			controller.abort();
-			cleanup?.();
-		};
+		if (!hostRef.current) return;
+		return mountFallingSand(hostRef.current, {
+			settingsRef,
+			resetWorldRef,
+			onSpawnChange: handleSpawnChange,
+		});
 	}, [handleSpawnChange]);
 
 	const activeEffectsCount =
@@ -1242,9 +631,7 @@ export default function FallingSand() {
 							<FaSliders className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
 						)}
 						{!mobileToolsOpen && activeEffectsCount > 0 ? (
-							<span className="font-mono text-[11px] tabular-nums">
-								{activeEffectsCount}
-							</span>
+							<span className="font-mono text-[11px] tabular-nums">{activeEffectsCount}</span>
 						) : null}
 					</button>
 
@@ -1318,10 +705,7 @@ export default function FallingSand() {
 
 					{/* Brush size */}
 					<div className="flex items-center gap-2">
-						<label
-							htmlFor="sand-size-desktop"
-							className="text-xs font-medium text-zinc-400"
-						>
+						<label htmlFor="sand-size-desktop" className="text-xs font-medium text-zinc-400">
 							Size
 						</label>
 						<input
@@ -1378,9 +762,7 @@ export default function FallingSand() {
 									className="h-5 w-5 cursor-pointer rounded border-0 bg-transparent p-0"
 									style={{ colorScheme: "dark" }}
 								/>
-								<span className="max-w-[96px] truncate text-xs text-zinc-300">
-									{colorName}
-								</span>
+								<span className="max-w-[96px] truncate text-xs text-zinc-300">{colorName}</span>
 							</label>
 						) : null}
 					</div>
@@ -1408,11 +790,7 @@ export default function FallingSand() {
 							) : null}
 						</button>
 
-						<button
-							type="button"
-							onClick={() => resetWorldRef.current?.()}
-							className={desktopBtn}
-						>
+						<button type="button" onClick={() => resetWorldRef.current?.()} className={desktopBtn}>
 							<FaArrowRotateRight className="h-3 w-3 shrink-0" aria-hidden="true" />
 							<span>Reset</span>
 						</button>
@@ -1424,10 +802,7 @@ export default function FallingSand() {
 					<div className="absolute inset-x-0 top-full z-30 hidden border-b border-zinc-800 bg-lessDarkBg/96 px-4 py-3 shadow-2xl backdrop-blur-md @[960px]:block">
 						<div className="flex flex-wrap items-center gap-x-5 gap-y-3">
 							<div className="flex items-center gap-2">
-								<label
-									htmlFor="sand-pixel-desktop"
-									className="text-xs font-medium text-zinc-400"
-								>
+								<label htmlFor="sand-pixel-desktop" className="text-xs font-medium text-zinc-400">
 									Pixel
 								</label>
 								<select
@@ -1444,10 +819,7 @@ export default function FallingSand() {
 							</div>
 
 							<div className="flex items-center gap-2">
-								<label
-									htmlFor="sand-palette-desktop"
-									className="text-xs font-medium text-zinc-400"
-								>
+								<label htmlFor="sand-palette-desktop" className="text-xs font-medium text-zinc-400">
 									Palette
 								</label>
 								<select
@@ -1474,9 +846,7 @@ export default function FallingSand() {
 								<select
 									id="sand-cohesion-desktop"
 									value={cohesion}
-									onChange={(event) =>
-										setCohesion(event.target.value as Cohesion)
-									}
+									onChange={(event) => setCohesion(event.target.value as Cohesion)}
 									className={desktopSelect}
 								>
 									<option value="none">None</option>
@@ -1489,18 +859,13 @@ export default function FallingSand() {
 							<div className="h-4 w-px bg-zinc-800" aria-hidden="true" />
 
 							<div className="flex items-center gap-2.5">
-								<label
-									htmlFor="sand-noise-desktop"
-									className="text-xs font-medium text-zinc-400"
-								>
+								<label htmlFor="sand-noise-desktop" className="text-xs font-medium text-zinc-400">
 									Noise
 								</label>
 								<select
 									id="sand-noise-desktop"
 									value={noiseMode}
-									onChange={(event) =>
-										setNoiseMode(event.target.value as NoiseMode)
-									}
+									onChange={(event) => setNoiseMode(event.target.value as NoiseMode)}
 									className={desktopSelect}
 								>
 									<option value="off">Off</option>
@@ -1513,10 +878,7 @@ export default function FallingSand() {
 										noiseScaleActive ? "opacity-100" : "opacity-45"
 									}`}
 								>
-									<label
-										htmlFor="sand-noise-scale-desktop"
-										className="text-xs text-zinc-400"
-									>
+									<label htmlFor="sand-noise-scale-desktop" className="text-xs text-zinc-400">
 										Scale
 									</label>
 									<input
@@ -1527,9 +889,7 @@ export default function FallingSand() {
 										step={0.005}
 										disabled={!noiseScaleActive}
 										value={noiseScale}
-										onChange={(event) =>
-											setNoiseScale(parseFloat(event.target.value))
-										}
+										onChange={(event) => setNoiseScale(parseFloat(event.target.value))}
 										className={`w-20 cursor-pointer accent-[#674FF8] disabled:cursor-not-allowed ${focusRing}`}
 									/>
 									<span className="w-10 text-right font-mono text-xs tabular-nums text-zinc-300">
@@ -1559,10 +919,7 @@ export default function FallingSand() {
 										shadow ? "opacity-100" : "opacity-45"
 									}`}
 								>
-									<label
-										htmlFor="sand-shadow-layers-desktop"
-										className="text-xs text-zinc-400"
-									>
+									<label htmlFor="sand-shadow-layers-desktop" className="text-xs text-zinc-400">
 										Layers
 									</label>
 									<input
@@ -1573,9 +930,7 @@ export default function FallingSand() {
 										step={1}
 										disabled={!shadow}
 										value={shadowLayers}
-										onChange={(event) =>
-											setShadowLayers(parseInt(event.target.value, 10))
-										}
+										onChange={(event) => setShadowLayers(parseInt(event.target.value, 10))}
 										className={`w-14 cursor-pointer accent-[#674FF8] disabled:cursor-not-allowed ${focusRing}`}
 									/>
 									<span className="w-3 text-right font-mono text-xs tabular-nums text-zinc-300">
@@ -1588,10 +943,7 @@ export default function FallingSand() {
 										shadow ? "opacity-100" : "opacity-45"
 									}`}
 								>
-									<label
-										htmlFor="sand-shadow-dist-desktop"
-										className="text-xs text-zinc-400"
-									>
+									<label htmlFor="sand-shadow-dist-desktop" className="text-xs text-zinc-400">
 										Offset
 									</label>
 									<input
@@ -1602,9 +954,7 @@ export default function FallingSand() {
 										step={1}
 										disabled={!shadow}
 										value={shadowDist}
-										onChange={(event) =>
-											setShadowDist(parseInt(event.target.value, 10))
-										}
+										onChange={(event) => setShadowDist(parseInt(event.target.value, 10))}
 										className={`w-14 cursor-pointer accent-[#674FF8] disabled:cursor-not-allowed ${focusRing}`}
 									/>
 									<span className="w-3 text-right font-mono text-xs tabular-nums text-zinc-300">
@@ -1630,9 +980,7 @@ export default function FallingSand() {
 				{mobileToolsOpen ? (
 					<div className="absolute inset-x-0 top-full z-30 max-h-[calc(100vh-140px)] overflow-y-auto overscroll-contain border-b border-zinc-800 bg-lessDarkBg/98 px-3.5 py-3.5 shadow-2xl backdrop-blur-md @[960px]:hidden">
 						<div className="mb-3 flex items-center justify-between border-b border-zinc-800/80 pb-2">
-							<span className="text-xs font-semibold text-wheat">
-								Tools &amp; Effects
-							</span>
+							<span className="text-xs font-semibold text-wheat">Tools &amp; Effects</span>
 							<button
 								type="button"
 								onClick={() => setMobileToolsOpen(false)}
@@ -1667,10 +1015,7 @@ export default function FallingSand() {
 								</div>
 
 								<div className="flex items-center gap-3 rounded-[10px] border border-zinc-800 bg-darkBg/80 px-3">
-									<label
-										htmlFor="sand-size-mobile"
-										className="text-xs font-medium text-zinc-400"
-									>
+									<label htmlFor="sand-size-mobile" className="text-xs font-medium text-zinc-400">
 										Size
 									</label>
 									<input
@@ -1680,9 +1025,7 @@ export default function FallingSand() {
 										max={25}
 										step={2}
 										value={brushDiam}
-										onChange={(event) =>
-											setBrushDiam(parseInt(event.target.value, 10))
-										}
+										onChange={(event) => setBrushDiam(parseInt(event.target.value, 10))}
 										className={`h-11 flex-1 cursor-pointer accent-[#674FF8] ${focusRing}`}
 									/>
 									<span className="w-6 text-right font-mono text-xs tabular-nums text-wheat">
@@ -1719,9 +1062,7 @@ export default function FallingSand() {
 									<label className="flex h-11 cursor-pointer items-center justify-between gap-3 rounded-[10px] border border-zinc-800 bg-darkBg/80 px-3 text-xs text-wheat">
 										<span className="text-zinc-400">Color swatch</span>
 										<span className="flex items-center gap-2">
-											<span className="truncate font-mono text-xs text-wheat">
-												{colorName}
-											</span>
+											<span className="truncate font-mono text-xs text-wheat">{colorName}</span>
 											<input
 												type="color"
 												aria-label="Pick sand color"
@@ -1738,18 +1079,13 @@ export default function FallingSand() {
 							{/* Grid & Palette & Cohesion */}
 							<div className="grid grid-cols-2 gap-2.5">
 								<div className="flex flex-col gap-1.5">
-									<label
-										htmlFor="sand-pixel-mobile"
-										className="text-xs font-medium text-zinc-400"
-									>
+									<label htmlFor="sand-pixel-mobile" className="text-xs font-medium text-zinc-400">
 										Pixel size
 									</label>
 									<select
 										id="sand-pixel-mobile"
 										value={cell}
-										onChange={(event) =>
-											setCell(parseInt(event.target.value, 10))
-										}
+										onChange={(event) => setCell(parseInt(event.target.value, 10))}
 										className={mobileSelect}
 									>
 										<option value={3}>3 px</option>
@@ -1769,9 +1105,7 @@ export default function FallingSand() {
 									<select
 										id="sand-palette-mobile"
 										value={palette}
-										onChange={(event) =>
-											setPalette(event.target.value as Palette)
-										}
+										onChange={(event) => setPalette(event.target.value as Palette)}
 										className={mobileSelect}
 									>
 										<option value="off">Off</option>
@@ -1792,9 +1126,7 @@ export default function FallingSand() {
 									<select
 										id="sand-cohesion-mobile"
 										value={cohesion}
-										onChange={(event) =>
-											setCohesion(event.target.value as Cohesion)
-										}
+										onChange={(event) => setCohesion(event.target.value as Cohesion)}
 										className={mobileSelect}
 									>
 										<option value="none">None</option>
@@ -1805,18 +1137,13 @@ export default function FallingSand() {
 								</div>
 
 								<div className="flex flex-col gap-1.5">
-									<label
-										htmlFor="sand-noise-mobile"
-										className="text-xs font-medium text-zinc-400"
-									>
+									<label htmlFor="sand-noise-mobile" className="text-xs font-medium text-zinc-400">
 										Noise
 									</label>
 									<select
 										id="sand-noise-mobile"
 										value={noiseMode}
-										onChange={(event) =>
-											setNoiseMode(event.target.value as NoiseMode)
-										}
+										onChange={(event) => setNoiseMode(event.target.value as NoiseMode)}
 										className={mobileSelect}
 									>
 										<option value="off">Off</option>
@@ -1842,9 +1169,7 @@ export default function FallingSand() {
 										max={0.12}
 										step={0.005}
 										value={noiseScale}
-										onChange={(event) =>
-											setNoiseScale(parseFloat(event.target.value))
-										}
+										onChange={(event) => setNoiseScale(parseFloat(event.target.value))}
 										className={`h-11 flex-1 cursor-pointer accent-[#674FF8] ${focusRing}`}
 									/>
 									<span className="w-11 text-right font-mono text-xs tabular-nums text-wheat">
@@ -1882,10 +1207,7 @@ export default function FallingSand() {
 								{shadow ? (
 									<div className="grid grid-cols-2 gap-2">
 										<div className="flex items-center gap-2 rounded-[10px] border border-zinc-800 bg-darkBg/80 px-2.5">
-											<label
-												htmlFor="sand-shadow-layers-mobile"
-												className="text-xs text-zinc-400"
-											>
+											<label htmlFor="sand-shadow-layers-mobile" className="text-xs text-zinc-400">
 												Layers
 											</label>
 											<input
@@ -1895,9 +1217,7 @@ export default function FallingSand() {
 												max={6}
 												step={1}
 												value={shadowLayers}
-												onChange={(event) =>
-													setShadowLayers(parseInt(event.target.value, 10))
-												}
+												onChange={(event) => setShadowLayers(parseInt(event.target.value, 10))}
 												className={`h-11 min-w-0 flex-1 cursor-pointer accent-[#674FF8] ${focusRing}`}
 											/>
 											<span className="w-3 text-right font-mono text-xs tabular-nums text-wheat">
@@ -1906,10 +1226,7 @@ export default function FallingSand() {
 										</div>
 
 										<div className="flex items-center gap-2 rounded-[10px] border border-zinc-800 bg-darkBg/80 px-2.5">
-											<label
-												htmlFor="sand-shadow-dist-mobile"
-												className="text-xs text-zinc-400"
-											>
+											<label htmlFor="sand-shadow-dist-mobile" className="text-xs text-zinc-400">
 												Offset
 											</label>
 											<input
@@ -1919,9 +1236,7 @@ export default function FallingSand() {
 												max={6}
 												step={1}
 												value={shadowDist}
-												onChange={(event) =>
-													setShadowDist(parseInt(event.target.value, 10))
-												}
+												onChange={(event) => setShadowDist(parseInt(event.target.value, 10))}
 												className={`h-11 min-w-0 flex-1 cursor-pointer accent-[#674FF8] ${focusRing}`}
 											/>
 											<span className="w-3 text-right font-mono text-xs tabular-nums text-wheat">
@@ -1949,12 +1264,8 @@ export default function FallingSand() {
 				{!hasSpawned ? (
 					<div className="pointer-events-none absolute inset-0 flex items-center justify-center p-6">
 						<p className="text-center text-sm text-zinc-500">
-							<span className="hidden @[960px]:inline">
-								Click and drag to pour sand
-							</span>
-							<span className="@[960px]:hidden">
-								Touch and drag to pour sand
-							</span>
+							<span className="hidden @[960px]:inline">Click and drag to pour sand</span>
+							<span className="@[960px]:hidden">Touch and drag to pour sand</span>
 						</p>
 					</div>
 				) : null}
