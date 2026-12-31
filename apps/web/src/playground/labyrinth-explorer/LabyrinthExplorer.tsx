@@ -7,6 +7,7 @@ import {
 } from "react";
 import {
 	FaCrosshairs,
+	FaGem,
 	FaHeart,
 	FaPause,
 	FaPlay,
@@ -688,7 +689,7 @@ export default function LabyrinthExplorer() {
 			if (
 				target instanceof HTMLElement &&
 				(target.isContentEditable ||
-					target.closest("input, textarea, select"))
+					target.closest("input, textarea, select, button, a"))
 			) {
 				return;
 			}
@@ -1426,62 +1427,80 @@ export default function LabyrinthExplorer() {
 	};
 
 	const lowTime = hud.timeLeft <= 15;
+	const lowHp = hud.hp <= 2;
+	const isRunActive = hud.phase !== "intro";
 	const showOverlay =
 		hud.phase === "intro" ||
 		hud.phase === "paused" ||
 		hud.phase === "gameover";
 
-	return (
-		<div className="@container relative flex h-full min-h-0 w-full select-none flex-col overflow-hidden bg-[#040914] text-slate-100">
-			{/* Compact Non-Overlapping Top HUD */}
-			<div className="shrink-0 border-b border-slate-800/80 bg-[#070f1f]/95 px-2 py-1.5 backdrop-blur @[640px]:px-4 @[640px]:py-2">
-				<div className="flex items-center justify-between gap-1.5">
-					{/* Left stats strip */}
-					<div className="flex min-w-0 items-center gap-1 overflow-x-auto [scrollbar-width:none] @[380px]:gap-1.5 @[520px]:gap-2">
-						<span className="inline-flex h-7 shrink-0 items-center justify-center whitespace-nowrap rounded-md border border-sky-400/40 bg-sky-500/15 px-1.5 font-mono text-[11px] font-bold leading-none text-sky-200 @[380px]:px-2">
-							FL {hud.floor}
-						</span>
+	const hudBtnClass =
+		"inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-[10px] border border-zinc-800 bg-darkBg text-zinc-200 transition-colors hover:border-zinc-700 hover:bg-greyBg hover:text-wheat focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a99bff] @[640px]:h-9 @[640px]:w-9";
 
-						<span className="inline-flex h-7 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-slate-700/70 bg-slate-900/90 px-1.5 font-mono text-[11px] font-bold leading-none tabular-nums text-amber-200 @[380px]:px-2">
-							{hud.score}
+	return (
+		<div className="@container relative flex h-full min-h-0 w-full select-none flex-col overflow-hidden bg-darkBg text-wheat">
+			{/* Compact DevBlog Top HUD */}
+			<div className="shrink-0 border-b border-zinc-800 bg-lessDarkBg px-3 py-1.5 @[640px]:px-4 @[640px]:py-2">
+				<div className="flex items-center justify-between gap-2">
+					{/* Left stats strip */}
+					<div className="flex min-w-0 items-center gap-2.5 overflow-x-auto text-xs [scrollbar-width:none] @[640px]:gap-3.5">
+						<span className="inline-flex h-7 shrink-0 items-center justify-center whitespace-nowrap rounded-lg bg-purpleContrast/20 px-2 font-mono text-[11px] font-semibold leading-none tabular-nums text-[#c8c0ff]">
+							Fl {hud.floor}
 						</span>
 
 						<span
-							className={`inline-flex h-7 shrink-0 items-center justify-center whitespace-nowrap rounded-md border px-1.5 font-mono text-[11px] font-bold leading-none tabular-nums @[380px]:px-2 ${
-								lowTime
-									? "border-rose-400/60 bg-rose-500/20 text-rose-200"
-									: "border-slate-700/70 bg-slate-900/90 text-slate-200"
+							className={`inline-flex shrink-0 items-center gap-1 font-mono text-xs font-medium tabular-nums ${
+								lowHp ? "text-rose-400" : "text-wheat"
 							}`}
+							title="Health"
 						>
-							{formatClock(hud.timeLeft)}
-						</span>
-
-						{/* HP pill */}
-						<span className="inline-flex h-7 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-rose-500/35 bg-rose-950/60 px-1.5 font-mono text-[11px] font-bold leading-none tabular-nums text-rose-200 @[380px]:px-2">
-							<FaHeart className="h-2.5 w-2.5 text-rose-400 @[380px]:h-3 @[380px]:w-3" aria-hidden="true" />
+							<FaHeart
+								className={`h-3 w-3 ${lowHp ? "text-rose-400" : "text-emerald-400"}`}
+								aria-hidden="true"
+							/>
 							<span>
 								{hud.hp}/{hud.maxHp}
 							</span>
 						</span>
 
-						{/* Shards pill */}
-						<span className="hidden h-7 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-cyan-400/35 bg-cyan-950/60 px-2 font-mono text-[11px] font-semibold leading-none tabular-nums text-cyan-200 @[420px]:inline-flex">
-							<span>◆</span>
+						<span
+							className={`shrink-0 font-mono text-xs font-medium tabular-nums ${
+								lowTime ? "text-rose-400" : "text-wheat"
+							}`}
+							title="Time remaining"
+						>
+							{formatClock(hud.timeLeft)}
+						</span>
+
+						<span
+							className="hidden shrink-0 items-center gap-1 font-mono text-xs font-medium tabular-nums text-zinc-300 @[420px]:inline-flex"
+							title="Energy shards"
+						>
+							<FaGem className="h-3 w-3 text-[#a99bff]" aria-hidden="true" />
 							<span>
 								{hud.shardsCollected}/{hud.shardsTotal}
 							</span>
 						</span>
 
-						{/* Ammo pill */}
-						<span className="hidden h-7 shrink-0 items-center justify-center whitespace-nowrap rounded-md border border-slate-700/70 bg-slate-900/90 px-2 font-mono text-[11px] font-semibold leading-none tabular-nums text-slate-200 @[560px]:inline-flex">
-							{hud.reloading
-								? `RELOAD ${Math.round(hud.reloadProgress * 100)}%`
-								: `AMMO ${hud.ammo}/${hud.magSize}`}
+						<span className="hidden shrink-0 items-baseline gap-1 text-xs text-zinc-400 @[560px]:inline-flex">
+							<span>{hud.reloading ? "Reload" : "Ammo"}</span>
+							<strong className="font-mono font-semibold tabular-nums text-wheat">
+								{hud.reloading
+									? `${Math.round(hud.reloadProgress * 100)}%`
+									: `${hud.ammo}/${hud.magSize}`}
+							</strong>
+						</span>
+
+						<span className="hidden shrink-0 items-baseline gap-1 text-xs text-zinc-400 @[700px]:inline-flex">
+							<span>Score</span>
+							<strong className="font-mono font-semibold tabular-nums text-wheat">
+								{hud.score}
+							</strong>
 						</span>
 					</div>
 
 					{/* Right action controls */}
-					<div className="flex shrink-0 items-center gap-1 @[380px]:gap-1.5">
+					<div className="flex shrink-0 items-center gap-1.5">
 						<button
 							type="button"
 							onClick={(e) => {
@@ -1489,42 +1508,52 @@ export default function LabyrinthExplorer() {
 								toggleSound();
 							}}
 							aria-label={soundOn ? "Mute sound" : "Enable sound"}
-							className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-700/70 bg-slate-900 text-slate-200 transition hover:bg-slate-800 @[380px]:pointer-coarse:h-9 @[380px]:pointer-coarse:w-9"
+							className={hudBtnClass}
 						>
 							{soundOn ? (
-								<FaVolumeHigh className="h-3.5 w-3.5" />
+								<FaVolumeHigh className="h-3.5 w-3.5" aria-hidden="true" />
 							) : (
-								<FaVolumeXmark className="h-3.5 w-3.5 text-slate-500" />
+								<FaVolumeXmark
+									className="h-3.5 w-3.5 text-zinc-500"
+									aria-hidden="true"
+								/>
 							)}
 						</button>
 
-						<button
-							type="button"
-							onClick={(e) => {
-								e.currentTarget.blur();
-								togglePause();
-							}}
-							aria-label={hud.phase === "paused" ? "Resume game" : "Pause game"}
-							className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-700/70 bg-slate-900 text-slate-200 transition hover:bg-slate-800 @[380px]:pointer-coarse:h-9 @[380px]:pointer-coarse:w-9"
-						>
-							{hud.phase === "paused" ? (
-								<FaPlay className="h-3 w-3" />
-							) : (
-								<FaPause className="h-3 w-3" />
-							)}
-						</button>
+						{isRunActive ? (
+							<>
+								<button
+									type="button"
+									onClick={(e) => {
+										e.currentTarget.blur();
+										togglePause();
+									}}
+									disabled={hud.phase === "gameover"}
+									aria-label={
+										hud.phase === "paused" ? "Resume game" : "Pause game"
+									}
+									className={`${hudBtnClass} disabled:opacity-40`}
+								>
+									{hud.phase === "paused" ? (
+										<FaPlay className="h-3 w-3" aria-hidden="true" />
+									) : (
+										<FaPause className="h-3 w-3" aria-hidden="true" />
+									)}
+								</button>
 
-						<button
-							type="button"
-							onClick={(e) => {
-								e.currentTarget.blur();
-								startNewRun();
-							}}
-							aria-label="Restart run"
-							className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-700/70 bg-slate-900 text-slate-200 transition hover:bg-slate-800 @[380px]:pointer-coarse:h-9 @[380px]:pointer-coarse:w-9"
-						>
-							<FaRotateRight className="h-3.5 w-3.5" />
-						</button>
+								<button
+									type="button"
+									onClick={(e) => {
+										e.currentTarget.blur();
+										startNewRun();
+									}}
+									aria-label="Restart run"
+									className={hudBtnClass}
+								>
+									<FaRotateRight className="h-3.5 w-3.5" aria-hidden="true" />
+								</button>
+							</>
+						) : null}
 					</div>
 				</div>
 			</div>
@@ -1537,29 +1566,28 @@ export default function LabyrinthExplorer() {
 					onPointerMove={handleCanvasPointerMove}
 					onPointerUp={handleCanvasPointerUp}
 					onPointerCancel={handleCanvasPointerUp}
+					aria-label="Labyrinth Explorer 3D viewport"
 					className="block h-full w-full cursor-crosshair touch-none"
 				/>
 
-				{/* Top-left compact compass / exit distance indicator during play */}
+				{/* Top-left compact exit distance & narrow-screen ammo indicator */}
 				{hud.phase === "playing" ? (
-					<div className="pointer-events-none absolute left-2.5 top-2.5 flex flex-col gap-1">
-						<span className="inline-flex h-6 items-center justify-center gap-1.5 rounded-full border border-emerald-400/40 bg-slate-950/75 px-2.5 font-mono text-[10px] font-semibold leading-none tabular-nums text-emerald-200 backdrop-blur">
-							<span>EXIT {hud.goalDistance.toFixed(1)}m</span>
+					<div className="pointer-events-none absolute top-3 left-3 flex flex-col gap-1.5">
+						<span className="inline-flex h-7 items-center justify-center rounded-lg border border-zinc-800 bg-lessDarkBg/88 px-2.5 font-mono text-[11px] font-medium leading-none tabular-nums text-emerald-300 backdrop-blur-sm">
+							Exit {hud.goalDistance.toFixed(1)}m
 						</span>
-						<span className="inline-flex h-6 items-center justify-center gap-1.5 rounded-full border border-slate-700/60 bg-slate-950/70 px-2.5 font-mono text-[10px] leading-none tabular-nums text-slate-300 backdrop-blur @[560px]:hidden">
-							<span>
-								{hud.reloading
-									? `RLD ${Math.round(hud.reloadProgress * 100)}%`
-									: `AMMO ${hud.ammo}/${hud.magSize}`}
-							</span>
+						<span className="inline-flex h-7 items-center justify-center rounded-lg border border-zinc-800 bg-lessDarkBg/88 px-2.5 font-mono text-[11px] font-medium leading-none tabular-nums text-zinc-300 backdrop-blur-sm @[560px]:hidden">
+							{hud.reloading
+								? `Reload ${Math.round(hud.reloadProgress * 100)}%`
+								: `Ammo ${hud.ammo}/${hud.magSize}`}
 						</span>
 					</div>
 				) : null}
 
-				{/* Event toast banner (positioned safely below minimap on narrow phones, top-center on wider viewports) */}
-				{hud.banner ? (
-					<div className="pointer-events-none absolute inset-x-4 top-28 flex justify-center @[560px]:inset-x-36 @[560px]:top-2.5">
-						<span className="inline-flex min-h-7 items-center justify-center rounded-xl border border-sky-400/40 bg-slate-950/88 px-3 py-1 text-center font-mono text-[11px] font-semibold leading-4 text-sky-100 shadow-lg backdrop-blur">
+				{/* Event toast banner (below minimap on narrow phones, top-center on wider viewports) */}
+				{hud.banner && hud.phase === "playing" ? (
+					<div className="pointer-events-none absolute inset-x-4 top-28 flex justify-center @[560px]:inset-x-36 @[560px]:top-3">
+						<span className="inline-flex min-h-7 items-center justify-center rounded-lg border border-zinc-800 bg-lessDarkBg/92 px-3 py-1 text-center text-xs font-medium leading-4 text-wheat shadow-lg backdrop-blur-sm">
 							{hud.banner}
 						</span>
 					</div>
@@ -1576,14 +1604,14 @@ export default function LabyrinthExplorer() {
 								onPointerUp={handleJoyEnd}
 								onPointerCancel={handleJoyEnd}
 								aria-label="Movement joystick"
-								className="relative flex h-26 w-26 touch-none items-center justify-center rounded-full border border-slate-400/35 bg-slate-950/45 backdrop-blur-xs"
+								className="relative flex h-26 w-26 touch-none items-center justify-center rounded-full border border-zinc-700/80 bg-lessDarkBg/65 backdrop-blur-xs"
 							>
-								<div className="pointer-events-none absolute inset-3 rounded-full border border-dashed border-slate-500/30" />
+								<div className="pointer-events-none absolute inset-3 rounded-full border border-dashed border-zinc-600/45" />
 								<div
 									className={`pointer-events-none h-11 w-11 rounded-full border shadow-lg transition-colors ${
 										joyKnob.active
-											? "border-sky-300 bg-sky-400/55"
-											: "border-slate-300/60 bg-slate-200/25"
+											? "border-[#a99bff] bg-purpleContrast/70"
+											: "border-zinc-500/70 bg-greyBg/85"
 									}`}
 									style={{
 										transform: `translate3d(${joyKnob.x}px, ${joyKnob.y}px, 0)`,
@@ -1592,7 +1620,7 @@ export default function LabyrinthExplorer() {
 							</div>
 						</div>
 
-						{/* Right Touch Action Cluster: FIRE + Reload + Radar */}
+						{/* Right Touch Action Cluster: FIRE + Reload + Radar (all >= 44x44px) */}
 						<div className="absolute right-3.5 bottom-[max(1rem,env(safe-area-inset-bottom))] z-20 flex items-end gap-2 @[1024px]:hidden">
 							<div className="flex flex-col gap-2">
 								<button
@@ -1604,14 +1632,14 @@ export default function LabyrinthExplorer() {
 										e.preventDefault();
 										triggerRadar();
 									}}
-									className={`inline-flex h-10 w-10 items-center justify-center rounded-full border font-mono text-[10px] font-bold leading-none backdrop-blur transition active:scale-95 ${
+									className={`inline-flex h-11 w-11 items-center justify-center rounded-full border font-mono text-[11px] font-semibold leading-none backdrop-blur-sm transition active:scale-95 ${
 										hud.radarReady
-											? "border-cyan-400/65 bg-cyan-950/80 text-cyan-200"
-											: "border-slate-700/70 bg-slate-950/75 text-slate-500"
+											? "border-[#a99bff]/60 bg-lessDarkBg/90 text-[#c8c0ff]"
+											: "border-zinc-800 bg-darkBg/80 text-zinc-500"
 									}`}
 								>
 									{hud.radarReady ? (
-										<FaSatelliteDish className="h-4 w-4" />
+										<FaSatelliteDish className="h-4 w-4" aria-hidden="true" />
 									) : (
 										<span>{Math.ceil(hud.radarCooldown)}s</span>
 									)}
@@ -1625,7 +1653,7 @@ export default function LabyrinthExplorer() {
 										e.preventDefault();
 										triggerReload();
 									}}
-									className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-amber-400/60 bg-amber-950/75 font-mono text-xs font-bold leading-none text-amber-200 backdrop-blur transition active:scale-95"
+									className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-zinc-700 bg-lessDarkBg/90 font-mono text-xs font-semibold leading-none text-wheat backdrop-blur-sm transition active:scale-95"
 								>
 									R
 								</button>
@@ -1650,80 +1678,92 @@ export default function LabyrinthExplorer() {
 								onPointerCancel={() => {
 									fireHeldRef.current = false;
 								}}
-								className="inline-flex h-16 w-16 items-center justify-center rounded-full border-2 border-rose-300/80 bg-rose-500/75 text-white shadow-xl shadow-rose-950/50 backdrop-blur transition active:scale-95 active:bg-rose-400"
+								className="inline-flex h-16 w-16 items-center justify-center rounded-full border-2 border-[#a99bff] bg-purpleContrast/90 text-white shadow-xl shadow-black/50 backdrop-blur-sm transition active:scale-95"
 							>
-								<FaCrosshairs className="h-6 w-6" />
+								<FaCrosshairs className="h-6 w-6" aria-hidden="true" />
 							</button>
 						</div>
 
-						{/* Desktop subtle control hints */}
-						<div className="pointer-events-none absolute inset-x-0 bottom-2.5 hidden justify-center @[1024px]:flex">
-							<div className="inline-flex h-7 items-center gap-3 rounded-full border border-slate-700/60 bg-slate-950/72 px-3.5 font-mono text-[11px] leading-none text-slate-300 backdrop-blur">
-								<span>WASD Move</span>
-								<span className="text-slate-600">·</span>
+						{/* Desktop quiet bottom-left control hints (clear of bottom-right viewmodel) */}
+						<div className="pointer-events-none absolute bottom-3 left-3 hidden @[1024px]:flex">
+							<div className="inline-flex h-7 items-center gap-2.5 rounded-lg border border-zinc-800 bg-lessDarkBg/85 px-3 text-[11px] leading-none text-zinc-400 backdrop-blur-sm">
+								<span>
+									<span className="font-mono text-zinc-200">WASD</span> move
+								</span>
+								<span className="text-zinc-600">·</span>
 								<span>
 									{hud.pointerLocked
-										? "Mouse Aim · Click Fire"
-										: "Click Arena to Lock Aim (or Drag + Space)"}
+										? "Mouse aim · Click fire"
+										: "Click to lock aim"}
 								</span>
-								<span className="text-slate-600">·</span>
-								<span>R Reload</span>
-								<span className="text-slate-600">·</span>
-								<span className={hud.radarReady ? "text-cyan-300" : "text-slate-500"}>
-									Q Radar {hud.radarReady ? "Ready" : `${Math.ceil(hud.radarCooldown)}s`}
+								<span className="text-zinc-600">·</span>
+								<span>
+									<span className="font-mono text-zinc-200">R</span> reload
+								</span>
+								<span className="text-zinc-600">·</span>
+								<span className={hud.radarReady ? "text-[#c8c0ff]" : "text-zinc-500"}>
+									<span className="font-mono">Q</span> radar{" "}
+									{hud.radarReady ? "ready" : `${Math.ceil(hud.radarCooldown)}s`}
 								</span>
 							</div>
 						</div>
 					</>
 				) : null}
 
-				{/* Compact Start / Pause / Game Over Overlay (fits above-the-fold even on 667x375 landscape!) */}
+				{/* Start / Pause / Game Over Overlay */}
 				{showOverlay ? (
-					<div className="absolute inset-0 z-30 flex items-center justify-center bg-slate-950/76 p-2.5 backdrop-blur-xs">
-						<div className="flex max-h-full w-full max-w-md flex-col overflow-y-auto rounded-2xl border border-slate-700/80 bg-[#071122]/96 p-3.5 text-center shadow-2xl @[520px]:p-5 [@media(max-height:460px)]:max-w-lg [@media(max-height:460px)]:p-3">
-							<div className="font-mono text-[10px] font-bold uppercase tracking-[0.22em] text-sky-300 @[520px]:text-[11px]">
-								{hud.themeName} · Floor {hud.floor}
-							</div>
-							<h3 className="mt-0.5 font-mono text-lg font-extrabold tracking-wide text-slate-50 @[520px]:text-2xl [@media(max-height:460px)]:text-base">
+					<div className="absolute inset-0 z-30 flex items-center justify-center bg-darkBg/65 p-3 backdrop-blur-[2px]">
+						<div className="flex max-h-full w-full max-w-sm flex-col overflow-y-auto rounded-2xl border border-zinc-800 bg-lessDarkBg/96 p-5 text-center shadow-2xl shadow-black/70 [@media(max-height:460px)]:max-w-md [@media(max-height:460px)]:p-3.5">
+							<h3 className="font-somerton text-2xl uppercase tracking-[0.06em] text-wheat [@media(max-height:460px)]:text-lg">
 								{hud.phase === "intro"
-									? "LABYRINTH EXPLORER"
+									? "Labyrinth Explorer"
 									: hud.phase === "paused"
-										? "PAUSED"
+										? "Paused"
 										: hud.endReason === "time"
-											? "TIME EXPIRED"
-											: "OVERWHELMED"}
+											? "Time Expired"
+											: "Overwhelmed"}
 							</h3>
-							<p className="mt-1 text-xs leading-relaxed text-slate-300 [@media(max-height:460px)]:hidden">
-								{hud.phase === "intro"
-									? "Collect glowing Energy Shards for permanent weapon & speed upgrades, blast patrolling sentinels, and reach the emerald Exit Portal."
-									: `Score ${hud.score} · Best ${hud.bestScore} · Floor ${hud.floor} · ${hud.totalShardsRun} shards collected.`}
-							</p>
 
-							<div className="mt-2.5 grid grid-cols-3 gap-2 rounded-xl border border-slate-800 bg-slate-900/70 p-2 text-center font-mono [@media(max-height:460px)]:mt-2 [@media(max-height:460px)]:py-1.5">
-								<div>
-									<div className="text-[10px] uppercase text-slate-500">Best</div>
-									<div className="mt-0.5 text-sm font-bold tabular-nums text-amber-200">
-										{hud.bestScore}
+							{hud.phase === "intro" ? (
+								<>
+									<p className="mt-2 text-xs leading-relaxed text-zinc-400 [@media(max-height:460px)]:hidden">
+										Collect Energy Shards for permanent upgrades, clear
+										patrolling sentinels, and reach the exit portal before time
+										runs out.
+									</p>
+									{hud.bestScore > 0 ? (
+										<p className="mt-2 font-mono text-xs tabular-nums text-[#a99bff]">
+											Best score {hud.bestScore}
+										</p>
+									) : null}
+								</>
+							) : (
+								<div className="mt-3.5 grid grid-cols-3 gap-2">
+									<div className="rounded-[10px] border border-zinc-800 bg-darkBg px-2 py-2">
+										<div className="text-[11px] text-zinc-400">Score</div>
+										<div className="mt-0.5 font-mono text-sm font-semibold tabular-nums text-wheat">
+											{hud.score}
+										</div>
+									</div>
+									<div className="rounded-[10px] border border-zinc-800 bg-darkBg px-2 py-2">
+										<div className="text-[11px] text-zinc-400">Floor</div>
+										<div className="mt-0.5 font-mono text-sm font-semibold tabular-nums text-wheat">
+											{hud.floor}
+										</div>
+									</div>
+									<div className="rounded-[10px] border border-zinc-800 bg-darkBg px-2 py-2">
+										<div className="text-[11px] text-zinc-400">Shards</div>
+										<div className="mt-0.5 font-mono text-sm font-semibold tabular-nums text-wheat">
+											{hud.totalShardsRun}
+										</div>
 									</div>
 								</div>
-								<div>
-									<div className="text-[10px] uppercase text-slate-500">Shards</div>
-									<div className="mt-0.5 text-sm font-bold tabular-nums text-cyan-200">
-										{hud.shardsCollected}/{hud.shardsTotal}
-									</div>
-								</div>
-								<div>
-									<div className="text-[10px] uppercase text-slate-500">Hostiles</div>
-									<div className="mt-0.5 text-sm font-bold tabular-nums text-rose-300">
-										{hud.enemiesAlive}
-									</div>
-								</div>
-							</div>
+							)}
 
 							{/* Look sensitivity slider */}
-							<div className="mt-2.5 flex items-center gap-2.5 rounded-xl border border-slate-800 bg-slate-900/60 px-3 py-1.5 [@media(max-height:460px)]:mt-2">
-								<span className="shrink-0 font-mono text-[10px] uppercase tracking-wider text-slate-400">
-									Look Sens
+							<div className="mt-3.5 flex items-center gap-3 rounded-[10px] border border-zinc-800 bg-darkBg px-3 py-1 [@media(max-height:460px)]:mt-2">
+								<span className="shrink-0 text-xs font-medium text-zinc-400">
+									Sensitivity
 								</span>
 								<input
 									type="range"
@@ -1735,29 +1775,20 @@ export default function LabyrinthExplorer() {
 									onChange={(e) =>
 										handleSensitivityChange(Number.parseFloat(e.target.value))
 									}
-									className="h-2 min-w-0 flex-1 cursor-pointer accent-sky-400"
+									className="h-11 min-w-0 flex-1 cursor-pointer accent-[#a99bff] @[640px]:h-8"
 								/>
-								<span className="w-9 text-right font-mono text-[11px] font-semibold tabular-nums text-sky-200">
+								<span className="w-10 text-right font-mono text-xs font-semibold tabular-nums text-wheat">
 									{Math.round(sensitivity * 100)}%
 								</span>
 							</div>
 
-							<p className="mt-2 text-[11px] leading-snug text-slate-400 [@media(max-height:460px)]:hidden">
-								<span className="hidden @[1024px]:inline">
-									WASD move · Click arena to aim & fire · R reload · Q sonar radar
-								</span>
-								<span className="@[1024px]:hidden">
-									Left thumbstick to move · Drag screen to look · Tap Fire to shoot
-								</span>
-							</p>
-
-							<div className="mt-3 flex items-center justify-center gap-2 [@media(max-height:460px)]:mt-2.5">
+							<div className="mt-4 flex items-center justify-center gap-2 [@media(max-height:460px)]:mt-2.5">
 								<button
 									type="button"
 									onClick={enterLabyrinth}
-									className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-sky-400 px-5 font-mono text-xs font-bold leading-none uppercase tracking-wider text-slate-950 shadow-lg shadow-sky-500/20 transition hover:bg-sky-300 active:scale-95 [@media(max-height:460px)]:h-9"
+									className="inline-flex h-11 flex-1 cursor-pointer items-center justify-center gap-2 rounded-[10px] bg-purpleContrast px-5 text-sm font-semibold leading-none text-white transition-colors hover:bg-purpleContrast/90 active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a99bff]"
 								>
-									<FaPlay className="h-3 w-3" aria-hidden="true" />
+									<FaPlay className="h-3.5 w-3.5" aria-hidden="true" />
 									<span>
 										{hud.phase === "intro"
 											? "Enter Labyrinth"
@@ -1771,13 +1802,25 @@ export default function LabyrinthExplorer() {
 									<button
 										type="button"
 										onClick={startNewRun}
-										className="inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-slate-700 bg-slate-900 px-4 font-mono text-xs font-semibold leading-none uppercase tracking-wider text-slate-200 hover:bg-slate-800 [@media(max-height:460px)]:h-9"
+										className="inline-flex h-11 cursor-pointer items-center justify-center gap-2 rounded-[10px] border border-zinc-800 bg-darkBg px-4 text-sm font-medium leading-none text-wheat transition-colors hover:border-zinc-700 hover:bg-greyBg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a99bff]"
 									>
-										<FaRotateRight className="h-3 w-3" aria-hidden="true" />
+										<FaRotateRight className="h-3.5 w-3.5" aria-hidden="true" />
 										<span>Restart</span>
 									</button>
 								) : null}
 							</div>
+
+							<p className="mt-3 text-[11px] leading-snug text-zinc-500 [@media(max-height:460px)]:hidden">
+								<span className="hidden @[1024px]:inline">
+									<span className="font-mono text-zinc-400">WASD</span> move ·
+									Click aim &amp; fire ·{" "}
+									<span className="font-mono text-zinc-400">R</span> reload ·{" "}
+									<span className="font-mono text-zinc-400">Q</span> radar
+								</span>
+								<span className="@[1024px]:hidden">
+									Left stick moves · Drag screen to look · Tap Fire
+								</span>
+							</p>
 						</div>
 					</div>
 				) : null}
