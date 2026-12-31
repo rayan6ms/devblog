@@ -21,21 +21,18 @@ import {
 } from "react-icons/fa6";
 import { AntColonyEngine } from "./engine";
 import { AntTerrariumRenderer } from "./renderer";
-import {
-	type SandboxTool,
-	type SimHudSnapshot,
-	clamp,
-} from "./types";
+import { type SandboxTool, type SimHudSnapshot, clamp } from "./types";
 
-function computeLogicalWorld(cssW: number, cssH: number): { w: number; h: number } {
+function computeLogicalWorld(
+	cssW: number,
+	cssH: number,
+): { w: number; h: number } {
 	const aspect = cssW / Math.max(1, cssH);
 	if (aspect < 0.9) {
-		// Portrait phone: comfortable ~600px wide vertical terrarium
 		const w = 600;
 		const h = clamp(Math.round(w / Math.max(0.45, aspect)), 660, 1080);
 		return { w, h };
 	}
-	// Landscape / Desktop: comfortable ~1120px wide horizontal terrarium
 	const w = 1120;
 	const h = clamp(Math.round(w / clamp(aspect, 1.0, 2.35)), 480, 920);
 	return { w, h };
@@ -59,8 +56,15 @@ export default function AntSimulator({
 	}
 
 	const viewportRef = useRef({ width: 800, height: 500, dpr: 1 });
-	const initializedAspectRef = useRef<"none" | "portrait" | "landscape">("none");
-	const paintingRef = useRef({ active: false, pointerId: -1, lastX: -999, lastY: -999 });
+	const initializedAspectRef = useRef<"none" | "portrait" | "landscape">(
+		"none",
+	);
+	const paintingRef = useRef({
+		active: false,
+		pointerId: -1,
+		lastX: -999,
+		lastY: -999,
+	});
 
 	const [tool, setTool] = useState<SandboxTool>("watch");
 	const [showPheromones, setShowPheromones] = useState(true);
@@ -152,6 +156,34 @@ export default function AntSimulator({
 		};
 	}, [syncHud]);
 
+	// Keyboard shortcuts: Space pause, 1-4 sandbox tools
+	useEffect(() => {
+		const onKeyDown = (event: KeyboardEvent) => {
+			const target = event.target;
+			if (
+				target instanceof HTMLElement &&
+				(target.isContentEditable ||
+					target.closest("input, textarea, select, button, a"))
+			) {
+				return;
+			}
+			if (event.key === " ") {
+				event.preventDefault();
+				setPaused((v) => !v);
+			} else if (event.key === "1") {
+				setTool("watch");
+			} else if (event.key === "2") {
+				setTool("food");
+			} else if (event.key === "3") {
+				setTool("rock");
+			} else if (event.key === "4") {
+				setTool("spider");
+			}
+		};
+		window.addEventListener("keydown", onKeyDown);
+		return () => window.removeEventListener("keydown", onKeyDown);
+	}, []);
+
 	// Main 60 FPS Simulation & Render Loop
 	useEffect(() => {
 		const canvas = canvasRef.current;
@@ -172,7 +204,6 @@ export default function AntSimulator({
 			if (!pausedRef.current) {
 				const speed = fastRef.current ? 2 : 1;
 				if (speed === 2) {
-					// Sub-step 2x speed cleanly so pheromone sensing & leg gaits stay silky!
 					eng.step(rawDt, 1);
 					eng.step(rawDt, 1);
 				} else {
@@ -205,10 +236,12 @@ export default function AntSimulator({
 
 			const rect = canvas.getBoundingClientRect();
 			const wx = ((clientX - rect.left) / Math.max(1, rect.width)) * eng.worldW;
-			const wy = ((clientY - rect.top) / Math.max(1, rect.height)) * eng.worldH;
+			const wy =
+				((clientY - rect.top) / Math.max(1, rect.height)) * eng.worldH;
 
 			const p = paintingRef.current;
-			const minSpacing = activeTool === "rock" ? 42 : activeTool === "food" ? 38 : 9999;
+			const minSpacing =
+				activeTool === "rock" ? 42 : activeTool === "food" ? 38 : 9999;
 			if (isDrag && Math.hypot(wx - p.lastX, wy - p.lastY) < minSpacing) {
 				return;
 			}
@@ -218,7 +251,11 @@ export default function AntSimulator({
 			let changed = false;
 			if (activeTool === "food") {
 				const kinds = ["berry", "honeydew", "seeds"] as const;
-				changed = eng.dropFoodAt(wx, wy, kinds[Math.floor(Math.random() * kinds.length)]);
+				changed = eng.dropFoodAt(
+					wx,
+					wy,
+					kinds[Math.floor(Math.random() * kinds.length)],
+				);
 			} else if (activeTool === "rock") {
 				changed = eng.placeRockAt(wx, wy);
 			} else if (activeTool === "spider" && !isDrag) {
@@ -259,119 +296,138 @@ export default function AntSimulator({
 		id: SandboxTool;
 		label: string;
 		icon: React.ReactNode;
-		activeCls: string;
 	}> = [
 		{
 			id: "watch",
 			label: "Watch",
-			icon: <FaEye className="h-3 w-3" aria-hidden="true" />,
-			activeCls: "border-[#c9a36b]/70 bg-[#c9a36b]/22 text-[#f7e7c8]",
+			icon: <FaEye className="h-3.5 w-3.5" aria-hidden="true" />,
 		},
 		{
 			id: "food",
 			label: "Food",
-			icon: <FaSeedling className="h-3 w-3" aria-hidden="true" />,
-			activeCls: "border-[#e6a832]/75 bg-[#e6a832]/24 text-[#fae08c]",
+			icon: <FaSeedling className="h-3.5 w-3.5" aria-hidden="true" />,
 		},
 		{
 			id: "rock",
 			label: "Rock",
-			icon: <FaMountain className="h-3 w-3" aria-hidden="true" />,
-			activeCls: "border-[#8ca679]/75 bg-[#6a8756]/28 text-[#dcebd0]",
+			icon: <FaMountain className="h-3.5 w-3.5" aria-hidden="true" />,
 		},
 		{
 			id: "spider",
 			label: "Spider",
-			icon: <FaSpider className="h-3 w-3" aria-hidden="true" />,
-			activeCls: "border-[#d96255]/75 bg-[#d96255]/24 text-[#f7c5be]",
+			icon: <FaSpider className="h-3.5 w-3.5" aria-hidden="true" />,
 		},
 	];
 
+	const ctrlBtnClass =
+		"inline-flex h-11 min-w-11 cursor-pointer items-center justify-center gap-1.5 rounded-[10px] border border-zinc-800 bg-darkBg px-2.5 text-xs font-medium leading-none text-zinc-200 transition-colors hover:border-zinc-700 hover:bg-greyBg hover:text-wheat focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a99bff] @[640px]:h-9 @[640px]:min-w-9";
+
+	const activeCtrlBtnClass =
+		"inline-flex h-11 min-w-11 cursor-pointer items-center justify-center gap-1.5 rounded-[10px] border border-purpleContrast/60 bg-purpleContrast/18 px-2.5 text-xs font-semibold leading-none text-wheat transition-colors hover:bg-purpleContrast/25 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a99bff] @[640px]:h-9 @[640px]:min-w-9";
+
 	return (
 		<div
-			className={`@container relative flex h-full min-h-0 w-full select-none flex-col overflow-hidden bg-[#18130f] text-[#f0e6d8] ${className}`}
+			className={`@container relative flex h-full min-h-0 w-full select-none flex-col overflow-hidden bg-darkBg text-wheat ${className}`}
 		>
-			{/* Compact Natural Bark Telemetry Header */}
-			<div className="shrink-0 border-b border-[#3a2f26] bg-[#1a1510]/96 px-2.5 py-1.5 @[640px]:px-4 @[640px]:py-2">
-				<div className="flex items-center justify-between gap-2">
-					{/* Left Colony Counters */}
-					<div className="flex min-w-0 items-center gap-1.5 @[520px]:gap-2">
-						<span className="inline-flex h-7 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-[#594433] bg-[#261e17] px-2 font-mono text-[11px] font-bold leading-none tabular-nums text-[#f2d6a2]">
-							<FaBug className="h-2.5 w-2.5 text-[#d47942]" aria-hidden="true" />
-							<span>
-								{hud.totalAnts}
-								<span className="hidden text-[#9c8c7a] @[480px]:inline">
-									/{hud.antCap}
+			{/* DevBlog Top Telemetry & Simulation Controls */}
+			<div className="shrink-0 border-b border-zinc-800 bg-lessDarkBg px-3 py-2 @[640px]:px-4">
+				<div className="flex flex-col gap-2 @[640px]:flex-row @[640px]:items-center @[640px]:justify-between">
+					{/* Telemetry row */}
+					<div className="flex min-w-0 items-center justify-between gap-3 text-xs @[640px]:justify-start @[640px]:gap-3.5">
+						<div className="flex min-w-0 items-center gap-3 font-mono tabular-nums @[640px]:gap-3.5">
+							<span
+								className="inline-flex shrink-0 items-center gap-1.5 text-wheat"
+								title="Total ants"
+							>
+								<FaBug className="h-3 w-3 text-amber-400" aria-hidden="true" />
+								<span>
+									{hud.totalAnts}
+									<span className="text-zinc-500">/{hud.antCap}</span>
 								</span>
 							</span>
-						</span>
+
+							<span
+								className="hidden shrink-0 items-center gap-1 text-zinc-300 @[420px]:inline-flex"
+								title="Soldiers"
+							>
+								<FaShieldHalved
+									className="h-3 w-3 text-rose-400"
+									aria-hidden="true"
+								/>
+								<span>{hud.soldiers}</span>
+							</span>
+
+							<span
+								className="inline-flex shrink-0 items-center gap-1 text-wheat"
+								title="Food harvested"
+							>
+								<FaSeedling
+									className="h-3 w-3 text-emerald-400"
+									aria-hidden="true"
+								/>
+								<span>{hud.foodDelivered}</span>
+							</span>
+
+							<span
+								className="inline-flex shrink-0 items-center gap-1 text-zinc-300"
+								title="Spiders"
+							>
+								<FaSpider
+									className="h-3 w-3 text-zinc-400"
+									aria-hidden="true"
+								/>
+								<span>{hud.spiders}</span>
+							</span>
+						</div>
 
 						<span
-							title="Major Soldiers defending trails"
-							className="hidden h-7 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-[#6e2d24]/70 bg-[#2b1815] px-2 font-mono text-[11px] font-bold leading-none tabular-nums text-[#f0aba2] @[420px]:inline-flex"
-						>
-							<FaShieldHalved className="h-2.5 w-2.5 text-[#c24c3a]" aria-hidden="true" />
-							<span>{hud.soldiers}</span>
-						</span>
-
-						<span
-							title="Food harvested into anthill"
-							className="inline-flex h-7 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-[#876224]/70 bg-[#292012] px-2 font-mono text-[11px] font-bold leading-none tabular-nums text-[#fae08c]"
-						>
-							<FaSeedling className="h-2.5 w-2.5 text-[#e6a832]" aria-hidden="true" />
-							<span>{hud.foodDelivered}</span>
-						</span>
-
-						<span
-							title="Active Wolf Spiders"
-							className="hidden h-7 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-[#593330] bg-[#261817] px-2 font-mono text-[11px] font-bold leading-none tabular-nums text-[#e6b3ab] @[370px]:inline-flex"
-						>
-							<FaSpider className="h-2.5 w-2.5 text-[#d96255]" aria-hidden="true" />
-							<span>{hud.spiders}</span>
-						</span>
-
-						<span className="hidden truncate font-mono text-[11px] font-medium text-[#b5a491] @[840px]:inline">
-							· {hud.biomeName}
+							aria-hidden="true"
+							className="hidden h-4 w-px shrink-0 bg-zinc-800 @[800px]:inline-block"
+						/>
+						<span className="truncate text-xs text-zinc-400 @[640px]:hidden @[800px]:inline">
+							{hud.biomeName}
 						</span>
 					</div>
 
-					{/* Right Simulation Controls */}
-					<div className="flex shrink-0 items-center gap-1 @[380px]:gap-1.5">
+					{/* Simulation action controls: even 5-column grid on mobile (44px), compact row on desktop */}
+					<div className="grid grid-cols-5 gap-1.5 @[640px]:flex @[640px]:shrink-0 @[640px]:items-center">
 						<button
 							type="button"
+							aria-pressed={showPheromones}
 							onClick={() => setShowPheromones((v) => !v)}
-							aria-label={showPheromones ? "Hide pheromone trails" : "Show pheromone trails"}
-							title="Toggle Pheromone Trails"
-							className={`inline-flex h-8 items-center justify-center gap-1.5 rounded-lg border px-2 font-mono text-[11px] font-bold leading-none transition pointer-coarse:h-8.5 @[380px]:pointer-coarse:h-9 ${
+							aria-label={
 								showPheromones
-									? "border-[#c9963e]/65 bg-[#362916] text-[#fae08c]"
-									: "border-[#3d3228] bg-[#241d17] text-[#a39483] hover:bg-[#2e251e]"
-							}`}
+									? "Hide pheromone trails"
+									: "Show pheromone trails"
+							}
+							title="Toggle pheromone trails"
+							className={showPheromones ? activeCtrlBtnClass : ctrlBtnClass}
 						>
-							<FaWaveSquare className="h-3 w-3" aria-hidden="true" />
-							<span className="hidden @[560px]:inline">Trails</span>
+							<FaWaveSquare className="h-3.5 w-3.5" aria-hidden="true" />
+							<span className="hidden @[700px]:inline">Trails</span>
 						</button>
 
 						<button
 							type="button"
+							aria-pressed={fastSpeed}
 							onClick={() => setFastSpeed((v) => !v)}
 							aria-label={fastSpeed ? "Normal speed" : "Double speed"}
-							title="Toggle 2x Speed"
-							className={`inline-flex h-8 items-center justify-center gap-1 rounded-lg border px-1.5 font-mono text-[11px] font-bold leading-none transition pointer-coarse:h-8.5 @[380px]:px-2 @[380px]:pointer-coarse:h-9 ${
-								fastSpeed
-									? "border-[#739c58]/70 bg-[#23301c] text-[#cde8b7]"
-									: "border-[#3d3228] bg-[#241d17] text-[#d6c8b8] hover:bg-[#2e251e]"
-							}`}
+							title="Toggle 2× speed"
+							className={`${fastSpeed ? activeCtrlBtnClass : ctrlBtnClass} font-mono tabular-nums`}
 						>
 							<FaForward className="h-3 w-3" aria-hidden="true" />
-							<span>{fastSpeed ? "2x" : "1x"}</span>
+							<span>{fastSpeed ? "2×" : "1×"}</span>
 						</button>
 
 						<button
 							type="button"
 							onClick={() => setPaused((v) => !v)}
 							aria-label={paused ? "Resume simulation" : "Pause simulation"}
-							className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#3d3228] bg-[#241d17] text-[#e6dacb] transition hover:bg-[#2e251e] pointer-coarse:h-8.5 pointer-coarse:w-8.5 @[380px]:pointer-coarse:h-9 @[380px]:pointer-coarse:w-9"
+							className={
+								paused
+									? "inline-flex h-11 min-w-11 cursor-pointer items-center justify-center gap-1.5 rounded-[10px] border border-purpleContrast bg-purpleContrast px-2.5 text-xs font-semibold leading-none text-white transition-colors hover:bg-purpleContrast/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a99bff] @[640px]:h-9 @[640px]:min-w-9"
+									: ctrlBtnClass
+							}
 						>
 							{paused ? (
 								<FaPlay className="h-3 w-3" aria-hidden="true" />
@@ -383,19 +439,20 @@ export default function AntSimulator({
 						<button
 							type="button"
 							onClick={handleCycleBiome}
-							aria-label="Switch biome"
-							title="Switch Biome"
-							className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#3d3228] bg-[#241d17] text-[#a6c987] transition hover:bg-[#2e251e] pointer-coarse:h-8.5 pointer-coarse:w-8.5 @[380px]:pointer-coarse:h-9 @[380px]:pointer-coarse:w-9"
+							aria-label={`Switch biome (current: ${hud.biomeName})`}
+							title="Switch biome"
+							className={ctrlBtnClass}
 						>
-							<FaLeaf className="h-3.5 w-3.5" aria-hidden="true" />
+							<FaLeaf className="h-3.5 w-3.5 text-emerald-400" aria-hidden="true" />
+							<span className="hidden @[960px]:inline">Biome</span>
 						</button>
 
 						<button
 							type="button"
 							onClick={handleReset}
 							aria-label="Reset colony"
-							title="Reset Colony"
-							className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#3d3228] bg-[#241d17] text-[#e6dacb] transition hover:bg-[#2e251e] pointer-coarse:h-8.5 pointer-coarse:w-8.5 @[380px]:pointer-coarse:h-9 @[380px]:pointer-coarse:w-9"
+							title="Reset colony"
+							className={ctrlBtnClass}
 						>
 							<FaRotateRight className="h-3.5 w-3.5" aria-hidden="true" />
 						</button>
@@ -411,6 +468,7 @@ export default function AntSimulator({
 					onPointerMove={handlePointerMove}
 					onPointerUp={handlePointerEnd}
 					onPointerCancel={handlePointerEnd}
+					aria-label="Ant colony terrarium"
 					className={`block h-full w-full touch-none ${
 						tool === "watch" ? "cursor-default" : "cursor-crosshair"
 					}`}
@@ -418,28 +476,43 @@ export default function AntSimulator({
 
 				{/* Subtle Top-Center Event Toast */}
 				{hud.eventText ? (
-					<div className="pointer-events-none absolute inset-x-3 top-2.5 z-10 flex justify-center">
-						<span className="inline-flex min-h-7 items-center justify-center rounded-xl border border-[#594433]/80 bg-[#1a1510]/86 px-3 py-1 text-center font-mono text-[11px] font-semibold leading-snug text-[#f2dfbe] shadow-md backdrop-blur-xs">
+					<div className="pointer-events-none absolute inset-x-3 top-3 z-10 flex justify-center">
+						<span className="inline-flex min-h-7 items-center justify-center rounded-lg border border-zinc-800 bg-lessDarkBg/90 px-3 py-1 text-center text-xs font-medium leading-snug text-wheat shadow-lg backdrop-blur-sm">
 							{hud.eventText}
 						</span>
 					</div>
 				) : null}
+			</div>
 
-				{/* Compact Unobtrusive Bottom Sandbox Dock */}
-				<div className="pointer-events-none absolute inset-x-2 bottom-[max(0.625rem,env(safe-area-inset-bottom))] z-10 flex justify-center">
-					<div className="pointer-events-auto inline-flex items-center gap-1 rounded-xl border border-[#47392e]/90 bg-[#1a1510]/88 p-1 shadow-xl backdrop-blur-xs">
+			{/* Grounded Bottom Sandbox Tool Bar (never overlaps ants or anthill) */}
+			<div className="shrink-0 border-t border-zinc-800 bg-lessDarkBg px-3 pt-2 pb-[max(0.625rem,env(safe-area-inset-bottom))] @[640px]:px-4 @[640px]:py-2">
+				<div className="flex items-center justify-between gap-3">
+					<p className="hidden text-xs text-zinc-500 @[760px]:block">
+						{tool === "watch"
+							? "Pick a tool to drop food, rocks, or spiders"
+							: tool === "spider"
+								? "Click terrarium to spawn a spider"
+								: `Click or drag terrarium to place ${tool}`}
+					</p>
+
+					<div
+						role="group"
+						aria-label="Sandbox tools"
+						className="grid w-full grid-cols-4 gap-1.5 @[640px]:mx-auto @[640px]:w-auto @[640px]:flex @[760px]:mx-0"
+					>
 						{toolButtons.map((btn) => {
 							const active = tool === btn.id;
 							return (
 								<button
 									key={btn.id}
 									type="button"
+									aria-pressed={active}
 									onClick={() => setTool(btn.id)}
-									className={`inline-flex h-8 items-center justify-center gap-1.5 rounded-lg border px-2.5 font-mono text-[11px] font-bold leading-none transition pointer-coarse:h-9 ${
+									className={
 										active
-											? btn.activeCls
-											: "border-transparent bg-transparent text-[#b8a997] hover:bg-white/6 hover:text-[#f0e6d8]"
-									}`}
+											? "inline-flex h-11 cursor-pointer items-center justify-center gap-1.5 rounded-[10px] border border-purpleContrast bg-purpleContrast px-3 text-xs font-semibold leading-none text-white transition-colors hover:bg-purpleContrast/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a99bff] @[640px]:h-9"
+											: "inline-flex h-11 cursor-pointer items-center justify-center gap-1.5 rounded-[10px] border border-zinc-800 bg-darkBg px-3 text-xs font-medium leading-none text-zinc-300 transition-colors hover:border-zinc-700 hover:bg-greyBg hover:text-wheat focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a99bff] @[640px]:h-9"
+									}
 								>
 									{btn.icon}
 									<span>{btn.label}</span>
