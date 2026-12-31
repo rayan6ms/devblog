@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { FaPause, FaPlay, FaRotateRight, FaShapes } from "react-icons/fa6";
 import {
 	getPalette,
 	type PaletteId,
@@ -129,11 +130,48 @@ export default function VoronoiWall() {
 		});
 	};
 
-	const handleReseed = () => {
+	const handleReseed = useCallback(() => {
 		const w = worldRef.current;
 		if (!w) return;
-		worldRef.current = createVoronoiWorld(w.width, w.height, density);
-	};
+		worldRef.current = createVoronoiWorld(w.width, w.height, configRef.current.density);
+	}, []);
+
+	// Focus container on mount so Space toggles pause instead of activating modal close button
+	useEffect(() => {
+		containerRef.current?.focus({ preventScroll: true });
+	}, []);
+
+	// Keyboard shortcuts: Space pause/resume, R new tessellation
+	useEffect(() => {
+		const onKeyDown = (event: KeyboardEvent) => {
+			const target = event.target;
+			if (target instanceof HTMLElement) {
+				if (
+					target.isContentEditable ||
+					target.closest("input, textarea, select")
+				) {
+					return;
+				}
+				if (
+					(event.code === "Space" || event.code === "Enter") &&
+					target.closest("button, a")
+				) {
+					return;
+				}
+			}
+
+			if (event.code === "Space" && !event.repeat) {
+				event.preventDefault();
+				setPaused((p) => !p);
+			} else if (event.code === "KeyR" && !event.repeat) {
+				event.preventDefault();
+				handleReseed();
+			}
+		};
+
+		window.addEventListener("keydown", onKeyDown);
+		return () => window.removeEventListener("keydown", onKeyDown);
+	}, [handleReseed]);
 
 	const handleCycleStyle = () => {
 		setStyle(
@@ -175,13 +213,16 @@ export default function VoronoiWall() {
 	};
 
 	const palette = getPalette(paletteId);
-	const btnClass =
-		"inline-flex h-8 cursor-pointer items-center justify-center gap-1.5 rounded-full px-2.5 text-[11px] font-medium leading-none text-white/90 transition-colors hover:bg-white/14 active:scale-[0.97] @[440px]:px-3 @[440px]:text-xs";
+	const focusRing =
+		"focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a99bff]";
+	const btnClass = `inline-flex h-11 cursor-pointer items-center justify-center gap-1.5 rounded-[10px] px-2.5 text-xs font-medium leading-none text-wheat/95 transition-colors hover:bg-greyBg/90 active:scale-[0.98] @[520px]:h-9 @[520px]:px-3 ${focusRing}`;
+	const iconBtnClass = `inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-[10px] leading-none text-wheat/95 transition-colors hover:bg-greyBg/90 active:scale-[0.96] @[520px]:h-9 @[520px]:w-9 ${focusRing}`;
 
 	return (
 		<div
 			ref={containerRef}
-			className="relative h-full w-full overflow-hidden select-none touch-none @container"
+			tabIndex={-1}
+			className="@container relative h-full w-full select-none overflow-hidden bg-darkBg font-sans touch-none outline-none"
 			style={{ backgroundColor: palette.groutHex }}
 		>
 			<canvas
@@ -194,54 +235,38 @@ export default function VoronoiWall() {
 				onPointerCancel={handlePointerLeave}
 			/>
 
-			{/* Minimal top-left gallery label */}
-			<div className="pointer-events-none absolute top-2.5 left-2.5 flex items-center gap-2 rounded-full border border-white/12 bg-slate-950/42 px-2.5 py-1 text-[11px] font-medium text-white/85 backdrop-blur-md @[480px]:top-3.5 @[480px]:left-3.5">
-				<span
-					className="h-2 w-2 shrink-0 rounded-full"
-					style={{
-						backgroundColor: `rgb(${palette.stops[2].r},${palette.stops[2].g},${palette.stops[2].b})`,
-					}}
-				/>
-				<span className="leading-none">
-					{STYLE_LABELS[style]} · {palette.label}
-				</span>
-			</div>
-
-			{/* Compact single-row floating control pill */}
-			<div className="pointer-events-none absolute inset-x-2 bottom-2.5 flex justify-center @[480px]:bottom-3.5">
-				<div className="pointer-events-auto inline-flex max-w-full items-center gap-0.5 rounded-full border border-white/14 bg-slate-950/58 p-1 shadow-[0_8px_28px_rgba(0,0,0,0.45)] backdrop-blur-md @[440px]:gap-1">
+			{/* Compact single-row floating control dock */}
+			<div className="pointer-events-none absolute inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] flex justify-center @[520px]:bottom-4">
+				<div className="pointer-events-auto inline-flex max-w-full items-center gap-0.5 rounded-2xl border border-zinc-800/90 bg-lessDarkBg/85 p-1 shadow-2xl shadow-black/50 backdrop-blur-md @[520px]:gap-1">
 					<button
 						type="button"
-						onClick={handleCycleStyle}
+						onClick={(e) => {
+							if (e.detail > 0) e.currentTarget.blur();
+							handleCycleStyle();
+						}}
 						aria-label={`Style: ${STYLE_LABELS[style]}`}
+						title="Cycle tessellation style"
 						className={btnClass}
 					>
-						<svg
-							aria-hidden="true"
-							viewBox="0 0 16 16"
-							className="h-3.5 w-3.5 shrink-0 opacity-85"
-							fill="none"
-							stroke="currentColor"
-							strokeWidth="1.4"
-							strokeLinejoin="round"
-						>
-							<polygon points="8,1.8 13.8,5.2 13.8,10.8 8,14.2 2.2,10.8 2.2,5.2" />
-							<path d="M8 1.8v6.2l5.8 2.8M8 8 2.2 10.8" />
-						</svg>
-						<span>{STYLE_LABELS[style]}</span>
+						<FaShapes className="h-3.5 w-3.5 shrink-0 text-[#c8c0ff]" aria-hidden="true" />
+						<span className="whitespace-nowrap">{STYLE_LABELS[style]}</span>
 					</button>
 
-					<span className="h-3.5 w-px bg-white/14" aria-hidden="true" />
+					<span className="h-4 w-px bg-zinc-800" aria-hidden="true" />
 
 					<button
 						type="button"
-						onClick={handleCyclePalette}
+						onClick={(e) => {
+							if (e.detail > 0) e.currentTarget.blur();
+							handleCyclePalette();
+						}}
 						aria-label={`Palette: ${palette.label}`}
+						title="Cycle color palette"
 						className={btnClass}
 					>
-						<span className="inline-flex -space-x-1">
+						<span className="inline-flex shrink-0 -space-x-1" aria-hidden="true">
 							<span
-								className="h-2.5 w-2.5 rounded-full border border-black/35"
+								className="h-2.5 w-2.5 rounded-full border border-black/40"
 								style={{
 									backgroundColor: `rgb(${palette.stops[1].r},${palette.stops[1].g},${palette.stops[1].b})`,
 								}}
@@ -253,70 +278,67 @@ export default function VoronoiWall() {
 								}}
 							/>
 						</span>
-						<span className="hidden @[380px]:inline">{palette.label}</span>
-						<span className="@[380px]:hidden">{palette.shortLabel}</span>
+						<span className="hidden whitespace-nowrap @[420px]:inline">
+							{palette.label}
+						</span>
+						<span className="whitespace-nowrap @[420px]:hidden">
+							{palette.shortLabel}
+						</span>
 					</button>
 
-					<span className="h-3.5 w-px bg-white/14" aria-hidden="true" />
+					<span className="h-4 w-px bg-zinc-800" aria-hidden="true" />
 
 					<button
 						type="button"
-						onClick={handleCycleDensity}
-						aria-label={`Cells: ${density}`}
-						className={`${btnClass} tabular-nums`}
+						onClick={(e) => {
+							if (e.detail > 0) e.currentTarget.blur();
+							handleCycleDensity();
+						}}
+						aria-label={`Cell density: ${density} cells`}
+						title="Cycle cell density"
+						className={`${btnClass} min-w-11 font-mono tabular-nums @[520px]:min-w-10`}
 					>
 						<span>{density}</span>
+						<span className="hidden font-sans text-zinc-400 @[520px]:inline">
+							cells
+						</span>
 					</button>
 
-					<span className="h-3.5 w-px bg-white/14" aria-hidden="true" />
+					<span className="h-4 w-px bg-zinc-800" aria-hidden="true" />
 
 					<button
 						type="button"
-						onClick={() => setPaused((p) => !p)}
-						aria-label={paused ? "Play" : "Pause"}
-						className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full leading-none text-white/90 transition-colors hover:bg-white/14 active:scale-[0.95]"
+						aria-pressed={paused}
+						onClick={(e) => {
+							if (e.detail > 0) e.currentTarget.blur();
+							setPaused((p) => !p);
+						}}
+						aria-label={paused ? "Resume animation" : "Pause animation"}
+						title={paused ? "Resume (Space)" : "Pause (Space)"}
+						className={
+							paused
+								? `inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-[10px] bg-purpleContrast leading-none text-white transition-colors hover:bg-purpleContrast/90 active:scale-[0.96] @[520px]:h-9 @[520px]:w-9 ${focusRing}`
+								: iconBtnClass
+						}
 					>
 						{paused ? (
-							<svg
-								aria-hidden="true"
-								viewBox="0 0 16 16"
-								className="h-3.5 w-3.5 translate-x-[0.5px]"
-								fill="currentColor"
-							>
-								<path d="M4.5 3.2v9.6L12.8 8 4.5 3.2Z" />
-							</svg>
+							<FaPlay className="h-3.5 w-3.5 translate-x-[0.5px]" aria-hidden="true" />
 						) : (
-							<svg
-								aria-hidden="true"
-								viewBox="0 0 16 16"
-								className="h-3.5 w-3.5"
-								fill="currentColor"
-							>
-								<rect x="4" y="3.2" width="2.8" height="9.6" rx="0.8" />
-								<rect x="9.2" y="3.2" width="2.8" height="9.6" rx="0.8" />
-							</svg>
+							<FaPause className="h-3.5 w-3.5" aria-hidden="true" />
 						)}
 					</button>
 
 					<button
 						type="button"
-						onClick={handleReseed}
+						onClick={(e) => {
+							if (e.detail > 0) e.currentTarget.blur();
+							handleReseed();
+						}}
 						aria-label="New tessellation"
-						className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full leading-none text-white/90 transition-colors hover:bg-white/14 active:scale-[0.95]"
+						title="New tessellation (R)"
+						className={iconBtnClass}
 					>
-						<svg
-							aria-hidden="true"
-							viewBox="0 0 16 16"
-							className="h-3.5 w-3.5"
-							fill="none"
-							stroke="currentColor"
-							strokeWidth="1.5"
-							strokeLinecap="round"
-							strokeLinejoin="round"
-						>
-							<path d="M13 8a5 5 0 1 1-1.46-3.54L13 6" />
-							<path d="M13 2.8V6H9.8" />
-						</svg>
+						<FaRotateRight className="h-3.5 w-3.5" aria-hidden="true" />
 					</button>
 				</div>
 			</div>
