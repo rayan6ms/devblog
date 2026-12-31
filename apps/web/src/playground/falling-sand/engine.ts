@@ -16,9 +16,9 @@ import {
 } from "./color";
 import {
 	BRUSH_DENSITY,
+	type DirtyRect,
 	GRAVITY,
 	SLEEP_CHECK,
-	type DirtyRect,
 	type SettingsSnapshot,
 	VEL_MAX,
 } from "./types";
@@ -32,7 +32,7 @@ const CELL_SKIP_BIT = 0x80;
 const VEL_ONE = 16;
 const VEL_MAX_Q4 = VEL_MAX * 16; // 224
 
-const CHUNK_SHIFT = 5; // 32x32 chunks (empirically optimal across C and JS benchmarks)
+const CHUNK_SHIFT = 5; // 32x32 spatial chunks
 const CHUNK_SIZE = 1 << CHUNK_SHIFT;
 const CHUNK_MASK = CHUNK_SIZE - 1;
 
@@ -42,12 +42,14 @@ const TRIAD_OFFSETS = [0, 120, 240] as const;
 /**
  * High-performance falling sand simulation engine.
  *
- * Architecture highlights (benchmarked against native C -O3):
+ * Architecture highlights:
  * - Structure-of-Arrays (SoA) flat TypedArrays (zero per-particle objects, zero GC).
  * - 1-cell solid WALL sentinel border around the grid eliminates all bounds checks
  *   from the inner physics raycast loop.
- * - Noita-style 32x32 double-buffered spatial dirty-rect chunks with register-accumulated
- *   waking (flushed once per chunk) and same-frame upward avalanche propagation.
+ * - Row-major 32x32 double-buffered spatial dirty-rect chunks (`cy -> ly -> cx -> lx`):
+ *   every row completes across all dirty chunks in strict monotonic X order before the
+ *   row above starts—guaranteeing bit-exact parity with a full-board row-by-row scan
+ *   with ZERO vertical chunk seams, while skipping sleeping chunks in O(1).
  * - Deferred single-write velocity raycasting: resolves full multi-step path in read-only
  *   L1/L2-cached `type[]`, then writes `src`/`dst` once.
  * - Direct packed RGBA `Uint32Array` framebuffer + tight global dirty bounding box for
@@ -78,6 +80,12 @@ export class FallingSandEngine {
 	private nextMinY = new Uint8Array(0);
 	private nextMaxX = new Uint8Array(0);
 	private nextMaxY = new Uint8Array(0);
+
+	// Per-chunk-row Y bounds so clean chunk rows are skipped in O(1)
+	private currRowMinY = new Uint8Array(0);
+	private currRowMaxY = new Uint8Array(0);
+	private nextRowMinY = new Uint8Array(0);
+	private nextRowMaxY = new Uint8Array(0);
 
 	// Global render dirty bounding box (world coords 0..cols-1, 0..rows-1)
 	private dirtyMinX = 0;
@@ -147,6 +155,11 @@ export class FallingSandEngine {
 		this.nextMaxX = new Uint8Array(this.chunkCount);
 		this.nextMaxY = new Uint8Array(this.chunkCount);
 
+		this.currRowMinY = new Uint8Array(this.chunkRows);
+		this.currRowMaxY = new Uint8Array(this.chunkRows);
+		this.nextRowMinY = new Uint8Array(this.chunkRows);
+		this.nextRowMaxY = new Uint8Array(this.chunkRows);
+
 		this.clear();
 	}
 
@@ -181,6 +194,11 @@ export class FallingSandEngine {
 		this.nextMinY.fill(255);
 		this.nextMaxX.fill(0);
 		this.nextMaxY.fill(0);
+
+		this.currRowMinY.fill(255);
+		this.currRowMaxY.fill(0);
+		this.nextRowMinY.fill(255);
+		this.nextRowMaxY.fill(0);
 
 		this.frameId = 0;
 		this.gravAccum = 0;
@@ -235,10 +253,14 @@ export class FallingSandEngine {
 		const nMaxX = this.nextMaxX;
 		const nMinY = this.nextMinY;
 		const nMaxY = this.nextMaxY;
+		const nRowMinY = this.nextRowMinY;
+		const nRowMaxY = this.nextRowMaxY;
 
 		for (let ncy = cy0; ncy <= cy1; ncy++) {
 			const r0 = ncy === cy0 ? y0 & CHUNK_MASK : 0;
 			const r1 = ncy === cy1 ? y1 & CHUNK_MASK : CHUNK_MASK;
+			if (r0 < nRowMinY[ncy]) nRowMinY[ncy] = r0;
+			if (r1 > nRowMaxY[ncy]) nRowMaxY[ncy] = r1;
 			const rowOff = ncy * ccols;
 			for (let ncx = cx0; ncx <= cx1; ncx++) {
 				const l0 = ncx === cx0 ? x0 & CHUNK_MASK : 0;
@@ -257,6 +279,9 @@ export class FallingSandEngine {
 		minY: Uint8Array,
 		maxX: Uint8Array,
 		maxY: Uint8Array,
+		rowMinY: Uint8Array,
+		rowMaxY: Uint8Array,
+		cy: number,
 		ci: number,
 		x0: number,
 		y0: number,
@@ -267,6 +292,8 @@ export class FallingSandEngine {
 		if (x1 > maxX[ci]) maxX[ci] = x1;
 		if (y0 < minY[ci]) minY[ci] = y0;
 		if (y1 > maxY[ci]) maxY[ci] = y1;
+		if (y0 < rowMinY[cy]) rowMinY[cy] = y0;
+		if (y1 > rowMaxY[cy]) rowMaxY[cy] = y1;
 	}
 
 	private colorForCell(
@@ -540,7 +567,8 @@ export class FallingSandEngine {
 
 	/**
 	 * Advance the falling sand simulation by 1 tick.
-	 * Returns total number of grains moved (useful for telemetry and tests).
+	 * Iterates strictly row-by-row (`cy -> ly -> cx -> lx`) across dirty 32x32 chunks so
+	 * every row completes horizontally before the row above runs—zero chunk seams.
 	 */
 	step(cfg: SettingsSnapshot): number {
 		this.frameId += 1;
@@ -558,11 +586,19 @@ export class FallingSandEngine {
 		tmp = this.currMaxY;
 		this.currMaxY = this.nextMaxY;
 		this.nextMaxY = tmp;
+		tmp = this.currRowMinY;
+		this.currRowMinY = this.nextRowMinY;
+		this.nextRowMinY = tmp;
+		tmp = this.currRowMaxY;
+		this.currRowMaxY = this.nextRowMaxY;
+		this.nextRowMaxY = tmp;
 
 		this.nextMinX.fill(255);
 		this.nextMinY.fill(255);
 		this.nextMaxX.fill(0);
 		this.nextMaxY.fill(0);
+		this.nextRowMinY.fill(255);
+		this.nextRowMaxY.fill(0);
 
 		const nm = cfg.noiseMode;
 		const isOff = nm === "off";
@@ -603,12 +639,21 @@ export class FallingSandEngine {
 		const nMaxX = this.nextMaxX;
 		const nMinY = this.nextMinY;
 		const nMaxY = this.nextMaxY;
+		const cRowMinY = this.currRowMinY;
+		const cRowMaxY = this.currRowMaxY;
+		const nRowMinY = this.nextRowMinY;
+		const nRowMaxY = this.nextRowMaxY;
 
 		const leftFirst = (this.frameId & 1) === 0;
 		const diag1 = leftFirst ? stride - 1 : stride + 1;
 		const diag2 = leftFirst ? stride + 1 : stride - 1;
 		const diag1Dx = leftFirst ? -1 : 1;
 		const diag2Dx = -diag1Dx;
+
+		const cxStart = leftFirst ? 0 : ccols - 1;
+		const cxEnd = leftFirst ? ccols : -1;
+		const cxStep = leftFirst ? 1 : -1;
+		const xStep = leftFirst ? 1 : -1;
 
 		// Hoisted pure-integer noise hashes (computed once per frame)
 		const z1Hash = Math.imul(this.frameId * 3 + NOISE_Z2, NOISE_Z1) | 0;
@@ -624,37 +669,41 @@ export class FallingSandEngine {
 		let moves = 0;
 
 		for (let cy = crows - 1; cy >= 0; cy--) {
+			const rowMaxYRaw = cRowMaxY[cy];
+			if (cRowMinY[cy] > rowMaxYRaw) continue;
+
 			const baseR = cy << CHUNK_SHIFT;
 			const maxLyCap = baseR + CHUNK_MASK < rows ? CHUNK_MASK : rows - 1 - baseR;
-			const cxStart = leftFirst ? 0 : ccols - 1;
-			const cxEnd = leftFirst ? ccols : -1;
-			const cxStep = leftFirst ? 1 : -1;
+			const startLy = rowMaxYRaw > maxLyCap ? maxLyCap : rowMaxYRaw;
+			const rowChunkBase = cy * ccols;
 
-			for (let cx = cxStart; cx !== cxEnd; cx += cxStep) {
-				const ci = cy * ccols + cx;
-				let minX = cMinX[ci];
-				let maxX = cMaxX[ci];
-				if (minX > maxX) continue;
+			// Note: cRowMinY[cy] can expand upward dynamically as rows below vacate cells.
+			for (let ly = startLy; ly >= cRowMinY[cy]; ly--) {
+				const r = baseR + ly;
+				const gridRowStart = (r + 1) * stride + 1;
 
-				let minY = cMinY[ci];
-				let maxY = cMaxY[ci];
-				const baseC = cx << CHUNK_SHIFT;
-				const maxLxCap = baseC + CHUNK_MASK < cols ? CHUNK_MASK : cols - 1 - baseC;
-				if (maxX > maxLxCap) maxX = maxLxCap;
-				if (maxY > maxLyCap) maxY = maxLyCap;
+				for (let cx = cxStart; cx !== cxEnd; cx += cxStep) {
+					const ci = rowChunkBase + cx;
+					if (ly < cMinY[ci] || ly > cMaxY[ci]) continue;
 
-				// Register-accumulated dirty bounding box for this chunk (flushed once after loop).
-				let wMinX = 255;
-				let wMaxX = 0;
-				let wMinY = 255;
-				let wMaxY = 0;
+					const minX = cMinX[ci];
+					let maxX = cMaxX[ci];
+					if (minX > maxX) continue;
 
-				for (let ly = maxY; ly >= minY; ly--) {
-					const r = baseR + ly;
-					const rowBase = (r + 1) * stride + baseC + 1;
+					const baseC = cx << CHUNK_SHIFT;
+					const maxLxCap = baseC + CHUNK_MASK < cols ? CHUNK_MASK : cols - 1 - baseC;
+					if (maxX > maxLxCap) maxX = maxLxCap;
+
+					const rowBase = gridRowStart + baseC;
 					const xStart = leftFirst ? minX : maxX;
 					const xEnd = leftFirst ? maxX + 1 : minX - 1;
-					const xStep = leftFirst ? 1 : -1;
+
+					// Register-accumulated X span for cells that moved on this (cy, ly, cx) slice.
+					let moveMinX = 255;
+					let moveMaxX = 0;
+					// Register-accumulated X span for noise cells still waiting to settle.
+					let wakeOnlyMinX = 255;
+					let wakeOnlyMaxX = 0;
 
 					for (let lx = xStart; lx !== xEnd; lx += xStep) {
 						const src = rowBase + lx;
@@ -689,7 +738,6 @@ export class FallingSandEngine {
 								}
 							}
 						} else {
-							// Lazy drift / granular jitter: only computed if gravity & diagonals are blocked.
 							let driftComputed = false;
 							let driftDir = 0;
 							let jitterComputed = false;
@@ -724,7 +772,6 @@ export class FallingSandEngine {
 										rng ^= rng << 13;
 										rng ^= rng >>> 17;
 										rng ^= rng << 5;
-										// 25% chance to jitter left or right
 										if ((rng & 3) === 0) {
 											jitterDir = (rng & 4) === 0 ? -1 : 1;
 										}
@@ -786,72 +833,96 @@ export class FallingSandEngine {
 							pixels[src] = BG_PACKED;
 							moves++;
 
-							if (lx < wMinX) wMinX = lx;
-							if (lx > wMaxX) wMaxX = lx;
-							if (ly < wMinY) wMinY = ly;
-							if (ly > wMaxY) wMaxY = ly;
+							if (lx < moveMinX) moveMinX = lx;
+							if (lx > moveMaxX) moveMaxX = lx;
 
-							// Same-frame upward & lateral propagation within current chunk.
-							if (ly > 0 && ly - 1 < minY) minY = ly - 1;
-							if (lx > 0 && lx - 1 < minX) minX = lx - 1;
-							if (lx < maxLxCap && lx + 1 > maxX) maxX = lx + 1;
-
+							// Wake destination 3x3 in next (fast path when interior to chunk).
 							const dcx = dc >> CHUNK_SHIFT;
 							const dcy = dr >> CHUNK_SHIFT;
 							const dlx = dc & CHUNK_MASK;
 							const dly = dr & CHUNK_MASK;
+							const dci = dcy * ccols + dcx;
+							const dx0 = dlx > 0 ? dlx - 1 : 0;
+							const dx1 = dlx < CHUNK_MASK ? dlx + 1 : CHUNK_MASK;
+							const dy0 = dly > 0 ? dly - 1 : 0;
+							const dy1 = dly < CHUNK_MASK ? dly + 1 : CHUNK_MASK;
 
-							if (dcx === cx && dcy === cy) {
-								if (dlx < wMinX) wMinX = dlx;
-								if (dlx > wMaxX) wMaxX = dlx;
-								if (dly < wMinY) wMinY = dly;
-								if (dly > wMaxY) wMaxY = dly;
-							} else {
-								const dci = dcy * ccols + dcx;
-								const x0 = dlx > 0 ? dlx - 1 : 0;
-								const x1 = dlx < CHUNK_MASK ? dlx + 1 : CHUNK_MASK;
-								const y0 = dly > 0 ? dly - 1 : 0;
-								const y1 = dly < CHUNK_MASK ? dly + 1 : CHUNK_MASK;
-								this.wakeRectIn(nMinX, nMinY, nMaxX, nMaxY, dci, x0, y0, x1, y1);
+							if (dx0 < nMinX[dci]) nMinX[dci] = dx0;
+							if (dx1 > nMaxX[dci]) nMaxX[dci] = dx1;
+							if (dy0 < nMinY[dci]) nMinY[dci] = dy0;
+							if (dy1 > nMaxY[dci]) nMaxY[dci] = dy1;
+							if (dy0 < nRowMinY[dcy]) nRowMinY[dcy] = dy0;
+							if (dy1 > nRowMaxY[dcy]) nRowMaxY[dcy] = dy1;
 
-								if (dlx === 0 && dcx > 0) {
-									this.wakeRectIn(
-										nMinX,
-										nMinY,
-										nMaxX,
-										nMaxY,
-										dci - 1,
-										CHUNK_MASK,
-										y0,
-										CHUNK_MASK,
-										y1,
-									);
-								}
-								if (dlx === CHUNK_MASK && dcx + 1 < ccols) {
-									this.wakeRectIn(nMinX, nMinY, nMaxX, nMaxY, dci + 1, 0, y0, 0, y1);
-								}
-								if (dly === 0 && dcy > 0) {
-									this.wakeRectIn(
-										nMinX,
-										nMinY,
-										nMaxX,
-										nMaxY,
-										dci - ccols,
-										x0,
-										CHUNK_MASK,
-										x1,
-										CHUNK_MASK,
-									);
-								}
-								if (dly === CHUNK_MASK && dcy + 1 < crows) {
-									this.wakeRectIn(nMinX, nMinY, nMaxX, nMaxY, dci + ccols, x0, 0, x1, 0);
-								}
-
-								if (dc < rMinX) rMinX = dc;
-								if (dc > rMaxX) rMaxX = dc;
-								if (dr < rMinY) rMinY = dr;
-								if (dr > rMaxY) rMaxY = dr;
+							if (dlx === 0 && dcx > 0) {
+								this.wakeRectIn(
+									nMinX,
+									nMinY,
+									nMaxX,
+									nMaxY,
+									nRowMinY,
+									nRowMaxY,
+									dcy,
+									dci - 1,
+									CHUNK_MASK,
+									dy0,
+									CHUNK_MASK,
+									dy1,
+								);
 							}
+							if (dlx === CHUNK_MASK && dcx + 1 < ccols) {
+								this.wakeRectIn(
+									nMinX,
+									nMinY,
+									nMaxX,
+									nMaxY,
+									nRowMinY,
+									nRowMaxY,
+									dcy,
+									dci + 1,
+									0,
+									dy0,
+									0,
+									dy1,
+								);
+							}
+							if (dly === 0 && dcy > 0) {
+								this.wakeRectIn(
+									nMinX,
+									nMinY,
+									nMaxX,
+									nMaxY,
+									nRowMinY,
+									nRowMaxY,
+									dcy - 1,
+									dci - ccols,
+									dx0,
+									CHUNK_MASK,
+									dx1,
+									CHUNK_MASK,
+								);
+							}
+							if (dly === CHUNK_MASK && dcy + 1 < crows) {
+								this.wakeRectIn(
+									nMinX,
+									nMinY,
+									nMaxX,
+									nMaxY,
+									nRowMinY,
+									nRowMaxY,
+									dcy + 1,
+									dci + ccols,
+									dx0,
+									0,
+									dx1,
+									0,
+								);
+							}
+
+							if (dc < rMinX) rMinX = dc;
+							if (dc > rMaxX) rMaxX = dc;
+							if (dr < rMinY) rMinY = dr;
+							if (dr > rMaxY) rMaxY = dr;
 						} else {
 							vel[src] = VEL_ONE;
 
@@ -859,48 +930,107 @@ export class FallingSandEngine {
 							// can sample horizontal drift/flow/jitter before going to sleep.
 							if (!isOff && stuck[src] < sleepThresh) {
 								stuck[src] += 1;
-								if (lx < wMinX) wMinX = lx;
-								if (lx > wMaxX) wMaxX = lx;
-								if (ly < wMinY) wMinY = ly;
-								if (ly > wMaxY) wMaxY = ly;
+								if (lx < wakeOnlyMinX) wakeOnlyMinX = lx;
+								if (lx > wakeOnlyMaxX) wakeOnlyMaxX = lx;
 							}
 						}
 					}
-				}
 
-				// Flush register-accumulated dirty rect ONCE for the entire chunk.
-				if (wMinX <= wMaxX) {
-					const worldX0 = baseC + wMinX;
-					const worldX1 = baseC + wMaxX;
-					const worldY0 = baseR + wMinY;
-					const worldY1 = baseR + wMaxY;
-					if (worldX0 < rMinX) rMinX = worldX0;
-					if (worldX1 > rMaxX) rMaxX = worldX1;
-					if (worldY0 < rMinY) rMinY = worldY0;
-					if (worldY1 > rMaxY) rMaxY = worldY1;
+					// Flush source wakes ONCE per 32-cell horizontal segment!
+					if (moveMinX <= moveMaxX) {
+						const worldX0 = baseC + moveMinX;
+						const worldX1 = baseC + moveMaxX;
+						if (worldX0 < rMinX) rMinX = worldX0;
+						if (worldX1 > rMaxX) rMaxX = worldX1;
+						if (r < rMinY) rMinY = r;
+						if (r > rMaxY) rMaxY = r;
 
-					const ex0 = wMinX > 0 ? wMinX - 1 : 0;
-					const ex1 = wMaxX < CHUNK_MASK ? wMaxX + 1 : CHUNK_MASK;
-					const ey0 = wMinY > 0 ? wMinY - 1 : 0;
-					const ey1 = wMaxY < CHUNK_MASK ? wMaxY + 1 : CHUNK_MASK;
+						const ex0 = moveMinX > 0 ? moveMinX - 1 : 0;
+						const ex1 = moveMaxX < CHUNK_MASK ? moveMaxX + 1 : CHUNK_MASK;
+						const ey0 = ly > 0 ? ly - 1 : 0;
+						const ey1 = ly < CHUNK_MASK ? ly + 1 : CHUNK_MASK;
 
-					this.wakeRectIn(nMinX, nMinY, nMaxX, nMaxY, ci, ex0, ey0, ex1, ey1);
+						// Wake 3x3 around vacated source span in NEXT frame.
+						this.wakeRectIn(
+							nMinX,
+							nMinY,
+							nMaxX,
+							nMaxY,
+							nRowMinY,
+							nRowMaxY,
+							cy,
+							ci,
+							ex0,
+							ey0,
+							ex1,
+							ey1,
+						);
 
-					if (wMinY === 0 && cy > 0) {
-						const up = ci - ccols;
-						// Wake chunk above in BOTH curr (instant same-frame collapse!) and next.
-						this.wakeRectIn(cMinX, cMinY, cMaxX, cMaxY, up, ex0, CHUNK_MASK, ex1, CHUNK_MASK);
-						this.wakeRectIn(nMinX, nMinY, nMaxX, nMaxY, up, ex0, CHUNK_MASK, ex1, CHUNK_MASK);
-						if (wMinX === 0 && cx > 0) {
+						// Wake row (r - 1) in CURRENT frame so cells directly/diagonally above
+						// fall into vacated cells in the exact same tick—matching full-grid scan!
+						if (ly > 0) {
+							const upLy = ly - 1;
 							this.wakeRectIn(
 								cMinX,
 								cMinY,
 								cMaxX,
 								cMaxY,
-								up - 1,
+								cRowMinY,
+								cRowMaxY,
+								cy,
+								ci,
+								ex0,
+								upLy,
+								ex1,
+								upLy,
+							);
+							if (moveMinX === 0 && cx > 0) {
+								this.wakeRectIn(
+									cMinX,
+									cMinY,
+									cMaxX,
+									cMaxY,
+									cRowMinY,
+									cRowMaxY,
+									cy,
+									ci - 1,
+									CHUNK_MASK,
+									upLy,
+									CHUNK_MASK,
+									upLy,
+								);
+							}
+							if (moveMaxX === CHUNK_MASK && cx + 1 < ccols) {
+								this.wakeRectIn(
+									cMinX,
+									cMinY,
+									cMaxX,
+									cMaxY,
+									cRowMinY,
+									cRowMaxY,
+									cy,
+									ci + 1,
+									0,
+									upLy,
+									0,
+									upLy,
+								);
+							}
+						} else if (cy > 0) {
+							const upCy = cy - 1;
+							const upCi = ci - ccols;
+							this.wakeRectIn(
+								cMinX,
+								cMinY,
+								cMaxX,
+								cMaxY,
+								cRowMinY,
+								cRowMaxY,
+								upCy,
+								upCi,
+								ex0,
 								CHUNK_MASK,
-								CHUNK_MASK,
-								CHUNK_MASK,
+								ex1,
 								CHUNK_MASK,
 							);
 							this.wakeRectIn(
@@ -908,26 +1038,177 @@ export class FallingSandEngine {
 								nMinY,
 								nMaxX,
 								nMaxY,
-								up - 1,
+								nRowMinY,
+								nRowMaxY,
+								upCy,
+								upCi,
+								ex0,
 								CHUNK_MASK,
-								CHUNK_MASK,
-								CHUNK_MASK,
+								ex1,
 								CHUNK_MASK,
 							);
+							if (moveMinX === 0 && cx > 0) {
+								this.wakeRectIn(
+									cMinX,
+									cMinY,
+									cMaxX,
+									cMaxY,
+									cRowMinY,
+									cRowMaxY,
+									upCy,
+									upCi - 1,
+									CHUNK_MASK,
+									CHUNK_MASK,
+									CHUNK_MASK,
+									CHUNK_MASK,
+								);
+								this.wakeRectIn(
+									nMinX,
+									nMinY,
+									nMaxX,
+									nMaxY,
+									nRowMinY,
+									nRowMaxY,
+									upCy,
+									upCi - 1,
+									CHUNK_MASK,
+									CHUNK_MASK,
+									CHUNK_MASK,
+									CHUNK_MASK,
+								);
+							}
+							if (moveMaxX === CHUNK_MASK && cx + 1 < ccols) {
+								this.wakeRectIn(
+									cMinX,
+									cMinY,
+									cMaxX,
+									cMaxY,
+									cRowMinY,
+									cRowMaxY,
+									upCy,
+									upCi + 1,
+									0,
+									CHUNK_MASK,
+									0,
+									CHUNK_MASK,
+								);
+								this.wakeRectIn(
+									nMinX,
+									nMinY,
+									nMaxX,
+									nMaxY,
+									nRowMinY,
+									nRowMaxY,
+									upCy,
+									upCi + 1,
+									0,
+									CHUNK_MASK,
+									0,
+									CHUNK_MASK,
+								);
+							}
 						}
-						if (wMaxX === CHUNK_MASK && cx + 1 < ccols) {
-							this.wakeRectIn(cMinX, cMinY, cMaxX, cMaxY, up + 1, 0, CHUNK_MASK, 0, CHUNK_MASK);
-							this.wakeRectIn(nMinX, nMinY, nMaxX, nMaxY, up + 1, 0, CHUNK_MASK, 0, CHUNK_MASK);
+
+						// Cross-chunk lateral & bottom wakes for next frame.
+						if (moveMinX === 0 && cx > 0) {
+							this.wakeRectIn(
+								nMinX,
+								nMinY,
+								nMaxX,
+								nMaxY,
+								nRowMinY,
+								nRowMaxY,
+								cy,
+								ci - 1,
+								CHUNK_MASK,
+								ey0,
+								CHUNK_MASK,
+								ey1,
+							);
+							if (!isOff && !leftFirst) {
+								// Same-row neighbor ahead in right-to-left scan (for lateral noise modes).
+								this.wakeRectIn(
+									cMinX,
+									cMinY,
+									cMaxX,
+									cMaxY,
+									cRowMinY,
+									cRowMaxY,
+									cy,
+									ci - 1,
+									CHUNK_MASK,
+									ly,
+									CHUNK_MASK,
+									ly,
+								);
+							}
+						}
+						if (moveMaxX === CHUNK_MASK && cx + 1 < ccols) {
+							this.wakeRectIn(
+								nMinX,
+								nMinY,
+								nMaxX,
+								nMaxY,
+								nRowMinY,
+								nRowMaxY,
+								cy,
+								ci + 1,
+								0,
+								ey0,
+								0,
+								ey1,
+							);
+							if (!isOff && leftFirst) {
+								// Same-row neighbor ahead in left-to-right scan (for lateral noise modes).
+								this.wakeRectIn(
+									cMinX,
+									cMinY,
+									cMaxX,
+									cMaxY,
+									cRowMinY,
+									cRowMaxY,
+									cy,
+									ci + 1,
+									0,
+									ly,
+									0,
+									ly,
+								);
+							}
+						}
+						if (ly === CHUNK_MASK && cy + 1 < crows) {
+							this.wakeRectIn(
+								nMinX,
+								nMinY,
+								nMaxX,
+								nMaxY,
+								nRowMinY,
+								nRowMaxY,
+								cy + 1,
+								ci + ccols,
+								ex0,
+								0,
+								ex1,
+								0,
+							);
 						}
 					}
-					if (wMaxY === CHUNK_MASK && cy + 1 < crows) {
-						this.wakeRectIn(nMinX, nMinY, nMaxX, nMaxY, ci + ccols, ex0, 0, ex1, 0);
-					}
-					if (wMinX === 0 && cx > 0) {
-						this.wakeRectIn(nMinX, nMinY, nMaxX, nMaxY, ci - 1, CHUNK_MASK, ey0, CHUNK_MASK, ey1);
-					}
-					if (wMaxX === CHUNK_MASK && cx + 1 < ccols) {
-						this.wakeRectIn(nMinX, nMinY, nMaxX, nMaxY, ci + 1, 0, ey0, 0, ey1);
+
+					if (wakeOnlyMinX <= wakeOnlyMaxX) {
+						this.wakeRectIn(
+							nMinX,
+							nMinY,
+							nMaxX,
+							nMaxY,
+							nRowMinY,
+							nRowMaxY,
+							cy,
+							ci,
+							wakeOnlyMinX,
+							ly,
+							wakeOnlyMaxX,
+							ly,
+						);
 					}
 				}
 			}

@@ -253,6 +253,121 @@ describe("FallingSandEngine correctness & invariants", () => {
 		engine.stampBrush(48, 90, eraseCfg);
 		expect(engine.getCellPixel(48, 90)).toBe(BG_PACKED);
 	});
+
+	it("is 100% bit-for-bit identical to a full-grid unchunked scan (zero chunk seams)", () => {
+		const cols = 128; // spans 4 chunks horizontally (seams at x=32, 64, 96)
+		const rows = 96; // spans 3 chunks vertically (seams at y=32, 64)
+		const engine = new FallingSandEngine(cols, rows);
+		const cfg = makeSettings({ brushDiam: 25, cell: 3 });
+
+		// Naive full-board reference state (no spatial chunks at all).
+		const stride = cols + 2;
+		const total = stride * (rows + 2);
+		const refType = new Uint8Array(total);
+		const refVel = new Uint8Array(total);
+		const refPixels = new Uint32Array(total).fill(BG_PACKED);
+		for (let x = 0; x < stride; x++) {
+			refType[x] = CELL_WALL;
+			refType[(rows + 1) * stride + x] = CELL_WALL;
+		}
+		for (let y = 0; y < rows + 2; y++) {
+			refType[y * stride] = CELL_WALL;
+			refType[y * stride + cols + 1] = CELL_WALL;
+		}
+
+		let refFrame = 0;
+		let refGravAccum = 0;
+		const stepRef = () => {
+			refFrame += 1;
+			refGravAccum += 0.12 * 16;
+			const gravStep = refGravAccum | 0;
+			refGravAccum -= gravStep;
+			const leftFirst = (refFrame & 1) === 0;
+			const diag1 = leftFirst ? stride - 1 : stride + 1;
+			const diag2 = leftFirst ? stride + 1 : stride - 1;
+			const xStart = leftFirst ? 1 : cols;
+			const xEnd = leftFirst ? cols + 1 : 0;
+			const xStep = leftFirst ? 1 : -1;
+
+			for (let r = rows; r >= 1; r--) {
+				const rowBase = r * stride;
+				for (let x = xStart; x !== xEnd; x += xStep) {
+					const src = rowBase + x;
+					if (refType[src] !== CELL_SAND) continue;
+					let v = refVel[src] + gravStep;
+					if (v > 224) v = 224;
+					const steps = v >> 4;
+					let cur = src;
+					for (let s = 0; s < steps; s++) {
+						if (refType[cur + stride] === 0) cur += stride;
+						else if (refType[cur + diag1] === 0) cur += diag1;
+						else if (refType[cur + diag2] === 0) cur += diag2;
+						else break;
+					}
+					if (cur !== src) {
+						refType[cur] = CELL_SAND;
+						refType[src] = CELL_EMPTY;
+						refVel[cur] = v;
+						refVel[src] = 0;
+						refPixels[cur] = refPixels[src];
+						refPixels[src] = BG_PACKED;
+					} else {
+						refVel[src] = 16;
+					}
+				}
+			}
+		};
+
+		// Pour directly across every 32-cell chunk seam (x=32, 64, 96) and build tall pyramids!
+		for (let f = 0; f < 80; f++) {
+			if (f < 50) {
+				const centerX = f < 25 ? 64 : 32 + ((f * 3) % 64);
+				const centerY = 12;
+				const color = FULL_SV_HUE_LUT[(f * 7) % 360];
+				for (let dy = -6; dy <= 6; dy++) {
+					for (let dx = -6; dx <= 6; dx++) {
+						if (dx * dx + dy * dy > 36) continue;
+						const c = centerX + dx;
+						const r = centerY + dy;
+						if (c < 0 || c >= cols || r < 0 || r >= rows) continue;
+						const idx = (r + 1) * stride + (c + 1);
+						if (refType[idx] === CELL_EMPTY) {
+							refType[idx] = CELL_SAND;
+							refVel[idx] = 16;
+							refPixels[idx] = color;
+							engine.addSandCell(c, r, color, (f * 7) % 360, 1);
+						}
+					}
+				}
+			}
+			// Erase right across the x=64 seam at frame 55 to test cross-seam avalanche collapse
+			if (f === 55) {
+				for (let r = 75; r < 85; r++) {
+					for (let c = 56; c < 72; c++) {
+						const idx = (r + 1) * stride + (c + 1);
+						refType[idx] = CELL_EMPTY;
+						refVel[idx] = 0;
+						refPixels[idx] = BG_PACKED;
+						engine.eraseCell(c, r);
+					}
+				}
+			}
+
+			stepRef();
+			engine.step(cfg);
+
+			// Every single pixel across the entire 128x96 board must match bit-for-bit!
+			for (let i = 0; i < total; i++) {
+				if (engine.pixels[i] !== refPixels[i] || engine.type[i] !== refType[i]) {
+					const r = Math.floor(i / stride) - 1;
+					const c = (i % stride) - 1;
+					throw new Error(
+						`Mismatch at frame ${f}, cell (${c}, ${r}): chunk type=${engine.type[i]} ref type=${refType[i]}`,
+					);
+				}
+			}
+		}
+	});
 });
 
 describe("FallingSandEngine worst-case performance benchmark", () => {
