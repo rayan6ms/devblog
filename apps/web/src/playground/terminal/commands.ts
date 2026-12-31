@@ -58,10 +58,13 @@ type CommandContext = {
 	stdin: string;
 };
 
-type CommandResult = {
+export type OutputKind = "plain" | "help" | "ls" | "ls-long" | "tree";
+
+export type CommandResult = {
 	output: string;
 	error?: boolean;
 	clear?: boolean;
+	kind?: OutputKind;
 };
 
 type CommandHandler = (args: string[], context: CommandContext) => CommandResult;
@@ -172,7 +175,7 @@ const commandHandlers: Record<CommandName, CommandHandler> = {
 		const lines = Object.entries(commandDescriptions).map(([name, description]) => {
 			return `${name.padEnd(10, " ")} ${description}`;
 		});
-		return { output: lines.join("\n") };
+		return { output: lines.join("\n"), kind: "help" };
 	},
 	clear: () => ({ output: "", clear: true }),
 	echo: (args, context) => ({
@@ -193,7 +196,12 @@ const commandHandlers: Record<CommandName, CommandHandler> = {
 
 		const visibleEntries = entries
 			.filter(([, child]) => options.has("a") || !child.hidden)
-			.sort(([left], [right]) => left.localeCompare(right));
+			.sort(([left, leftNode], [right, rightNode]) => {
+				if (leftNode.type !== rightNode.type) {
+					return leftNode.type === "directory" ? -1 : 1;
+				}
+				return left.localeCompare(right);
+			});
 
 		if (options.has("l")) {
 			return {
@@ -203,21 +211,32 @@ const commandHandlers: Record<CommandName, CommandHandler> = {
 							? formatFileSize(getNodeSize(child))
 							: String(getNodeSize(child));
 						const type = child.type === "directory" ? "d" : "-";
-						return `${child.permissions} ${type} ${size.padStart(8, " ")} ${name}`;
+						const suffix = child.type === "directory" ? "/" : "";
+						return `${child.permissions} ${type} ${size.padStart(8, " ")} ${name}${suffix}`;
 					})
 					.join("\n"),
+				kind: "ls-long",
 			};
 		}
 
 		if (options.has("h")) {
 			return {
 				output: visibleEntries
-					.map(([name, child]) => `${name} (${formatFileSize(getNodeSize(child))})`)
+					.map(([name, child]) => {
+						const suffix = child.type === "directory" ? "/" : "";
+						return `${name}${suffix} (${formatFileSize(getNodeSize(child))})`;
+					})
 					.join("  "),
+				kind: "ls",
 			};
 		}
 
-		return { output: visibleEntries.map(([name]) => name).join("  ") };
+		return {
+			output: visibleEntries
+				.map(([name, child]) => (child.type === "directory" ? `${name}/` : name))
+				.join("  "),
+			kind: "ls",
+		};
 	},
 	cd: (args, context) => {
 		const destination = resolvePath(context.state.cwd, args[0] ?? HOME_DIRECTORY);
@@ -546,14 +565,14 @@ const commandHandlers: Record<CommandName, CommandHandler> = {
 
 			entries.forEach(([name, child], index) => {
 				const isLast = index === entries.length - 1;
-				const branch = isLast ? "`-- " : "|-- ";
+				const branch = isLast ? "└── " : "├── ";
 				lines.push(`${prefix}${branch}${labelFor(name, child)}`);
-				walk(child, `${prefix}${isLast ? "    " : "|   "}`);
+				walk(child, `${prefix}${isLast ? "    " : "│   "}`);
 			});
 		};
 
 		walk(targetNode, "");
-		return { output: lines.join("\n") };
+		return { output: lines.join("\n"), kind: "tree" };
 	},
 };
 
@@ -728,5 +747,6 @@ export function executeLine(input: string, state: ShellState): CommandResult {
 	return {
 		output: outputs.join("\n"),
 		error: latestResult.error,
+		kind: segments.length === 1 ? latestResult.kind : "plain",
 	};
 }

@@ -28,9 +28,16 @@ export function resolvePath(currentPath: string, targetPath?: string) {
 		return currentPath;
 	}
 
-	const source = targetPath.startsWith("/") ? [] : splitPath(currentPath);
+	const expanded =
+		targetPath === "~"
+			? "/home/rayan"
+			: targetPath.startsWith("~/")
+				? `/home/rayan/${targetPath.slice(2)}`
+				: targetPath;
 
-	for (const part of splitPath(targetPath)) {
+	const source = expanded.startsWith("/") ? [] : splitPath(currentPath);
+
+	for (const part of splitPath(expanded)) {
 		if (part === ".") {
 			continue;
 		}

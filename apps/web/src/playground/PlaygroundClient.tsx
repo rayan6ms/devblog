@@ -367,6 +367,10 @@ const Playground: React.FC = () => {
 	const [isCardTiltEnabled, setIsCardTiltEnabled] = useState(false);
 	const [isGameMountReady, setIsGameMountReady] = useState(false);
 	const [gameMountVersion, setGameMountVersion] = useState(0);
+	const [mobileViewportBox, setMobileViewportBox] = useState<{
+		height: number;
+		offsetTop: number;
+	} | null>(null);
 	const gameViewportRef = useRef<HTMLDivElement | null>(null);
 
 	const playable = useMemo(() => games.filter((g) => g.mode === "play"), []);
@@ -453,6 +457,50 @@ const Playground: React.FC = () => {
 	const gameComponentKey = selectedGame
 		? `${selectedGame.id}-${gameMountVersion}`
 		: "playground-game";
+
+	// Keep full-screen mobile modals pinned to the live visualViewport so soft keyboards
+	// (Android & iOS) never push headers off-screen or shift elements on input/submit.
+	useEffect(() => {
+		if (!isOpen || !isMobileViewport || typeof window === "undefined") {
+			setMobileViewportBox(null);
+			return;
+		}
+		const vv = window.visualViewport;
+		if (!vv) {
+			setMobileViewportBox(null);
+			return;
+		}
+
+		let rafId = 0;
+		const syncVisualBox = () => {
+			window.cancelAnimationFrame(rafId);
+			rafId = window.requestAnimationFrame(() => {
+				const h = Math.round(vv.height);
+				const top = Math.max(0, Math.round(vv.offsetTop));
+				const keyboardOrShiftActive =
+					Math.abs(window.innerHeight - h) > 24 || top > 0;
+				setMobileViewportBox((prev) => {
+					if (!keyboardOrShiftActive) {
+						return prev === null ? prev : null;
+					}
+					if (prev && prev.height === h && prev.offsetTop === top) {
+						return prev;
+					}
+					return { height: h, offsetTop: top };
+				});
+			});
+		};
+
+		syncVisualBox();
+		vv.addEventListener("resize", syncVisualBox);
+		vv.addEventListener("scroll", syncVisualBox);
+		return () => {
+			window.cancelAnimationFrame(rafId);
+			vv.removeEventListener("resize", syncVisualBox);
+			vv.removeEventListener("scroll", syncVisualBox);
+			setMobileViewportBox(null);
+		};
+	}, [isOpen, isMobileViewport]);
 
 	useEffect(() => {
 		if (!isOpen) {
@@ -700,7 +748,20 @@ const Playground: React.FC = () => {
 				className="playground-modal-dialog"
 			>
 				{selectedGame ? (
-					<div className="relative flex h-dvh w-full flex-col overflow-hidden rounded-none border-0 bg-lessDarkBg shadow-2xl shadow-black/60 md:h-[min(92dvh,1000px)] md:rounded-2xl md:border md:border-zinc-800">
+					<div
+						className="relative flex h-dvh w-full flex-col overflow-hidden rounded-none border-0 bg-lessDarkBg shadow-2xl shadow-black/60 md:h-[min(92dvh,1000px)] md:rounded-2xl md:border md:border-zinc-800"
+						style={
+							isMobileViewport && mobileViewportBox
+								? {
+										height: `${mobileViewportBox.height}px`,
+										transform:
+											mobileViewportBox.offsetTop > 0
+												? `translate3d(0, ${mobileViewportBox.offsetTop}px, 0)`
+												: undefined,
+									}
+								: undefined
+						}
+					>
 						<div className="relative z-20 flex shrink-0 items-center justify-between gap-3 border-b border-zinc-800 bg-lessDarkBg px-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] pt-[max(0.625rem,env(safe-area-inset-top))] pb-2.5 md:px-5 md:py-3">
 							<div className="flex min-w-0 items-center gap-2.5 md:gap-3">
 								<span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-zinc-800 bg-darkBg/80 text-purpleContrast">
