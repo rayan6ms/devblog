@@ -1,4 +1,18 @@
-import { type MutableRefObject, useEffect, useRef, useState } from "react";
+import {
+	type MutableRefObject,
+	useCallback,
+	useEffect,
+	useRef,
+	useState,
+} from "react";
+import {
+	FaArrowRotateRight,
+	FaCube,
+	FaEraser,
+	FaLayerGroup,
+	FaSliders,
+	FaXmark,
+} from "react-icons/fa6";
 import {
 	bindPhaserResize,
 	measureHostMetrics,
@@ -10,6 +24,7 @@ type PhaserGame = import("phaser").Game;
 type PhaserScene = import("phaser").Scene;
 type PhaserCanvasRenderer = import("phaser").Renderer.Canvas.CanvasRenderer;
 
+const CANVAS_BG = "#0E1116";
 const DEFAULT_CELL = 4;
 const DEFAULT_BRUSH_DIAM = 7;
 const BRUSH_DENSITY = 0.75;
@@ -28,6 +43,7 @@ type Particle = {
 	vMul: number;
 };
 
+type ToolMode = "sand" | "wall" | "eraser";
 type Brush = "circle" | "square" | "spray";
 type HueMode = "cycle" | "random" | "randomLerp" | "single";
 type Cohesion = "none" | "checker" | "rings" | "cross";
@@ -60,6 +76,7 @@ type SettingsSnapshot = {
 type MountOptions = {
 	settingsRef: MutableRefObject<SettingsSnapshot>;
 	resetWorldRef: MutableRefObject<(() => void) | undefined>;
+	onSpawnChange: (spawned: boolean) => void;
 };
 
 type Surface = {
@@ -227,33 +244,10 @@ function createSurface(width: number, height: number): Surface {
 	return { canvas, context };
 }
 
-function fillRoundRect(
-	context: CanvasRenderingContext2D,
-	x: number,
-	y: number,
-	width: number,
-	height: number,
-	radius: number,
-) {
-	const r = Math.max(0, Math.min(radius, width / 2, height / 2));
-	context.beginPath();
-	context.moveTo(x + r, y);
-	context.lineTo(x + width - r, y);
-	context.quadraticCurveTo(x + width, y, x + width, y + r);
-	context.lineTo(x + width, y + height - r);
-	context.quadraticCurveTo(x + width, y + height, x + width - r, y + height);
-	context.lineTo(x + r, y + height);
-	context.quadraticCurveTo(x, y + height, x, y + height - r);
-	context.lineTo(x, y + r);
-	context.quadraticCurveTo(x, y, x + r, y);
-	context.closePath();
-	context.fill();
-}
-
 function mountFallingSand(
 	host: HTMLDivElement,
 	PhaserLib: PhaserModule,
-	{ settingsRef, resetWorldRef }: MountOptions,
+	{ settingsRef, resetWorldRef, onSpawnChange }: MountOptions,
 ): () => void {
 	let game: PhaserGame | null = null;
 	let renderer: PhaserCanvasRenderer | null = null;
@@ -269,10 +263,6 @@ function mountFallingSand(
 	let nextActive: number[] = [];
 	let hueValue = 200;
 	let frameId = 0;
-	let fpsAccMs = 0;
-	let fpsAccFrames = 0;
-	let fpsDisplay = 60;
-	let lastFpsAt = performance.now();
 	let pointerClientX = 0;
 	let pointerClientY = 0;
 	let pointerInside = false;
@@ -351,7 +341,10 @@ function mountFallingSand(
 		if (!host) return;
 		const size = measureHostMetrics(host, { maxDpr: 1 });
 		clearStatic();
-		hasSpawned = false;
+		if (hasSpawned) {
+			hasSpawned = false;
+			onSpawnChange(false);
+		}
 		resizeCanvas(size.cssWidth, size.cssHeight, true);
 	};
 
@@ -504,7 +497,7 @@ function mountFallingSand(
 
 		if (newCount === particles.length) return;
 
-		const nextParticles = new Array<Particle>(newCount);
+		const nextParticles = Array.from<Particle>({ length: newCount });
 		for (let i = 0; i < grid.length; i += 1) {
 			const old = grid[i];
 			if (old >= 0) {
@@ -786,33 +779,6 @@ function mountFallingSand(
 		}
 	};
 
-	const drawFps = (context: CanvasRenderingContext2D) => {
-		const now = performance.now();
-		fpsAccMs += now - lastFpsAt;
-		fpsAccFrames += 1;
-		lastFpsAt = now;
-
-		if (fpsAccMs >= 600) {
-			fpsDisplay = (fpsAccFrames * 1000) / fpsAccMs;
-			fpsAccMs = 0;
-			fpsAccFrames = 0;
-		}
-
-		const label = `FPS: ${Math.round(fpsDisplay)}`;
-		context.font = '12px ui-monospace, SFMono-Regular, Menlo, monospace';
-		const textWidth = context.measureText(label).width;
-		const width = textWidth + 20;
-		const height = 22;
-
-		context.fillStyle = "rgba(58, 58, 60, 0.9)";
-		fillRoundRect(context, 8, 8, width, height, 999);
-
-		context.fillStyle = "rgb(245 245 245)";
-		context.textAlign = "left";
-		context.textBaseline = "middle";
-		context.fillText(label, 18, 19.5);
-	};
-
 	const drawFrame = () => {
 		if (!renderer || !canvas) return;
 
@@ -826,25 +792,10 @@ function mountFallingSand(
 		context.imageSmoothingEnabled = false;
 		context.globalCompositeOperation = "source-over";
 		context.clearRect(0, 0, canvas.width, canvas.height);
-		context.fillStyle = "rgb(0 0 0)";
+		context.fillStyle = CANVAS_BG;
 		context.fillRect(0, 0, canvas.width, canvas.height);
 		context.drawImage(staticSurface.canvas, 0, 0, canvas.width, canvas.height);
 		drawActive(context);
-		drawFps(context);
-
-		if (!hasSpawned && canvas.width >= 200 && canvas.height >= 120) {
-			context.fillStyle = "rgba(161, 161, 170, 0.72)";
-			context.font = '13px ui-monospace, SFMono-Regular, Menlo, monospace';
-			context.textAlign = "center";
-			context.textBaseline = "middle";
-			context.fillText(
-				"Touch or click & drag to pour sand",
-				canvas.width / 2,
-				canvas.height / 2,
-				canvas.width - 32,
-			);
-			context.textAlign = "left";
-		}
 	};
 
 	const handlePointerMove = (event: PointerEvent) => {
@@ -859,7 +810,10 @@ function mountFallingSand(
 		pointerClientY = event.clientY;
 		pointerInside = true;
 		pointerDown = true;
-		hasSpawned = true;
+		if (!hasSpawned) {
+			hasSpawned = true;
+			onSpawnChange(true);
+		}
 	};
 
 	const handlePointerLeave = () => {
@@ -885,7 +839,6 @@ function mountFallingSand(
 			canvas.style.touchAction = "none";
 			canvas.style.imageRendering = "pixelated";
 			renderer.gameContext.imageSmoothingEnabled = false;
-			lastFpsAt = performance.now();
 			canvas.addEventListener("pointermove", handlePointerMove);
 			canvas.addEventListener("pointerdown", handlePointerDown);
 			canvas.addEventListener("pointerleave", handlePointerLeave);
@@ -913,7 +866,7 @@ function mountFallingSand(
 		transparent: false,
 		antialias: false,
 		pixelArt: true,
-		backgroundColor: "#000000",
+		backgroundColor: CANVAS_BG,
 	});
 
 	resizeHandle = bindPhaserResize(host, game, PhaserLib, {
@@ -949,16 +902,16 @@ function mountFallingSand(
 }
 
 export default function FallingSand() {
+	const rootRef = useRef<HTMLDivElement | null>(null);
 	const hostRef = useRef<HTMLDivElement | null>(null);
 	const resetWorldRef = useRef<(() => void) | undefined>(undefined);
 
+	const [toolMode, setToolMode] = useState<ToolMode>("sand");
 	const [cell, setCell] = useState<number>(DEFAULT_CELL);
 	const [brushDiam, setBrushDiam] = useState<number>(DEFAULT_BRUSH_DIAM);
-	const [eraser, setEraser] = useState<boolean>(false);
 	const [brush, setBrush] = useState<Brush>("circle");
 	const [hueMode, setHueMode] = useState<HueMode>("cycle");
 	const [cohesion, setCohesion] = useState<Cohesion>("none");
-	const [solid, setSolid] = useState(false);
 	const [palette, setPalette] = useState<Palette>("off");
 	const [noiseMode, setNoiseMode] = useState<NoiseMode>("off");
 	const [noiseScale, setNoiseScale] = useState<number>(0.045);
@@ -966,22 +919,23 @@ export default function FallingSand() {
 	const [shadowLayers, setShadowLayers] = useState<number>(3);
 	const [shadowDist, setShadowDist] = useState<number>(2);
 
-	const [singleHex, setSingleHex] = useState<string>("#3B82F6");
+	const [singleHex, setSingleHex] = useState<string>("#674FF8");
 	const singleHSV = hexToHsv(singleHex);
 	const singleHue = singleHSV.h;
 
-	const [colorName, setColorName] = useState<string>("—");
-	const [contrastHex, setContrastHex] = useState<string>("#FFFFFF");
-	const [mobileToolsOpen, setMobileToolsOpen] = useState(false);
+	const [colorName, setColorName] = useState<string>("#674FF8");
+	const [hasSpawned, setHasSpawned] = useState<boolean>(false);
+	const [effectsOpen, setEffectsOpen] = useState<boolean>(false);
+	const [mobileToolsOpen, setMobileToolsOpen] = useState<boolean>(false);
 
 	const settingsRef = useRef<SettingsSnapshot>({
 		brush: "circle",
 		hueMode: "cycle",
 		cohesion: "none",
-		singleHue: 210,
-		singleHex: "#3B82F6",
-		singleS: 1,
-		singleV: 1,
+		singleHue: 249,
+		singleHex: "#674FF8",
+		singleS: 0.68,
+		singleV: 0.97,
 		randTargetHue: Math.random() * 360,
 		randCurrentHue: Math.random() * 360,
 		randT: 0,
@@ -997,6 +951,25 @@ export default function FallingSand() {
 		shadowDist: 2,
 	});
 
+	const handleSpawnChange = useCallback((spawned: boolean) => {
+		setHasSpawned(spawned);
+	}, []);
+
+	const resetEffects = useCallback(() => {
+		setCell(DEFAULT_CELL);
+		setPalette("off");
+		setCohesion("none");
+		setNoiseMode("off");
+		setNoiseScale(0.045);
+		setShadow(false);
+		setShadowLayers(3);
+		setShadowDist(2);
+	}, []);
+
+	useEffect(() => {
+		rootRef.current?.focus();
+	}, []);
+
 	useEffect(() => {
 		settingsRef.current.brush = brush;
 	}, [brush]);
@@ -1010,8 +983,9 @@ export default function FallingSand() {
 	}, [cohesion]);
 
 	useEffect(() => {
-		settingsRef.current.solid = solid;
-	}, [solid]);
+		settingsRef.current.solid = toolMode === "wall";
+		settingsRef.current.eraser = toolMode === "eraser";
+	}, [toolMode]);
 
 	useEffect(() => {
 		settingsRef.current.cell = cell;
@@ -1020,10 +994,6 @@ export default function FallingSand() {
 	useEffect(() => {
 		settingsRef.current.brushDiam = brushDiam;
 	}, [brushDiam]);
-
-	useEffect(() => {
-		settingsRef.current.eraser = eraser;
-	}, [eraser]);
 
 	useEffect(() => {
 		settingsRef.current.palette = palette;
@@ -1061,18 +1031,21 @@ export default function FallingSand() {
 	}, [cell]);
 
 	useEffect(() => {
+		if (hueMode !== "single") return;
 		const abortController = new AbortController();
 		const hex = singleHex.replace("#", "");
+		setColorName(singleHex.toUpperCase());
 		const timer = setTimeout(async () => {
 			try {
 				const response = await fetch(`https://www.thecolorapi.com/id?hex=${hex}`, {
 					signal: abortController.signal,
 				});
 				const data = await response.json();
-				setColorName(data?.name?.value ?? "Unnamed");
-				setContrastHex(data?.contrast?.value ?? "#FFFFFF");
+				if (data?.name?.value) {
+					setColorName(data.name.value);
+				}
 			} catch {
-				// Ignore transient lookup failures.
+				// Keep uppercase hex fallback on lookup failures.
 			}
 		}, 150);
 
@@ -1080,7 +1053,55 @@ export default function FallingSand() {
 			abortController.abort();
 			clearTimeout(timer);
 		};
-	}, [singleHex]);
+	}, [hueMode, singleHex]);
+
+	useEffect(() => {
+		const handleKeyDown = (event: KeyboardEvent) => {
+			if (event.metaKey || event.ctrlKey || event.altKey) return;
+			const target = event.target as HTMLElement | null;
+			if (
+				target &&
+				(target.tagName === "INPUT" ||
+					target.tagName === "TEXTAREA" ||
+					target.tagName === "SELECT" ||
+					target.isContentEditable)
+			) {
+				return;
+			}
+			if (
+				(event.code === "Space" || event.code === "Enter") &&
+				target?.closest("button, a")
+			) {
+				return;
+			}
+
+			if (event.key === "Escape" && (effectsOpen || mobileToolsOpen)) {
+				event.preventDefault();
+				event.stopPropagation();
+				setEffectsOpen(false);
+				setMobileToolsOpen(false);
+				return;
+			}
+
+			const lower = event.key.toLowerCase();
+			if (lower === "1") {
+				setToolMode("sand");
+			} else if (lower === "2") {
+				setToolMode("wall");
+			} else if (lower === "3" || lower === "e") {
+				setToolMode((current) => (current === "eraser" ? "sand" : "eraser"));
+			} else if (event.key === "[") {
+				setBrushDiam((current) => Math.max(3, current - 2));
+			} else if (event.key === "]") {
+				setBrushDiam((current) => Math.min(25, current + 2));
+			} else if (lower === "r") {
+				resetWorldRef.current?.();
+			}
+		};
+
+		window.addEventListener("keydown", handleKeyDown);
+		return () => window.removeEventListener("keydown", handleKeyDown);
+	}, [effectsOpen, mobileToolsOpen]);
 
 	useEffect(() => {
 		let cleanup: (() => void) | null = null;
@@ -1099,6 +1120,7 @@ export default function FallingSand() {
 			cleanup = mountFallingSand(hostRef.current, PhaserLib, {
 				settingsRef,
 				resetWorldRef,
+				onSpawnChange: handleSpawnChange,
 			});
 		})();
 
@@ -1106,297 +1128,824 @@ export default function FallingSand() {
 			cancelled = true;
 			cleanup?.();
 		};
-	}, []);
+	}, [handleSpawnChange]);
+
+	const activeEffectsCount =
+		(cell !== DEFAULT_CELL ? 1 : 0) +
+		(palette !== "off" ? 1 : 0) +
+		(cohesion !== "none" ? 1 : 0) +
+		(noiseMode !== "off" ? 1 : 0) +
+		(shadow ? 1 : 0);
+
+	const noiseScaleActive = noiseMode !== "off" || palette === "mono";
+
+	const focusRing =
+		"focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a99bff]";
+
+	const desktopBtn = `inline-flex h-9 cursor-pointer items-center justify-center gap-1.5 rounded-[10px] border border-zinc-800 bg-darkBg/80 px-3 text-xs font-medium leading-none text-wheat transition-colors hover:bg-greyBg ${focusRing}`;
+
+	const desktopSelect = `h-9 cursor-pointer rounded-[10px] border border-zinc-800 bg-darkBg/80 px-2.5 text-xs text-wheat transition-colors hover:border-zinc-700 ${focusRing}`;
+
+	const mobileSelect = `h-11 w-full cursor-pointer rounded-[10px] border border-zinc-800 bg-darkBg/80 px-3 text-xs text-wheat ${focusRing}`;
+
+	const modeOptions: {
+		id: ToolMode;
+		label: string;
+		mobileLabel: string;
+		icon: typeof FaLayerGroup;
+	}[] = [
+		{ id: "sand", label: "Sand", mobileLabel: "Sand", icon: FaLayerGroup },
+		{ id: "wall", label: "Wall", mobileLabel: "Wall", icon: FaCube },
+		{ id: "eraser", label: "Eraser", mobileLabel: "Erase", icon: FaEraser },
+	];
+
+	const brushOptions: { id: Brush; label: string }[] = [
+		{ id: "circle", label: "Circle" },
+		{ id: "square", label: "Square" },
+		{ id: "spray", label: "Spray" },
+	];
+
+	const colorOptions: { id: HueMode; label: string }[] = [
+		{ id: "cycle", label: "Cycle" },
+		{ id: "random", label: "Random" },
+		{ id: "randomLerp", label: "Lerp" },
+		{ id: "single", label: "Single" },
+	];
 
 	return (
-		<div className="@container relative flex h-full min-h-0 w-full select-none flex-col overflow-hidden bg-zinc-950 text-zinc-100">
-			{/* Compact mobile bar */}
-			<div className="shrink-0 border-b border-zinc-800/70 bg-zinc-950/90 px-2.5 py-2 @[960px]:hidden">
-				<div className="grid grid-cols-4 gap-1.5">
-					<button
-						type="button"
-						onClick={() => {
-							setEraser(false);
-							setSolid((value) => !value);
-						}}
-						className={`inline-flex min-h-9 items-center justify-center rounded-lg border px-2 py-1 text-xs font-medium pointer-coarse:min-h-10 ${
-							solid && !eraser
-								? "border-emerald-500 bg-emerald-400/20 text-emerald-200"
-								: "border-zinc-700/70 bg-zinc-900 text-zinc-200"
-						}`}
+		<div
+			ref={rootRef}
+			tabIndex={-1}
+			className="@container relative flex h-full min-h-0 w-full select-none flex-col overflow-hidden bg-darkBg text-wheat outline-none"
+		>
+			{/* Header bar wrapper (relative so Effects/Tools drawers anchor cleanly below it) */}
+			<div className="relative z-20 shrink-0 border-b border-zinc-800 bg-lessDarkBg/95">
+				{/* Mobile top bar */}
+				<div className="flex items-center gap-2 px-3 py-2 @[960px]:hidden">
+					<div
+						role="group"
+						aria-label="Drawing mode"
+						className="grid flex-1 grid-cols-3 overflow-hidden rounded-[10px] border border-zinc-800 bg-darkBg/80"
 					>
-						{solid ? "Wall" : "Sand"}
-					</button>
-					<button
-						type="button"
-						onClick={() => setEraser((value) => !value)}
-						className={`inline-flex min-h-9 items-center justify-center rounded-lg border px-2 py-1 text-xs font-medium pointer-coarse:min-h-10 ${
-							eraser
-								? "border-rose-500 bg-rose-500/25 text-rose-200"
-								: "border-zinc-700/70 bg-zinc-900 text-zinc-200"
-						}`}
-					>
-						Eraser
-					</button>
-					<button
-						type="button"
-						onClick={() => resetWorldRef.current?.()}
-						className="inline-flex min-h-9 items-center justify-center rounded-lg border border-red-500/60 bg-red-500/20 px-2 py-1 text-xs font-medium text-red-200 pointer-coarse:min-h-10"
-					>
-						Reset
-					</button>
+						{modeOptions.map((item) => {
+							const Icon = item.icon;
+							const isActive = toolMode === item.id;
+							return (
+								<button
+									key={item.id}
+									type="button"
+									aria-pressed={isActive}
+									onClick={() => setToolMode(item.id)}
+									className={`inline-flex h-11 cursor-pointer items-center justify-center gap-1.5 px-2 text-xs leading-none transition-colors ${focusRing} ${
+										isActive
+											? item.id === "eraser"
+												? "bg-rose-500/20 font-semibold text-rose-200"
+												: "bg-purpleContrast/25 font-semibold text-wheat"
+											: "font-medium text-zinc-400 active:bg-greyBg/70"
+									}`}
+								>
+									<Icon className="h-3 w-3 shrink-0" aria-hidden="true" />
+									<span>{item.mobileLabel}</span>
+								</button>
+							);
+						})}
+					</div>
+
 					<button
 						type="button"
 						aria-expanded={mobileToolsOpen}
+						aria-label={mobileToolsOpen ? "Close tools" : "Open tools"}
 						onClick={() => setMobileToolsOpen((open) => !open)}
-						className={`inline-flex min-h-9 items-center justify-center rounded-lg border px-2 py-1 text-xs font-medium pointer-coarse:min-h-10 ${
+						className={`relative inline-flex h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-[10px] border px-3 text-xs font-medium leading-none transition-colors ${focusRing} ${
 							mobileToolsOpen
-								? "border-purpleContrast/70 bg-purpleContrast/20 text-wheat"
-								: "border-zinc-700/70 bg-zinc-900 text-zinc-200"
+								? "border-purpleContrast bg-purpleContrast text-white"
+								: activeEffectsCount > 0
+									? "border-purpleContrast/50 bg-purpleContrast/15 text-[#d4ceff]"
+									: "border-zinc-800 bg-darkBg/80 text-wheat active:bg-greyBg"
 						}`}
 					>
-						{mobileToolsOpen ? "Close" : "Tools"}
+						{mobileToolsOpen ? (
+							<FaXmark className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+						) : (
+							<FaSliders className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+						)}
+						{!mobileToolsOpen && activeEffectsCount > 0 ? (
+							<span className="font-mono text-[11px] tabular-nums">
+								{activeEffectsCount}
+							</span>
+						) : null}
+					</button>
+
+					<button
+						type="button"
+						aria-label="Reset canvas"
+						onClick={() => resetWorldRef.current?.()}
+						className={`inline-flex h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center rounded-[10px] border border-zinc-800 bg-darkBg/80 px-3 text-xs font-medium leading-none text-wheat transition-colors active:bg-greyBg ${focusRing}`}
+					>
+						<FaArrowRotateRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
 					</button>
 				</div>
-			</div>
 
-			{/* Full toolbar: overlay sheet on mobile when Tools open, always visible on desktop */}
-			<div
-				className={`${
-					mobileToolsOpen
-						? "absolute inset-x-0 top-[53px] z-20 max-h-[calc(100%-53px)] overflow-y-auto overscroll-contain border-b border-zinc-800 bg-zinc-950/96 px-3 py-3 shadow-2xl backdrop-blur-md"
-						: "hidden"
-				} shrink-0 border-zinc-800/70 @[960px]:static @[960px]:block @[960px]:max-h-none @[960px]:overflow-visible @[960px]:border-b @[960px]:bg-zinc-950/78 @[960px]:px-3 @[960px]:py-2.5 @[960px]:shadow-none`}
-			>
-				<div className="flex flex-wrap items-center gap-x-4 gap-y-2.5 text-sm">
-					<div className="flex items-center gap-2">
-						<span className="text-[10px] uppercase tracking-[0.2em] text-zinc-500">Brush</span>
-						<div className="inline-flex overflow-hidden rounded-md border border-zinc-700/60">
-							{(["circle", "square", "spray"] as Brush[]).map((value) => (
+				{/* Desktop single-row toolbar */}
+				<div className="hidden items-center gap-3 px-4 py-2.5 @[960px]:flex">
+					{/* Mode */}
+					<div
+						role="group"
+						aria-label="Drawing mode"
+						className="inline-flex h-9 items-center overflow-hidden rounded-[10px] border border-zinc-800 bg-darkBg/80"
+					>
+						{modeOptions.map((item) => {
+							const Icon = item.icon;
+							const isActive = toolMode === item.id;
+							return (
 								<button
-									key={value}
+									key={item.id}
 									type="button"
-									onClick={() => setBrush(value)}
-									className={`min-h-9 px-2.5 py-1 text-xs pointer-coarse:min-h-10 @[960px]:min-h-0 @[960px]:py-1.5 ${
-										brush === value
-											? "bg-zinc-200 text-zinc-900"
-											: "bg-transparent text-zinc-200 hover:bg-zinc-800/60"
+									aria-pressed={isActive}
+									onClick={() => setToolMode(item.id)}
+									className={`inline-flex h-full cursor-pointer items-center gap-1.5 px-3 text-xs leading-none transition-colors ${focusRing} ${
+										isActive
+											? item.id === "eraser"
+												? "bg-rose-500/20 font-semibold text-rose-200"
+												: "bg-purpleContrast/25 font-semibold text-wheat"
+											: "font-medium text-zinc-400 hover:bg-greyBg/60 hover:text-wheat"
 									}`}
 								>
-									{value[0].toUpperCase() + value.slice(1)}
+									<Icon className="h-3 w-3 shrink-0" aria-hidden="true" />
+									<span>{item.label}</span>
 								</button>
-							))}
-						</div>
+							);
+						})}
 					</div>
 
+					{/* Brush shape */}
+					<div
+						role="group"
+						aria-label="Brush shape"
+						className="inline-flex h-9 items-center overflow-hidden rounded-[10px] border border-zinc-800 bg-darkBg/80"
+					>
+						{brushOptions.map((item) => {
+							const isActive = brush === item.id;
+							return (
+								<button
+									key={item.id}
+									type="button"
+									aria-pressed={isActive}
+									onClick={() => setBrush(item.id)}
+									className={`inline-flex h-full cursor-pointer items-center px-2.5 text-xs leading-none transition-colors ${focusRing} ${
+										isActive
+											? "bg-purpleContrast/25 font-semibold text-wheat"
+											: "font-medium text-zinc-400 hover:bg-greyBg/60 hover:text-wheat"
+									}`}
+								>
+									{item.label}
+								</button>
+							);
+						})}
+					</div>
+
+					{/* Brush size */}
 					<div className="flex items-center gap-2">
-						<span className="text-[10px] uppercase tracking-[0.2em] text-zinc-500">Size</span>
+						<label
+							htmlFor="sand-size-desktop"
+							className="text-xs font-medium text-zinc-400"
+						>
+							Size
+						</label>
 						<input
+							id="sand-size-desktop"
 							type="range"
 							min={3}
 							max={25}
 							step={2}
 							value={brushDiam}
 							onChange={(event) => setBrushDiam(parseInt(event.target.value, 10))}
-							className="w-24 accent-zinc-200"
+							className={`w-20 cursor-pointer accent-[#674FF8] ${focusRing}`}
 						/>
-						<span className="w-7 text-right text-xs tabular-nums text-zinc-300">{brushDiam}</span>
-					</div>
-
-					<div className="flex items-center gap-2">
-						<span className="text-[10px] uppercase tracking-[0.2em] text-zinc-500">Pixel</span>
-						<select
-							value={cell}
-							onChange={(event) => setCell(parseInt(event.target.value, 10))}
-							className="min-h-9 rounded-md border border-zinc-700 bg-zinc-900/80 px-2 py-1 text-xs text-zinc-100 pointer-coarse:min-h-10 @[960px]:min-h-0 @[960px]:py-1.5"
-						>
-							<option value={3}>3</option>
-							<option value={4}>4</option>
-							<option value={6}>6</option>
-							<option value={8}>8</option>
-						</select>
-					</div>
-
-					<div className="hidden h-4 w-px bg-zinc-800/80 @[960px]:block" />
-
-					<div className="flex flex-wrap items-center gap-2">
-						<span className="text-[10px] uppercase tracking-[0.2em] text-zinc-500">Color</span>
-						<div className="inline-flex overflow-hidden rounded-md border border-zinc-700/60">
-							{(
-								[
-									["cycle", "Cycle"],
-									["random", "Random"],
-									["randomLerp", "Lerp"],
-									["single", "Single"],
-								] as [HueMode, string][]
-							).map(([key, label]) => (
-								<button
-									key={key}
-									type="button"
-									onClick={() => setHueMode(key)}
-									className={`min-h-9 px-2.5 py-1 text-xs pointer-coarse:min-h-10 @[960px]:min-h-0 @[960px]:py-1.5 ${
-										hueMode === key
-											? "bg-zinc-200 text-zinc-900"
-											: "bg-transparent text-zinc-200 hover:bg-zinc-800/60"
-									}`}
-								>
-									{label}
-								</button>
-							))}
-						</div>
-						{hueMode === "single" ? (
-							<>
-								<input
-									type="color"
-									value={singleHex}
-									onChange={(event) => setSingleHex(event.target.value)}
-									className="h-9 w-10 rounded border border-zinc-700/60 bg-zinc-900"
-									style={{ colorScheme: "dark" }}
-									title="Pick color"
-								/>
-								<span
-									className="rounded border px-2.5 py-1 text-xs"
-									style={{
-										background: singleHex,
-										color: contrastHex,
-										borderColor: "rgba(255,255,255,0.15)",
-									}}
-								>
-									{colorName}
-								</span>
-							</>
-						) : null}
-					</div>
-
-					<div className="hidden h-4 w-px bg-zinc-800/80 @[960px]:block" />
-
-					<div className="flex items-center gap-2">
-						<span className="text-[10px] uppercase tracking-[0.2em] text-zinc-500">Palette</span>
-						<select
-							value={palette}
-							onChange={(event) => setPalette(event.target.value as Palette)}
-							className="min-h-9 rounded-md border border-zinc-700 bg-zinc-900/80 px-2 py-1 text-xs text-zinc-100 pointer-coarse:min-h-10 @[960px]:min-h-0 @[960px]:py-1.5"
-						>
-							<option value="off">Off</option>
-							<option value="analogous">Analogous</option>
-							<option value="complementary">Complementary</option>
-							<option value="triad">Triad</option>
-							<option value="mono">Mono</option>
-						</select>
-					</div>
-
-					<div className="flex items-center gap-2">
-						<span className="text-[10px] uppercase tracking-[0.2em] text-zinc-500">Cohesion</span>
-						<select
-							value={cohesion}
-							onChange={(event) => setCohesion(event.target.value as Cohesion)}
-							className="min-h-9 rounded-md border border-zinc-700 bg-zinc-900/80 px-2 py-1 text-xs text-zinc-100 pointer-coarse:min-h-10 @[960px]:min-h-0 @[960px]:py-1.5"
-						>
-							<option value="none">None</option>
-							<option value="checker">Checker</option>
-							<option value="rings">Rings</option>
-							<option value="cross">Cross</option>
-						</select>
-					</div>
-
-					<div className="flex items-center gap-2">
-						<span className="text-[10px] uppercase tracking-[0.2em] text-zinc-500">Noise</span>
-						<select
-							value={noiseMode}
-							onChange={(event) => setNoiseMode(event.target.value as NoiseMode)}
-							className="min-h-9 rounded-md border border-zinc-700 bg-zinc-900/80 px-2 py-1 text-xs text-zinc-100 pointer-coarse:min-h-10 @[960px]:min-h-0 @[960px]:py-1.5"
-						>
-							<option value="off">Off</option>
-							<option value="hue">Hue</option>
-							<option value="liquid">Liquid</option>
-							<option value="granular">Granular</option>
-						</select>
-						<input
-							type="range"
-							min={0.01}
-							max={0.12}
-							step={0.005}
-							value={noiseScale}
-							onChange={(event) => setNoiseScale(parseFloat(event.target.value))}
-							className="w-20 accent-zinc-200"
-						/>
-						<span className="w-10 text-right text-xs tabular-nums text-zinc-300">
-							{noiseScale.toFixed(3)}
+						<span className="w-5 text-right font-mono text-xs tabular-nums text-wheat">
+							{brushDiam}
 						</span>
 					</div>
 
+					<div className="h-4 w-px bg-zinc-800" aria-hidden="true" />
+
+					{/* Color mode */}
 					<div className="flex items-center gap-2">
-						<button
-							type="button"
-							onClick={() => setShadow((value) => !value)}
-							className={`min-h-9 rounded-md border px-2.5 py-1 text-xs pointer-coarse:min-h-10 @[960px]:min-h-0 @[960px]:py-1.5 ${
-								shadow
-									? "border-sky-500 bg-sky-400 text-sky-900"
-									: "border-zinc-700/60 bg-transparent text-zinc-200 hover:bg-zinc-800/60"
-							}`}
+						<div
+							role="group"
+							aria-label="Color mode"
+							className="inline-flex h-9 items-center overflow-hidden rounded-[10px] border border-zinc-800 bg-darkBg/80"
 						>
-							Shadow {shadow ? "On" : "Off"}
-						</button>
-						<input
-							type="range"
-							min={1}
-							max={6}
-							step={1}
-							value={shadowLayers}
-							onChange={(event) => setShadowLayers(parseInt(event.target.value, 10))}
-							className="w-14 accent-zinc-200"
-						/>
-						<span className="w-5 text-right text-xs tabular-nums text-zinc-300">{shadowLayers}</span>
-						<input
-							type="range"
-							min={0}
-							max={6}
-							step={1}
-							value={shadowDist}
-							onChange={(event) => setShadowDist(parseInt(event.target.value, 10))}
-							className="w-14 accent-zinc-200"
-						/>
-						<span className="w-5 text-right text-xs tabular-nums text-zinc-300">{shadowDist}</span>
+							{colorOptions.map((item) => {
+								const isActive = hueMode === item.id;
+								return (
+									<button
+										key={item.id}
+										type="button"
+										aria-pressed={isActive}
+										onClick={() => setHueMode(item.id)}
+										className={`inline-flex h-full cursor-pointer items-center px-2.5 text-xs leading-none transition-colors ${focusRing} ${
+											isActive
+												? "bg-purpleContrast/25 font-semibold text-wheat"
+												: "font-medium text-zinc-400 hover:bg-greyBg/60 hover:text-wheat"
+										}`}
+									>
+										{item.label}
+									</button>
+								);
+							})}
+						</div>
+
+						{hueMode === "single" ? (
+							<label className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-[10px] border border-zinc-800 bg-darkBg/80 px-2.5 text-xs text-wheat hover:border-zinc-700">
+								<input
+									type="color"
+									aria-label="Pick sand color"
+									value={singleHex}
+									onChange={(event) => setSingleHex(event.target.value)}
+									className="h-5 w-5 cursor-pointer rounded border-0 bg-transparent p-0"
+									style={{ colorScheme: "dark" }}
+								/>
+								<span className="max-w-[96px] truncate text-xs text-zinc-300">
+									{colorName}
+								</span>
+							</label>
+						) : null}
 					</div>
 
-					<div className="ml-auto hidden flex-wrap items-center gap-2 @[960px]:flex">
+					{/* Right actions */}
+					<div className="ml-auto flex items-center gap-2">
 						<button
 							type="button"
-							onClick={() => setSolid((value) => !value)}
-							className={`border px-2.5 py-1.5 text-xs ${
-								solid
-									? "border-emerald-500 bg-emerald-400 text-emerald-900"
-									: "border-zinc-700/60 bg-transparent text-zinc-200 hover:bg-zinc-800/60"
+							aria-expanded={effectsOpen}
+							onClick={() => setEffectsOpen((open) => !open)}
+							className={`inline-flex h-9 cursor-pointer items-center justify-center gap-1.5 rounded-[10px] border px-3 text-xs font-medium leading-none transition-colors ${focusRing} ${
+								effectsOpen
+									? "border-purpleContrast bg-purpleContrast text-white"
+									: activeEffectsCount > 0
+										? "border-purpleContrast/50 bg-purpleContrast/15 text-[#d4ceff] hover:bg-purpleContrast/25"
+										: "border-zinc-800 bg-darkBg/80 text-wheat hover:bg-greyBg"
 							}`}
 						>
-							Solid {solid ? "On" : "Off"}
+							<FaSliders className="h-3 w-3 shrink-0" aria-hidden="true" />
+							<span>Effects</span>
+							{activeEffectsCount > 0 ? (
+								<span className="rounded-md bg-black/25 px-1.5 py-0.5 font-mono text-[10px] tabular-nums">
+									{activeEffectsCount}
+								</span>
+							) : null}
 						</button>
-						<button
-							type="button"
-							onClick={() => setEraser((value) => !value)}
-							className={`border px-2.5 py-1.5 text-xs ${
-								eraser
-									? "border-rose-500 bg-rose-400 text-rose-950"
-									: "border-zinc-700/60 bg-transparent text-zinc-200 hover:bg-zinc-800/60"
-							}`}
-						>
-							Eraser {eraser ? "On" : "Off"}
-						</button>
+
 						<button
 							type="button"
 							onClick={() => resetWorldRef.current?.()}
-							className="border border-red-400 bg-red-500 px-2.5 py-1.5 text-xs text-white hover:bg-red-400"
+							className={desktopBtn}
 						>
-							Reset
+							<FaArrowRotateRight className="h-3 w-3 shrink-0" aria-hidden="true" />
+							<span>Reset</span>
 						</button>
 					</div>
 				</div>
+
+				{/* Desktop Effects Drawer */}
+				{effectsOpen ? (
+					<div className="absolute inset-x-0 top-full z-30 hidden border-b border-zinc-800 bg-lessDarkBg/96 px-4 py-3 shadow-2xl backdrop-blur-md @[960px]:block">
+						<div className="flex flex-wrap items-center gap-x-5 gap-y-3">
+							<div className="flex items-center gap-2">
+								<label
+									htmlFor="sand-pixel-desktop"
+									className="text-xs font-medium text-zinc-400"
+								>
+									Pixel
+								</label>
+								<select
+									id="sand-pixel-desktop"
+									value={cell}
+									onChange={(event) => setCell(parseInt(event.target.value, 10))}
+									className={desktopSelect}
+								>
+									<option value={3}>3 px</option>
+									<option value={4}>4 px</option>
+									<option value={6}>6 px</option>
+									<option value={8}>8 px</option>
+								</select>
+							</div>
+
+							<div className="flex items-center gap-2">
+								<label
+									htmlFor="sand-palette-desktop"
+									className="text-xs font-medium text-zinc-400"
+								>
+									Palette
+								</label>
+								<select
+									id="sand-palette-desktop"
+									value={palette}
+									onChange={(event) => setPalette(event.target.value as Palette)}
+									className={desktopSelect}
+								>
+									<option value="off">Off</option>
+									<option value="analogous">Analogous</option>
+									<option value="complementary">Complementary</option>
+									<option value="triad">Triad</option>
+									<option value="mono">Mono</option>
+								</select>
+							</div>
+
+							<div className="flex items-center gap-2">
+								<label
+									htmlFor="sand-cohesion-desktop"
+									className="text-xs font-medium text-zinc-400"
+								>
+									Cohesion
+								</label>
+								<select
+									id="sand-cohesion-desktop"
+									value={cohesion}
+									onChange={(event) =>
+										setCohesion(event.target.value as Cohesion)
+									}
+									className={desktopSelect}
+								>
+									<option value="none">None</option>
+									<option value="checker">Checker</option>
+									<option value="rings">Rings</option>
+									<option value="cross">Cross</option>
+								</select>
+							</div>
+
+							<div className="h-4 w-px bg-zinc-800" aria-hidden="true" />
+
+							<div className="flex items-center gap-2.5">
+								<label
+									htmlFor="sand-noise-desktop"
+									className="text-xs font-medium text-zinc-400"
+								>
+									Noise
+								</label>
+								<select
+									id="sand-noise-desktop"
+									value={noiseMode}
+									onChange={(event) =>
+										setNoiseMode(event.target.value as NoiseMode)
+									}
+									className={desktopSelect}
+								>
+									<option value="off">Off</option>
+									<option value="hue">Hue</option>
+									<option value="liquid">Liquid</option>
+									<option value="granular">Granular</option>
+								</select>
+								<div
+									className={`flex items-center gap-2 transition-opacity ${
+										noiseScaleActive ? "opacity-100" : "opacity-45"
+									}`}
+								>
+									<label
+										htmlFor="sand-noise-scale-desktop"
+										className="text-xs text-zinc-400"
+									>
+										Scale
+									</label>
+									<input
+										id="sand-noise-scale-desktop"
+										type="range"
+										min={0.01}
+										max={0.12}
+										step={0.005}
+										disabled={!noiseScaleActive}
+										value={noiseScale}
+										onChange={(event) =>
+											setNoiseScale(parseFloat(event.target.value))
+										}
+										className={`w-20 cursor-pointer accent-[#674FF8] disabled:cursor-not-allowed ${focusRing}`}
+									/>
+									<span className="w-10 text-right font-mono text-xs tabular-nums text-zinc-300">
+										{noiseScale.toFixed(3)}
+									</span>
+								</div>
+							</div>
+
+							<div className="h-4 w-px bg-zinc-800" aria-hidden="true" />
+
+							<div className="flex items-center gap-2.5">
+								<button
+									type="button"
+									aria-pressed={shadow}
+									onClick={() => setShadow((value) => !value)}
+									className={`inline-flex h-9 cursor-pointer items-center justify-center rounded-[10px] border px-3 text-xs font-medium leading-none transition-colors ${focusRing} ${
+										shadow
+											? "border-purpleContrast/50 bg-purpleContrast/25 text-wheat"
+											: "border-zinc-800 bg-darkBg/80 text-zinc-400 hover:bg-greyBg hover:text-wheat"
+									}`}
+								>
+									Shadow: {shadow ? "On" : "Off"}
+								</button>
+
+								<div
+									className={`flex items-center gap-2 transition-opacity ${
+										shadow ? "opacity-100" : "opacity-45"
+									}`}
+								>
+									<label
+										htmlFor="sand-shadow-layers-desktop"
+										className="text-xs text-zinc-400"
+									>
+										Layers
+									</label>
+									<input
+										id="sand-shadow-layers-desktop"
+										type="range"
+										min={1}
+										max={6}
+										step={1}
+										disabled={!shadow}
+										value={shadowLayers}
+										onChange={(event) =>
+											setShadowLayers(parseInt(event.target.value, 10))
+										}
+										className={`w-14 cursor-pointer accent-[#674FF8] disabled:cursor-not-allowed ${focusRing}`}
+									/>
+									<span className="w-3 text-right font-mono text-xs tabular-nums text-zinc-300">
+										{shadowLayers}
+									</span>
+								</div>
+
+								<div
+									className={`flex items-center gap-2 transition-opacity ${
+										shadow ? "opacity-100" : "opacity-45"
+									}`}
+								>
+									<label
+										htmlFor="sand-shadow-dist-desktop"
+										className="text-xs text-zinc-400"
+									>
+										Offset
+									</label>
+									<input
+										id="sand-shadow-dist-desktop"
+										type="range"
+										min={0}
+										max={6}
+										step={1}
+										disabled={!shadow}
+										value={shadowDist}
+										onChange={(event) =>
+											setShadowDist(parseInt(event.target.value, 10))
+										}
+										className={`w-14 cursor-pointer accent-[#674FF8] disabled:cursor-not-allowed ${focusRing}`}
+									/>
+									<span className="w-3 text-right font-mono text-xs tabular-nums text-zinc-300">
+										{shadowDist}
+									</span>
+								</div>
+							</div>
+
+							{activeEffectsCount > 0 ? (
+								<button
+									type="button"
+									onClick={resetEffects}
+									className={`ml-auto inline-flex h-9 cursor-pointer items-center justify-center rounded-[10px] border border-zinc-800 bg-darkBg/80 px-2.5 text-xs font-medium text-zinc-300 transition-colors hover:bg-greyBg hover:text-wheat ${focusRing}`}
+								>
+									Reset FX
+								</button>
+							) : null}
+						</div>
+					</div>
+				) : null}
+
+				{/* Mobile Tools Sheet */}
+				{mobileToolsOpen ? (
+					<div className="absolute inset-x-0 top-full z-30 max-h-[calc(100vh-140px)] overflow-y-auto overscroll-contain border-b border-zinc-800 bg-lessDarkBg/98 px-3.5 py-3.5 shadow-2xl backdrop-blur-md @[960px]:hidden">
+						<div className="flex flex-col gap-3.5">
+							{/* Brush */}
+							<div className="flex flex-col gap-2">
+								<span className="text-xs font-medium text-zinc-400">Brush</span>
+								<div className="grid grid-cols-3 overflow-hidden rounded-[10px] border border-zinc-800 bg-darkBg/80">
+									{brushOptions.map((item) => {
+										const isActive = brush === item.id;
+										return (
+											<button
+												key={item.id}
+												type="button"
+												aria-pressed={isActive}
+												onClick={() => setBrush(item.id)}
+												className={`inline-flex h-11 cursor-pointer items-center justify-center text-xs leading-none transition-colors ${focusRing} ${
+													isActive
+														? "bg-purpleContrast/25 font-semibold text-wheat"
+														: "font-medium text-zinc-400"
+												}`}
+											>
+												{item.label}
+											</button>
+										);
+									})}
+								</div>
+
+								<div className="flex items-center gap-3 rounded-[10px] border border-zinc-800 bg-darkBg/80 px-3">
+									<label
+										htmlFor="sand-size-mobile"
+										className="text-xs font-medium text-zinc-400"
+									>
+										Size
+									</label>
+									<input
+										id="sand-size-mobile"
+										type="range"
+										min={3}
+										max={25}
+										step={2}
+										value={brushDiam}
+										onChange={(event) =>
+											setBrushDiam(parseInt(event.target.value, 10))
+										}
+										className={`h-11 flex-1 cursor-pointer accent-[#674FF8] ${focusRing}`}
+									/>
+									<span className="w-6 text-right font-mono text-xs tabular-nums text-wheat">
+										{brushDiam}
+									</span>
+								</div>
+							</div>
+
+							{/* Color */}
+							<div className="flex flex-col gap-2">
+								<span className="text-xs font-medium text-zinc-400">Color</span>
+								<div className="grid grid-cols-4 overflow-hidden rounded-[10px] border border-zinc-800 bg-darkBg/80">
+									{colorOptions.map((item) => {
+										const isActive = hueMode === item.id;
+										return (
+											<button
+												key={item.id}
+												type="button"
+												aria-pressed={isActive}
+												onClick={() => setHueMode(item.id)}
+												className={`inline-flex h-11 cursor-pointer items-center justify-center px-1 text-xs leading-none transition-colors ${focusRing} ${
+													isActive
+														? "bg-purpleContrast/25 font-semibold text-wheat"
+														: "font-medium text-zinc-400"
+												}`}
+											>
+												{item.label}
+											</button>
+										);
+									})}
+								</div>
+
+								{hueMode === "single" ? (
+									<label className="flex h-11 cursor-pointer items-center justify-between gap-3 rounded-[10px] border border-zinc-800 bg-darkBg/80 px-3 text-xs text-wheat">
+										<span className="text-zinc-400">Color swatch</span>
+										<span className="flex items-center gap-2">
+											<span className="truncate font-mono text-xs text-wheat">
+												{colorName}
+											</span>
+											<input
+												type="color"
+												aria-label="Pick sand color"
+												value={singleHex}
+												onChange={(event) => setSingleHex(event.target.value)}
+												className="h-11 w-11 cursor-pointer rounded border-0 bg-transparent p-1.5"
+												style={{ colorScheme: "dark" }}
+											/>
+										</span>
+									</label>
+								) : null}
+							</div>
+
+							{/* Grid & Palette & Cohesion */}
+							<div className="grid grid-cols-2 gap-2.5">
+								<div className="flex flex-col gap-1.5">
+									<label
+										htmlFor="sand-pixel-mobile"
+										className="text-xs font-medium text-zinc-400"
+									>
+										Pixel size
+									</label>
+									<select
+										id="sand-pixel-mobile"
+										value={cell}
+										onChange={(event) =>
+											setCell(parseInt(event.target.value, 10))
+										}
+										className={mobileSelect}
+									>
+										<option value={3}>3 px</option>
+										<option value={4}>4 px</option>
+										<option value={6}>6 px</option>
+										<option value={8}>8 px</option>
+									</select>
+								</div>
+
+								<div className="flex flex-col gap-1.5">
+									<label
+										htmlFor="sand-palette-mobile"
+										className="text-xs font-medium text-zinc-400"
+									>
+										Palette
+									</label>
+									<select
+										id="sand-palette-mobile"
+										value={palette}
+										onChange={(event) =>
+											setPalette(event.target.value as Palette)
+										}
+										className={mobileSelect}
+									>
+										<option value="off">Off</option>
+										<option value="analogous">Analogous</option>
+										<option value="complementary">Complementary</option>
+										<option value="triad">Triad</option>
+										<option value="mono">Mono</option>
+									</select>
+								</div>
+
+								<div className="flex flex-col gap-1.5">
+									<label
+										htmlFor="sand-cohesion-mobile"
+										className="text-xs font-medium text-zinc-400"
+									>
+										Cohesion
+									</label>
+									<select
+										id="sand-cohesion-mobile"
+										value={cohesion}
+										onChange={(event) =>
+											setCohesion(event.target.value as Cohesion)
+										}
+										className={mobileSelect}
+									>
+										<option value="none">None</option>
+										<option value="checker">Checker</option>
+										<option value="rings">Rings</option>
+										<option value="cross">Cross</option>
+									</select>
+								</div>
+
+								<div className="flex flex-col gap-1.5">
+									<label
+										htmlFor="sand-noise-mobile"
+										className="text-xs font-medium text-zinc-400"
+									>
+										Noise
+									</label>
+									<select
+										id="sand-noise-mobile"
+										value={noiseMode}
+										onChange={(event) =>
+											setNoiseMode(event.target.value as NoiseMode)
+										}
+										className={mobileSelect}
+									>
+										<option value="off">Off</option>
+										<option value="hue">Hue</option>
+										<option value="liquid">Liquid</option>
+										<option value="granular">Granular</option>
+									</select>
+								</div>
+							</div>
+
+							{noiseScaleActive ? (
+								<div className="flex items-center gap-3 rounded-[10px] border border-zinc-800 bg-darkBg/80 px-3">
+									<label
+										htmlFor="sand-noise-scale-mobile"
+										className="text-xs font-medium text-zinc-400"
+									>
+										Noise scale
+									</label>
+									<input
+										id="sand-noise-scale-mobile"
+										type="range"
+										min={0.01}
+										max={0.12}
+										step={0.005}
+										value={noiseScale}
+										onChange={(event) =>
+											setNoiseScale(parseFloat(event.target.value))
+										}
+										className={`h-11 flex-1 cursor-pointer accent-[#674FF8] ${focusRing}`}
+									/>
+									<span className="w-11 text-right font-mono text-xs tabular-nums text-wheat">
+										{noiseScale.toFixed(3)}
+									</span>
+								</div>
+							) : null}
+
+							{/* Shadow */}
+							<div className="flex flex-col gap-2">
+								<div className="flex items-center gap-2">
+									<button
+										type="button"
+										aria-pressed={shadow}
+										onClick={() => setShadow((value) => !value)}
+										className={`inline-flex h-11 flex-1 cursor-pointer items-center justify-center rounded-[10px] border px-3 text-xs font-medium leading-none transition-colors ${focusRing} ${
+											shadow
+												? "border-purpleContrast/50 bg-purpleContrast/25 text-wheat"
+												: "border-zinc-800 bg-darkBg/80 text-zinc-300"
+										}`}
+									>
+										Shadow: {shadow ? "On" : "Off"}
+									</button>
+									{activeEffectsCount > 0 ? (
+										<button
+											type="button"
+											onClick={resetEffects}
+											className={`inline-flex h-11 cursor-pointer items-center justify-center rounded-[10px] border border-zinc-800 bg-darkBg/80 px-3.5 text-xs font-medium text-zinc-300 ${focusRing}`}
+										>
+											Reset FX
+										</button>
+									) : null}
+								</div>
+
+								{shadow ? (
+									<div className="grid grid-cols-2 gap-2">
+										<div className="flex items-center gap-2 rounded-[10px] border border-zinc-800 bg-darkBg/80 px-2.5">
+											<label
+												htmlFor="sand-shadow-layers-mobile"
+												className="text-xs text-zinc-400"
+											>
+												Layers
+											</label>
+											<input
+												id="sand-shadow-layers-mobile"
+												type="range"
+												min={1}
+												max={6}
+												step={1}
+												value={shadowLayers}
+												onChange={(event) =>
+													setShadowLayers(parseInt(event.target.value, 10))
+												}
+												className={`h-11 min-w-0 flex-1 cursor-pointer accent-[#674FF8] ${focusRing}`}
+											/>
+											<span className="w-3 text-right font-mono text-xs tabular-nums text-wheat">
+												{shadowLayers}
+											</span>
+										</div>
+
+										<div className="flex items-center gap-2 rounded-[10px] border border-zinc-800 bg-darkBg/80 px-2.5">
+											<label
+												htmlFor="sand-shadow-dist-mobile"
+												className="text-xs text-zinc-400"
+											>
+												Offset
+											</label>
+											<input
+												id="sand-shadow-dist-mobile"
+												type="range"
+												min={0}
+												max={6}
+												step={1}
+												value={shadowDist}
+												onChange={(event) =>
+													setShadowDist(parseInt(event.target.value, 10))
+												}
+												className={`h-11 min-w-0 flex-1 cursor-pointer accent-[#674FF8] ${focusRing}`}
+											/>
+											<span className="w-3 text-right font-mono text-xs tabular-nums text-wheat">
+												{shadowDist}
+											</span>
+										</div>
+									</div>
+								) : null}
+							</div>
+						</div>
+					</div>
+				) : null}
 			</div>
 
+			{/* Canvas Stage */}
 			<div
-				ref={hostRef}
-				className="min-h-0 flex-1 touch-none overflow-hidden bg-black pb-[env(safe-area-inset-bottom)]"
-			/>
+				className="relative min-h-0 flex-1 overflow-hidden bg-[#0E1116] pb-[env(safe-area-inset-bottom)]"
+				onPointerDown={() => {
+					if (effectsOpen) setEffectsOpen(false);
+					if (mobileToolsOpen) setMobileToolsOpen(false);
+				}}
+			>
+				<div ref={hostRef} className="h-full w-full touch-none overflow-hidden" />
+
+				{!hasSpawned ? (
+					<div className="pointer-events-none absolute inset-0 flex items-center justify-center p-6">
+						<p className="text-center text-sm text-zinc-500">
+							<span className="hidden @[960px]:inline">
+								Click and drag to pour sand
+							</span>
+							<span className="@[960px]:hidden">
+								Touch and drag to pour sand
+							</span>
+						</p>
+					</div>
+				) : null}
+			</div>
+
+			{/* Quiet Desktop Footer */}
+			<div className="hidden shrink-0 items-center justify-center gap-2 border-t border-zinc-800/80 bg-lessDarkBg/90 px-4 py-2 text-[11px] text-zinc-400 @[960px]:flex">
+				<span>Drag to pour</span>
+				<span aria-hidden="true">·</span>
+				<span>1–3 Mode</span>
+				<span aria-hidden="true">·</span>
+				<span>[ ] Size</span>
+				<span aria-hidden="true">·</span>
+				<span>R Reset</span>
+			</div>
 		</div>
 	);
 }
