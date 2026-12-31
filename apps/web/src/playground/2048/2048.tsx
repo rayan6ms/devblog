@@ -1,5 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import {
+	FaArrowRotateRight,
+	FaGaugeHigh,
+	FaRobot,
+	FaRotateLeft,
+} from "react-icons/fa6";
+import {
 	bindPhaserResize,
 	getCanvasDpr,
 	measureHostMetrics,
@@ -12,8 +18,6 @@ type PhaserScene = import("phaser").Scene;
 type PhaserGraphics = import("phaser").GameObjects.Graphics;
 type PhaserText = import("phaser").GameObjects.Text;
 type PhaserContainer = import("phaser").GameObjects.Container;
-type CursorKeys = import("phaser").Types.Input.Keyboard.CursorKeys;
-type PhaserKey = import("phaser").Input.Keyboard.Key;
 
 type SpeedMode = "Slow" | "Normal" | "Fast";
 type Dir = 0 | 1 | 2 | 3;
@@ -80,6 +84,7 @@ type UiState = {
 	speed: SpeedMode;
 	status: "playing" | "won" | "over";
 	canUndo: boolean;
+	justReached2048: boolean;
 };
 
 type Game2048Controls = {
@@ -129,21 +134,12 @@ type AutoplaySolver = {
 	findBestMove: (grid: Grid, budgetMs: number) => Dir | null;
 };
 
-type KeyMap = {
-	W: PhaserKey;
-	A: PhaserKey;
-	S: PhaserKey;
-	D: PhaserKey;
-	R: PhaserKey;
-	Z: PhaserKey;
-	SPACE: PhaserKey;
-};
-
 const BOARD_SIZE = 4;
 const SPAWN_FOUR_CHANCE = 0.1;
 const MAX_RENDER_TILES = 20;
 const STORAGE_KEY = "phaser-2048-best";
-const FONT_STACK = '"Azeret Mono", "JetBrains Mono", "SFMono-Regular", Consolas, monospace';
+const FONT_STACK =
+	'"IBM Plex Sans Variable", "IBM Plex Sans", system-ui, sans-serif';
 const EMPTY_UI_STATE: UiState = {
 	score: 0,
 	best: 0,
@@ -153,6 +149,7 @@ const EMPTY_UI_STATE: UiState = {
 	speed: "Normal",
 	status: "playing",
 	canUndo: false,
+	justReached2048: false,
 };
 
 const SPEED_SETTINGS: Record<
@@ -166,19 +163,19 @@ const SPEED_SETTINGS: Record<
 
 const TILE_COLORS: Record<
 	number,
-	{ fill: number; stroke: number; sheen: number; text: string }
+	{ fill: number; stroke: number; text: string }
 > = {
-	2: { fill: 0x2a4365, stroke: 0x60a5fa, sheen: 0x93c5fd, text: "#eff6ff" },
-	4: { fill: 0x234e52, stroke: 0x2dd4bf, sheen: 0x99f6e4, text: "#ecfeff" },
-	8: { fill: 0x7c2d12, stroke: 0xfb923c, sheen: 0xfdba74, text: "#fff7ed" },
-	16: { fill: 0x9a3412, stroke: 0xf97316, sheen: 0xfdba74, text: "#fff7ed" },
-	32: { fill: 0x9f1239, stroke: 0xfb7185, sheen: 0xfda4af, text: "#fff1f2" },
-	64: { fill: 0xbe123c, stroke: 0xfb7185, sheen: 0xfda4af, text: "#fff1f2" },
-	128: { fill: 0x78350f, stroke: 0xfacc15, sheen: 0xfde68a, text: "#fefce8" },
-	256: { fill: 0x854d0e, stroke: 0xfacc15, sheen: 0xfde68a, text: "#fefce8" },
-	512: { fill: 0x365314, stroke: 0xa3e635, sheen: 0xd9f99d, text: "#f7fee7" },
-	1024: { fill: 0x14532d, stroke: 0x4ade80, sheen: 0x86efac, text: "#f0fdf4" },
-	2048: { fill: 0x4c1d95, stroke: 0xc084fc, sheen: 0xe9d5ff, text: "#faf5ff" },
+	2: { fill: 0x2b303b, stroke: 0x3f4656, text: "#ede7da" },
+	4: { fill: 0x353b4a, stroke: 0x525b70, text: "#ede7da" },
+	8: { fill: 0x7c3a1d, stroke: 0xc26133, text: "#fff7ed" },
+	16: { fill: 0x9a4218, stroke: 0xe07133, text: "#fff7ed" },
+	32: { fill: 0x9f2339, stroke: 0xe14962, text: "#fff1f2" },
+	64: { fill: 0xb91c3c, stroke: 0xf43f5e, text: "#fff1f2" },
+	128: { fill: 0x7c5a18, stroke: 0xd4a438, text: "#fefce8" },
+	256: { fill: 0x8d6714, stroke: 0xeab308, text: "#fefce8" },
+	512: { fill: 0x2c5e3b, stroke: 0x4ead69, text: "#f0fdf4" },
+	1024: { fill: 0x1d5f5b, stroke: 0x2dd4bf, text: "#f0fdfa" },
+	2048: { fill: 0x5842db, stroke: 0xa99bff, text: "#ffffff" },
 };
 
 const CELL_MASK = 0xfn;
@@ -383,14 +380,6 @@ function addRandomTile(grid: Grid): SpawnTile | null {
 	return { row: cell.row, col: cell.col, exp };
 }
 
-function legalMoves(grid: Grid): Dir[] {
-	const moves: Dir[] = [];
-	for (const dir of [0, 1, 2, 3] as const) {
-		if (applyMove(grid, dir).moved) moves.push(dir);
-	}
-	return moves;
-}
-
 function reverseRow(row: number): number {
 	return (
 		((row & 0x000f) << 12) |
@@ -558,8 +547,8 @@ function hasPackedMoves(board: PackedBoard): boolean {
 }
 
 function evaluatePackedBoard(board: PackedBoard): number {
-	const cells = new Array<number>(16);
-	const values = new Array<number>(16);
+	const cells = Array.from({ length: 16 }, () => 0);
+	const values = Array.from({ length: 16 }, () => 0);
 	let emptyCount = 0;
 	let highestExp = 0;
 
@@ -870,13 +859,8 @@ function mount2048(host: HTMLDivElement, PhaserLib: PhaserModule, bridge: Bridge
 	let game: PhaserGame | null = null;
 	let resizeHandle: PhaserResizeHandle | null = null;
 	let graphics: PhaserGraphics | null = null;
-	let statusText: PhaserText | null = null;
-	let hintText: PhaserText | null = null;
-	let bannerText: PhaserText | null = null;
 	let tileViews: TileView[] = [];
 	let sceneRef: PhaserScene | null = null;
-	let cursors: CursorKeys | null = null;
-	let keys: KeyMap | null = null;
 	let canvasEl: HTMLCanvasElement | null = null;
 	let activeSwipe: { id: number; x: number; y: number } | null = null;
 	const solver = createAutoplaySolver();
@@ -911,6 +895,8 @@ function mount2048(host: HTMLDivElement, PhaserLib: PhaserModule, bridge: Bridge
 			speed: state.speed,
 			status: state.over ? "over" : state.won ? "won" : "playing",
 			canUndo: Boolean(state.undo) && state.animation === null,
+			justReached2048:
+				state.won && !state.over && state.bannerUntil > performance.now(),
 		});
 	};
 
@@ -1069,43 +1055,33 @@ function mount2048(host: HTMLDivElement, PhaserLib: PhaserModule, bridge: Bridge
 		const colors =
 			TILE_COLORS[value] ??
 			({
-				fill: 0x111827,
-				stroke: 0xeab308,
-				sheen: 0xfef08a,
-				text: "#f8fafc",
+				fill: 0x674ff8,
+				stroke: 0xc8c0ff,
+				text: "#ffffff",
 			} as const);
 		const digits = String(value).length;
 		const fontSize =
 			digits <= 2
-				? payload.size * 0.36
+				? payload.size * 0.38
 				: digits === 3
-					? payload.size * 0.3
+					? payload.size * 0.31
 					: digits === 4
 						? payload.size * 0.25
 						: payload.size * 0.21;
 		const cacheKey = `${payload.size}:${payload.exp}`;
 
 		if (view.cacheKey !== cacheKey) {
-			const radius = Math.max(8, Math.floor(payload.size * 0.18));
-			const splitY = payload.size * 0.5;
-			const capHeight = splitY + radius * 0.7;
+			const radius = Math.max(8, Math.floor(payload.size * 0.14));
+			const strokeW = Math.max(1.5, Math.min(3, payload.size * 0.025));
 			view.background.clear();
 			view.background.fillStyle(colors.fill, 1);
 			view.background.fillRoundedRect(0, 0, payload.size, payload.size, radius);
-			view.background.fillStyle(colors.sheen, 0.18);
-			view.background.fillRoundedRect(0, 0, payload.size, capHeight, radius);
-			view.background.fillStyle(colors.fill, 1);
-			view.background.fillRect(0, splitY, payload.size, payload.size - splitY);
-			view.background.lineStyle(
-				Math.max(2, payload.size * 0.04),
-				colors.stroke,
-				0.95,
-			);
+			view.background.lineStyle(strokeW, colors.stroke, 0.95);
 			view.background.strokeRoundedRect(
-				0,
-				0,
-				payload.size,
-				payload.size,
+				strokeW * 0.5,
+				strokeW * 0.5,
+				payload.size - strokeW,
+				payload.size - strokeW,
 				radius,
 			);
 			view.label.setPosition(payload.size / 2, payload.size / 2);
@@ -1122,59 +1098,65 @@ function mount2048(host: HTMLDivElement, PhaserLib: PhaserModule, bridge: Bridge
 	};
 
 	const renderScene = () => {
-		if (!sceneRef || !graphics || !statusText || !hintText || !bannerText) return;
+		if (!sceneRef || !graphics) return;
 
 		const width = sceneRef.scale.width;
 		const height = sceneRef.scale.height;
 		const dpr = getCanvasDpr();
 		const outerPad = Math.max(
-			Math.round(12 * dpr),
-			Math.floor(Math.min(width, height) * 0.04),
+			Math.round(14 * dpr),
+			Math.floor(Math.min(width, height) * 0.045),
 		);
-		const boardSize = Math.max(
-			120,
+		const maxBoardSize = Math.max(
+			140,
 			Math.min(width - outerPad * 2, height - outerPad * 2),
 		);
-		const boardX = Math.floor((width - boardSize) / 2);
-		const boardY = Math.floor((height - boardSize) / 2);
-		const gap = Math.max(Math.round(6 * dpr), Math.floor(boardSize * 0.022));
+		const gap = Math.max(Math.round(8 * dpr), Math.floor(maxBoardSize * 0.026));
 		const tileSize = Math.max(
 			16,
-			Math.floor((boardSize - gap * (BOARD_SIZE + 1)) / BOARD_SIZE),
+			Math.floor((maxBoardSize - gap * (BOARD_SIZE + 1)) / BOARD_SIZE),
+		);
+		const actualBoardSize = tileSize * BOARD_SIZE + gap * (BOARD_SIZE + 1);
+		const boardX = Math.floor((width - actualBoardSize) / 2);
+		const boardY = Math.floor((height - actualBoardSize) / 2);
+		const boardRadius = Math.max(
+			Math.round(14 * dpr),
+			Math.floor(tileSize * 0.18),
 		);
 		const tileRadius = Math.max(
-			Math.round(10 * dpr),
-			Math.floor(tileSize * 0.18),
+			Math.round(8 * dpr),
+			Math.floor(tileSize * 0.14),
 		);
 		const strokeW = Math.max(1.5, Math.round(1.5 * dpr));
 
 		graphics.clear();
-		graphics.fillStyle(0x08101b, 1);
+		graphics.fillStyle(0x14171a, 1);
 		graphics.fillRect(0, 0, width, height);
-		graphics.fillStyle(0x0e1726, 1);
+
+		graphics.fillStyle(0x1b1e23, 1);
 		graphics.fillRoundedRect(
-			boardX - gap * 1.25,
-			boardY - gap * 1.25,
-			boardSize + gap * 2.5,
-			boardSize + gap * 2.5,
-			tileRadius,
+			boardX,
+			boardY,
+			actualBoardSize,
+			actualBoardSize,
+			boardRadius,
 		);
-		graphics.lineStyle(strokeW, 0x26364f, 0.95);
+		graphics.lineStyle(strokeW, 0x2e323a, 1);
 		graphics.strokeRoundedRect(
-			boardX - gap * 1.25,
-			boardY - gap * 1.25,
-			boardSize + gap * 2.5,
-			boardSize + gap * 2.5,
-			tileRadius,
+			boardX,
+			boardY,
+			actualBoardSize,
+			actualBoardSize,
+			boardRadius,
 		);
 
 		for (let row = 0; row < BOARD_SIZE; row += 1) {
 			for (let col = 0; col < BOARD_SIZE; col += 1) {
 				const cellX = boardX + gap + col * (tileSize + gap);
 				const cellY = boardY + gap + row * (tileSize + gap);
-				graphics.fillStyle(0x111b2d, 1);
+				graphics.fillStyle(0x22252c, 1);
 				graphics.fillRoundedRect(cellX, cellY, tileSize, tileSize, tileRadius);
-				graphics.lineStyle(strokeW, 0x1e2a40, 1);
+				graphics.lineStyle(Math.max(1, strokeW * 0.75), 0x2c303a, 0.9);
 				graphics.strokeRoundedRect(cellX, cellY, tileSize, tileSize, tileRadius);
 			}
 		}
@@ -1228,7 +1210,7 @@ function mount2048(host: HTMLDivElement, PhaserLib: PhaserModule, bridge: Bridge
 						x: boardX + gap + col * (tileSize + gap),
 						y: boardY + gap + row * (tileSize + gap),
 						exp,
-						scale: pulse > 0 ? 1 + 0.1 * easeOutBack(pulse) : 1,
+						scale: pulse > 0 ? 1 + 0.08 * easeOutBack(pulse) : 1,
 						alpha: 1,
 					});
 				}
@@ -1251,88 +1233,60 @@ function mount2048(host: HTMLDivElement, PhaserLib: PhaserModule, bridge: Bridge
 				alpha: render.alpha,
 			});
 		}
-
-		statusText.setVisible(false);
-		hintText.setVisible(false);
-		bannerText.setVisible(false);
-
-		if (state.over && !state.animation) {
-			graphics.fillStyle(0x020617, 0.66);
-			graphics.fillRoundedRect(boardX, boardY, boardSize, boardSize, tileRadius);
-			statusText
-				.setText("Game Over")
-				.setFontSize(`${Math.max(24 * dpr, boardSize * 0.085)}px`)
-				.setStroke("#020617", Math.max(4, Math.round(6 * dpr)))
-				.setPosition(width / 2, height / 2 - Math.round(14 * dpr))
-				.setVisible(true);
-			hintText
-				.setWordWrapWidth(Math.max(140 * dpr, boardSize - 24 * dpr), true)
-				.setText("Tap New or press R to play again")
-				.setFontSize(`${Math.max(12 * dpr, boardSize * 0.034)}px`)
-				.setStroke("#020617", Math.max(3, Math.round(4 * dpr)))
-				.setPosition(width / 2, height / 2 + Math.round(24 * dpr))
-				.setVisible(true);
-		} else if (state.won && !state.over && !state.animation && state.bannerUntil > performance.now()) {
-			statusText
-				.setText("2048 reached")
-				.setFontSize(`${Math.max(18 * dpr, boardSize * 0.05)}px`)
-				.setStroke("#020617", Math.max(4, Math.round(6 * dpr)))
-				.setPosition(width / 2, Math.max(20 * dpr, boardY - gap * 1.4))
-				.setVisible(true);
-		}
-
-		if (state.bannerUntil > performance.now()) {
-			const alpha = Math.min(1, (state.bannerUntil - performance.now()) / 400);
-			bannerText
-				.setText(state.bannerText)
-				.setFontSize(`${Math.max(13 * dpr, boardSize * 0.036)}px`)
-				.setStroke("#020617", Math.max(3, Math.round(4 * dpr)))
-				.setAlpha(alpha)
-				.setPosition(width / 2, height - Math.max(16 * dpr, outerPad * 0.8))
-				.setVisible(Boolean(state.bannerText));
-		}
 	};
 
-	const handleDirectionalInput = () => {
-		if (!sceneRef || !cursors || !keys) return;
-		if (state.animation) return;
+	const handleKeyDown = (event: KeyboardEvent) => {
+		const target = event.target;
+		if (target instanceof HTMLElement) {
+			if (
+				target.isContentEditable ||
+				target.closest("input, textarea, select")
+			) {
+				return;
+			}
+			if (
+				(event.code === "Space" || event.code === "Enter") &&
+				target.closest("button, a")
+			) {
+				return;
+			}
+		}
 
+		const code = event.code;
 		if (
-			PhaserLib.Input.Keyboard.JustDown(cursors.left) ||
-			PhaserLib.Input.Keyboard.JustDown(keys.A)
+			code === "ArrowLeft" ||
+			code === "ArrowRight" ||
+			code === "ArrowUp" ||
+			code === "ArrowDown" ||
+			code === "Space"
 		) {
-			performMove(0);
-		} else if (
-			PhaserLib.Input.Keyboard.JustDown(cursors.up) ||
-			PhaserLib.Input.Keyboard.JustDown(keys.W)
-		) {
-			performMove(1);
-		} else if (
-			PhaserLib.Input.Keyboard.JustDown(cursors.right) ||
-			PhaserLib.Input.Keyboard.JustDown(keys.D)
-		) {
-			performMove(2);
-		} else if (
-			PhaserLib.Input.Keyboard.JustDown(cursors.down) ||
-			PhaserLib.Input.Keyboard.JustDown(keys.S)
-		) {
-			performMove(3);
+			event.preventDefault();
 		}
 
-		if (PhaserLib.Input.Keyboard.JustDown(keys.R)) {
+		if (event.repeat) return;
+
+		if (code === "ArrowLeft" || code === "KeyA") {
+			if (state.animation) finalizeAnimation();
+			performMove(0);
+		} else if (code === "ArrowUp" || code === "KeyW") {
+			if (state.animation) finalizeAnimation();
+			performMove(1);
+		} else if (code === "ArrowRight" || code === "KeyD") {
+			if (state.animation) finalizeAnimation();
+			performMove(2);
+		} else if (code === "ArrowDown" || code === "KeyS") {
+			if (state.animation) finalizeAnimation();
+			performMove(3);
+		} else if (code === "KeyR") {
 			beginNewGame();
-		}
-		if (PhaserLib.Input.Keyboard.JustDown(keys.Z)) {
+		} else if (code === "KeyZ") {
 			undo();
-		}
-		if (PhaserLib.Input.Keyboard.JustDown(keys.SPACE)) {
+		} else if (code === "Space") {
 			toggleAutoplay();
 		}
 	};
 
 	const updateScene = () => {
-		handleDirectionalInput();
-
 		if (state.animation) {
 			if (
 				performance.now() - state.animation.startedAt >=
@@ -1407,7 +1361,6 @@ function mount2048(host: HTMLDivElement, PhaserLib: PhaserModule, bridge: Bridge
 		}
 
 		create() {
-			sceneRef = this;
 			canvasEl = this.game.canvas;
 			canvasEl.style.display = "block";
 			canvasEl.style.width = "100%";
@@ -1417,40 +1370,12 @@ function mount2048(host: HTMLDivElement, PhaserLib: PhaserModule, bridge: Bridge
 			canvasEl.addEventListener("pointerdown", handleSwipeStart);
 			window.addEventListener("pointerup", handleSwipeEnd);
 			window.addEventListener("pointercancel", handleSwipeCancel);
+			window.addEventListener("keydown", handleKeyDown, { passive: false });
 
 			graphics = this.add.graphics();
 			graphics.setDepth(0);
 
-			statusText = this.add.text(0, 0, "", {
-				fontFamily: FONT_STACK,
-				fontStyle: "700",
-				color: "#f8fafc",
-				align: "center",
-			});
-			statusText.setOrigin(0.5).setDepth(30).setStroke("#020617", 6);
-
-			hintText = this.add.text(0, 0, "", {
-				fontFamily: FONT_STACK,
-				color: "#cbd5e1",
-				align: "center",
-			});
-			hintText.setOrigin(0.5).setDepth(30).setStroke("#020617", 4);
-
-			bannerText = this.add.text(0, 0, "", {
-				fontFamily: FONT_STACK,
-				fontStyle: "700",
-				color: "#fde68a",
-				align: "center",
-			});
-			bannerText.setOrigin(0.5).setDepth(30).setStroke("#020617", 4);
-
 			tileViews = Array.from({ length: MAX_RENDER_TILES }, () => createTileView(this));
-
-			const keyboard = this.input.keyboard;
-			if (keyboard) {
-				cursors = keyboard.createCursorKeys();
-				keys = keyboard.addKeys("W,A,S,D,R,Z,SPACE") as KeyMap;
-			}
 
 			this.scale.on("resize", () => {
 				renderScene();
@@ -1470,20 +1395,22 @@ function mount2048(host: HTMLDivElement, PhaserLib: PhaserModule, bridge: Bridge
 
 	host.innerHTML = "";
 	const initialSize = measureHostMetrics(host);
+	const gameScene = new Game2048Scene();
+	sceneRef = gameScene;
 
 	game = new PhaserLib.Game({
 		type: PhaserLib.CANVAS,
 		parent: host,
 		width: initialSize.pixelWidth,
 		height: initialSize.pixelHeight,
-		scene: new Game2048Scene() as PhaserScene,
+		scene: gameScene as PhaserScene,
 		banner: false,
 		disableContextMenu: true,
 		audio: { noAudio: true },
 		transparent: false,
 		antialias: true,
 		pixelArt: false,
-		backgroundColor: "#08101b",
+		backgroundColor: "#14171a",
 	});
 
 	resizeHandle = bindPhaserResize(host, game, PhaserLib, {
@@ -1502,23 +1429,20 @@ function mount2048(host: HTMLDivElement, PhaserLib: PhaserModule, bridge: Bridge
 		}
 		window.removeEventListener("pointerup", handleSwipeEnd);
 		window.removeEventListener("pointercancel", handleSwipeCancel);
+		window.removeEventListener("keydown", handleKeyDown);
 		if (game) {
 			game.destroy(true);
 			game = null;
 		}
 		graphics = null;
-		statusText = null;
-		hintText = null;
-		bannerText = null;
 		tileViews = [];
 		sceneRef = null;
-		cursors = null;
-		keys = null;
 		activeSwipe = null;
 	};
 }
 
 export default function Game2048({ className = "" }: { className?: string }) {
+	const stageRef = useRef<HTMLDivElement | null>(null);
 	const hostRef = useRef<HTMLDivElement | null>(null);
 	const controlsRef = useRef<Game2048Controls | null>(null);
 	const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
@@ -1559,7 +1483,10 @@ export default function Game2048({ className = "" }: { className?: string }) {
 				cleanup = mount2048(hostRef.current, PhaserLib, {
 					controlsRef,
 					onReady: () => {
-						if (!cancelled) setStatus("ready");
+						if (!cancelled) {
+							setStatus("ready");
+							stageRef.current?.focus({ preventScroll: true });
+						}
 					},
 					onUiState: (nextState) => {
 						if (!cancelled) setUiState(nextState);
@@ -1577,66 +1504,86 @@ export default function Game2048({ className = "" }: { className?: string }) {
 		};
 	}, []);
 
+	const focusRing =
+		"focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a99bff]";
+	const btnBase = `inline-flex h-11 cursor-pointer items-center justify-center gap-1.5 rounded-[10px] border border-zinc-800 bg-darkBg/80 px-2.5 text-xs font-medium leading-none text-wheat transition-colors hover:border-zinc-600 hover:bg-greyBg disabled:cursor-not-allowed disabled:opacity-40 @[720px]:h-9 @[720px]:px-3.5 ${focusRing}`;
+
 	return (
 		<div
-			className={`@container flex h-full min-h-0 w-full select-none flex-col overflow-hidden bg-[radial-gradient(circle_at_top,#173150_0%,#0b1422_35%,#050810_100%)] text-slate-100 ${className}`}
+			className={`@container flex h-full min-h-0 w-full select-none flex-col overflow-hidden bg-darkBg font-sans text-wheat ${className}`}
 		>
-			<div className="shrink-0 border-b border-[#233247] bg-[#07111d]/92 backdrop-blur">
-				<div className="flex flex-col gap-2 px-3 py-2 @[680px]:flex-row @[680px]:flex-wrap @[680px]:items-center @[680px]:justify-between @[680px]:gap-3 @[680px]:px-5 @[680px]:py-3">
-					<div className="hidden font-mono text-xs text-slate-400 @[1024px]:block">
-						Arrow keys or swipe to play. Space toggles autoplay, Z undoes.
-					</div>
-
-					<div className="grid grid-cols-4 gap-1.5 font-mono text-[10px] uppercase tracking-[0.12em] text-slate-400 @[680px]:flex @[680px]:flex-wrap @[680px]:items-center @[680px]:gap-x-4 @[680px]:gap-y-1 @[680px]:text-[11px] @[680px]:tracking-[0.18em]">
-						<div className="flex flex-col items-center rounded-lg bg-[#0b1524] px-2 py-1 @[680px]:flex-row @[680px]:gap-1.5 @[680px]:bg-transparent @[680px]:p-0">
-							<span>Score</span>
-							<strong className="text-xs tabular-nums text-slate-100 @[680px]:text-[11px]">
+			{/* Top HUD */}
+			<div className="shrink-0 border-b border-zinc-800 bg-lessDarkBg/95 px-3 py-2 @[720px]:px-5 @[720px]:py-2.5">
+				<div className="flex flex-col gap-2 @[720px]:flex-row @[720px]:items-center @[720px]:justify-between @[720px]:gap-4">
+					{/* Stats row */}
+					<div className="grid grid-cols-4 gap-1.5 @[720px]:flex @[720px]:items-center @[720px]:gap-5">
+						<div className="flex flex-col items-center rounded-[10px] border border-zinc-800/80 bg-darkBg/70 px-2 py-1.5 @[720px]:flex-row @[720px]:gap-1.5 @[720px]:border-0 @[720px]:bg-transparent @[720px]:p-0">
+							<span className="text-[11px] text-zinc-400 @[720px]:text-xs">
+								Score
+							</span>
+							<strong className="font-mono text-xs font-semibold tabular-nums text-wheat">
 								{uiState.score}
 							</strong>
 						</div>
-						<div className="flex flex-col items-center rounded-lg bg-[#0b1524] px-2 py-1 @[680px]:flex-row @[680px]:gap-1.5 @[680px]:bg-transparent @[680px]:p-0">
-							<span>Best</span>
-							<strong className="text-xs tabular-nums text-slate-100 @[680px]:text-[11px]">
+						<div className="flex flex-col items-center rounded-[10px] border border-zinc-800/80 bg-darkBg/70 px-2 py-1.5 @[720px]:flex-row @[720px]:gap-1.5 @[720px]:border-0 @[720px]:bg-transparent @[720px]:p-0">
+							<span className="text-[11px] text-zinc-400 @[720px]:text-xs">
+								Best
+							</span>
+							<strong className="font-mono text-xs font-semibold tabular-nums text-wheat">
 								{uiState.best}
 							</strong>
 						</div>
-						<div className="flex flex-col items-center rounded-lg bg-[#0b1524] px-2 py-1 @[680px]:flex-row @[680px]:gap-1.5 @[680px]:bg-transparent @[680px]:p-0">
-							<span>Moves</span>
-							<strong className="text-xs tabular-nums text-slate-100 @[680px]:text-[11px]">
+						<div className="flex flex-col items-center rounded-[10px] border border-zinc-800/80 bg-darkBg/70 px-2 py-1.5 @[720px]:flex-row @[720px]:gap-1.5 @[720px]:border-0 @[720px]:bg-transparent @[720px]:p-0">
+							<span className="text-[11px] text-zinc-400 @[720px]:text-xs">
+								Moves
+							</span>
+							<strong className="font-mono text-xs font-semibold tabular-nums text-wheat">
 								{uiState.moves}
 							</strong>
 						</div>
-						<div className="flex flex-col items-center rounded-lg bg-[#0b1524] px-2 py-1 @[680px]:flex-row @[680px]:gap-1.5 @[680px]:bg-transparent @[680px]:p-0">
-							<span>Max</span>
-							<strong className="text-xs tabular-nums text-amber-200 @[680px]:text-[11px] @[680px]:text-slate-100">
+						<div className="flex flex-col items-center rounded-[10px] border border-zinc-800/80 bg-darkBg/70 px-2 py-1.5 @[720px]:flex-row @[720px]:gap-1.5 @[720px]:border-0 @[720px]:bg-transparent @[720px]:p-0">
+							<span className="text-[11px] text-zinc-400 @[720px]:text-xs">
+								Max
+							</span>
+							<strong className="font-mono text-xs font-semibold tabular-nums text-[#c8c0ff]">
 								{uiState.maxTile || 2}
 							</strong>
 						</div>
-						<span className="hidden text-slate-200 @[680px]:inline">
-							{status === "loading"
-								? "Loading"
-								: status === "error"
-									? "Error"
-									: uiState.status === "over"
-										? "Game Over"
-										: uiState.status === "won"
-											? "Won"
-											: "Ready"}
-						</span>
 					</div>
 
-					<div className="grid grid-cols-4 gap-1.5 @[680px]:flex @[680px]:flex-wrap @[680px]:items-center @[680px]:gap-2">
+					{/* Action controls */}
+					<div className="grid grid-cols-4 gap-1.5 @[720px]:flex @[720px]:items-center @[720px]:gap-2">
+						<button
+							type="button"
+							aria-pressed={uiState.autoplay}
+							onClick={(event) => {
+								event.currentTarget.blur();
+								controlsRef.current?.toggleAutoplay();
+							}}
+							className={
+								uiState.autoplay
+									? `inline-flex h-11 cursor-pointer items-center justify-center gap-1.5 rounded-[10px] border border-purpleContrast/60 bg-purpleContrast/20 px-2.5 text-xs font-semibold leading-none text-wheat transition-colors hover:bg-purpleContrast/28 @[720px]:h-9 @[720px]:px-3.5 ${focusRing}`
+									: btnBase
+							}
+						>
+							<FaRobot className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+							<span>{uiState.autoplay ? "Auto On" : "Auto"}</span>
+						</button>
+
 						<button
 							type="button"
 							onClick={(event) => {
 								event.currentTarget.blur();
-								controlsRef.current?.newGame();
+								controlsRef.current?.cycleSpeed();
 							}}
-							className="inline-flex min-h-9 items-center justify-center rounded-full bg-slate-100 px-2 py-1.5 font-mono text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-950 transition hover:bg-white pointer-coarse:min-h-10 @[680px]:px-4 @[680px]:text-xs @[680px]:tracking-[0.18em]"
+							aria-label={`Animation speed: ${uiState.speed}`}
+							title="Cycle speed"
+							className={btnBase}
 						>
-							<span className="@[680px]:hidden">New</span>
-							<span className="hidden @[680px]:inline">New Game</span>
+							<FaGaugeHigh className="h-3.5 w-3.5 shrink-0 text-zinc-400" aria-hidden="true" />
+							<span>{uiState.speed}</span>
 						</button>
+
 						<button
 							type="button"
 							onClick={(event) => {
@@ -1644,60 +1591,113 @@ export default function Game2048({ className = "" }: { className?: string }) {
 								controlsRef.current?.undo();
 							}}
 							disabled={!uiState.canUndo}
-							className="inline-flex min-h-9 items-center justify-center rounded-full border border-[#223048] bg-[#0b1320] px-2 py-1.5 font-mono text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-100 transition hover:border-[#2d4262] hover:bg-[#10192a] disabled:cursor-not-allowed disabled:opacity-45 pointer-coarse:min-h-10 @[680px]:px-4 @[680px]:text-xs @[680px]:tracking-[0.18em]"
+							className={btnBase}
 						>
-							Undo
+							<FaRotateLeft className="h-3 w-3 shrink-0" aria-hidden="true" />
+							<span>Undo</span>
 						</button>
+
 						<button
 							type="button"
 							onClick={(event) => {
 								event.currentTarget.blur();
-								controlsRef.current?.toggleAutoplay();
+								controlsRef.current?.newGame();
 							}}
-							className={`inline-flex min-h-9 items-center justify-center rounded-full border px-2 py-1.5 font-mono text-[11px] font-semibold uppercase tracking-[0.12em] transition pointer-coarse:min-h-10 @[680px]:px-4 @[680px]:text-xs @[680px]:tracking-[0.18em] ${
-								uiState.autoplay
-									? "border-amber-400/60 bg-amber-400/20 text-amber-100"
-									: "border-[#223048] bg-[#0b1320] text-slate-100 hover:border-[#2d4262] hover:bg-[#10192a]"
-							}`}
+							className={btnBase}
 						>
-							<span className="@[680px]:hidden">
-								Auto {uiState.autoplay ? "On" : "Off"}
-							</span>
-							<span className="hidden @[680px]:inline">
-								Autoplay {uiState.autoplay ? "On" : "Off"}
-							</span>
-						</button>
-						<button
-							type="button"
-							onClick={(event) => {
-								event.currentTarget.blur();
-								controlsRef.current?.cycleSpeed();
-							}}
-							className="inline-flex min-h-9 items-center justify-center rounded-full border border-[#223048] bg-[#0b1320] px-2 py-1.5 font-mono text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-100 transition hover:border-[#2d4262] hover:bg-[#10192a] pointer-coarse:min-h-10 @[680px]:px-4 @[680px]:text-xs @[680px]:tracking-[0.18em]"
-						>
-							<span className="@[680px]:hidden">{uiState.speed}</span>
-							<span className="hidden @[680px]:inline">
-								Speed {uiState.speed}
-							</span>
+							<FaArrowRotateRight className="h-3 w-3 shrink-0" aria-hidden="true" />
+							<span>New</span>
 						</button>
 					</div>
 				</div>
 			</div>
 
-			<div className="relative min-h-0 flex-1 overflow-hidden pb-[env(safe-area-inset-bottom)]">
+			{/* Board Stage */}
+			<div
+				ref={stageRef}
+				tabIndex={-1}
+				className="relative min-h-0 flex-1 overflow-hidden bg-darkBg pb-[env(safe-area-inset-bottom)] outline-none @[720px]:pb-0"
+			>
 				<div ref={hostRef} className="absolute inset-0 touch-none" />
 
+				{status === "ready" && uiState.justReached2048 ? (
+					<div className="pointer-events-none absolute inset-x-0 top-3 z-10 flex justify-center px-4">
+						<div className="rounded-xl border border-purpleContrast/60 bg-lessDarkBg/95 px-4 py-2 text-xs font-semibold text-[#c8c0ff] shadow-xl backdrop-blur-sm">
+							2048 reached — keep going!
+						</div>
+					</div>
+				) : null}
+
+				{status === "ready" && uiState.status === "over" ? (
+					<div className="absolute inset-0 z-10 grid place-items-center bg-darkBg/70 p-4 backdrop-blur-[2px]">
+						<div className="w-full max-w-[272px] rounded-2xl border border-zinc-800 bg-lessDarkBg/96 p-5 text-center shadow-2xl shadow-black/60">
+							<h3 className="font-somerton text-2xl uppercase tracking-[0.06em] text-wheat">
+								Game Over
+							</h3>
+							<div className="mt-3 grid grid-cols-2 gap-2 rounded-xl border border-zinc-800/80 bg-darkBg/70 p-3">
+								<div>
+									<div className="text-[11px] text-zinc-400">Score</div>
+									<div className="mt-0.5 font-mono text-lg font-semibold tabular-nums text-wheat">
+										{uiState.score}
+									</div>
+								</div>
+								<div>
+									<div className="text-[11px] text-zinc-400">Best</div>
+									<div className="mt-0.5 font-mono text-lg font-semibold tabular-nums text-wheat">
+										{uiState.best}
+									</div>
+								</div>
+							</div>
+							<div className="mt-4 flex flex-col gap-2">
+								<button
+									type="button"
+									onClick={() => controlsRef.current?.newGame()}
+									className={`inline-flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-[10px] bg-purpleContrast px-4 text-sm font-semibold text-white transition-colors hover:bg-purpleContrast/90 active:scale-[0.99] ${focusRing}`}
+								>
+									<FaArrowRotateRight className="h-3.5 w-3.5" aria-hidden="true" />
+									<span>Play Again</span>
+								</button>
+								{uiState.canUndo ? (
+									<button
+										type="button"
+										onClick={() => controlsRef.current?.undo()}
+										className={`inline-flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-[10px] border border-zinc-700 bg-darkBg/80 px-4 text-sm font-medium text-wheat transition-colors hover:border-zinc-500 hover:bg-greyBg ${focusRing}`}
+									>
+										<FaRotateLeft className="h-3.5 w-3.5" aria-hidden="true" />
+										<span>Undo Last Move</span>
+									</button>
+								) : null}
+							</div>
+						</div>
+					</div>
+				) : null}
+
 				{status === "loading" && (
-					<div className="absolute inset-0 grid place-items-center bg-[#050810]/70 font-mono text-sm text-slate-300">
-						Booting Phaser scene...
+					<div className="absolute inset-0 grid place-items-center bg-darkBg/80 text-sm text-zinc-400">
+						Loading 2048...
 					</div>
 				)}
 
 				{status === "error" && (
-					<div className="absolute inset-0 grid place-items-center bg-[#050810]/85 px-6 text-center font-mono text-sm text-rose-300">
-						Unable to load the 2048 scene.
+					<div className="absolute inset-0 grid place-items-center bg-darkBg/90 px-6 text-center text-sm text-rose-300">
+						Unable to load 2048 right now.
 					</div>
 				)}
+			</div>
+
+			{/* Quiet Desktop Shortcut Strip */}
+			<div className="hidden shrink-0 items-center justify-center gap-2 border-t border-zinc-800/80 bg-lessDarkBg/90 px-4 py-2 text-[11px] text-zinc-400 @[720px]:flex">
+				<span className="font-mono text-zinc-300">WASD / Arrows / Swipe</span>
+				<span>move</span>
+				<span aria-hidden="true">·</span>
+				<span className="font-mono text-zinc-300">Z</span>
+				<span>undo</span>
+				<span aria-hidden="true">·</span>
+				<span className="font-mono text-zinc-300">Space</span>
+				<span>auto</span>
+				<span aria-hidden="true">·</span>
+				<span className="font-mono text-zinc-300">R</span>
+				<span>new</span>
 			</div>
 		</div>
 	);
