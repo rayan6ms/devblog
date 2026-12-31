@@ -6,6 +6,7 @@ import {
 	FaChevronDown,
 	FaChevronLeft,
 	FaChevronRight,
+	FaGaugeHigh,
 	FaPause,
 	FaPlay,
 	FaRobot,
@@ -18,6 +19,27 @@ import {
 	measureHostMetrics,
 	type PhaserResizeHandle,
 } from "../phaserResize";
+import {
+	type ActivePiece,
+	COLORS,
+	COLS,
+	ORDER,
+	PREVIEW_QUEUE,
+	type PieceKey,
+	type PlanMove,
+	ROWS,
+	SHAPE_ROTATIONS,
+	clearCompletedLines,
+	collides,
+	createEmptyBoard,
+	ensureTetrisTables,
+	getKicksFor,
+	normalizeRotation,
+	placePiece,
+	spawnXFor,
+} from "./engine";
+import type { TetrisPlan } from "./solver";
+import { createTetrisSolverClient } from "./solverClient";
 
 type PhaserModule = typeof import("phaser");
 type PhaserGame = import("phaser").Game;
@@ -25,19 +47,7 @@ type PhaserScene = import("phaser").Scene;
 type PhaserGraphics = import("phaser").GameObjects.Graphics;
 type PhaserText = import("phaser").GameObjects.Text;
 
-type PieceKey = "I" | "J" | "L" | "O" | "S" | "T" | "Z";
-type Rotation = 0 | 1 | 2 | 3;
-type Cell = PieceKey | null;
-type Board = Cell[][];
-
-type ActivePiece = {
-	key: PieceKey;
-	rotation: Rotation;
-	x: number;
-	y: number;
-};
-
-type PlanMove = "L" | "R" | "CW" | "DROP" | "HOLD";
+type SpeedMode = "Normal" | "Fast" | "Turbo";
 
 type UiState = {
 	score: number;
@@ -46,12 +56,14 @@ type UiState = {
 	paused: boolean;
 	gameOver: boolean;
 	autoplay: boolean;
+	speed: SpeedMode;
 };
 
 type TetrisControls = {
 	reset: () => void;
 	togglePause: () => void;
 	toggleAutoplay: () => void;
+	cycleSpeed: () => void;
 	hardDrop: () => void;
 	holdPiece: () => void;
 	moveLeft: () => void;
@@ -91,13 +103,21 @@ type LayoutMetrics = {
 	dpr: number;
 };
 
-const COLS = 10;
-const ROWS = 20;
-const PREVIEW_QUEUE = 5;
 const LOCK_DELAY_MS = 450;
-const AUTOPLAY_STEP_MS = 80;
-const ROTATIONS: readonly Rotation[] = [0, 1, 2, 3];
-const ORDER: readonly PieceKey[] = ["I", "J", "L", "O", "S", "T", "Z"];
+const SPEED_ORDER: readonly SpeedMode[] = ["Normal", "Fast", "Turbo"];
+const SPEED_CONFIG: Record<
+	SpeedMode,
+	{
+		stepMs: number;
+		instantPiece: boolean;
+		lookahead: number;
+		beamWidth: number;
+	}
+> = {
+	Normal: { stepMs: 42, instantPiece: false, lookahead: 4, beamWidth: 10 },
+	Fast: { stepMs: 16, instantPiece: false, lookahead: 4, beamWidth: 10 },
+	Turbo: { stepMs: 28, instantPiece: true, lookahead: 3, beamWidth: 8 },
+};
 
 const EMPTY_UI_STATE: UiState = {
 	score: 0,
@@ -106,102 +126,8 @@ const EMPTY_UI_STATE: UiState = {
 	paused: false,
 	gameOver: false,
 	autoplay: false,
+	speed: "Normal",
 };
-
-const COLORS: Record<PieceKey, number> = {
-	I: 0x22d3ee,
-	J: 0x2563eb,
-	L: 0xf97316,
-	O: 0xfacc15,
-	S: 0x22c55e,
-	T: 0xa855f7,
-	Z: 0xef4444,
-};
-
-const SHAPES: Record<PieceKey, number[][]> = {
-	I: [
-		[0, 0, 0, 0],
-		[1, 1, 1, 1],
-		[0, 0, 0, 0],
-		[0, 0, 0, 0],
-	],
-	J: [
-		[1, 0, 0],
-		[1, 1, 1],
-		[0, 0, 0],
-	],
-	L: [
-		[0, 0, 1],
-		[1, 1, 1],
-		[0, 0, 0],
-	],
-	O: [
-		[1, 1],
-		[1, 1],
-	],
-	S: [
-		[0, 1, 1],
-		[1, 1, 0],
-		[0, 0, 0],
-	],
-	T: [
-		[0, 1, 0],
-		[1, 1, 1],
-		[0, 0, 0],
-	],
-	Z: [
-		[1, 1, 0],
-		[0, 1, 1],
-		[0, 0, 0],
-	],
-};
-
-function rotateMatrix(matrix: number[][]): number[][] {
-	const height = matrix.length;
-	const width = matrix[0]?.length ?? 0;
-	const rotated: number[][] = Array.from({ length: width }, () =>
-		Array(height).fill(0),
-	);
-
-	for (let y = 0; y < height; y += 1) {
-		for (let x = 0; x < width; x += 1) {
-			rotated[x][height - 1 - y] = matrix[y][x];
-		}
-	}
-
-	return rotated;
-}
-
-function createRotations(shape: number[][]): number[][][] {
-	const first = shape.map((row) => row.slice());
-	const second = rotateMatrix(first);
-	const third = rotateMatrix(second);
-	const fourth = rotateMatrix(third);
-	return [first, second, third, fourth];
-}
-
-const SHAPE_ROTATIONS: Record<PieceKey, number[][][]> = {
-	I: createRotations(SHAPES.I),
-	J: createRotations(SHAPES.J),
-	L: createRotations(SHAPES.L),
-	O: createRotations(SHAPES.O),
-	S: createRotations(SHAPES.S),
-	T: createRotations(SHAPES.T),
-	Z: createRotations(SHAPES.Z),
-};
-
-function normalizeRotation(value: number): Rotation {
-	return ROTATIONS[((value % 4) + 4) % 4];
-}
-
-function createEmptyBoard(): Board {
-	return Array.from({ length: ROWS }, () => Array<Cell>(COLS).fill(null));
-}
-
-function spawnXFor(key: PieceKey): number {
-	const width = SHAPE_ROTATIONS[key][0][0]?.length ?? 0;
-	return Math.floor((COLS - width) / 2);
-}
 
 function mulberry32(seed: number) {
 	return () => {
@@ -214,12 +140,10 @@ function mulberry32(seed: number) {
 
 function shuffleBag<T>(items: readonly T[], random: () => number): T[] {
 	const copy = items.slice();
-
 	for (let index = copy.length - 1; index > 0; index -= 1) {
 		const swapIndex = Math.floor(random() * (index + 1));
 		[copy[index], copy[swapIndex]] = [copy[swapIndex], copy[index]];
 	}
-
 	return copy;
 }
 
@@ -239,118 +163,11 @@ function adjustColor(color: number, delta: number): number {
 	return (r << 16) | (g << 8) | b;
 }
 
-function collides(board: Board, piece: ActivePiece): boolean {
-	const shape = SHAPE_ROTATIONS[piece.key][piece.rotation];
-
-	for (let y = 0; y < shape.length; y += 1) {
-		for (let x = 0; x < shape[0].length; x += 1) {
-			if (!shape[y][x]) continue;
-
-			const gridX = piece.x + x;
-			const gridY = piece.y + y;
-
-			if (gridX < 0 || gridX >= COLS || gridY >= ROWS) {
-				return true;
-			}
-
-			if (gridY >= 0 && board[gridY][gridX]) {
-				return true;
-			}
-		}
-	}
-
-	return false;
-}
-
-function placePiece(board: Board, piece: ActivePiece): Board {
-	const nextBoard = board.map((row) => row.slice());
-	const shape = SHAPE_ROTATIONS[piece.key][piece.rotation];
-
-	for (let y = 0; y < shape.length; y += 1) {
-		for (let x = 0; x < shape[0].length; x += 1) {
-			if (!shape[y][x]) continue;
-
-			const gridX = piece.x + x;
-			const gridY = piece.y + y;
-
-			if (gridY >= 0 && gridY < ROWS && gridX >= 0 && gridX < COLS) {
-				nextBoard[gridY][gridX] = piece.key;
-			}
-		}
-	}
-
-	return nextBoard;
-}
-
-function clearCompletedLines(board: Board): { board: Board; cleared: number } {
-	const remaining = board.filter((row) => row.some((cell) => !cell));
-	const cleared = ROWS - remaining.length;
-
-	while (remaining.length < ROWS) {
-		remaining.unshift(Array<Cell>(COLS).fill(null));
-	}
-
-	return {
-		board: remaining,
-		cleared,
-	};
-}
-
-function simulatePlacement(
-	board: Board,
-	piece: ActivePiece,
-): { board: Board; cleared: number } {
-	const placed = placePiece(board, piece);
-	return clearCompletedLines(placed);
-}
-
-function boardHeuristics(board: Board, linesCleared: number): number {
-	const heights = Array<number>(COLS).fill(0);
-	let holes = 0;
-
-	for (let column = 0; column < COLS; column += 1) {
-		let seenBlock = false;
-
-		for (let row = 0; row < ROWS; row += 1) {
-			if (board[row][column]) {
-				if (!seenBlock) {
-					heights[column] = ROWS - row;
-					seenBlock = true;
-				}
-			} else if (seenBlock) {
-				holes += 1;
-			}
-		}
-	}
-
-	let bumpiness = 0;
-	for (let column = 0; column < COLS - 1; column += 1) {
-		bumpiness += Math.abs(heights[column] - heights[column + 1]);
-	}
-
-	let wells = 0;
-	for (let column = 0; column < COLS; column += 1) {
-		const left = column === 0 ? Number.MAX_SAFE_INTEGER : heights[column - 1];
-		const right =
-			column === COLS - 1 ? Number.MAX_SAFE_INTEGER : heights[column + 1];
-
-		if (heights[column] < left && heights[column] < right) {
-			wells += Math.min(left, right) - heights[column];
-		}
-	}
-
-	const aggregateHeight = heights.reduce((total, value) => total + value, 0);
-
-	return (
-		linesCleared * 0.760666 +
-		aggregateHeight * -0.510066 +
-		holes * -0.35663 +
-		bumpiness * -0.184483 +
-		wells * -0.1
-	);
-}
-
-function resolveLayout(width: number, height: number, dpr: number): LayoutMetrics {
+function resolveLayout(
+	width: number,
+	height: number,
+	dpr: number,
+): LayoutMetrics {
 	const outerPad = Math.max(
 		Math.round(10 * dpr),
 		Math.floor(Math.min(width, height) * 0.028),
@@ -372,20 +189,28 @@ function resolveLayout(width: number, height: number, dpr: number): LayoutMetric
 	const boardHeight = cell * ROWS;
 	const panelWidth = Math.max(
 		Math.round(74 * dpr),
-		Math.min(Math.round(cell * 4.8), Math.max(Math.round(74 * dpr), usableWidth - boardWidth)),
+		Math.min(
+			Math.round(cell * 4.8),
+			Math.max(Math.round(74 * dpr), usableWidth - boardWidth),
+		),
 	);
 	const contentWidth = boardWidth + panelWidth + innerPad;
 	const frameX = Math.floor((width - frameWidth) / 2);
 	const frameY = Math.floor((height - frameHeight) / 2);
-	const boardX = frameX + Math.max(0, Math.floor((frameWidth - contentWidth) / 2));
-	const boardY = frameY + Math.max(0, Math.floor((frameHeight - boardHeight) / 2));
+	const boardX =
+		frameX + Math.max(0, Math.floor((frameWidth - contentWidth) / 2));
+	const boardY =
+		frameY + Math.max(0, Math.floor((frameHeight - boardHeight) / 2));
 	const panelX = boardX + boardWidth + innerPad;
 	const panelY = boardY;
 	const panelInset = Math.max(Math.round(8 * dpr), Math.floor(cell * 0.45));
 	const maxPreviewCellByWidth = Math.floor((panelWidth - panelInset * 2) / 4.2);
 	const previewCell = Math.max(
 		Math.round(6 * dpr),
-		Math.min(Math.floor(cell * 0.62), Math.max(Math.round(6 * dpr), maxPreviewCellByWidth)),
+		Math.min(
+			Math.floor(cell * 0.62),
+			Math.max(Math.round(6 * dpr), maxPreviewCellByWidth),
+		),
 	);
 	const queueAvailableH = Math.max(
 		previewCell * 2,
@@ -393,7 +218,10 @@ function resolveLayout(width: number, height: number, dpr: number): LayoutMetric
 	);
 	const previewCount = Math.max(
 		1,
-		Math.min(PREVIEW_QUEUE, Math.floor(queueAvailableH / Math.max(1, Math.floor(previewCell * 2.85)))),
+		Math.min(
+			PREVIEW_QUEUE,
+			Math.floor(queueAvailableH / Math.max(1, Math.floor(previewCell * 2.85))),
+		),
 	);
 
 	return {
@@ -425,10 +253,14 @@ function mountTetris(
 	PhaserLib: PhaserModule,
 	bridge: MountBridge,
 ) {
+	ensureTetrisTables();
+	const solverClient = createTetrisSolverClient();
+
 	let game: PhaserGame | null = null;
 	let resizeHandle: PhaserResizeHandle | null = null;
 	let activeScene: TetrisScene | null = null;
 	let removeInputListeners: (() => void) | null = null;
+	let destroyed = false;
 
 	const publishUiState = (() => {
 		let lastState = "";
@@ -461,6 +293,12 @@ function mountTetris(
 		private bag: PieceKey[] = [];
 
 		private plannedMoves: PlanMove[] = [];
+
+		private planGeneration = 0;
+
+		private planInFlight = false;
+
+		private speed: SpeedMode = "Normal";
 
 		private random = mulberry32(Math.floor(Math.random() * 1_000_000_000));
 
@@ -503,29 +341,59 @@ function mountTetris(
 			this.cameras.main.setBackgroundColor("#14171a");
 			this.bindInput();
 			this.installControls();
-			this.resetGame();
+			this.resetGame(false);
 			resizeHandle?.sync(true);
 			this.drawFrame();
 			bridge.onReady();
 		}
 
 		update(_time: number, delta: number) {
-			if (bridge.autoplayRef.current && !this.gameOver && !this.paused && this.active) {
+			const autoRunning =
+				bridge.autoplayRef.current &&
+				!this.gameOver &&
+				!this.paused &&
+				Boolean(this.active);
+
+			if (autoRunning) {
+				const cfg = SPEED_CONFIG[this.speed];
 				this.autoplayAccumulator += delta;
 
-				if (this.plannedMoves.length === 0) {
-					this.planAutoplay();
+				if (this.plannedMoves.length === 0 && !this.planInFlight) {
+					this.requestAutoplayPlan();
 				}
 
-				while (this.autoplayAccumulator >= AUTOPLAY_STEP_MS) {
-					this.autoplayAccumulator -= AUTOPLAY_STEP_MS;
-					if (!this.runAutoplayStep()) break;
+				if (cfg.instantPiece) {
+					if (
+						this.plannedMoves.length > 0 &&
+						this.autoplayAccumulator >= cfg.stepMs
+					) {
+						this.autoplayAccumulator = 0;
+						this.executeFullPlannedPiece();
+					}
+				} else {
+					while (
+						this.autoplayAccumulator >= cfg.stepMs &&
+						this.plannedMoves.length > 0
+					) {
+						this.autoplayAccumulator -= cfg.stepMs;
+						if (!this.runAutoplayStep()) break;
+					}
 				}
 			} else {
 				this.autoplayAccumulator = 0;
 			}
 
-			if (!this.paused && !this.gameOver && this.active) {
+			// Run passive gravity during manual play (suspended only while autoplay is
+			// stepping a certified BFS path so overhang tucks never desync at Lv 20+ gravity)
+			const freezeGravityForAuto =
+				autoRunning && (this.plannedMoves.length > 0 || this.planInFlight);
+
+			if (
+				!this.paused &&
+				!this.gameOver &&
+				this.active &&
+				!freezeGravityForAuto
+			) {
 				this.dropAccumulator += delta;
 				const stepInterval = this.softDrop
 					? Math.max(28, this.dropInterval / 18)
@@ -593,7 +461,7 @@ function mountTetris(
 				}
 
 				if (this.gameOver && code === "Enter" && !event.repeat) {
-					this.resetGame();
+					this.resetGame(false);
 					return;
 				}
 
@@ -602,21 +470,29 @@ function mountTetris(
 				}
 
 				if (code === "ArrowLeft" || code === "KeyA") {
+					this.claimManualControl();
 					this.tryMove(-1, 0, true);
 				} else if (code === "ArrowRight" || code === "KeyD") {
+					this.claimManualControl();
 					this.tryMove(1, 0, true);
 				} else if (code === "ArrowDown" || code === "KeyS") {
+					this.claimManualControl();
 					this.softDrop = true;
 				} else if (code === "Space" && !event.repeat) {
+					this.claimManualControl();
 					this.hardDrop();
 				} else if ((code === "ArrowUp" || code === "KeyW") && !event.repeat) {
-					this.tryRotate(1);
+					this.claimManualControl();
+					this.tryRotate(1, true);
+				} else if ((code === "KeyZ" || code === "KeyQ") && !event.repeat) {
+					this.claimManualControl();
+					this.tryRotate(-1, true);
 				} else if (
 					(code === "KeyC" || code === "ShiftLeft" || code === "ShiftRight") &&
 					!event.repeat
 				) {
 					this.claimManualControl();
-					this.holdPiece();
+					this.holdPiece(true);
 				}
 			};
 
@@ -642,19 +518,27 @@ function mountTetris(
 			});
 		}
 
+		private cancelPlan() {
+			this.planGeneration += 1;
+			this.planInFlight = false;
+			this.plannedMoves = [];
+			solverClient.cancelPending();
+		}
+
 		private claimManualControl() {
 			if (bridge.autoplayRef.current) {
 				bridge.autoplayRef.current = false;
-				this.plannedMoves = [];
+				this.cancelPlan();
 				bridge.setAutoplay(false);
 			}
 		}
 
 		private installControls() {
 			bridge.controlsRef.current = {
-				reset: () => this.resetGame(),
+				reset: () => this.resetGame(false),
 				togglePause: () => this.togglePause(),
 				toggleAutoplay: () => this.toggleAutoplay(),
+				cycleSpeed: () => this.cycleSpeed(),
 				hardDrop: () => {
 					if (this.paused || this.gameOver || !this.active) return;
 					this.claimManualControl();
@@ -663,7 +547,7 @@ function mountTetris(
 				holdPiece: () => {
 					if (this.paused || this.gameOver || !this.active) return;
 					this.claimManualControl();
-					this.holdPiece();
+					this.holdPiece(true);
 				},
 				moveLeft: () => {
 					if (this.paused || this.gameOver || !this.active) return;
@@ -678,7 +562,7 @@ function mountTetris(
 				rotate: () => {
 					if (this.paused || this.gameOver || !this.active) return;
 					this.claimManualControl();
-					this.tryRotate(1);
+					this.tryRotate(1, true);
 				},
 				setSoftDrop: (active: boolean) => {
 					if (active) {
@@ -699,19 +583,20 @@ function mountTetris(
 					paused: this.paused,
 					gameOver: this.gameOver,
 					autoplay: bridge.autoplayRef.current,
+					speed: this.speed,
 				},
 				force,
 			);
 		}
 
-		private resetGame() {
+		private resetGame(keepAutoplay: boolean) {
+			this.cancelPlan();
 			this.board = createEmptyBoard();
 			this.active = null;
 			this.hold = null;
 			this.canHold = true;
 			this.nextQueue = [];
 			this.bag = [];
-			this.plannedMoves = [];
 			this.random = mulberry32(Math.floor(Math.random() * 1_000_000_000));
 			this.score = 0;
 			this.lines = 0;
@@ -723,6 +608,10 @@ function mountTetris(
 			this.softDrop = false;
 			this.paused = false;
 			this.gameOver = false;
+			if (!keepAutoplay && bridge.autoplayRef.current) {
+				bridge.autoplayRef.current = false;
+				bridge.setAutoplay(false);
+			}
 			this.refillQueue();
 			this.spawnNextPiece();
 			this.syncUi(true);
@@ -734,13 +623,27 @@ function mountTetris(
 			this.syncUi();
 		}
 
+		private cycleSpeed() {
+			const idx = SPEED_ORDER.indexOf(this.speed);
+			this.speed = SPEED_ORDER[(idx + 1) % SPEED_ORDER.length];
+			this.autoplayAccumulator = 0;
+			this.syncUi();
+		}
+
 		private toggleAutoplay() {
+			if (this.gameOver && !bridge.autoplayRef.current) {
+				bridge.autoplayRef.current = true;
+				bridge.setAutoplay(true);
+				this.resetGame(true);
+				return;
+			}
 			const next = !bridge.autoplayRef.current;
 			bridge.setAutoplay(next);
-			this.plannedMoves = [];
+			this.cancelPlan();
 
 			if (next && this.active && !this.gameOver) {
-				this.planAutoplay();
+				if (this.paused) this.paused = false;
+				this.requestAutoplayPlan();
 			}
 
 			this.syncUi();
@@ -769,15 +672,19 @@ function mountTetris(
 				x: spawnXFor(key),
 				y: -2,
 			};
-			this.plannedMoves = [];
+			this.cancelPlan();
 			this.dropAccumulator = 0;
 			this.lockAccumulator = 0;
 
 			if (collides(this.board, this.active)) {
 				this.gameOver = true;
 				this.active = null;
+				if (bridge.autoplayRef.current) {
+					bridge.autoplayRef.current = false;
+					bridge.setAutoplay(false);
+				}
 			} else if (bridge.autoplayRef.current) {
-				this.planAutoplay();
+				this.requestAutoplayPlan();
 			}
 
 			this.syncUi();
@@ -805,14 +712,13 @@ function mountTetris(
 			this.lockAccumulator = 0;
 
 			if (manual) {
-				this.onManualAction();
 				this.syncUi();
 			}
 
 			return true;
 		}
 
-		private tryRotate(direction: 1 | -1): boolean {
+		private tryRotate(direction: 1 | -1, manual: boolean): boolean {
 			if (!this.active) return false;
 
 			const candidateRotation = normalizeRotation(
@@ -822,28 +728,7 @@ function mountTetris(
 				...this.active,
 				rotation: candidateRotation,
 			};
-			const kicks =
-				this.active.key === "I"
-					? [
-							{ x: 0, y: 0 },
-							{ x: -2, y: 0 },
-							{ x: 2, y: 0 },
-							{ x: -1, y: 0 },
-							{ x: 1, y: 0 },
-							{ x: 0, y: -1 },
-							{ x: 0, y: 1 },
-							{ x: 0, y: -2 },
-						]
-					: [
-							{ x: 0, y: 0 },
-							{ x: -1, y: 0 },
-							{ x: 1, y: 0 },
-							{ x: -2, y: 0 },
-							{ x: 2, y: 0 },
-							{ x: 0, y: -1 },
-							{ x: 0, y: -2 },
-							{ x: 0, y: 1 },
-						];
+			const kicks = getKicksFor(this.active.key);
 
 			for (const kick of kicks) {
 				const candidate: ActivePiece = {
@@ -856,8 +741,9 @@ function mountTetris(
 
 				this.active = candidate;
 				this.lockAccumulator = 0;
-				this.onManualAction();
-				this.syncUi();
+				if (manual) {
+					this.syncUi();
+				}
 				return true;
 			}
 
@@ -880,16 +766,19 @@ function mountTetris(
 			this.syncUi();
 		}
 
-		private holdPiece() {
+		private holdPiece(manual: boolean) {
 			if (!this.active || !this.canHold || this.paused || this.gameOver) return;
 
 			const currentKey = this.active.key;
 			const swapKey = this.hold;
 			this.hold = currentKey;
 			this.canHold = false;
-			this.plannedMoves = [];
 			this.dropAccumulator = 0;
 			this.lockAccumulator = 0;
+
+			if (manual) {
+				this.cancelPlan();
+			}
 
 			if (swapKey) {
 				this.active = {
@@ -902,15 +791,32 @@ function mountTetris(
 				if (collides(this.board, this.active)) {
 					this.gameOver = true;
 					this.active = null;
+					if (bridge.autoplayRef.current) {
+						bridge.autoplayRef.current = false;
+						bridge.setAutoplay(false);
+					}
 				}
 			} else {
-				this.active = null;
-				this.spawnNextPiece();
-				return;
-			}
-
-			if (bridge.autoplayRef.current && this.active && !this.gameOver) {
-				this.planAutoplay();
+				const nextKey = this.nextQueue.shift();
+				this.refillQueue();
+				if (nextKey) {
+					this.active = {
+						key: nextKey,
+						rotation: 0,
+						x: spawnXFor(nextKey),
+						y: -2,
+					};
+					if (collides(this.board, this.active)) {
+						this.gameOver = true;
+						this.active = null;
+						if (bridge.autoplayRef.current) {
+							bridge.autoplayRef.current = false;
+							bridge.setAutoplay(false);
+						}
+					}
+				} else {
+					this.active = null;
+				}
 			}
 
 			this.syncUi();
@@ -923,11 +829,9 @@ function mountTetris(
 
 		private ghostY(piece: ActivePiece): number {
 			let y = piece.y;
-
 			while (!collides(this.board, { ...piece, y: y + 1 })) {
 				y += 1;
 			}
-
 			return y;
 		}
 
@@ -964,6 +868,10 @@ function mountTetris(
 
 			if (placedAboveBoard) {
 				this.gameOver = true;
+				if (bridge.autoplayRef.current) {
+					bridge.autoplayRef.current = false;
+					bridge.setAutoplay(false);
+				}
 				this.syncUi();
 				return;
 			}
@@ -971,136 +879,121 @@ function mountTetris(
 			this.spawnNextPiece();
 		}
 
-		private onManualAction() {
-			this.plannedMoves = [];
-			if (bridge.autoplayRef.current && this.active && !this.gameOver) {
-				this.planAutoplay();
+		private requestAutoplayPlan() {
+			if (
+				destroyed ||
+				!bridge.autoplayRef.current ||
+				!this.active ||
+				this.gameOver ||
+				this.planInFlight
+			) {
+				return;
 			}
+
+			const gen = ++this.planGeneration;
+			this.planInFlight = true;
+			const cfg = SPEED_CONFIG[this.speed];
+
+			const request = {
+				board: this.board.map((row) => row.slice()),
+				active: { ...this.active },
+				hold: this.hold,
+				canHold: this.canHold,
+				nextQueue: this.nextQueue.slice(),
+				lookahead: cfg.lookahead,
+				beamWidth: cfg.beamWidth,
+			};
+
+			void solverClient.planAsync(request).then((plan: TetrisPlan | null) => {
+				if (
+					destroyed ||
+					gen !== this.planGeneration ||
+					!bridge.autoplayRef.current ||
+					this.gameOver ||
+					!this.active
+				) {
+					return;
+				}
+				this.planInFlight = false;
+				if (plan && plan.moves.length > 0) {
+					this.plannedMoves = plan.moves.slice();
+				} else {
+					this.plannedMoves = ["DROP"];
+				}
+			});
+		}
+
+		private executeSinglePlanMove(step: PlanMove): boolean {
+			if (step === "HOLD") {
+				this.holdPiece(false);
+				return true;
+			}
+			if (step === "L") {
+				return this.tryMove(-1, 0, false);
+			}
+			if (step === "R") {
+				return this.tryMove(1, 0, false);
+			}
+			if (step === "D") {
+				if (this.tryMove(0, 1, false)) {
+					this.score += 1;
+					return true;
+				}
+				return false;
+			}
+			if (step === "CW") {
+				return this.tryRotate(1, false);
+			}
+			if (step === "CCW") {
+				return this.tryRotate(-1, false);
+			}
+			if (step === "DROP") {
+				this.hardDrop();
+				return true;
+			}
+			return false;
 		}
 
 		private runAutoplayStep(): boolean {
-			if (!bridge.autoplayRef.current || !this.active || this.paused || this.gameOver) {
+			if (
+				!bridge.autoplayRef.current ||
+				!this.active ||
+				this.paused ||
+				this.gameOver
+			) {
 				return false;
-			}
-
-			if (this.plannedMoves.length === 0) {
-				this.planAutoplay();
-				return this.plannedMoves.length > 0;
 			}
 
 			const step = this.plannedMoves.shift();
 			if (!step) return false;
 
-			if (step === "HOLD") {
-				this.holdPiece();
-			} else if (step === "L") {
-				this.tryMove(-1, 0, false);
-			} else if (step === "R") {
-				this.tryMove(1, 0, false);
-			} else if (step === "CW") {
-				this.tryRotate(1);
-			} else if (step === "DROP") {
-				this.hardDrop();
-			}
-
+			this.executeSinglePlanMove(step);
 			return true;
 		}
 
-		private planAutoplay() {
-			if (!this.active || this.gameOver) return;
-
-			type Eval = {
-				score: number;
-				x: number;
-				rotation: Rotation;
-				useHold: boolean;
-			};
-
-			const evaluations: Eval[] = [];
-			const options: Array<{ key: PieceKey; useHold: boolean }> = [
-				{ key: this.active.key, useHold: false },
-			];
-
-			if (this.canHold) {
-				options.push({
-					key: this.hold ?? this.nextQueue[0] ?? this.active.key,
-					useHold: true,
-				});
-			}
-
-			for (const option of options) {
-				for (const rotation of ROTATIONS) {
-					const shape = SHAPE_ROTATIONS[option.key][rotation];
-					const minX = -shape[0].length + 1;
-					const maxX = COLS - 1;
-
-					for (let x = minX; x <= maxX; x += 1) {
-						const candidate: ActivePiece = {
-							key: option.key,
-							rotation,
-							x,
-							y: -2,
-						};
-
-						if (collides(this.board, candidate)) continue;
-
-						while (
-							!collides(this.board, { ...candidate, y: candidate.y + 1 })
-						) {
-							candidate.y += 1;
-						}
-
-						if (candidate.y < -1) continue;
-
-						const simulation = simulatePlacement(this.board, candidate);
-						const score = boardHeuristics(
-							simulation.board,
-							simulation.cleared,
-						);
-
-						evaluations.push({
-							score,
-							x,
-							rotation,
-							useHold: option.useHold,
-						});
-					}
-				}
-			}
-
-			if (evaluations.length === 0) {
-				this.plannedMoves = ["DROP"];
+		private executeFullPlannedPiece(): void {
+			if (
+				!bridge.autoplayRef.current ||
+				!this.active ||
+				this.paused ||
+				this.gameOver
+			) {
 				return;
 			}
 
-			evaluations.sort((left, right) => right.score - left.score);
-			const best = evaluations[0];
-			const moves: PlanMove[] = [];
-
-			if (best.useHold) {
-				moves.push("HOLD");
+			let guard = 0;
+			while (
+				this.plannedMoves.length > 0 &&
+				this.active &&
+				!this.gameOver &&
+				guard < 64
+			) {
+				guard += 1;
+				const step = this.plannedMoves.shift();
+				if (!step) break;
+				this.executeSinglePlanMove(step);
+				if (step === "DROP") break;
 			}
-
-			const startKey = best.useHold
-				? this.hold ?? this.nextQueue[0] ?? this.active.key
-				: this.active.key;
-			const startRotation: Rotation = best.useHold ? 0 : this.active.rotation;
-			const startX = best.useHold ? spawnXFor(startKey) : this.active.x;
-			const rotationDelta = normalizeRotation(best.rotation - startRotation);
-
-			for (let index = 0; index < rotationDelta; index += 1) {
-				moves.push("CW");
-			}
-
-			const dx = best.x - startX;
-			const horizontalMove = dx < 0 ? "L" : "R";
-
-			for (let index = 0; index < Math.abs(dx); index += 1) {
-				moves.push(horizontalMove);
-			}
-
-			moves.push("DROP");
-			this.plannedMoves = moves;
 		}
 
 		redraw() {
@@ -1216,15 +1109,22 @@ function mountTetris(
 				Math.floor(layout.cell * 0.45),
 			);
 			const panelCenterX = layout.panelX + layout.panelWidth / 2;
-			const holdDividerY = layout.panelY + Math.floor(layout.panelHeight * 0.72);
+			const holdDividerY =
+				layout.panelY + Math.floor(layout.panelHeight * 0.72);
 			const queueTitleY = layout.panelY + Math.floor(layout.cell * 0.45);
 			const queueItemsY =
 				queueTitleY +
-				Math.max(Math.round(18 * layout.dpr), Math.floor(layout.titleSize * 1.8));
+				Math.max(
+					Math.round(18 * layout.dpr),
+					Math.floor(layout.titleSize * 1.8),
+				);
 			const holdTitleY = holdDividerY + Math.floor(layout.cell * 0.45);
 			const holdBoxTop =
 				holdTitleY +
-				Math.max(Math.round(18 * layout.dpr), Math.floor(layout.labelSize * 1.8));
+				Math.max(
+					Math.round(18 * layout.dpr),
+					Math.floor(layout.labelSize * 1.8),
+				);
 			const holdBoxHeight = Math.max(
 				layout.previewCell * 2,
 				layout.panelY + layout.panelHeight - holdBoxTop - panelInset,
@@ -1261,7 +1161,8 @@ function mountTetris(
 			);
 
 			const labelStyle = {
-				fontFamily: '"IBM Plex Sans Variable", "IBM Plex Sans", system-ui, sans-serif',
+				fontFamily:
+					'"IBM Plex Sans Variable", "IBM Plex Sans", system-ui, sans-serif',
 				fontSize: `${layout.titleSize}px`,
 				fontStyle: "bold",
 				color: "#a5a7ae",
@@ -1303,7 +1204,10 @@ function mountTetris(
 		) {
 			const items = this.nextQueue.slice(0, count);
 			if (items.length === 0) return;
-			const slotH = Math.max(cell * 2.5, Math.floor(availableHeight / items.length));
+			const slotH = Math.max(
+				cell * 2.5,
+				Math.floor(availableHeight / items.length),
+			);
 
 			items.forEach((key, index) => {
 				const slotCenterY = startY + index * slotH + slotH * 0.5;
@@ -1384,10 +1288,18 @@ function mountTetris(
 				size - inset * 2,
 				radius,
 			);
-			graphics.lineStyle(Math.max(1, size * 0.08), adjustColor(color, 52), alpha);
+			graphics.lineStyle(
+				Math.max(1, size * 0.08),
+				adjustColor(color, 52),
+				alpha,
+			);
 			graphics.lineBetween(x + inset, y + inset, x + size - inset, y + inset);
 			graphics.lineBetween(x + inset, y + inset, x + inset, y + size - inset);
-			graphics.lineStyle(Math.max(1, size * 0.08), adjustColor(color, -76), alpha);
+			graphics.lineStyle(
+				Math.max(1, size * 0.08),
+				adjustColor(color, -76),
+				alpha,
+			);
 			graphics.lineBetween(
 				x + inset,
 				y + size - inset,
@@ -1430,6 +1342,8 @@ function mountTetris(
 	});
 
 	return () => {
+		destroyed = true;
+		solverClient.destroy();
 		bridge.controlsRef.current = null;
 		removeInputListeners?.();
 		removeInputListeners = null;
@@ -1458,7 +1372,9 @@ export default function Tetris() {
 		moved: boolean;
 		dropped: boolean;
 	} | null>(null);
-	const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
+	const [status, setStatus] = useState<"loading" | "ready" | "error">(
+		"loading",
+	);
 	const [autoplay, setAutoplay] = useState(false);
 	const [uiState, setUiState] = useState<UiState>(EMPTY_UI_STATE);
 
@@ -1543,7 +1459,9 @@ export default function Tetris() {
 		};
 	}, []);
 
-	const handleStagePointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
+	const handleStagePointerDown = (
+		event: React.PointerEvent<HTMLDivElement>,
+	) => {
 		if (event.pointerType === "mouse") return;
 		stageGestureRef.current = {
 			id: event.pointerId,
@@ -1555,7 +1473,9 @@ export default function Tetris() {
 		};
 	};
 
-	const handleStagePointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
+	const handleStagePointerMove = (
+		event: React.PointerEvent<HTMLDivElement>,
+	) => {
 		const g = stageGestureRef.current;
 		if (!g || g.id !== event.pointerId || g.dropped) return;
 		const dxFromStep = event.clientX - g.lastStepX;
@@ -1582,21 +1502,26 @@ export default function Tetris() {
 		if (!g || g.id !== event.pointerId) return;
 		stageGestureRef.current = null;
 		if (!g.moved) {
-			const dist = Math.hypot(event.clientX - g.startX, event.clientY - g.startY);
+			const dist = Math.hypot(
+				event.clientX - g.startX,
+				event.clientY - g.startY,
+			);
 			if (dist < 14) {
 				controlsRef.current?.rotate();
 			}
 		}
 	};
 
-	const handleStagePointerCancel = (event: React.PointerEvent<HTMLDivElement>) => {
+	const handleStagePointerCancel = (
+		event: React.PointerEvent<HTMLDivElement>,
+	) => {
 		if (stageGestureRef.current?.id === event.pointerId) {
 			stageGestureRef.current = null;
 		}
 	};
 
 	const topBtnClass =
-		"inline-flex h-11 cursor-pointer items-center justify-center gap-1.5 rounded-[10px] border border-zinc-800 bg-darkBg px-3 text-xs font-medium leading-none text-zinc-200 transition-colors hover:border-zinc-700 hover:bg-greyBg hover:text-wheat focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a99bff] @[760px]:h-9";
+		"inline-flex h-11 cursor-pointer items-center justify-center gap-1.5 rounded-[10px] border border-zinc-800 bg-darkBg px-2.5 text-xs font-medium leading-none text-zinc-200 transition-colors hover:border-zinc-700 hover:bg-greyBg hover:text-wheat focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a99bff] @[760px]:h-9 @[760px]:px-3";
 
 	return (
 		<div className="@container flex h-full min-h-0 w-full select-none flex-col overflow-hidden bg-darkBg text-wheat">
@@ -1645,8 +1570,8 @@ export default function Tetris() {
 						) : null}
 					</div>
 
-					{/* Action buttons: 4x44px grid on mobile, compact row on desktop */}
-					<div className="grid grid-cols-4 gap-1.5 @[760px]:flex @[760px]:items-center">
+					{/* Action buttons: 5-col grid on mobile, compact row on desktop */}
+					<div className="grid grid-cols-5 gap-1.5 @[760px]:flex @[760px]:items-center">
 						<button
 							type="button"
 							aria-pressed={autoplay}
@@ -1656,7 +1581,7 @@ export default function Tetris() {
 							}}
 							className={
 								autoplay
-									? "inline-flex h-11 cursor-pointer items-center justify-center gap-1.5 rounded-[10px] border border-purpleContrast/60 bg-purpleContrast/20 px-3 text-xs font-semibold leading-none text-wheat transition-colors hover:bg-purpleContrast/28 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a99bff] @[760px]:h-9"
+									? "inline-flex h-11 cursor-pointer items-center justify-center gap-1.5 rounded-[10px] border border-purpleContrast/60 bg-purpleContrast/20 px-2.5 text-xs font-semibold leading-none text-wheat transition-colors hover:bg-purpleContrast/28 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a99bff] @[760px]:h-9 @[760px]:px-3"
 									: topBtnClass
 							}
 						>
@@ -1668,11 +1593,28 @@ export default function Tetris() {
 							type="button"
 							onClick={(event) => {
 								event.currentTarget.blur();
+								controlsRef.current?.cycleSpeed();
+							}}
+							aria-label={`Autoplay speed: ${uiState.speed}`}
+							title="Cycle autoplay speed"
+							className={topBtnClass}
+						>
+							<FaGaugeHigh
+								className="h-3.5 w-3.5 shrink-0 text-zinc-400"
+								aria-hidden="true"
+							/>
+							<span>{uiState.speed}</span>
+						</button>
+
+						<button
+							type="button"
+							onClick={(event) => {
+								event.currentTarget.blur();
 								controlsRef.current?.togglePause();
 							}}
 							className={
 								uiState.paused
-									? "inline-flex h-11 cursor-pointer items-center justify-center gap-1.5 rounded-[10px] border border-purpleContrast bg-purpleContrast px-3 text-xs font-semibold leading-none text-white transition-colors hover:bg-purpleContrast/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a99bff] @[760px]:h-9"
+									? "inline-flex h-11 cursor-pointer items-center justify-center gap-1.5 rounded-[10px] border border-purpleContrast bg-purpleContrast px-2.5 text-xs font-semibold leading-none text-white transition-colors hover:bg-purpleContrast/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a99bff] @[760px]:h-9 @[760px]:px-3"
 									: topBtnClass
 							}
 						>
@@ -1681,7 +1623,9 @@ export default function Tetris() {
 							) : (
 								<FaPause className="h-3 w-3 shrink-0" aria-hidden="true" />
 							)}
-							<span>{uiState.paused ? "Resume" : "Pause"}</span>
+							<span className="hidden @[440px]:inline">
+								{uiState.paused ? "Resume" : "Pause"}
+							</span>
 						</button>
 
 						<button
@@ -1693,7 +1637,7 @@ export default function Tetris() {
 							className={topBtnClass}
 						>
 							<FaBoxArchive className="h-3 w-3 shrink-0" aria-hidden="true" />
-							<span>Hold</span>
+							<span className="hidden @[440px]:inline">Hold</span>
 						</button>
 
 						<button
@@ -1708,7 +1652,7 @@ export default function Tetris() {
 								className="h-3 w-3 shrink-0"
 								aria-hidden="true"
 							/>
-							<span>Reset</span>
+							<span className="hidden @[440px]:inline">Reset</span>
 						</button>
 					</div>
 				</div>
@@ -1780,8 +1724,9 @@ export default function Tetris() {
 			{/* Desktop quiet shortcut bar */}
 			<div className="hidden shrink-0 border-t border-zinc-800 bg-lessDarkBg px-5 py-2 text-center text-xs text-zinc-500 @[760px]:block">
 				<span className="font-mono text-zinc-400">WASD / Arrows</span> move &amp;
-				rotate · <span className="font-mono text-zinc-400">Space</span> hard
-				drop · <span className="font-mono text-zinc-400">C</span> hold ·{" "}
+				rotate · <span className="font-mono text-zinc-400">Z / Q</span> ccw ·{" "}
+				<span className="font-mono text-zinc-400">Space</span> hard drop ·{" "}
+				<span className="font-mono text-zinc-400">C</span> hold ·{" "}
 				<span className="font-mono text-zinc-400">P</span> pause
 			</div>
 
