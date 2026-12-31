@@ -8,19 +8,14 @@ import {
 	useRef,
 	useState,
 } from "react";
+import { FaArrowDown, FaArrowTurnDown, FaArrowUp, FaRightLong, FaTrashCan } from "react-icons/fa6";
 import {
-	FaArrowDown,
-	FaArrowTurnDown,
-	FaArrowUp,
-	FaBroom,
-	FaPalette,
-	FaRightLong,
-} from "react-icons/fa6";
-import {
+	ASCII_BANNER,
 	cloneShellState,
 	createShellState,
 	executeLine,
 	getCommandNames,
+	getDisplayPath,
 	getPrompt,
 	type ShellState,
 	welcomeMessage,
@@ -29,6 +24,7 @@ import { getNodeAtPath, isDirectory, resolvePath, tokenizeInput } from "./utils"
 
 type TranscriptEntry = {
 	id: number;
+	banner?: string;
 	prompt?: string;
 	command?: string;
 	output?: string;
@@ -39,136 +35,84 @@ type TerminalTheme = {
 	id: string;
 	name: string;
 	canvas: string;
-	panel: string;
-	panelAlt: string;
+	chrome: string;
+	surface: string;
 	border: string;
 	text: string;
 	muted: string;
 	accent: string;
+	accentFg: string;
 	error: string;
-	shadow: string;
 };
 
 const MAX_TRANSCRIPT_ENTRIES = 80;
-const THEME_STORAGE_KEY = "playground-terminal-theme";
+const THEME_STORAGE_KEY = "playground-terminal-theme-v2";
 const TERMINAL_FONT_STACK =
 	'"IBM Plex Mono", "JetBrains Mono", "Fira Code", "SFMono-Regular", Consolas, monospace';
 
 const THEMES: TerminalTheme[] = [
 	{
-		id: "green",
-		name: "Green",
-		canvas:
-			"radial-gradient(circle at top right, rgba(72, 255, 125, 0.06), transparent 28%), linear-gradient(180deg, #0a0f0b 0%, #060806 100%)",
-		panel: "rgba(9, 13, 10, 0.96)",
-		panelAlt: "rgba(14, 19, 15, 0.98)",
-		border: "rgba(115, 255, 154, 0.14)",
-		text: "#eaf8ed",
-		muted: "rgba(194, 221, 199, 0.62)",
-		accent: "#78f08e",
-		error: "#ff9da8",
-		shadow: "rgba(0, 0, 0, 0.28)",
-	},
-	{
-		id: "amber",
-		name: "Amber",
-		canvas:
-			"radial-gradient(circle at top right, rgba(255, 184, 77, 0.06), transparent 28%), linear-gradient(180deg, #110d09 0%, #080604 100%)",
-		panel: "rgba(14, 11, 8, 0.96)",
-		panelAlt: "rgba(19, 15, 11, 0.98)",
-		border: "rgba(255, 194, 102, 0.14)",
-		text: "#fff4de",
-		muted: "rgba(235, 214, 176, 0.62)",
-		accent: "#ffc26b",
-		error: "#ffae97",
-		shadow: "rgba(0, 0, 0, 0.3)",
-	},
-	{
-		id: "ice",
-		name: "Ice",
-		canvas:
-			"radial-gradient(circle at top right, rgba(95, 215, 255, 0.06), transparent 28%), linear-gradient(180deg, #091017 0%, #05080d 100%)",
-		panel: "rgba(9, 13, 18, 0.96)",
-		panelAlt: "rgba(13, 18, 24, 0.98)",
-		border: "rgba(118, 221, 255, 0.14)",
-		text: "#eefaff",
-		muted: "rgba(190, 217, 229, 0.62)",
-		accent: "#7edfff",
-		error: "#ffafba",
-		shadow: "rgba(0, 0, 0, 0.3)",
-	},
-	{
-		id: "rose",
-		name: "Rose",
-		canvas:
-			"radial-gradient(circle at top right, rgba(255, 117, 166, 0.05), transparent 28%), linear-gradient(180deg, #130a10 0%, #080509 100%)",
-		panel: "rgba(16, 10, 14, 0.96)",
-		panelAlt: "rgba(21, 13, 18, 0.98)",
-		border: "rgba(255, 150, 189, 0.14)",
-		text: "#fff0f6",
-		muted: "rgba(233, 196, 210, 0.62)",
-		accent: "#ff9cc0",
-		error: "#ffb692",
-		shadow: "rgba(0, 0, 0, 0.3)",
+		id: "devblog",
+		name: "DevBlog",
+		canvas: "#14171a",
+		chrome: "#1b1e23",
+		surface: "#22252c",
+		border: "#2e323a",
+		text: "#ede7da",
+		muted: "#a5a7ae",
+		accent: "#a99bff",
+		accentFg: "#14171a",
+		error: "#ff808e",
 	},
 	{
 		id: "dracula",
 		name: "Dracula",
-		canvas:
-			"radial-gradient(circle at top right, rgba(189, 147, 249, 0.08), transparent 28%), linear-gradient(180deg, #17141f 0%, #111019 100%)",
-		panel: "rgba(24, 21, 34, 0.97)",
-		panelAlt: "rgba(31, 28, 43, 0.98)",
-		border: "rgba(189, 147, 249, 0.17)",
+		canvas: "#1e1f29",
+		chrome: "#282a36",
+		surface: "#343746",
+		border: "#44475a",
 		text: "#f8f8f2",
-		muted: "rgba(198, 201, 255, 0.62)",
+		muted: "#a4aed4",
 		accent: "#bd93f9",
-		error: "#ff6b8a",
-		shadow: "rgba(0, 0, 0, 0.34)",
+		accentFg: "#1e1f29",
+		error: "#ff7986",
 	},
 	{
-		id: "nord",
-		name: "Nord",
-		canvas:
-			"radial-gradient(circle at top right, rgba(136, 192, 208, 0.07), transparent 28%), linear-gradient(180deg, #0f1620 0%, #0a1017 100%)",
-		panel: "rgba(15, 24, 33, 0.97)",
-		panelAlt: "rgba(21, 32, 44, 0.98)",
-		border: "rgba(136, 192, 208, 0.16)",
-		text: "#e5eef6",
-		muted: "rgba(188, 205, 219, 0.62)",
-		accent: "#88c0d0",
-		error: "#ef8f8f",
-		shadow: "rgba(0, 0, 0, 0.33)",
+		id: "phosphor",
+		name: "Phosphor",
+		canvas: "#0b0f0c",
+		chrome: "#111713",
+		surface: "#18211b",
+		border: "#243429",
+		text: "#e4f2e7",
+		muted: "#8ea995",
+		accent: "#6fe38b",
+		accentFg: "#0b0f0c",
+		error: "#ff8e9b",
 	},
 	{
-		id: "solarized",
-		name: "Solarized",
-		canvas:
-			"radial-gradient(circle at top right, rgba(181, 137, 0, 0.06), transparent 28%), linear-gradient(180deg, #09242c 0%, #06181e 100%)",
-		panel: "rgba(8, 32, 40, 0.97)",
-		panelAlt: "rgba(12, 42, 52, 0.98)",
-		border: "rgba(147, 161, 161, 0.17)",
-		text: "#eee8d5",
-		muted: "rgba(174, 189, 189, 0.62)",
-		accent: "#b58900",
-		error: "#dc5b64",
-		shadow: "rgba(0, 0, 0, 0.33)",
+		id: "amber",
+		name: "Amber",
+		canvas: "#110e0a",
+		chrome: "#19140e",
+		surface: "#241d14",
+		border: "#362b1e",
+		text: "#f7ecda",
+		muted: "#b8a58c",
+		accent: "#f5b95b",
+		accentFg: "#110e0a",
+		error: "#ff9685",
 	},
 ];
 
-const EXAMPLE_COMMANDS = [
+const QUICK_COMMANDS = [
 	"help",
 	"ls -la",
 	"tree",
-	"cat Workspace/client/brief.txt",
-	"cd Documents",
 	"cat .bashrc",
 	"find . v3.txt",
 	"whoami",
-	"history",
-	"pwd",
-	"date",
-	"touch demo.txt",
-];
+] as const;
 
 type CompletionResult = {
 	matches: string[];
@@ -179,6 +123,7 @@ type CompletionResult = {
 function createWelcomeEntry(): TranscriptEntry {
 	return {
 		id: 0,
+		banner: ASCII_BANNER,
 		output: welcomeMessage,
 	};
 }
@@ -242,22 +187,16 @@ function buildCommandCompletion(input: string): CompletionResult {
 	}
 
 	const commonPrefix = getLongestCommonPrefix(matches);
-	const nextInput =
-		commonPrefix.length > fragment.length ? `${leading}${commonPrefix}` : input;
+	const nextInput = commonPrefix.length > fragment.length ? `${leading}${commonPrefix}` : input;
 
 	return {
 		matches,
 		nextInput,
-		suggestion: nextInput.startsWith(input)
-			? nextInput.slice(input.length)
-			: "",
+		suggestion: nextInput.startsWith(input) ? nextInput.slice(input.length) : "",
 	};
 }
 
-function buildPathCompletion(
-	input: string,
-	shellState: ShellState,
-): CompletionResult {
+function buildPathCompletion(input: string, shellState: ShellState): CompletionResult {
 	const { leading, fragment } = getCompletionContext(input);
 
 	if (fragment.startsWith("-")) {
@@ -265,13 +204,9 @@ function buildPathCompletion(
 	}
 
 	const lastSlashIndex = fragment.lastIndexOf("/");
-	const baseFragment =
-		lastSlashIndex >= 0 ? fragment.slice(0, lastSlashIndex + 1) : "";
-	const nameFragment =
-		lastSlashIndex >= 0 ? fragment.slice(lastSlashIndex + 1) : fragment;
-	const resolvedBase = baseFragment.endsWith("/")
-		? baseFragment.slice(0, -1)
-		: baseFragment;
+	const baseFragment = lastSlashIndex >= 0 ? fragment.slice(0, lastSlashIndex + 1) : "";
+	const nameFragment = lastSlashIndex >= 0 ? fragment.slice(lastSlashIndex + 1) : fragment;
+	const resolvedBase = baseFragment.endsWith("/") ? baseFragment.slice(0, -1) : baseFragment;
 	const parentPath = resolvePath(shellState.cwd, resolvedBase || ".");
 	const parentNode = getNodeAtPath(shellState.fileSystem, parentPath);
 
@@ -303,18 +238,13 @@ function buildPathCompletion(
 		};
 	}
 
-	const commonPrefix = getLongestCommonPrefix(
-		matches.map((match) => match.display),
-	);
-	const nextInput =
-		commonPrefix.length > fragment.length ? `${leading}${commonPrefix}` : input;
+	const commonPrefix = getLongestCommonPrefix(matches.map((match) => match.display));
+	const nextInput = commonPrefix.length > fragment.length ? `${leading}${commonPrefix}` : input;
 
 	return {
 		matches: matches.map((match) => match.display),
 		nextInput,
-		suggestion: nextInput.startsWith(input)
-			? nextInput.slice(input.length)
-			: "",
+		suggestion: nextInput.startsWith(input) ? nextInput.slice(input.length) : "",
 	};
 }
 
@@ -329,30 +259,26 @@ function getCompletion(input: string, shellState: ShellState): CompletionResult 
 function getThemeStyle(theme: TerminalTheme): CSSProperties {
 	return {
 		fontFamily: TERMINAL_FONT_STACK,
-		background: theme.canvas,
-		boxShadow: `0 18px 48px ${theme.shadow}`,
-		"--term-panel": theme.panel,
-		"--term-panel-alt": theme.panelAlt,
+		backgroundColor: theme.canvas,
+		"--term-canvas": theme.canvas,
+		"--term-chrome": theme.chrome,
+		"--term-surface": theme.surface,
 		"--term-border": theme.border,
 		"--term-text": theme.text,
 		"--term-muted": theme.muted,
 		"--term-accent": theme.accent,
+		"--term-accent-fg": theme.accentFg,
 		"--term-error": theme.error,
 	} as CSSProperties;
 }
 
 export default function Terminal() {
-	const [shellState, setShellState] = useState<ShellState>(() =>
-		createShellState(),
-	);
-	const [transcript, setTranscript] = useState<TranscriptEntry[]>(() => [
-		createWelcomeEntry(),
-	]);
+	const [shellState, setShellState] = useState<ShellState>(() => createShellState());
+	const [transcript, setTranscript] = useState<TranscriptEntry[]>(() => [createWelcomeEntry()]);
 	const [input, setInput] = useState("");
 	const [suggestion, setSuggestion] = useState("");
 	const [historyIndex, setHistoryIndex] = useState<number | null>(null);
 	const [themeIndex, setThemeIndex] = useState(0);
-	const [isInputFocused, setIsInputFocused] = useState(false);
 
 	const entryCounterRef = useRef(1);
 	const scrollViewportRef = useRef<HTMLDivElement | null>(null);
@@ -371,10 +297,7 @@ export default function Terminal() {
 
 	// Only auto-focus on fine-pointer (desktop) devices so phones don't pop open the soft keyboard immediately on open
 	useEffect(() => {
-		if (
-			typeof window !== "undefined" &&
-			window.matchMedia("(pointer: fine)").matches
-		) {
+		if (typeof window !== "undefined" && window.matchMedia("(pointer: fine)").matches) {
 			inputRef.current?.focus();
 		}
 	}, []);
@@ -383,9 +306,7 @@ export default function Terminal() {
 		try {
 			const storedThemeId = window.localStorage.getItem(THEME_STORAGE_KEY);
 			if (!storedThemeId) return;
-			const storedIndex = THEMES.findIndex(
-				(theme) => theme.id === storedThemeId,
-			);
+			const storedIndex = THEMES.findIndex((theme) => theme.id === storedThemeId);
 			if (storedIndex >= 0) {
 				setThemeIndex(storedIndex);
 			}
@@ -393,14 +314,6 @@ export default function Terminal() {
 			// Ignore storage restrictions
 		}
 	}, []);
-
-	useEffect(() => {
-		try {
-			window.localStorage.setItem(THEME_STORAGE_KEY, currentTheme.id);
-		} catch {
-			// Ignore storage restrictions
-		}
-	}, [currentTheme.id]);
 
 	useEffect(() => {
 		setSuggestion(getCompletion(input, shellState).suggestion);
@@ -471,9 +384,7 @@ export default function Terminal() {
 						output: result.output,
 						isError: result.error,
 					};
-					return [...currentTranscript, nextEntry].slice(
-						-MAX_TRANSCRIPT_ENTRIES,
-					);
+					return [...currentTranscript, nextEntry].slice(-MAX_TRANSCRIPT_ENTRIES);
 				});
 			});
 
@@ -514,9 +425,7 @@ export default function Terminal() {
 	const walkHistoryUp = useCallback(() => {
 		if (shellState.commandHistory.length === 0) return;
 		const nextIndex =
-			historyIndex === null
-				? shellState.commandHistory.length - 1
-				: Math.max(0, historyIndex - 1);
+			historyIndex === null ? shellState.commandHistory.length - 1 : Math.max(0, historyIndex - 1);
 		setHistoryIndex(nextIndex);
 		syncInput(shellState.commandHistory[nextIndex] ?? "", false);
 		resetTabState();
@@ -548,6 +457,8 @@ export default function Terminal() {
 		}
 
 		if (event.key === "Tab") {
+			// Preserve keyboard navigation when the input is empty to avoid a keyboard trap.
+			if (input.length === 0) return;
 			event.preventDefault();
 			const selectionStart = event.currentTarget.selectionStart ?? input.length;
 			const selectionEnd = event.currentTarget.selectionEnd ?? input.length;
@@ -582,68 +493,92 @@ export default function Terminal() {
 	}
 
 	function cycleTheme() {
-		setThemeIndex((currentIndex) => (currentIndex + 1) % THEMES.length);
+		setThemeIndex((currentIndex) => {
+			const nextIndex = (currentIndex + 1) % THEMES.length;
+			const nextTheme = THEMES[nextIndex] ?? THEMES[0];
+			try {
+				window.localStorage.setItem(THEME_STORAGE_KEY, nextTheme.id);
+			} catch {
+				// Ignore storage restrictions
+			}
+			return nextIndex;
+		});
 	}
 
 	const currentPrompt = getPrompt(shellState.cwd);
+	const displayPath = getDisplayPath(shellState.cwd);
+	const hasInput = input.trim().length > 0;
 
 	return (
 		<div className="@container flex h-full min-h-0 w-full overflow-hidden">
 			<section
 				style={getThemeStyle(currentTheme)}
-				className="flex h-full min-h-0 w-full flex-col overflow-hidden"
+				className="flex h-full min-h-0 w-full flex-col overflow-hidden text-[var(--term-text)]"
 			>
-				{/* Compact Terminal Header + Quick Command Chips */}
-				<header className="shrink-0 border-b border-[var(--term-border)] bg-[var(--term-panel-alt)] px-3 py-2 @[640px]:px-5 @[640px]:py-2.5">
-					<div className="flex items-center justify-between gap-2">
-						<p className="min-w-0 truncate text-xs font-medium text-[var(--term-accent)] @[640px]:text-sm">
-							{currentPrompt}
-						</p>
+				{/* Single-bar desktop toolbar; two clean rows on narrow containers */}
+				<header className="shrink-0 border-b border-[var(--term-border)] bg-[var(--term-chrome)] px-3 py-1 @[640px]:px-5 @[880px]:py-2">
+					<div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 @[880px]:flex-nowrap">
+						<div
+							className="flex min-w-0 items-center gap-2 text-xs font-medium @[640px]:text-[13px]"
+							title={shellState.cwd}
+						>
+							<span className="truncate font-semibold text-[var(--term-accent)]">
+								<span className="font-normal text-[var(--term-muted)]">rayan@devblog:</span>
+								{displayPath}
+							</span>
+							<span
+								aria-hidden="true"
+								className="hidden h-4 w-px shrink-0 bg-[var(--term-border)] @[880px]:inline-block"
+							/>
+						</div>
 
-						<div className="flex shrink-0 items-center gap-1.5">
+						{/* Quick-run commands: inline on desktop, edge-faded scroll row on narrow viewports */}
+						<div
+							aria-label="Quick commands"
+							className="order-3 -mx-3 w-[calc(100%+1.5rem)] overflow-x-auto px-3 [scrollbar-width:none] [mask-image:linear-gradient(to_right,black_calc(100%-36px),transparent)] @[880px]:order-2 @[880px]:mx-0 @[880px]:w-auto @[880px]:min-w-0 @[880px]:flex-1 @[880px]:px-0 @[880px]:[mask-image:none]"
+						>
+							<div className="flex w-max items-center gap-1 pr-6 @[880px]:gap-1.5 @[880px]:pr-0">
+								{QUICK_COMMANDS.map((command) => (
+									<button
+										key={command}
+										type="button"
+										onClick={() => runCommand(command)}
+										className="group inline-flex min-h-8 shrink-0 items-center justify-center rounded-[10px] text-[11px] font-medium text-[var(--term-muted)] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--term-accent)] pointer-coarse:min-h-11"
+									>
+										<span className="inline-flex h-8 items-center whitespace-nowrap rounded-lg border border-[var(--term-border)] bg-[var(--term-canvas)] px-2.5 leading-none transition-colors group-hover:border-[var(--term-accent)]/60 group-hover:bg-[var(--term-surface)] group-hover:text-[var(--term-text)] @[880px]:h-7">
+											{command}
+										</span>
+									</button>
+								))}
+							</div>
+						</div>
+
+						<div className="order-2 flex shrink-0 items-center gap-1.5 @[880px]:order-3">
 							<button
 								type="button"
 								onClick={() => runCommand("clear")}
 								aria-label="Clear terminal"
 								title="Clear screen (Ctrl+L)"
-								className="inline-flex h-8 items-center justify-center gap-1.5 rounded-lg border border-[var(--term-border)] bg-[var(--term-panel)] px-2.5 text-[11px] font-medium leading-none text-[var(--term-muted)] transition hover:border-[var(--term-accent)] hover:text-[var(--term-text)] pointer-coarse:h-9"
+								className="inline-flex h-8 min-w-8 items-center justify-center gap-1.5 rounded-[10px] border border-[var(--term-border)] bg-[var(--term-canvas)] px-2.5 text-xs font-medium leading-none text-[var(--term-muted)] transition-colors hover:border-[var(--term-accent)]/60 hover:bg-[var(--term-surface)] hover:text-[var(--term-text)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--term-accent)] pointer-coarse:h-11 pointer-coarse:min-w-11 pointer-coarse:px-3"
 							>
-								<FaBroom className="h-3 w-3" aria-hidden="true" />
-								<span className="hidden @[420px]:inline">Clear</span>
+								<FaTrashCan className="h-3 w-3" aria-hidden="true" />
+								<span>Clear</span>
 							</button>
 
 							<button
 								type="button"
 								onClick={cycleTheme}
-								className="inline-flex h-8 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-[var(--term-border)] bg-[var(--term-panel)] px-2.5 text-[11px] font-medium leading-none text-[var(--term-text)] transition hover:border-[var(--term-accent)] hover:text-[var(--term-accent)] pointer-coarse:h-9"
+								aria-label={`Theme: ${currentTheme.name}. Switch terminal theme`}
+								title={`Theme: ${currentTheme.name} (click to switch)`}
+								className="inline-flex h-8 min-w-8 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-[10px] border border-[var(--term-border)] bg-[var(--term-canvas)] px-2.5 text-xs font-medium leading-none text-[var(--term-text)] transition-colors hover:border-[var(--term-accent)]/60 hover:bg-[var(--term-surface)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--term-accent)] pointer-coarse:h-11 pointer-coarse:min-w-11 pointer-coarse:px-3"
 							>
-								<FaPalette
-									className="h-3 w-3 text-[var(--term-accent)]"
+								<span
 									aria-hidden="true"
+									className="h-2.5 w-2.5 shrink-0 rounded-full ring-1 ring-white/20"
+									style={{ backgroundColor: currentTheme.accent }}
 								/>
 								<span>{currentTheme.name}</span>
 							</button>
-						</div>
-					</div>
-
-					<p className="mt-1.5 hidden text-[11px] text-[var(--term-muted)] @[680px]:block">
-						Tab completes commands and paths (press twice to list matches) · ↑/↓
-						walk history · Ctrl+L clears
-					</p>
-
-					{/* Scrollable quick-run example chips */}
-					<div className="-mx-1 mt-2 overflow-x-auto pb-0.5 [scrollbar-width:none]">
-						<div className="flex w-max items-center gap-1.5 px-1">
-							{EXAMPLE_COMMANDS.map((command) => (
-								<button
-									key={command}
-									type="button"
-									onClick={() => runCommand(command)}
-									className="inline-flex h-7 shrink-0 items-center justify-center whitespace-nowrap rounded-full border border-[var(--term-border)] bg-[var(--term-panel)] px-2.5 text-[11px] leading-none text-[var(--term-muted)] transition hover:border-[var(--term-accent)] hover:text-[var(--term-text)] pointer-coarse:h-8"
-								>
-									{command}
-								</button>
-							))}
 						</div>
 					</div>
 				</header>
@@ -651,32 +586,38 @@ export default function Terminal() {
 				{/* Scrollable Output Transcript */}
 				<div
 					ref={scrollViewportRef}
+					role="log"
+					aria-live="polite"
+					aria-relevant="additions"
+					aria-label="Terminal output"
 					onClick={handleTranscriptClick}
-					className="min-h-0 flex-1 overflow-y-auto bg-[var(--term-panel)] px-3 py-3 @[640px]:px-5"
+					className="min-h-0 flex-1 overflow-y-auto scroll-pb-4 bg-[var(--term-canvas)] px-3.5 py-3.5 @[640px]:px-5 @[640px]:py-4"
 				>
-					<div className="space-y-3.5 text-[12px] leading-5 @[420px]:text-[13.5px] @[640px]:text-[14.5px]">
+					<div className="space-y-3.5 text-[12.5px] leading-[1.55] tabular-nums @[420px]:text-[13.5px] @[640px]:text-[14px]">
 						{transcript.map((entry) => (
-							<div key={entry.id} className="space-y-1">
+							<div key={entry.id} className="space-y-1.5">
+								{entry.banner ? (
+									<pre
+										aria-hidden="true"
+										className="overflow-x-auto whitespace-pre text-[10.5px] leading-[1.2] text-[var(--term-accent)] @[420px]:text-[12px] @[640px]:text-[13px]"
+									>
+										{entry.banner}
+									</pre>
+								) : null}
 								{entry.command ? (
-									<div className="flex flex-wrap items-start gap-x-2 gap-y-0.5 leading-5">
-										<span className="text-[var(--term-accent)]">
-											{entry.prompt}
-										</span>
-										<span className="break-all text-[var(--term-text)]">
-											{entry.command}
-										</span>
+									<div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+										<span className="font-semibold text-[var(--term-accent)]">{entry.prompt}</span>
+										<span className="break-all text-[var(--term-text)]">{entry.command}</span>
 									</div>
 								) : null}
 								{entry.output ? (
 									<pre
-										className={`overflow-x-auto whitespace-pre-wrap break-words leading-5 ${
-											entry.id === 0
-												? "text-[11px] leading-[1.35] @[420px]:text-[13px] @[640px]:text-[14px]"
-												: ""
-										} ${
+										className={`overflow-x-auto whitespace-pre-wrap break-words ${
 											entry.isError
 												? "text-[var(--term-error)]"
-												: "text-[var(--term-text)]"
+												: entry.banner
+													? "text-[var(--term-muted)]"
+													: "text-[var(--term-text)]"
 										}`}
 									>
 										{entry.output}
@@ -688,9 +629,9 @@ export default function Terminal() {
 				</div>
 
 				{/* Pinned Bottom Command Bar + Mobile Extra-Keys Strip */}
-				<div className="shrink-0 border-t border-[var(--term-border)] bg-[var(--term-panel-alt)] px-3 pt-2 pb-[max(0.625rem,env(safe-area-inset-bottom))] @[640px]:px-5 @[640px]:py-2.5">
-					{/* Termux-style Extra Keys for touch / narrow screens */}
-					<div className="mb-2 flex items-center gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none] @[760px]:hidden">
+				<div className="shrink-0 border-t border-[var(--term-border)] bg-[var(--term-chrome)] px-3 pt-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] @[640px]:px-5 @[640px]:py-3">
+					{/* Full-width touch extra keys on narrow containers */}
+					<div className="mb-2 grid grid-cols-[1.45fr_repeat(6,minmax(0,1fr))] gap-1.5 @[760px]:hidden">
 						<button
 							type="button"
 							onPointerDown={(e) => e.preventDefault()}
@@ -698,9 +639,9 @@ export default function Terminal() {
 								triggerTabComplete();
 								focusInput();
 							}}
-							className="inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-[var(--term-border)] bg-[var(--term-panel)] px-2.5 text-[11px] font-semibold leading-none text-[var(--term-accent)] active:scale-95"
+							className="inline-flex h-11 min-w-0 items-center justify-center gap-1 rounded-[10px] border border-[var(--term-border)] bg-[var(--term-canvas)] px-2 text-xs font-semibold leading-none text-[var(--term-accent)] transition-colors active:bg-[var(--term-surface)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--term-accent)]"
 						>
-							<FaRightLong className="h-3 w-3" aria-hidden="true" />
+							<FaRightLong className="h-3 w-3 shrink-0" aria-hidden="true" />
 							<span>Tab</span>
 						</button>
 
@@ -713,9 +654,9 @@ export default function Terminal() {
 								focusInput();
 							}}
 							disabled={shellState.commandHistory.length === 0}
-							className="inline-flex h-8 w-9 shrink-0 items-center justify-center rounded-lg border border-[var(--term-border)] bg-[var(--term-panel)] text-[var(--term-text)] active:scale-95 disabled:opacity-40"
+							className="inline-flex h-11 min-w-0 items-center justify-center rounded-[10px] border border-[var(--term-border)] bg-[var(--term-canvas)] text-[var(--term-text)] transition-colors active:bg-[var(--term-surface)] disabled:opacity-35 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--term-accent)]"
 						>
-							<FaArrowUp className="h-3 w-3" />
+							<FaArrowUp className="h-3.5 w-3.5" aria-hidden="true" />
 						</button>
 
 						<button
@@ -727,46 +668,38 @@ export default function Terminal() {
 								focusInput();
 							}}
 							disabled={historyIndex === null}
-							className="inline-flex h-8 w-9 shrink-0 items-center justify-center rounded-lg border border-[var(--term-border)] bg-[var(--term-panel)] text-[var(--term-text)] active:scale-95 disabled:opacity-40"
+							className="inline-flex h-11 min-w-0 items-center justify-center rounded-[10px] border border-[var(--term-border)] bg-[var(--term-canvas)] text-[var(--term-text)] transition-colors active:bg-[var(--term-surface)] disabled:opacity-35 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--term-accent)]"
 						>
-							<FaArrowDown className="h-3 w-3" />
+							<FaArrowDown className="h-3.5 w-3.5" aria-hidden="true" />
 						</button>
 
 						{(["/", "-", "|", ">"] as const).map((token) => (
 							<button
 								key={token}
 								type="button"
+								aria-label={`Insert ${token}`}
 								onPointerDown={(e) => e.preventDefault()}
 								onClick={() => {
 									syncInput(`${input}${token}`);
 									focusInput();
 								}}
-								className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[var(--term-border)] bg-[var(--term-panel)] text-xs font-semibold leading-none text-[var(--term-muted)] active:scale-95"
+								className="inline-flex h-11 min-w-0 items-center justify-center rounded-[10px] border border-[var(--term-border)] bg-[var(--term-canvas)] text-sm font-semibold leading-none text-[var(--term-muted)] transition-colors active:bg-[var(--term-surface)] active:text-[var(--term-text)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--term-accent)]"
 							>
 								{token}
 							</button>
 						))}
 					</div>
 
-					<form
-						onSubmit={handleSubmit}
-						className="flex items-center gap-2"
-					>
-						<label
-							className={`flex min-w-0 flex-1 items-center gap-2 rounded-xl border bg-[var(--term-panel)] px-3 py-2 text-[16px] leading-5 transition @[640px]:text-[14.5px] ${
-								isInputFocused
-									? "border-[var(--term-accent)] text-[var(--term-text)]"
-									: "border-[var(--term-border)] text-[var(--term-muted)]"
-							}`}
-						>
+					<form onSubmit={handleSubmit} className="flex items-center gap-2">
+						<label className="flex h-11 min-w-0 flex-1 items-center gap-2 rounded-[10px] border border-[var(--term-border)] bg-[var(--term-canvas)] px-3 text-[16px] leading-5 transition-colors focus-within:border-[var(--term-accent)] focus-within:ring-2 focus-within:ring-[var(--term-accent)]/20 @[640px]:text-[14px]">
 							<span className="shrink-0 font-semibold text-[var(--term-accent)]">
-								<span className="hidden @[540px]:inline">{currentPrompt}</span>
-								<span className="@[540px]:hidden">$</span>
+								<span className="hidden @[560px]:inline">{currentPrompt}</span>
+								<span className="@[560px]:hidden">$</span>
 							</span>
 							<span className="grid min-w-0 flex-1 items-center">
 								<span
 									aria-hidden="true"
-									className="col-start-1 row-start-1 truncate text-[var(--term-muted)]"
+									className="col-start-1 row-start-1 overflow-hidden whitespace-pre text-[var(--term-muted)]/70"
 								>
 									<span className="invisible">{input}</span>
 									{suggestion}
@@ -780,15 +713,14 @@ export default function Terminal() {
 										syncInput(event.target.value);
 									}}
 									onKeyDown={handleKeyDown}
-									onFocus={() => setIsInputFocused(true)}
-									onBlur={() => setIsInputFocused(false)}
-									className="col-start-1 row-start-1 w-full bg-transparent text-[var(--term-text)] outline-none placeholder:text-[var(--term-muted)]"
+									aria-label="Terminal command"
+									className="col-start-1 row-start-1 w-full bg-transparent text-[var(--term-text)] caret-[var(--term-accent)] outline-none placeholder:text-[var(--term-muted)]/75"
 									autoComplete="off"
 									autoCapitalize="off"
 									autoCorrect="off"
 									spellCheck={false}
 									enterKeyHint="send"
-									placeholder='Try "help" or "ls -la"'
+									placeholder="Enter a command..."
 								/>
 							</span>
 						</label>
@@ -796,13 +728,14 @@ export default function Terminal() {
 						<button
 							type="submit"
 							aria-label="Run command"
-							className="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-xl border border-[var(--term-accent)] bg-[var(--term-panel)] px-3.5 text-xs font-semibold leading-none text-[var(--term-accent)] transition hover:bg-[var(--term-accent)] hover:text-slate-950 active:scale-95"
+							className={`inline-flex h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 rounded-[10px] border px-3 text-xs font-semibold leading-none transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--term-accent)] @[480px]:px-3.5 ${
+								hasInput
+									? "border-[var(--term-accent)] bg-[var(--term-accent)] text-[var(--term-accent-fg)] hover:opacity-90"
+									: "border-[var(--term-border)] bg-[var(--term-canvas)] text-[var(--term-muted)] hover:border-[var(--term-accent)]/60 hover:bg-[var(--term-surface)] hover:text-[var(--term-text)]"
+							}`}
 						>
-							<FaArrowTurnDown
-								className="h-3.5 w-3.5 rotate-90"
-								aria-hidden="true"
-							/>
-							<span className="hidden @[440px]:inline">Run</span>
+							<FaArrowTurnDown className="h-3.5 w-3.5 rotate-90" aria-hidden="true" />
+							<span className="hidden @[480px]:inline">Run</span>
 						</button>
 					</form>
 				</div>

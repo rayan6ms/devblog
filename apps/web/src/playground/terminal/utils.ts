@@ -43,7 +43,7 @@ export function resolvePath(currentPath: string, targetPath?: string) {
 		source.push(part);
 	}
 
-	return `/${source.join("/")}` || "/";
+	return `/${source.join("/")}`;
 }
 
 export function getNodeAtPath(fileSystem: FileSystemTree, path: string) {
@@ -258,6 +258,7 @@ function levenshtein(left: string, right: string) {
 export function findSimilarCommand(command: string, commands: string[]) {
 	let match = "";
 	let bestDistance = Number.POSITIVE_INFINITY;
+	const maxDistance = Math.min(2, Math.max(1, Math.floor(command.length / 2)));
 
 	for (const candidate of commands) {
 		const distance = levenshtein(command, candidate);
@@ -267,5 +268,5 @@ export function findSimilarCommand(command: string, commands: string[]) {
 		}
 	}
 
-	return bestDistance <= 3 ? match : "";
+	return bestDistance <= maxDistance ? match : "";
 }

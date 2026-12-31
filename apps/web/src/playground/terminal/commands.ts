@@ -19,17 +19,15 @@ const HOME_DIRECTORY = "/home/rayan";
 const USERNAME = "rayan";
 const HOSTNAME = "devblog";
 
-export const welcomeMessage = String.raw`             
- ____             ____  _             
-|  _ \  _____   _| __ )| | ___   __ _ 
+export const ASCII_BANNER = String.raw` ____             ____  _
+|  _ \  _____   _| __ )| | ___   __ _
 | | | |/ _ \ \ / /  _ \| |/ _ \ / _  |
 | |_| |  __/\ V /| |_) | | (_) | (_| |
 |____/ \___| \_/ |____/|_|\___/ \__, |
-                                |___/ 
+                                |___/`;
 
-Type "help" to list commands.
-Try "tree", "ls Documents", "cat Workspace/client/brief.txt", or "find . v3.txt".
-Tab completes commands and paths. Press Tab twice to list matches. ArrowUp and ArrowDown walk command history. Ctrl+L clears.`;
+export const welcomeMessage =
+	'Sandbox shell ready. Type "help" for commands, or pick a shortcut above.\nTab completes commands and paths · ↑/↓ history · Ctrl+L clears';
 
 export const commandDescriptions = {
 	help: "Show the list of supported commands",
@@ -90,7 +88,7 @@ export type ShellState = {
 	commandHistory: string[];
 };
 
-function getDisplayPath(cwd: string) {
+export function getDisplayPath(cwd: string) {
 	return cwd === HOME_DIRECTORY
 		? "~"
 		: cwd.startsWith(`${HOME_DIRECTORY}/`)
