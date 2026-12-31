@@ -6,23 +6,14 @@ import {
 	useState,
 } from "react";
 import {
-	FaBolt,
 	FaCrown,
-	FaFireFlameCurved,
-	FaFlask,
 	FaHeart,
-	FaMagnet,
 	FaPause,
 	FaPlay,
 	FaRotateRight,
-	FaShoePrints,
 	FaSkull,
-	FaSnowflake,
-	FaSun,
 	FaVolumeHigh,
 	FaVolumeXmark,
-	FaWandMagicSparkles,
-	FaBullseye,
 } from "react-icons/fa6";
 import {
 	playBoltSound,
@@ -41,6 +32,7 @@ import {
 } from "./renderer";
 import {
 	BASE_MAX_HP,
+	PASSIVE_IDS,
 	SKILL_DEFS,
 	WEAPON_IDS,
 	buildDraftChoices,
@@ -56,6 +48,7 @@ import {
 	getVitalHeartStats,
 	xpRequiredForLevel,
 } from "./skills";
+import { getSkillIconCanvas } from "./skillIcons";
 import { getSurvivalAtlas } from "./sprites";
 import {
 	BEST_SCORE_KEY,
@@ -290,29 +283,34 @@ function HeroEmblem() {
 	);
 }
 
-function SkillIcon({ id, className }: { id: SkillId; className?: string }) {
-	switch (id) {
-		case "arcBolt":
-			return <FaWandMagicSparkles className={className} />;
-		case "solarBlades":
-			return <FaSun className={className} />;
-		case "stormCoil":
-			return <FaBolt className={className} />;
-		case "frostNova":
-			return <FaSnowflake className={className} />;
-		case "blightFlask":
-			return <FaFlask className={className} />;
-		case "phantomDaggers":
-			return <FaFireFlameCurved className={className} />;
-		case "swiftBoots":
-			return <FaShoePrints className={className} />;
-		case "astralMagnet":
-			return <FaMagnet className={className} />;
-		case "vitalHeart":
-			return <FaHeart className={className} />;
-		case "focusLens":
-			return <FaBullseye className={className} />;
-	}
+function SkillPixelIcon({
+	id,
+	className = "h-8 w-8",
+}: {
+	id: SkillId;
+	className?: string;
+}) {
+	const ref = useRef<HTMLCanvasElement | null>(null);
+	useLayoutEffect(() => {
+		const c = ref.current;
+		if (!c) return;
+		const ctx = c.getContext("2d");
+		if (!ctx) return;
+		const src = getSkillIconCanvas(id);
+		ctx.clearRect(0, 0, c.width, c.height);
+		if (!src) return;
+		ctx.imageSmoothingEnabled = false;
+		ctx.drawImage(src, 0, 0, c.width, c.height);
+	}, [id]);
+	return (
+		<canvas
+			ref={ref}
+			width={16}
+			height={16}
+			aria-hidden="true"
+			className={`shrink-0 [image-rendering:pixelated] ${className}`}
+		/>
+	);
 }
 
 export default function SurvivalShooter({
@@ -340,6 +338,7 @@ export default function SurvivalShooter({
 	});
 
 	const [soundOn, setSoundOn] = useState(true);
+	const [hoveredChoiceId, setHoveredChoiceId] = useState<SkillId | null>(null);
 	const [hud, setHud] = useState<HudSnapshot>(() => snapshotHud(simRef.current));
 
 	const syncHud = useCallback(() => {
@@ -389,6 +388,7 @@ export default function SurvivalShooter({
 				s.player.hp = Math.min(s.player.maxHp, s.player.hp + stats.instantHeal);
 			}
 
+			setHoveredChoiceId(null);
 			showBanner(
 				`${SKILL_DEFS[choice.id].name} Lv ${next}${next === 5 ? " · MAX!" : ""}`,
 				1.8,
@@ -1875,9 +1875,18 @@ export default function SurvivalShooter({
 
 	const xpPct = clamp((hud.xp / Math.max(1, hud.xpToNext)) * 100, 0, 100);
 	const hpLow = hud.maxHp > 0 && hud.hp / hud.maxHp <= 0.35;
-	const ownedSkillEntries = (
-		Object.entries(hud.skills) as Array<[SkillId, number]>
-	).filter(([, lv]) => lv > 0);
+	const ownedWeapons = WEAPON_IDS.filter((id) => (hud.skills[id] ?? 0) > 0);
+	const ownedPassives = PASSIVE_IDS.filter((id) => (hud.skills[id] ?? 0) > 0);
+	const ownedSkillEntries: Array<[SkillId, number]> = [
+		...ownedWeapons.map((id): [SkillId, number] => [id, hud.skills[id] ?? 0]),
+		...ownedPassives.map((id): [SkillId, number] => [id, hud.skills[id] ?? 0]),
+	];
+	const hoveredChoice = hoveredChoiceId
+		? hud.draftChoices.find((c) => c.id === hoveredChoiceId) ?? null
+		: null;
+	const hoveredCategory = hoveredChoice
+		? SKILL_DEFS[hoveredChoice.id].category
+		: null;
 	const isRunActive = hud.phase !== "intro";
 	const showModal =
 		hud.phase === "intro" ||
@@ -1955,16 +1964,21 @@ export default function SurvivalShooter({
 								<div className="hidden min-w-0 items-center gap-1.5 overflow-x-auto [scrollbar-width:none] @[780px]:flex">
 									{ownedSkillEntries.map(([id, lv]) => {
 										const def = SKILL_DEFS[id];
+										const isWeapon = def.category === "weapon";
 										return (
 											<span
 												key={id}
-												title={`${def.name} Lv ${lv}`}
-												className="inline-flex h-7 shrink-0 items-center justify-center gap-1 rounded-lg border border-zinc-800 bg-darkBg px-2 font-mono text-[11px] font-semibold leading-none text-wheat"
+												title={`${def.name} (${isWeapon ? "Weapon" : "Passive"}) Lv ${lv}`}
+												className={`inline-flex h-7 shrink-0 items-center justify-center gap-1.5 rounded-lg border px-1.5 font-mono text-[11px] font-semibold leading-none text-wheat ${
+													isWeapon
+														? "border-amber-500/35 bg-[#1b1712]"
+														: "border-sky-400/30 bg-[#121822]"
+												}`}
 											>
-												<span style={{ color: def.color }}>
-													<SkillIcon id={id} className="h-3 w-3" />
+												<SkillPixelIcon id={id} className="h-4 w-4" />
+												<span className={lv >= def.maxLevel ? "text-amber-300" : "text-wheat"}>
+													{lv}
 												</span>
-												<span>{lv}</span>
 											</span>
 										);
 									})}
@@ -2089,122 +2103,324 @@ export default function SurvivalShooter({
 					<div className="pointer-events-none absolute bottom-[max(0.75rem,env(safe-area-inset-bottom))] left-3 flex flex-wrap items-center gap-1.5 @[780px]:hidden">
 						{ownedSkillEntries.map(([id, lv]) => {
 							const def = SKILL_DEFS[id];
+							const isWeapon = def.category === "weapon";
 							return (
 								<span
 									key={id}
-									className="inline-flex h-7 items-center justify-center gap-1 rounded-lg border border-zinc-800 bg-lessDarkBg/90 px-2 font-mono text-[11px] font-semibold leading-none text-wheat backdrop-blur"
+									className={`inline-flex h-7 items-center justify-center gap-1 rounded-lg border px-1.5 font-mono text-[11px] font-semibold leading-none text-wheat backdrop-blur ${
+										isWeapon
+											? "border-amber-500/40 bg-[#1b1712]/90"
+											: "border-sky-400/35 bg-[#121822]/90"
+									}`}
 								>
-									<span style={{ color: def.color }}>
-										<SkillIcon id={id} className="h-3 w-3" />
+									<SkillPixelIcon id={id} className="h-4 w-4" />
+									<span className={lv >= def.maxLevel ? "text-amber-300" : "text-wheat"}>
+										{lv}
 									</span>
-									<span>{lv}</span>
 								</span>
 							);
 						})}
 					</div>
 				) : null}
 
-				{/* Level-Up 3-Card Draft Modal */}
+				{/* Vampire Survivors–style Level-Up Draft Screen */}
 				{hud.phase === "levelUp" && hud.draftChoices.length > 0 ? (
-					<div className="absolute inset-0 z-30 flex items-center justify-center bg-darkBg/80 p-3 backdrop-blur-[2px]">
-						<div className="flex max-h-full w-full max-w-2xl flex-col overflow-y-auto rounded-2xl border border-zinc-800 bg-lessDarkBg/98 p-4 shadow-2xl shadow-black/70 @[560px]:p-5 [@media(max-height:460px)]:p-3">
-							<h3 className="text-center font-somerton text-xl uppercase tracking-[0.06em] text-wheat @[560px]:text-2xl [@media(max-height:460px)]:text-base">
-								Level {hud.level} · Choose an Upgrade
-							</h3>
+					<div className="absolute inset-0 z-30 flex items-center justify-center bg-black/78 p-2.5 backdrop-blur-[3px] @[560px]:p-4">
+						<div className="flex max-h-full w-full max-w-[36rem] flex-col overflow-y-auto rounded-2xl border border-[#3a3752] bg-[#13141e]/98 p-3.5 shadow-[0_24px_70px_rgba(0,0,0,0.85)] ring-1 ring-inset ring-white/[0.05] @[560px]:p-5 [@media(max-height:460px)]:p-2.5">
+							{/* Header */}
+							<div className="flex items-center justify-between gap-2 border-b border-white/[0.08] pb-2.5 [@media(max-height:460px)]:pb-1.5">
+								<div className="flex items-center gap-2.5">
+									<h3 className="font-somerton text-xl uppercase tracking-[0.07em] text-[#f5e7c4] @[560px]:text-2xl [@media(max-height:460px)]:text-base">
+										Level Up
+									</h3>
+									<span className="inline-flex h-6 items-center justify-center rounded-md border border-amber-400/45 bg-amber-500/15 px-2 font-mono text-xs font-bold leading-none tabular-nums text-amber-200">
+										Lv {hud.level}
+									</span>
+								</div>
+								<span className="hidden text-xs text-zinc-300 @[480px]:inline">
+									Pick 1 upgrade · Keys 1–3
+								</span>
+								<span className="text-[11px] text-zinc-300 @[480px]:hidden">
+									Tap to choose
+								</span>
+							</div>
 
-							<div className="mt-3.5 grid grid-cols-1 gap-2.5 @[560px]:grid-cols-3 @[560px]:gap-3 [@media(max-height:460px)]:mt-2">
+							{/* Active Loadout Tray (Weapons & Passives) */}
+							<div className="mt-2.5 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-xl border border-white/[0.07] bg-[#0c0d14]/90 px-2.5 py-2 [@media(max-height:460px)]:hidden">
+								{/* Weapons 6-slot strip */}
+								<div className="flex items-center gap-2">
+									<span className="w-14 font-mono text-[10px] font-semibold uppercase tracking-[0.08em] text-amber-300/90 @[560px]:w-auto">
+										Weapons
+									</span>
+									<div className="flex items-center gap-1">
+										{Array.from({ length: WEAPON_IDS.length }, (_, slotIdx) => {
+											const skillId = ownedWeapons[slotIdx];
+											const lv = skillId ? (hud.skills[skillId] ?? 0) : 0;
+											const isMatchedOwned =
+												skillId != null && hoveredChoice?.id === skillId;
+											const isNextOpenSlot =
+												skillId == null &&
+												hoveredChoice?.isNew &&
+												hoveredCategory === "weapon" &&
+												slotIdx === ownedWeapons.length;
+											return (
+												<div
+													key={`w-slot-${slotIdx}`}
+													title={
+														skillId
+															? `${SKILL_DEFS[skillId].name} Lv ${lv}`
+															: "Empty weapon slot"
+													}
+													className={`relative flex h-7 w-7 items-center justify-center rounded-md border transition-all @[560px]:h-8 @[560px]:w-8 ${
+														skillId
+															? isMatchedOwned
+																? "border-amber-300 bg-[#2a2216] ring-2 ring-amber-400/50"
+																: "border-amber-500/40 bg-[#1c1813]"
+															: isNextOpenSlot
+																? "border-dashed border-amber-400/80 bg-amber-500/15"
+																: "border-white/[0.08] bg-[#12131d]"
+													}`}
+												>
+													{skillId ? (
+														<>
+															<SkillPixelIcon
+																id={skillId}
+																className="h-5 w-5 @[560px]:h-5.5 @[560px]:w-5.5"
+															/>
+															<span
+																className={`absolute -right-1 -bottom-1 inline-flex h-3.5 min-w-3.5 items-center justify-center rounded px-0.5 font-mono text-[9px] font-bold leading-none ${
+																	lv >= 5
+																		? "bg-amber-400 text-[#14100a]"
+																		: "border border-amber-500/40 bg-[#14131c] text-amber-200"
+																}`}
+															>
+																{lv}
+															</span>
+														</>
+													) : null}
+												</div>
+											);
+										})}
+									</div>
+								</div>
+
+								{/* Passives 4-slot strip */}
+								<div className="flex items-center gap-2">
+									<span className="w-14 font-mono text-[10px] font-semibold uppercase tracking-[0.08em] text-sky-300/90 @[560px]:w-auto">
+										Passives
+									</span>
+									<div className="flex items-center gap-1">
+										{Array.from({ length: PASSIVE_IDS.length }, (_, slotIdx) => {
+											const skillId = ownedPassives[slotIdx];
+											const lv = skillId ? (hud.skills[skillId] ?? 0) : 0;
+											const isMatchedOwned =
+												skillId != null && hoveredChoice?.id === skillId;
+											const isNextOpenSlot =
+												skillId == null &&
+												hoveredChoice?.isNew &&
+												hoveredCategory === "passive" &&
+												slotIdx === ownedPassives.length;
+											return (
+												<div
+													key={`p-slot-${slotIdx}`}
+													title={
+														skillId
+															? `${SKILL_DEFS[skillId].name} Lv ${lv}`
+															: "Empty passive slot"
+													}
+													className={`relative flex h-7 w-7 items-center justify-center rounded-md border transition-all @[560px]:h-8 @[560px]:w-8 ${
+														skillId
+															? isMatchedOwned
+																? "border-sky-300 bg-[#162333] ring-2 ring-sky-400/50"
+																: "border-sky-400/35 bg-[#121a24]"
+															: isNextOpenSlot
+																? "border-dashed border-sky-400/80 bg-sky-500/15"
+																: "border-white/[0.08] bg-[#12131d]"
+													}`}
+												>
+													{skillId ? (
+														<>
+															<SkillPixelIcon
+																id={skillId}
+																className="h-5 w-5 @[560px]:h-5.5 @[560px]:w-5.5"
+															/>
+															<span
+																className={`absolute -right-1 -bottom-1 inline-flex h-3.5 min-w-3.5 items-center justify-center rounded px-0.5 font-mono text-[9px] font-bold leading-none ${
+																	lv >= 5
+																		? "bg-amber-400 text-[#14100a]"
+																		: "border border-sky-400/40 bg-[#14131c] text-sky-200"
+																}`}
+															>
+																{lv}
+															</span>
+														</>
+													) : null}
+												</div>
+											);
+										})}
+									</div>
+								</div>
+							</div>
+
+							{/* 3 Vampire-Survivors-style Horizontal RPG Upgrade Banners */}
+							<div className="mt-2.5 flex flex-col gap-2.5 @[560px]:mt-3 @[560px]:gap-3 [@media(max-height:460px)]:mt-2 [@media(max-height:460px)]:gap-1.5">
 								{hud.draftChoices.map((choice, idx) => {
 									const def = SKILL_DEFS[choice.id];
-									const badgeLabel = choice.isNew
-										? "NEW"
+									const isWeapon = def.category === "weapon";
+									const levelBadge = choice.isNew
+										? "NEW!"
 										: choice.isMax
-											? `Lv ${choice.currentLevel} → MAX`
-											: `Lv ${choice.currentLevel} → ${choice.nextLevel}`;
-									const badgeStyle = choice.isNew
-										? "border border-purpleContrast/35 bg-purpleContrast/25 text-[#d4ccff]"
-										: choice.isMax
-											? "border border-amber-500/35 bg-amber-500/20 text-amber-300"
-											: "border border-zinc-700/80 bg-lessDarkBg text-zinc-200";
+											? `LV ${choice.currentLevel} → MAX`
+											: `LV ${choice.currentLevel} → ${choice.nextLevel}`;
+
 									return (
 										<button
 											key={choice.id}
 											type="button"
 											data-draft-card="true"
 											onClick={() => selectDraftChoice(choice)}
-											className="group flex min-h-16 cursor-pointer flex-col justify-between gap-2.5 rounded-xl border border-zinc-800 bg-darkBg p-3 text-left transition-colors hover:border-[#a99bff]/75 hover:bg-greyBg active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a99bff] @[560px]:p-3.5 [@media(max-height:460px)]:gap-1.5 [@media(max-height:460px)]:p-2.5"
+											onPointerEnter={(e) => {
+												if (e.pointerType !== "touch") {
+													setHoveredChoiceId(choice.id);
+												}
+											}}
+											onPointerLeave={(e) => {
+												if (e.pointerType !== "touch") {
+													setHoveredChoiceId((cur) =>
+														cur === choice.id ? null : cur,
+													);
+												}
+											}}
+											onFocus={() => setHoveredChoiceId(choice.id)}
+											onBlur={() =>
+												setHoveredChoiceId((cur) =>
+													cur === choice.id ? null : cur,
+												)
+											}
+											className={`group relative flex w-full cursor-pointer items-start gap-3 rounded-xl border p-3 text-left transition-all active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a99bff] @[560px]:gap-3.5 @[560px]:p-3.5 [@media(max-height:460px)]:gap-2.5 [@media(max-height:460px)]:p-2 ${
+												isWeapon
+													? "border-amber-500/25 bg-[#191824] hover:border-amber-400/75 hover:bg-[#222030]"
+													: "border-sky-400/25 bg-[#161926] hover:border-sky-300/75 hover:bg-[#1e2336]"
+											}`}
 										>
-											<div className="flex w-full flex-col gap-2 [@media(max-height:460px)]:gap-1">
-												<div className="flex w-full items-center gap-2.5 @[560px]:items-start @[560px]:justify-between">
-													<span
-														className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] border border-zinc-800 bg-lessDarkBg @[560px]:h-10 @[560px]:w-10 [@media(max-height:460px)]:h-8 [@media(max-height:460px)]:w-8"
-														style={{ color: def.color }}
-													>
-														<SkillIcon
-															id={choice.id}
-															className="h-4 w-4 @[560px]:h-5 @[560px]:w-5 [@media(max-height:460px)]:h-4 [@media(max-height:460px)]:w-4"
-														/>
-													</span>
+											{/* Framed Pixel-Art Item Icon Slot */}
+											<div className="relative shrink-0">
+												<div
+													className={`flex h-13 w-13 items-center justify-center rounded-xl border-2 shadow-inner @[560px]:h-15 @[560px]:w-15 [@media(max-height:460px)]:h-10 [@media(max-height:460px)]:w-10 ${
+														isWeapon
+															? "border-[#c99b49]/70 bg-[#201a14]"
+															: "border-[#5e9ed6]/65 bg-[#131d29]"
+													}`}
+													style={{
+														backgroundImage: `radial-gradient(circle at 50% 42%, ${def.color}2e 0%, transparent 72%)`,
+													}}
+												>
+													<SkillPixelIcon
+														id={choice.id}
+														className="h-9 w-9 @[560px]:h-11 @[560px]:w-11 [@media(max-height:460px)]:h-7 [@media(max-height:460px)]:w-7"
+													/>
+												</div>
+												<span className="absolute -top-1.5 -left-1.5 hidden h-5 w-5 items-center justify-center rounded-md border border-white/15 bg-[#0e0f17] font-mono text-[10px] font-bold text-zinc-200 shadow @[560px]:inline-flex">
+													{idx + 1}
+												</span>
+											</div>
 
-													<div className="min-w-0 flex-1 @[560px]:hidden">
-														<div className="flex items-center justify-between gap-2">
-															<span className="truncate text-sm font-semibold text-wheat">
+											{/* Card Body */}
+											<div className="min-w-0 flex-1">
+												{/* Top Row: Name + Category + Level Badge & Pips */}
+												<div className="flex flex-wrap items-start justify-between gap-x-2 gap-y-1">
+													<div className="min-w-0">
+														<div className="flex flex-wrap items-center gap-1.5">
+															<span className="text-[15px] font-bold leading-tight text-[#f7efe0] @[560px]:text-base">
 																{def.name}
 															</span>
 															<span
-																className={`inline-flex h-5 shrink-0 items-center justify-center whitespace-nowrap rounded-md px-1.5 font-mono text-[10px] font-semibold leading-none ${badgeStyle}`}
+																className={`inline-flex h-4.5 items-center justify-center rounded px-1.5 font-mono text-[10px] font-bold uppercase leading-none tracking-[0.04em] ${
+																	isWeapon
+																		? "border border-amber-400/35 bg-amber-500/15 text-amber-200"
+																		: "border border-sky-400/35 bg-sky-500/15 text-sky-200"
+																}`}
 															>
-																{badgeLabel}
+																{isWeapon ? "Weapon" : "Passive"}
 															</span>
 														</div>
-														<div className="mt-0.5 text-[11px] text-zinc-500">
-															{def.category === "weapon" ? "Weapon" : "Passive"} ·{" "}
+														<div className="mt-0.5 text-[11px] font-medium text-zinc-300/85">
 															{def.shortTag}
 														</div>
 													</div>
 
-													<span
-														className={`hidden h-5 shrink-0 items-center justify-center whitespace-nowrap rounded-md px-2 font-mono text-[10px] font-semibold leading-none @[560px]:inline-flex ${badgeStyle}`}
-													>
-														{badgeLabel}
-													</span>
+													{/* Right: NEW / Level badge + 5-pip mastery bar */}
+													<div className="flex shrink-0 flex-col items-end gap-1">
+														<span
+															className={`inline-flex h-5 items-center justify-center whitespace-nowrap rounded-md px-2 font-mono text-[10px] font-bold leading-none tracking-[0.03em] ${
+																choice.isNew
+																	? "border border-amber-300/60 bg-amber-400/20 text-amber-200"
+																	: choice.isMax
+																		? "border border-amber-300/60 bg-amber-400/25 text-amber-100"
+																		: "border border-[#a99bff]/45 bg-[#a99bff]/15 text-[#ddd6ff]"
+															}`}
+														>
+															{levelBadge}
+														</span>
+														<div
+															aria-label={`Level ${choice.nextLevel} of ${def.maxLevel}`}
+															className="flex items-center gap-1"
+														>
+															{Array.from({ length: def.maxLevel }, (_, pIdx) => {
+																const step = pIdx + 1;
+																const isOwned = step <= choice.currentLevel;
+																const isNext = step === choice.nextLevel;
+																return (
+																	<span
+																		key={step}
+																		className={`h-1.5 w-3 rounded-[2px] transition-colors ${
+																			isOwned
+																				? isWeapon
+																					? "bg-amber-400"
+																					: "bg-sky-400"
+																				: isNext
+																					? "bg-emerald-300 shadow-[0_0_6px_rgba(110,231,183,0.85)]"
+																					: "bg-white/12"
+																		}`}
+																	/>
+																);
+															})}
+														</div>
+													</div>
 												</div>
 
-												<div className="hidden @[560px]:block">
-													<div className="text-sm font-semibold text-wheat [@media(max-height:460px)]:text-xs">
-														{def.name}
-													</div>
-													<div className="mt-0.5 text-[11px] text-zinc-500 [@media(max-height:460px)]:hidden">
-														{def.category === "weapon" ? "Weapon" : "Passive"} ·{" "}
-														{def.shortTag}
-													</div>
-												</div>
-
-												<p className="text-xs leading-snug text-zinc-400 [@media(max-height:460px)]:hidden">
+												{/* Plain-English Summary */}
+												<p className="mt-1.5 text-xs leading-snug text-zinc-200/90 [@media(max-height:460px)]:hidden">
 													{choice.summary}
 												</p>
 
-												<ul className="flex flex-col gap-1 border-t border-zinc-800/80 pt-2 [@media(max-height:460px)]:pt-1.5">
-													{choice.changes.map((line) => (
-														<li
-															key={line}
-															className="flex items-baseline gap-1.5 text-xs font-medium leading-snug text-wheat/95 [@media(max-height:460px)]:text-[11px]"
+												{/* Scannable Stat Delta Chips */}
+												<div className="mt-2 flex flex-wrap items-center gap-1.5 [@media(max-height:460px)]:mt-1">
+													{choice.stats.map((st) => (
+														<span
+															key={`${st.label}-${st.value}`}
+															className="inline-flex items-center gap-1 rounded-md border border-white/[0.08] bg-[#0e0f17]/90 px-2 py-0.5 text-[11px] leading-tight"
 														>
-															<span
-																aria-hidden="true"
-																className="h-1.5 w-1.5 shrink-0 translate-y-[-1px] rounded-full"
-																style={{ backgroundColor: def.color }}
-															/>
-															<span>{line}</span>
-														</li>
+															<span className="text-zinc-300">{st.label}</span>
+															{st.before ? (
+																<>
+																	<span className="font-mono text-zinc-400">
+																		{st.before}
+																	</span>
+																	<span
+																		aria-hidden="true"
+																		className="text-zinc-500"
+																	>
+																		→
+																	</span>
+																</>
+															) : null}
+															<span className="font-mono font-semibold text-emerald-300">
+																{st.value}
+															</span>
+														</span>
 													))}
-												</ul>
-											</div>
-
-											<div className="hidden w-full items-center justify-between border-t border-zinc-800/80 pt-2 font-mono text-[11px] text-zinc-500 @[560px]:flex [@media(max-height:460px)]:pt-1.5">
-												<span>Key {idx + 1}</span>
-												<span className="text-[#a99bff] opacity-0 transition-opacity group-hover:opacity-100">
-													Choose
-												</span>
+												</div>
 											</div>
 										</button>
 									);
@@ -2313,6 +2529,3 @@ export default function SurvivalShooter({
 		</div>
 	);
 }
-
-// Keep WEAPON_IDS referenced cleanly if needed
-void WEAPON_IDS;

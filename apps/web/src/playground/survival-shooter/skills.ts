@@ -3,6 +3,7 @@ import {
 	type PassiveId,
 	type SkillDef,
 	type SkillId,
+	type SkillStatDelta,
 	type WeaponId,
 	clamp,
 } from "./types";
@@ -21,7 +22,7 @@ export const SKILL_DEFS: Record<SkillId, SkillDef> = {
 		accent: "#d1f0fa",
 		maxLevel: 5,
 		shortTag: "Auto-Aim",
-		summary: "Auto-fires glowing bolts at the closest enemy.",
+		summary: "Fires glowing arcane bolts at the nearest enemy.",
 	},
 	solarBlades: {
 		id: "solarBlades",
@@ -31,7 +32,7 @@ export const SKILL_DEFS: Record<SkillId, SkillDef> = {
 		accent: "#fae8b4",
 		maxLevel: 5,
 		shortTag: "Orbiting",
-		summary: "Spinning scythes circle around you, slicing and pushing back enemies.",
+		summary: "Spinning scythes orbit around you, slicing and pushing enemies back.",
 	},
 	stormCoil: {
 		id: "stormCoil",
@@ -41,7 +42,7 @@ export const SKILL_DEFS: Record<SkillId, SkillDef> = {
 		accent: "#e8ddff",
 		maxLevel: 5,
 		shortTag: "Chain Lightning",
-		summary: "Strikes a nearby enemy with lightning that jumps between targets.",
+		summary: "Strikes a nearby foe with lightning that arcs across a pack.",
 	},
 	frostNova: {
 		id: "frostNova",
@@ -51,7 +52,7 @@ export const SKILL_DEFS: Record<SkillId, SkillDef> = {
 		accent: "#dff6fc",
 		maxLevel: 5,
 		shortTag: "Freeze Ring",
-		summary: "Pulses an icy ring around you that damages, pushes, and slows enemies.",
+		summary: "Bursts an icy shockwave around you that damages and slows foes.",
 	},
 	blightFlask: {
 		id: "blightFlask",
@@ -61,7 +62,7 @@ export const SKILL_DEFS: Record<SkillId, SkillDef> = {
 		accent: "#d3f7d6",
 		maxLevel: 5,
 		shortTag: "Poison Pool",
-		summary: "Throws alchemical flasks that leave bubbling poison pools on the ground.",
+		summary: "Hurls glass flasks that shatter into bubbling poison pools.",
 	},
 	phantomDaggers: {
 		id: "phantomDaggers",
@@ -71,7 +72,7 @@ export const SKILL_DEFS: Record<SkillId, SkillDef> = {
 		accent: "#fcd4d9",
 		maxLevel: 5,
 		shortTag: "Forward Volley",
-		summary: "Launches piercing blades in the direction you are moving.",
+		summary: "Throws a spread of piercing daggers in the direction you move.",
 	},
 	swiftBoots: {
 		id: "swiftBoots",
@@ -81,7 +82,7 @@ export const SKILL_DEFS: Record<SkillId, SkillDef> = {
 		accent: "#ccf2e2",
 		maxLevel: 5,
 		shortTag: "Move Speed",
-		summary: "Makes you run faster to dodge chargers and kite packs.",
+		summary: "Increases movement speed so you can kite swarms and dodge dashes.",
 	},
 	astralMagnet: {
 		id: "astralMagnet",
@@ -90,8 +91,8 @@ export const SKILL_DEFS: Record<SkillId, SkillDef> = {
 		color: "#6aa4e8",
 		accent: "#d6e8fc",
 		maxLevel: 5,
-		shortTag: "Pickup Range",
-		summary: "Pulls XP gems from farther away and adds a small XP bonus.",
+		shortTag: "XP Magnet",
+		summary: "Pulls XP gems from farther away and boosts all XP earned.",
 	},
 	vitalHeart: {
 		id: "vitalHeart",
@@ -100,18 +101,18 @@ export const SKILL_DEFS: Record<SkillId, SkillDef> = {
 		color: "#d9485b",
 		accent: "#f7ccd2",
 		maxLevel: 5,
-		shortTag: "Health & Regen",
-		summary: "Raises Max HP, heals you right away, and regenerates HP over time.",
+		shortTag: "Max HP & Regen",
+		summary: "Raises Max HP, heals you immediately, and regenerates health over time.",
 	},
 	focusLens: {
 		id: "focusLens",
-		name: "Focus Lens",
+		name: "Brutal Might",
 		category: "passive",
-		color: "#d9a441",
-		accent: "#f7e1b0",
+		color: "#e59c45",
+		accent: "#fce3bd",
 		maxLevel: 5,
-		shortTag: "Damage & Crit",
-		summary: "Boosts all weapon damage and critical strike chance.",
+		shortTag: "All Damage & Crit",
+		summary: "Makes all your weapons deal higher damage and land more critical hits.",
 	},
 };
 
@@ -242,7 +243,10 @@ function fmtSec(sec: number): string {
 	return `${sec.toFixed(2).replace(/0$/, "").replace(/\.$/, "")}s`;
 }
 
-export function describeSkillUpgrade(id: SkillId, nextLevel: number): string[] {
+export function describeSkillStats(
+	id: SkillId,
+	nextLevel: number,
+): SkillStatDelta[] {
 	const isNew = nextLevel <= 1;
 	const prev = Math.max(0, nextLevel - 1);
 
@@ -251,161 +255,177 @@ export function describeSkillUpgrade(id: SkillId, nextLevel: number): string[] {
 			const n = getArcBoltStats(nextLevel);
 			if (isNew) {
 				return [
-					`${n.count} bolt · ${n.damage} dmg`,
-					`Fires every ${fmtSec(n.cooldown)}`,
+					{ label: "Damage", value: `${n.damage}` },
+					{ label: "Cooldown", value: fmtSec(n.cooldown) },
+					{ label: "Bolts", value: `${n.count}` },
 				];
 			}
 			const p = getArcBoltStats(prev);
-			const out: string[] = [];
-			if (n.count !== p.count) out.push(`Bolts: ${p.count} → ${n.count}`);
-			if (n.damage !== p.damage) out.push(`Damage: ${p.damage} → ${n.damage}`);
-			if (n.pierce !== p.pierce) out.push(`Hits per bolt: ${p.pierce} → ${n.pierce}`);
-			if (n.cooldown !== p.cooldown) {
-				out.push(`Reload: ${fmtSec(p.cooldown)} → ${fmtSec(n.cooldown)}`);
-			}
+			const out: SkillStatDelta[] = [];
+			if (n.count !== p.count) out.push({ label: "Bolts", before: `${p.count}`, value: `${n.count}` });
+			if (n.damage !== p.damage) out.push({ label: "Damage", before: `${p.damage}`, value: `${n.damage}` });
+			if (n.pierce !== p.pierce) out.push({ label: "Pierce", before: `${p.pierce}`, value: `${n.pierce}` });
+			if (n.cooldown !== p.cooldown) out.push({ label: "Cooldown", before: fmtSec(p.cooldown), value: fmtSec(n.cooldown) });
 			return out;
 		}
 		case "solarBlades": {
 			const n = getSolarBladesStats(nextLevel);
 			if (isNew) {
 				return [
-					`${n.count} orbiting scythes`,
-					`${n.damage} dmg per hit + knockback`,
+					{ label: "Scythes", value: `${n.count}` },
+					{ label: "Damage", value: `${n.damage}` },
+					{ label: "Effect", value: "Knockback" },
 				];
 			}
 			const p = getSolarBladesStats(prev);
-			const out: string[] = [];
-			if (n.count !== p.count) out.push(`Blades: ${p.count} → ${n.count}`);
-			if (n.damage !== p.damage) out.push(`Damage: ${p.damage} → ${n.damage}`);
-			out.push(`Spin speed & orbit +${Math.round(((n.rotSpeed - p.rotSpeed) / p.rotSpeed) * 100)}%`);
+			const out: SkillStatDelta[] = [];
+			if (n.count !== p.count) out.push({ label: "Scythes", before: `${p.count}`, value: `${n.count}` });
+			if (n.damage !== p.damage) out.push({ label: "Damage", before: `${p.damage}`, value: `${n.damage}` });
+			out.push({
+				label: "Spin Speed",
+				value: `+${Math.round(((n.rotSpeed - p.rotSpeed) / p.rotSpeed) * 100)}%`,
+			});
 			return out;
 		}
 		case "stormCoil": {
 			const n = getStormCoilStats(nextLevel);
 			if (isNew) {
 				return [
-					`Chains across ${n.jumps} enemies`,
-					`${n.damage} dmg every ${fmtSec(n.cooldown)}`,
+					{ label: "Chains", value: `${n.jumps} foes` },
+					{ label: "Damage", value: `${n.damage}` },
+					{ label: "Cooldown", value: fmtSec(n.cooldown) },
 				];
 			}
 			const p = getStormCoilStats(prev);
-			const out: string[] = [];
-			if (n.arcs !== p.arcs) out.push(`Lightning bolts: ${p.arcs} → ${n.arcs}`);
-			if (n.jumps !== p.jumps) out.push(`Targets hit: ${p.jumps} → ${n.jumps}`);
-			if (n.damage !== p.damage) out.push(`Damage: ${p.damage} → ${n.damage}`);
-			if (n.cooldown !== p.cooldown) {
-				out.push(`Reload: ${fmtSec(p.cooldown)} → ${fmtSec(n.cooldown)}`);
-			}
+			const out: SkillStatDelta[] = [];
+			if (n.arcs !== p.arcs) out.push({ label: "Bolts", before: `${p.arcs}`, value: `${n.arcs}` });
+			if (n.jumps !== p.jumps) out.push({ label: "Chains", before: `${p.jumps}`, value: `${n.jumps}` });
+			if (n.damage !== p.damage) out.push({ label: "Damage", before: `${p.damage}`, value: `${n.damage}` });
+			if (n.cooldown !== p.cooldown) out.push({ label: "Cooldown", before: fmtSec(p.cooldown), value: fmtSec(n.cooldown) });
 			return out;
 		}
 		case "frostNova": {
 			const n = getFrostNovaStats(nextLevel);
 			if (isNew) {
 				return [
-					`${n.damage} dmg in ${n.radius}px ring`,
-					`Slows enemies for ${n.chillDuration.toFixed(1)}s`,
+					{ label: "Damage", value: `${n.damage}` },
+					{ label: "Slow", value: `${n.chillDuration.toFixed(1)}s` },
+					{ label: "Cooldown", value: fmtSec(n.cooldown) },
 				];
 			}
 			const p = getFrostNovaStats(prev);
-			const out: string[] = [];
-			if (n.damage !== p.damage) out.push(`Damage: ${p.damage} → ${n.damage}`);
+			const out: SkillStatDelta[] = [];
+			if (n.damage !== p.damage) out.push({ label: "Damage", before: `${p.damage}`, value: `${n.damage}` });
 			if (n.radius !== p.radius) {
-				out.push(`Ring size: +${Math.round(((n.radius - p.radius) / p.radius) * 100)}%`);
+				out.push({
+					label: "Area",
+					value: `+${Math.round(((n.radius - p.radius) / p.radius) * 100)}%`,
+				});
 			}
-			if (n.cooldown !== p.cooldown) {
-				out.push(`Reload: ${fmtSec(p.cooldown)} → ${fmtSec(n.cooldown)}`);
-			}
+			if (n.cooldown !== p.cooldown) out.push({ label: "Cooldown", before: fmtSec(p.cooldown), value: fmtSec(n.cooldown) });
 			return out;
 		}
 		case "blightFlask": {
 			const n = getBlightFlaskStats(nextLevel);
 			if (isNew) {
 				return [
-					`Throws ${n.count} flask (${n.poolDps} dmg/s)`,
-					`Pool lasts ${n.poolDuration.toFixed(1)}s`,
+					{ label: "Flasks", value: `${n.count}` },
+					{ label: "Poison", value: `${n.poolDps}/s` },
+					{ label: "Duration", value: `${n.poolDuration.toFixed(1)}s` },
 				];
 			}
 			const p = getBlightFlaskStats(prev);
-			const out: string[] = [];
-			if (n.count !== p.count) out.push(`Flasks: ${p.count} → ${n.count}`);
-			if (n.poolDps !== p.poolDps) out.push(`Poison: ${p.poolDps} → ${n.poolDps} dmg/s`);
+			const out: SkillStatDelta[] = [];
+			if (n.count !== p.count) out.push({ label: "Flasks", before: `${p.count}`, value: `${n.count}` });
+			if (n.poolDps !== p.poolDps) out.push({ label: "Poison", before: `${p.poolDps}/s`, value: `${n.poolDps}/s` });
 			if (n.poolRadius !== p.poolRadius) {
-				out.push(`Pool size: +${Math.round(((n.poolRadius - p.poolRadius) / p.poolRadius) * 100)}%`);
+				out.push({
+					label: "Pool Area",
+					value: `+${Math.round(((n.poolRadius - p.poolRadius) / p.poolRadius) * 100)}%`,
+				});
 			}
-			if (n.cooldown !== p.cooldown) {
-				out.push(`Reload: ${fmtSec(p.cooldown)} → ${fmtSec(n.cooldown)}`);
-			}
+			if (n.cooldown !== p.cooldown) out.push({ label: "Cooldown", before: fmtSec(p.cooldown), value: fmtSec(n.cooldown) });
 			return out;
 		}
 		case "phantomDaggers": {
 			const n = getPhantomDaggersStats(nextLevel);
 			if (isNew) {
 				return [
-					`${n.count} piercing daggers forward`,
-					`${n.damage} dmg every ${fmtSec(n.cooldown)}`,
+					{ label: "Daggers", value: `${n.count}` },
+					{ label: "Damage", value: `${n.damage}` },
+					{ label: "Pierce", value: `${n.pierce} foes` },
 				];
 			}
 			const p = getPhantomDaggersStats(prev);
-			const out: string[] = [];
-			if (n.count !== p.count) out.push(`Daggers: ${p.count} → ${n.count}`);
-			if (n.damage !== p.damage) out.push(`Damage: ${p.damage} → ${n.damage}`);
-			if (n.pierce !== p.pierce) out.push(`Hits per blade: ${p.pierce} → ${n.pierce}`);
-			if (n.cooldown !== p.cooldown) {
-				out.push(`Reload: ${fmtSec(p.cooldown)} → ${fmtSec(n.cooldown)}`);
-			}
+			const out: SkillStatDelta[] = [];
+			if (n.count !== p.count) out.push({ label: "Daggers", before: `${p.count}`, value: `${n.count}` });
+			if (n.damage !== p.damage) out.push({ label: "Damage", before: `${p.damage}`, value: `${n.damage}` });
+			if (n.pierce !== p.pierce) out.push({ label: "Pierce", before: `${p.pierce}`, value: `${n.pierce}` });
+			if (n.cooldown !== p.cooldown) out.push({ label: "Cooldown", before: fmtSec(p.cooldown), value: fmtSec(n.cooldown) });
 			return out;
 		}
 		case "swiftBoots": {
 			const n = getSwiftBootsStats(nextLevel);
 			if (isNew) {
-				return [`Move speed: +${n.bonusPct}%`];
+				return [{ label: "Move Speed", value: `+${n.bonusPct}%` }];
 			}
 			const p = getSwiftBootsStats(prev);
-			return [`Move speed: +${p.bonusPct}% → +${n.bonusPct}%`];
+			return [
+				{
+					label: "Move Speed",
+					before: `+${p.bonusPct}%`,
+					value: `+${n.bonusPct}%`,
+				},
+			];
 		}
 		case "astralMagnet": {
 			const n = getAstralMagnetStats(nextLevel);
 			if (isNew) {
 				return [
-					`Pickup range: +${n.radiusPct}%`,
-					`XP gained: +${n.xpBonusPct}%`,
+					{ label: "Pickup Range", value: `+${n.radiusPct}%` },
+					{ label: "XP Bonus", value: `+${n.xpBonusPct}%` },
 				];
 			}
 			const p = getAstralMagnetStats(prev);
 			return [
-				`Pickup range: +${p.radiusPct}% → +${n.radiusPct}%`,
-				`XP gained: +${p.xpBonusPct}% → +${n.xpBonusPct}%`,
+				{ label: "Pickup Range", before: `+${p.radiusPct}%`, value: `+${n.radiusPct}%` },
+				{ label: "XP Bonus", before: `+${p.xpBonusPct}%`, value: `+${n.xpBonusPct}%` },
 			];
 		}
 		case "vitalHeart": {
 			const n = getVitalHeartStats(nextLevel);
 			const p = getVitalHeartStats(prev);
-			if (isNew) {
-				return [
-					`Max HP: ${p.maxHp} → ${n.maxHp} (+${n.instantHeal} heal)`,
-					`Regen: +${n.regenPerSec.toFixed(1)} HP/s`,
-				];
-			}
 			return [
-				`Max HP: ${p.maxHp} → ${n.maxHp} (+${n.instantHeal} heal)`,
-				`Regen: ${p.regenPerSec.toFixed(1)} → ${n.regenPerSec.toFixed(1)} HP/s`,
+				{ label: "Max HP", before: `${p.maxHp}`, value: `${n.maxHp}` },
+				{ label: "Heal Now", value: `+${n.instantHeal} HP` },
+				{
+					label: "Regen",
+					before: isNew ? undefined : `${p.regenPerSec.toFixed(1)}/s`,
+					value: `${n.regenPerSec.toFixed(1)}/s`,
+				},
 			];
 		}
 		case "focusLens": {
 			const n = getFocusLensStats(nextLevel);
 			if (isNew) {
 				return [
-					`All weapon damage: +${n.dmgBonusPct}%`,
-					`Crit chance: +${n.critBonusPct}%`,
+					{ label: "All Damage", value: `+${n.dmgBonusPct}%` },
+					{ label: "Crit Chance", value: `+${n.critBonusPct}%` },
 				];
 			}
 			const p = getFocusLensStats(prev);
 			return [
-				`Weapon damage: +${p.dmgBonusPct}% → +${n.dmgBonusPct}%`,
-				`Crit chance: +${p.critBonusPct}% → +${n.critBonusPct}%`,
+				{ label: "All Damage", before: `+${p.dmgBonusPct}%`, value: `+${n.dmgBonusPct}%` },
+				{ label: "Crit Chance", before: `+${p.critBonusPct}%`, value: `+${n.critBonusPct}%` },
 			];
 		}
 	}
+}
+
+export function describeSkillUpgrade(id: SkillId, nextLevel: number): string[] {
+	return describeSkillStats(id, nextLevel).map((s) =>
+		s.before ? `${s.label}: ${s.before} → ${s.value}` : `${s.label}: ${s.value}`,
+	);
 }
 
 export function xpRequiredForLevel(level: number): number {
@@ -457,6 +477,7 @@ export function buildDraftChoices(
 		const chosen = pool.splice(chosenIdx, 1)[0];
 		const def = SKILL_DEFS[chosen.id];
 		const currentLevel = owned[chosen.id] ?? 0;
+		const stats = describeSkillStats(chosen.id, chosen.nextLevel);
 		picked.push({
 			id: chosen.id,
 			currentLevel,
@@ -464,7 +485,10 @@ export function buildDraftChoices(
 			isNew: currentLevel === 0,
 			isMax: chosen.nextLevel >= def.maxLevel,
 			summary: def.summary,
-			changes: describeSkillUpgrade(chosen.id, chosen.nextLevel),
+			changes: stats.map((s) =>
+				s.before ? `${s.label}: ${s.before} → ${s.value}` : `${s.label}: ${s.value}`,
+			),
+			stats,
 		});
 	}
 

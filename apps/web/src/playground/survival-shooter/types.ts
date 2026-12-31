@@ -28,6 +28,12 @@ export type SkillDef = {
 	summary: string;
 };
 
+export type SkillStatDelta = {
+	label: string;
+	before?: string;
+	value: string;
+};
+
 export type DraftChoice = {
 	id: SkillId;
 	currentLevel: number;
@@ -36,6 +42,7 @@ export type DraftChoice = {
 	isMax: boolean;
 	summary: string;
 	changes: string[];
+	stats: SkillStatDelta[];
 };
 
 export type EnemyKind =
