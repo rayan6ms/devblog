@@ -1952,6 +1952,8 @@ function createSnakeEngine({
 
 		const nextHeadId = moveId(snakeIds[0], dir);
 		if (nextHeadId === -1) {
+			setScore(scoreR.current);
+			setSteps(stepsR.current);
 			setGameOverValue(true);
 			setPausedValue(true);
 			return;
@@ -1959,19 +1961,33 @@ function createSnakeEngine({
 
 		const willGrow = nextHeadId === appleId;
 		if (wouldCollide(nextHeadId, willGrow)) {
+			setScore(scoreR.current);
+			setSteps(stepsR.current);
 			setGameOverValue(true);
 			setPausedValue(true);
 			return;
 		}
 
+		// Release the vacating tail BEFORE occupying the new head so tail-follow moves
+		// (nextHeadId === oldTailId) never clear occupied[head] or re-add the head to freeCells.
+		if (!willGrow) {
+			const tailId = snakeIds.pop();
+			if (tailId !== undefined) {
+				release(tailId);
+			}
+		}
+
 		snakeIds.unshift(nextHeadId);
 		occupy(nextHeadId);
+		stepsR.current += 1;
 
 		if (willGrow) {
 			scoreR.current += 1;
 
 			if (snakeIds.length === size) {
 				appleId = -1;
+				setScore(scoreR.current);
+				setSteps(stepsR.current);
 				setWinValue(true);
 				setGameOverValue(true);
 				setPausedValue(true);
@@ -1981,14 +1997,8 @@ function createSnakeEngine({
 
 			placeApple();
 		} else {
-			const tailId = snakeIds.pop();
-			if (tailId !== undefined) {
-				release(tailId);
-			}
 			markChanged();
 		}
-
-		stepsR.current += 1;
 	}
 
 	return {
@@ -2356,12 +2366,15 @@ export default function SnakePhaser({
 			{/* Mobile-only compact HUD (desktop uses the dedicated left sidebar) */}
 			<div className="shrink-0 border-b border-zinc-800 bg-lessDarkBg px-3 py-2 @[960px]:hidden">
 				<div className="flex items-center justify-between gap-2 text-xs text-zinc-400">
-					<div className="flex items-center gap-3.5 tabular-nums">
+					<div className="flex items-center gap-3 tabular-nums">
 						<span>
 							Score <strong className="font-semibold text-wheat">{score}</strong>
 						</span>
 						<span>
 							Length <strong className="font-semibold text-wheat">{length}</strong>
+						</span>
+						<span>
+							Steps <strong className="font-semibold text-wheat">{steps}</strong>
 						</span>
 					</div>
 					<span
@@ -2758,7 +2771,7 @@ export default function SnakePhaser({
 									{gameOver ? (win ? "You Win" : "Game Over") : "Paused"}
 								</h3>
 								<p className="mt-1 font-mono text-xs tabular-nums text-zinc-400">
-									Score {score} · Length {length}
+									Score {score} · Length {length} · Steps {steps}
 								</p>
 								<button
 									type="button"
