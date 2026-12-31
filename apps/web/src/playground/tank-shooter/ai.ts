@@ -1,7 +1,7 @@
 import { TANK_CLASSES, getAvailableUpgrades, isManualDroneClass } from "./classes";
 import { type SpatialHash } from "./spatial";
 import {
-	BASE_GUARD_RADIUS,
+	BASE_GUARD_MARGIN,
 	BASE_SIZE,
 	type BotArchetype,
 	type BotBrain,
@@ -16,6 +16,7 @@ import {
 	WORLD_SIZE,
 	angleDiff,
 	clamp,
+	distanceOutsideTeamBase,
 } from "./types";
 
 const BOT_NAMES = [
@@ -158,16 +159,12 @@ export function isInsideEnemyBaseDanger(
 	team: TeamId,
 	x: number,
 	y: number,
-	extraMargin = 220,
+	extraMargin = 140,
 ): boolean {
-	const limit = BASE_GUARD_RADIUS + extraMargin;
-	const limitSq = limit * limit;
+	const limit = BASE_GUARD_MARGIN + extraMargin;
 	for (let t = 0 as TeamId; t < 4; t = (t + 1) as TeamId) {
 		if (t === team) continue;
-		const c = getTeamBaseCenter(t);
-		const dx = x - c.x;
-		const dy = y - c.y;
-		if (dx * dx + dy * dy < limitSq) return true;
+		if (distanceOutsideTeamBase(t, x, y) < limit) return true;
 	}
 	return false;
 }
@@ -1145,13 +1142,15 @@ export function updateBotAI(
 	// Bots never wander or get baited into enemy base protector zones.
 	for (let t = 0 as TeamId; t < 4; t = (t + 1) as TeamId) {
 		if (t === bot.team) continue;
-		const c = getTeamBaseCenter(t);
-		const dx = bot.x - c.x;
-		const dy = bot.y - c.y;
-		const dist = Math.hypot(dx, dy) || 1;
-		const repelR = BASE_GUARD_RADIUS + 260;
-		if (dist < repelR) {
-			const urgency = ((repelR - dist) / repelR) * 5.2;
+		const outsideDist = distanceOutsideTeamBase(t, bot.x, bot.y);
+		const safeBuffer = BASE_GUARD_MARGIN + 220;
+		if (outsideDist < safeBuffer) {
+			const c = getTeamBaseCenter(t);
+			const dx = bot.x - c.x;
+			const dy = bot.y - c.y;
+			const dist = Math.hypot(dx, dy) || 1;
+			const ratio = (safeBuffer - outsideDist) / safeBuffer;
+			const urgency = ratio * (1 + ratio) * 4.5;
 			moveX += (dx / dist) * urgency;
 			moveY += (dy / dist) * urgency;
 		}

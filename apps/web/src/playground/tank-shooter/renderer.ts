@@ -273,8 +273,8 @@ function drawShape(ctx: CanvasRenderingContext2D, sh: ShapeEntity): void {
 		stroke = "#5869bd";
 		sides = 5;
 	} else if (sh.kind === "crasher") {
-		fill = "#f177dd";
-		stroke = "#b559a6";
+		fill = sh.crasherSize === "large" ? "#ec68d4" : "#f177dd";
+		stroke = sh.crasherSize === "large" ? "#9c3e8e" : "#b559a6";
 		sides = 3;
 	}
 
@@ -289,7 +289,12 @@ function drawShape(ctx: CanvasRenderingContext2D, sh: ShapeEntity): void {
 	ctx.rotate(sh.rot);
 	ctx.fillStyle = fill;
 	ctx.strokeStyle = stroke;
-	ctx.lineWidth = sh.kind === "alphaPentagon" ? 4.5 : 3;
+	ctx.lineWidth =
+		sh.kind === "alphaPentagon"
+			? 4.5
+			: sh.kind === "crasher" && sh.crasherSize === "small"
+				? 2.4
+				: 3;
 	ctx.lineJoin = "round";
 
 	if (sides === 4) {

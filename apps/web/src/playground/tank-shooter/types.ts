@@ -216,6 +216,9 @@ export type ShapeEntity = {
 	dead: boolean;
 	lastDamagedAt: number;
 	inNest: boolean;
+	crasherSize?: "small" | "large";
+	crasherTargetId?: number;
+	provokedUntil?: number;
 };
 
 export type ProjectileKind = "bullet" | "drone" | "protector";
@@ -243,9 +246,11 @@ export type ProjectileEntity = {
 	dying: boolean;
 	dieTimer: number;
 	dead: boolean;
-	// Protector home anchor
+	// Protector home anchor & patrol metadata
 	homeX?: number;
 	homeY?: number;
+	patrolPhase?: number;
+	respawnTimer?: number;
 };
 
 export type BotArchetype = "sniper" | "spammer" | "flanker" | "drone" | "rammer";
@@ -392,9 +397,58 @@ export type HudSnapshot = {
 
 export const WORLD_SIZE = 5400;
 export const BASE_SIZE = 740;
-export const BASE_GUARD_RADIUS = 1040;
+export const BASE_GUARD_MARGIN = 260;
+export const BASE_GUARD_RADIUS = BASE_SIZE + BASE_GUARD_MARGIN;
 export const NEST_HALF = 760;
 export const LEVEL_CAP = 45;
+
+export function getTeamBaseBounds(team: TeamId): {
+	minX: number;
+	minY: number;
+	maxX: number;
+	maxY: number;
+} {
+	if (team === 0) {
+		return { minX: 0, minY: 0, maxX: BASE_SIZE, maxY: BASE_SIZE };
+	}
+	if (team === 1) {
+		return {
+			minX: WORLD_SIZE - BASE_SIZE,
+			minY: WORLD_SIZE - BASE_SIZE,
+			maxX: WORLD_SIZE,
+			maxY: WORLD_SIZE,
+		};
+	}
+	if (team === 2) {
+		return {
+			minX: WORLD_SIZE - BASE_SIZE,
+			minY: 0,
+			maxX: WORLD_SIZE,
+			maxY: BASE_SIZE,
+		};
+	}
+	return {
+		minX: 0,
+		minY: WORLD_SIZE - BASE_SIZE,
+		maxX: BASE_SIZE,
+		maxY: WORLD_SIZE,
+	};
+}
+
+/**
+ * Exact Euclidean distance outside a team's colored safe base box.
+ * Returns 0 when inside the base box.
+ */
+export function distanceOutsideTeamBase(
+	team: TeamId,
+	x: number,
+	y: number,
+): number {
+	const b = getTeamBaseBounds(team);
+	const dx = x < b.minX ? b.minX - x : x > b.maxX ? x - b.maxX : 0;
+	const dy = y < b.minY ? b.minY - y : y > b.maxY ? y - b.maxY : 0;
+	return Math.hypot(dx, dy);
+}
 
 export function clamp(v: number, min: number, max: number): number {
 	return v < min ? min : v > max ? max : v;

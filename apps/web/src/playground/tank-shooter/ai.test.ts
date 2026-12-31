@@ -1,7 +1,12 @@
 import { describe, expect, it } from "bun:test";
 import { getTeamBaseCenter, updateBotAI } from "./ai";
 import { TankEngine, bulletSpeedForTank } from "./engine";
-import { WORLD_SIZE, angleDiff } from "./types";
+import {
+	BASE_SIZE,
+	WORLD_SIZE,
+	angleDiff,
+	distanceOutsideTeamBase,
+} from "./types";
 
 describe("Tank Shooter human-like bot AI", () => {
 	it("aims toward home on Booster retreat (rear thrusters) and away on Destroyer retreat (front recoil)", () => {
@@ -199,5 +204,131 @@ describe("Tank Shooter human-like bot AI", () => {
 
 		expect(pvpDeaths).toBeGreaterThanOrEqual(4);
 		expect(nonRammerShapeDeaths).toBeLessThanOrEqual(1);
+	});
+
+	it("gives Pink Crashers Small/Large variants and active Nest pursuit", () => {
+		const engine = new TankEngine();
+		engine.startPlayerMatch("NestRunner", 0);
+		const p = engine.getPlayer();
+		p.spawnProtection = 0;
+		p.x = WORLD_SIZE * 0.5;
+		p.y = WORLD_SIZE * 0.5;
+		p.hp = 500;
+		p.maxHp = 500;
+
+		// Keep only player and Crashers to observe Crasher pursuit cleanly
+		engine.tanks = [p];
+		const crashers = engine.shapes.filter((s) => s.kind === "crasher");
+		expect(crashers.length).toBeGreaterThanOrEqual(10);
+		for (const c of crashers) {
+			expect(c.crasherSize === "small" || c.crasherSize === "large").toBe(true);
+		}
+
+		// Place one Small Crasher 280px away and verify it accelerates aggressively toward the Nest intruder
+		const chaser = crashers[0];
+		chaser.crasherSize = "small";
+		chaser.x = p.x + 280;
+		chaser.y = p.y;
+		chaser.vx = 0;
+		chaser.vy = 0;
+		engine.shapes = [chaser];
+
+		const idle = {
+			moveX: 0,
+			moveY: 0,
+			aimAngle: 0,
+			aimWorldX: 0,
+			aimWorldY: 0,
+			firing: false,
+			repelling: false,
+		};
+
+		let peakSpeed = 0;
+		for (let i = 0; i < 30; i += 1) {
+			engine.step(1 / 30, idle);
+			const spd = Math.hypot(chaser.vx, chaser.vy);
+			if (spd > peakSpeed) peakSpeed = spd;
+		}
+
+		expect(peakSpeed).toBeGreaterThan(220);
+		expect(Math.hypot(chaser.x - p.x, chaser.y - p.y)).toBeLessThan(180);
+	});
+
+	it("has Base Protectors repel base divers and shred invading enemy drones", () => {
+		const engine = new TankEngine();
+		engine.startPlayerMatch("Diver", 0);
+		const p = engine.getPlayer();
+		p.spawnProtection = 0;
+		p.hp = 200;
+		p.maxHp = 200;
+		// Place player inside Red team's colored safe zone (bottom-right)
+		p.x = WORLD_SIZE - BASE_SIZE + 120;
+		p.y = WORLD_SIZE - BASE_SIZE + 120;
+		engine.tanks = [p];
+		engine.shapes = [];
+
+		const idle = {
+			moveX: 0,
+			moveY: 0,
+			aimAngle: 0,
+			aimWorldX: 0,
+			aimWorldY: 0,
+			firing: false,
+			repelling: false,
+		};
+
+		for (let i = 0; i < 90; i += 1) {
+			engine.step(1 / 30, { ...idle, moveX: 0.71, moveY: 0.71 });
+			if (p.dead) break;
+		}
+		expect(p.dead).toBe(true);
+		expect(distanceOutsideTeamBase(1, p.x, p.y)).toBeGreaterThan(0);
+
+		// Also verify Red Protectors actively intercept and destroy an invading Blue drone
+		engine.phase = "playing";
+		p.dead = false;
+		p.hp = 200;
+		p.x = WORLD_SIZE - BASE_SIZE - 420;
+		p.y = WORLD_SIZE - BASE_SIZE - 420;
+		engine.projectiles.push({
+			id: 99999,
+			kind: "drone",
+			ownerId: p.id,
+			team: 0,
+			x: WORLD_SIZE - BASE_SIZE - 80,
+			y: WORLD_SIZE - BASE_SIZE - 80,
+			vx: 0,
+			vy: 0,
+			radius: 14,
+			hp: 40,
+			maxHp: 40,
+			damage: 15,
+			speed: 350,
+			life: 9999,
+			maxLife: 9999,
+			rot: 0,
+			shape: "triangle",
+			autoDrone: false,
+			hitFlash: 0,
+			dying: false,
+			dieTimer: 0,
+			dead: false,
+		});
+		p.classId = "overlord";
+		p.aimX = WORLD_SIZE - BASE_SIZE - 80;
+		p.aimY = WORLD_SIZE - BASE_SIZE - 80;
+
+		for (let i = 0; i < 90; i += 1) {
+			engine.step(1 / 30, {
+				...idle,
+				firing: true,
+				aimWorldX: WORLD_SIZE - BASE_SIZE - 80,
+				aimWorldY: WORLD_SIZE - BASE_SIZE - 80,
+			});
+		}
+		const invadingDrone = engine.projectiles.find((pr) => pr.id === 99999);
+		expect(invadingDrone === undefined || invadingDrone.dead || invadingDrone.dying).toBe(
+			true,
+		);
 	});
 });

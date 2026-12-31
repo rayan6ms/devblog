@@ -1,6 +1,7 @@
 import {
 	createBotBrain,
 	getTeamBaseCenter,
+	isInsideEnemyBaseDanger,
 	nextBotName,
 	spendBotStatsAndUpgrades,
 	updateBotAI,
@@ -8,7 +9,7 @@ import {
 import { TANK_CLASSES, getAvailableUpgrades, isManualDroneClass } from "./classes";
 import { SpatialHash } from "./spatial";
 import {
-	BASE_GUARD_RADIUS,
+	BASE_GUARD_MARGIN,
 	BASE_SIZE,
 	type DeathSummary,
 	type HudSnapshot,
@@ -27,7 +28,10 @@ import {
 	type TankStats,
 	type TeamId,
 	WORLD_SIZE,
+	angleDiff,
 	clamp,
+	distanceOutsideTeamBase,
+	getTeamBaseBounds,
 } from "./types";
 
 // Authentic brisk diep.io progression curve (Lv 1 -> 45 feels snappy & rewarding in a session!)
@@ -51,8 +55,8 @@ const BOTS_PER_TEAM = 5; // 20 total tanks (player replaces 1 slot on player's t
 const TARGET_FIELD_SHAPES = 130;
 const TARGET_NEST_SHAPES = 34;
 const TARGET_ALPHA_PENTAGONS = 3;
-const TARGET_CRASHERS = 10;
-const PROTECTORS_PER_BASE = 7;
+const TARGET_CRASHERS = 14;
+const PROTECTORS_PER_BASE = 8;
 const MAX_PARTICLES = 180;
 
 function emptyStats(): TankStats {
@@ -202,37 +206,8 @@ export class TankEngine {
 
 		// Spawn Base Guardian Protectors around all 4 corner bases
 		for (let t = 0 as TeamId; t < 4; t = (t + 1) as TeamId) {
-			const c = getTeamBaseCenter(t);
 			for (let i = 0; i < PROTECTORS_PER_BASE; i += 1) {
-				const a = (i / PROTECTORS_PER_BASE) * TAU;
-				const hx = clamp(c.x + Math.cos(a) * (BASE_SIZE * 0.42), 60, WORLD_SIZE - 60);
-				const hy = clamp(c.y + Math.sin(a) * (BASE_SIZE * 0.42), 60, WORLD_SIZE - 60);
-				this.projectiles.push({
-					id: this.nextId++,
-					kind: "protector",
-					ownerId: 0,
-					team: t,
-					x: hx,
-					y: hy,
-					vx: 0,
-					vy: 0,
-					radius: 15,
-					hp: 99999,
-					maxHp: 99999,
-					damage: 45,
-					speed: 520,
-					life: 999999,
-					maxLife: 999999,
-					rot: a,
-					shape: "triangle",
-					autoDrone: true,
-					hitFlash: 0,
-					dying: false,
-					dieTimer: 0,
-					dead: false,
-					homeX: hx,
-					homeY: hy,
-				});
+				this.spawnBaseProtector(t, (i / PROTECTORS_PER_BASE) * TAU);
 			}
 		}
 
@@ -572,9 +547,43 @@ export class TankEngine {
 		return false;
 	}
 
-	private isInNest(x: number, y: number): boolean {
+	private spawnBaseProtector(team: TeamId, phase: number): void {
+		const c = getTeamBaseCenter(team);
+		const hx = clamp(c.x + Math.cos(phase) * (BASE_SIZE * 0.36), 60, WORLD_SIZE - 60);
+		const hy = clamp(c.y + Math.sin(phase) * (BASE_SIZE * 0.36), 60, WORLD_SIZE - 60);
+		this.projectiles.push({
+			id: this.nextId++,
+			kind: "protector",
+			ownerId: 0,
+			team,
+			x: hx,
+			y: hy,
+			vx: 0,
+			vy: 0,
+			radius: 13,
+			hp: 360,
+			maxHp: 360,
+			damage: 24,
+			speed: 450,
+			life: 999999,
+			maxLife: 999999,
+			rot: phase,
+			shape: "triangle",
+			autoDrone: true,
+			hitFlash: 0,
+			dying: false,
+			dieTimer: 0,
+			dead: false,
+			homeX: hx,
+			homeY: hy,
+			patrolPhase: phase,
+		});
+	}
+
+	private isInNest(x: number, y: number, extraMargin = 0): boolean {
 		const mid = WORLD_SIZE * 0.5;
-		return Math.abs(x - mid) <= NEST_HALF && Math.abs(y - mid) <= NEST_HALF;
+		const half = NEST_HALF + extraMargin;
+		return Math.abs(x - mid) <= half && Math.abs(y - mid) <= half;
 	}
 
 	private createShape(kind: ShapeKind, x: number, y: number, inNest: boolean): ShapeEntity {
@@ -585,6 +594,7 @@ export class TankEngine {
 		let bodyDmg = 8;
 		let xp = 14;
 		let rotSpeed = 0.25;
+		let crasherSize: "small" | "large" | undefined;
 
 		if (kind === "triangle") {
 			radius = 24;
@@ -605,10 +615,13 @@ export class TankEngine {
 			xp = 1750;
 			rotSpeed = 0.07;
 		} else if (kind === "crasher") {
-			radius = 15;
-			hp = 18;
-			bodyDmg = 11;
-			xp = 28;
+			// Authentic Diep.io Small (~72%) & Large (~28%) Pink Crasher variants
+			const isLarge = Math.random() < 0.28;
+			crasherSize = isLarge ? "large" : "small";
+			radius = isLarge ? 18.5 : 11.5;
+			hp = isLarge ? 34 : 10;
+			bodyDmg = isLarge ? 12 : 7;
+			xp = isLarge ? 45 : 18;
 			rotSpeed = 0;
 		}
 
@@ -635,6 +648,7 @@ export class TankEngine {
 			dead: false,
 			lastDamagedAt: -99,
 			inNest,
+			crasherSize,
 		};
 	}
 
@@ -1065,6 +1079,31 @@ export class TankEngine {
 			tank.x = clamp(tank.x + tank.vx * dt, tank.radius, WORLD_SIZE - tank.radius);
 			tank.y = clamp(tank.y + tank.vy * dt, tank.radius, WORLD_SIZE - tank.radius);
 
+			// Safe-zone physical barrier: firmly repel enemies who cross into another team's colored base box
+			for (let teamId = 0 as TeamId; teamId < 4; teamId = (teamId + 1) as TeamId) {
+				if (teamId === tank.team) continue;
+				if (distanceOutsideTeamBase(teamId, tank.x, tank.y) === 0) {
+					const b = getTeamBaseBounds(teamId);
+					const c = getTeamBaseCenter(teamId);
+					const dx = tank.x - c.x;
+					const dy = tank.y - c.y;
+					const d = Math.hypot(dx, dy) || 1;
+					const pushOut = 760 * dt;
+					tank.vx += (dx / d) * pushOut;
+					tank.vy += (dy / d) * pushOut;
+					// Clamp out if deeply embedded past the inner edge
+					if (tank.x > b.minX && tank.x < b.maxX && tank.y > b.minY && tank.y < b.maxY) {
+						const penX = teamId === 0 || teamId === 3 ? b.maxX - tank.x : tank.x - b.minX;
+						const penY = teamId === 0 || teamId === 2 ? b.maxY - tank.y : tank.y - b.minY;
+						if (penX < penY) {
+							tank.vx += (teamId === 0 || teamId === 3 ? 1 : -1) * 520 * dt;
+						} else {
+							tank.vy += (teamId === 0 || teamId === 2 ? 1 : -1) * 520 * dt;
+						}
+					}
+				}
+			}
+
 			// Weapons & Spawners
 			this.fireTankWeapons(tank, dt);
 		}
@@ -1089,38 +1128,116 @@ export class TankEngine {
 			}
 
 			if (sh.kind === "crasher") {
-				// Pink Crashers patrol Nest and pursue intruders inside Nest!
+				// Authentic Diep.io Pink Crasher Swarm AI:
+				// - Small Crashers are fast nimble hornets (~290 px/s); Large Crashers are tougher bruisers (~225 px/s).
+				// - Patrol the Pentagon Nest, aggro intruders in/around the Nest (or attackers who provoke them),
+				//   pursue up to a soft Nest leash, separate cleanly into a swarm, and never enter team bases.
+				const isLarge = sh.crasherSize === "large";
+				const maxSpd = isLarge ? 225 : 290;
+				const chaseAccel = isLarge ? 720 : 920;
+				const aggroRange = isLarge ? 540 : 600;
+				const provoked = (sh.provokedUntil ?? 0) > this.clock;
+				const withinLeash = this.isInNest(sh.x, sh.y, 290);
+
 				let target: TankEntity | null = null;
-				let bestD = 520;
-				this.tankGrid.query(sh.x, sh.y, 520, (tIdx) => {
-					const t = this.tanks[tIdx];
-					if (!t || t.dead || t.spawnProtection > 0) return;
-					if (!this.isInNest(t.x, t.y)) return;
-					const d = Math.hypot(t.x - sh.x, t.y - sh.y);
-					if (d < bestD) {
-						bestD = d;
-						target = t;
+				let bestScore = Infinity;
+
+				if (withinLeash) {
+					// Check sticky current target first if still valid and within leash
+					if (sh.crasherTargetId) {
+						const cur = this.tanks.find(
+							(t) =>
+								t.id === sh.crasherTargetId &&
+								!t.dead &&
+								t.spawnProtection <= 0 &&
+								this.isInNest(t.x, t.y, 280) &&
+								!this.isInAnyBase(t.x, t.y, 140),
+						);
+						if (cur) {
+							const d = Math.hypot(cur.x - sh.x, cur.y - sh.y);
+							if (d < aggroRange * 1.25) {
+								target = cur;
+								bestScore = d - 70; // sticky hysteresis prevents target ping-pong
+							}
+						}
+					}
+
+					this.tankGrid.query(sh.x, sh.y, aggroRange, (tIdx) => {
+						const t = this.tanks[tIdx];
+						if (!t || t.dead || t.spawnProtection > 0) return;
+						if (this.isInAnyBase(t.x, t.y, 140)) return;
+						const inAggroZone = this.isInNest(t.x, t.y, provoked ? 240 : 135);
+						if (!inAggroZone) return;
+						const d = Math.hypot(t.x - sh.x, t.y - sh.y);
+						if (d < aggroRange && d < bestScore) {
+							bestScore = d;
+							target = t;
+						}
+					});
+				}
+
+				let desiredAng = sh.rot;
+				if (target) {
+					const t = target as TankEntity;
+					sh.crasherTargetId = t.id;
+					const dx = t.x - sh.x;
+					const dy = t.y - sh.y;
+					const dist = Math.hypot(dx, dy) || 1;
+					// Subtle intercept lead so agile Crashers curve realistically into moving targets
+					const leadT = clamp((dist / maxSpd) * 0.22, 0, 0.28);
+					const tx = t.x + t.vx * leadT;
+					const ty = t.y + t.vy * leadT;
+					desiredAng = Math.atan2(ty - sh.y, tx - sh.x);
+					sh.vx += Math.cos(desiredAng) * chaseAccel * dt;
+					sh.vy += Math.sin(desiredAng) * chaseAccel * dt;
+				} else {
+					sh.crasherTargetId = 0;
+					const mid = WORLD_SIZE * 0.5;
+					const toMid = Math.atan2(mid - sh.y, mid - sh.x);
+					sh.driftAngle += (Math.random() - 0.5) * 1.6 * dt;
+					desiredAng = this.isInNest(sh.x, sh.y, -40) ? sh.driftAngle : toMid;
+					const patrolAccel = this.isInNest(sh.x, sh.y) ? 210 : 480;
+					sh.vx += Math.cos(desiredAng) * patrolAccel * dt;
+					sh.vy += Math.sin(desiredAng) * patrolAccel * dt;
+				}
+
+				// Swarm separation between sibling Crashers so they fan out naturally instead of stacking
+				this.shapeGrid.query(sh.x, sh.y, sh.radius * 3.2, (otherIdx) => {
+					const o = this.shapes[otherIdx];
+					if (!o || o.id === sh.id || o.dead || o.dying || o.kind !== "crasher") return;
+					const sx = sh.x - o.x;
+					const sy = sh.y - o.y;
+					const sd = Math.hypot(sx, sy) || 1;
+					const minSep = (sh.radius + o.radius) * 1.45;
+					if (sd < minSep) {
+						const push = ((minSep - sd) / minSep) * 460;
+						sh.vx += (sx / sd) * push * dt;
+						sh.vy += (sy / sd) * push * dt;
 					}
 				});
 
-				if (target) {
-					const t = target as TankEntity;
-					const ang = Math.atan2(t.y - sh.y, t.x - sh.x);
-					sh.rot = ang;
-					sh.vx += Math.cos(ang) * 420 * dt;
-					sh.vy += Math.sin(ang) * 420 * dt;
-				} else {
-					const mid = WORLD_SIZE * 0.5;
-					const toMid = Math.atan2(mid - sh.y, mid - sh.x);
-					sh.driftAngle += (Math.random() - 0.5) * 1.4 * dt;
-					const ang = this.isInNest(sh.x, sh.y) ? sh.driftAngle : toMid;
-					sh.rot = ang;
-					sh.vx += Math.cos(ang) * 140 * dt;
-					sh.vy += Math.sin(ang) * 140 * dt;
+				// Never wander near team bases
+				for (let teamId = 0 as TeamId; teamId < 4; teamId = (teamId + 1) as TeamId) {
+					if (distanceOutsideTeamBase(teamId, sh.x, sh.y) < BASE_GUARD_MARGIN + 120) {
+						const c = getTeamBaseCenter(teamId);
+						const rx = sh.x - c.x;
+						const ry = sh.y - c.y;
+						const rd = Math.hypot(rx, ry) || 1;
+						sh.vx += (rx / rd) * 600 * dt;
+						sh.vy += (ry / rd) * 600 * dt;
+					}
 				}
+
 				const cDrag = Math.exp(-3.2 * dt);
 				sh.vx *= cDrag;
 				sh.vy *= cDrag;
+				const spdNow = Math.hypot(sh.vx, sh.vy);
+				if (spdNow > maxSpd) {
+					sh.vx = (sh.vx / spdNow) * maxSpd;
+					sh.vy = (sh.vy / spdNow) * maxSpd;
+				}
+				const targetRot = spdNow > 25 ? Math.atan2(sh.vy, sh.vx) : desiredAng;
+				sh.rot += angleDiff(sh.rot, targetRot) * Math.min(1, 10 * dt);
 			} else {
 				sh.driftAngle += (Math.random() - 0.5) * 0.5 * dt;
 				const drift = sh.kind === "alphaPentagon" ? 6 : 18;
@@ -1181,8 +1298,10 @@ export class TankEngine {
 					continue;
 				}
 
-				let tx = owner.x + Math.cos(this.clock * 1.4 + pr.id) * 84;
-				let ty = owner.y + Math.sin(this.clock * 1.4 + pr.id) * 84;
+				// Clean golden-angle idle orbit around owner
+				const orbitAng = this.clock * 1.35 + pr.id * 2.39996;
+				let tx = owner.x + Math.cos(orbitAng) * 84;
+				let ty = owner.y + Math.sin(orbitAng) * 84;
 				let manualRepel = false;
 
 				if (!pr.autoDrone && isManualDroneClass(owner.classId)) {
@@ -1256,33 +1375,123 @@ export class TankEngine {
 				pr.y = clamp(pr.y + pr.vy * dt, pr.radius, WORLD_SIZE - pr.radius);
 				pr.rot = Math.atan2(pr.vy, pr.vx);
 			} else if (pr.kind === "protector") {
-				// Base Guardian Drones fiercely intercept enemy tanks intruding inside BASE_GUARD_RADIUS!
+				// Rebalanced Diep.io Base Guardian Drones:
+				// - Uniform box-margin guard zone (BASE_GUARD_MARGIN = 260px outside colored base).
+				// - Intercepts BOTH enemy tanks AND enemy drones entering the defended zone.
+				// - Smooth perimeter patrol + sibling separation so they fan out into a readable swarm.
+				// - Passive HP regen when undamaged; capped speed (450 px/s) so edge grazes are reactable.
+				if (pr.hp < pr.maxHp && pr.hitFlash <= 0) {
+					pr.hp = Math.min(pr.maxHp, pr.hp + 38 * dt);
+				}
+
 				const baseC = getTeamBaseCenter(pr.team);
-				let intruder: TankEntity | null = null;
-				let bestD = BASE_GUARD_RADIUS;
-				for (const t of this.tanks) {
-					if (t.dead || t.team === pr.team || t.spawnProtection > 0) continue;
-					const d = Math.hypot(t.x - baseC.x, t.y - baseC.y);
-					if (d < bestD) {
-						bestD = d;
-						intruder = t;
+				const bounds = getTeamBaseBounds(pr.team);
+				const triggerMargin = BASE_GUARD_MARGIN;
+				const leashMargin = BASE_GUARD_MARGIN + 110;
+				const prOutside = distanceOutsideTeamBase(pr.team, pr.x, pr.y);
+
+				let targetX = baseC.x;
+				let targetY = baseC.y;
+				let hasTarget = false;
+				let bestPriority = Infinity;
+
+				if (prOutside <= leashMargin + 80) {
+					// 1. Prioritize enemy tanks inside/near base (closest to THIS protector so swarm splits naturally!)
+					for (const t of this.tanks) {
+						if (t.dead || t.team === pr.team || t.spawnProtection > 0) continue;
+						const outD = distanceOutsideTeamBase(pr.team, t.x, t.y);
+						if (outD > triggerMargin) continue;
+						const selfD = Math.hypot(t.x - pr.x, t.y - pr.y);
+						// Tanks physically inside the colored safe zone get highest urgency
+						const score = selfD + outD * 0.65 - (outD === 0 ? 500 : 0);
+						if (score < bestPriority) {
+							bestPriority = score;
+							targetX = t.x + t.vx * 0.14;
+							targetY = t.y + t.vy * 0.14;
+							hasTarget = true;
+						}
+					}
+
+					// 2. Also intercept enemy drones invading the base guard zone (prevents Overlord base-raiding!)
+					if (!hasTarget) {
+						for (const o of this.projectiles) {
+							if (o.dead || o.dying || o.kind !== "drone" || o.team === pr.team) {
+								continue;
+							}
+							const outD = distanceOutsideTeamBase(pr.team, o.x, o.y);
+							if (outD > triggerMargin + 20) continue;
+							const selfD = Math.hypot(o.x - pr.x, o.y - pr.y);
+							if (selfD < bestPriority) {
+								bestPriority = selfD;
+								targetX = o.x;
+								targetY = o.y;
+								hasTarget = true;
+							}
+						}
 					}
 				}
 
-				const tx = intruder ? intruder.x : (pr.homeX ?? baseC.x);
-				const ty = intruder ? intruder.y : (pr.homeY ?? baseC.y);
-				const dx = tx - pr.x;
-				const dy = ty - pr.y;
+				if (!hasTarget) {
+					// Smooth animated patrol hovering inside the outer half of the team's colored base
+					const phase = (pr.patrolPhase ?? 0) + this.clock * 0.55;
+					const orbitR = BASE_SIZE * 0.34;
+					targetX = clamp(
+						baseC.x + Math.cos(phase) * orbitR,
+						bounds.minX + 55,
+						bounds.maxX - 55,
+					);
+					targetY = clamp(
+						baseC.y + Math.sin(phase) * orbitR,
+						bounds.minY + 55,
+						bounds.maxY - 55,
+					);
+				}
+
+				const dx = targetX - pr.x;
+				const dy = targetY - pr.y;
 				const dist = Math.hypot(dx, dy) || 1;
-				const spd = intruder ? pr.speed : 260;
-				pr.vx += (dx / dist) * spd * 4.5 * dt;
-				pr.vy += (dy / dist) * spd * 4.5 * dt;
+				const maxSpd = hasTarget ? pr.speed : 185;
+				const accel = hasTarget ? pr.speed * 4.4 : 420;
+				pr.vx += (dx / dist) * accel * dt;
+				pr.vy += (dy / dist) * accel * dt;
+
+				// Soft separation between sibling protectors so they form a crisp swarm instead of 1 stacked pixel
+				this.projGrid.query(pr.x, pr.y, 64, (otherIdx) => {
+					const o = this.projectiles[otherIdx];
+					if (
+						!o ||
+						o.id === pr.id ||
+						o.dead ||
+						o.dying ||
+						o.kind !== "protector" ||
+						o.team !== pr.team
+					) {
+						return;
+					}
+					const sx = pr.x - o.x;
+					const sy = pr.y - o.y;
+					const sd = Math.hypot(sx, sy) || 1;
+					const minSep = pr.radius * 2.7;
+					if (sd < minSep) {
+						const push = ((minSep - sd) / minSep) * 520;
+						pr.vx += (sx / sd) * push * dt;
+						pr.vy += (sy / sd) * push * dt;
+					}
+				});
+
 				const pDrag = Math.exp(-3.4 * dt);
 				pr.vx *= pDrag;
 				pr.vy *= pDrag;
+				const spdNow = Math.hypot(pr.vx, pr.vy);
+				if (spdNow > maxSpd) {
+					pr.vx = (pr.vx / spdNow) * maxSpd;
+					pr.vy = (pr.vy / spdNow) * maxSpd;
+				}
 				pr.x = clamp(pr.x + pr.vx * dt, 20, WORLD_SIZE - 20);
 				pr.y = clamp(pr.y + pr.vy * dt, 20, WORLD_SIZE - 20);
-				pr.rot = Math.atan2(pr.vy, pr.vx);
+				if (spdNow > 15) {
+					pr.rot += angleDiff(pr.rot, Math.atan2(pr.vy, pr.vx)) * Math.min(1, 12 * dt);
+				}
 			}
 		}
 
@@ -1313,6 +1522,19 @@ export class TankEngine {
 			}
 			if (alphaCount < TARGET_ALPHA_PENTAGONS) this.spawnNestShape(true);
 			if (crasherCount < TARGET_CRASHERS) this.spawnCrasher();
+
+			// Replenish any destroyed Base Protectors smoothly
+			const protCounts = [0, 0, 0, 0];
+			for (const pr of this.projectiles) {
+				if (!pr.dead && !pr.dying && pr.kind === "protector") {
+					protCounts[pr.team] += 1;
+				}
+			}
+			for (let t = 0 as TeamId; t < 4; t = (t + 1) as TeamId) {
+				if (protCounts[t] < PROTECTORS_PER_BASE) {
+					this.spawnBaseProtector(t, Math.random() * TAU);
+				}
+			}
 		}
 
 		// ---- 6. Update Particles ----
@@ -1353,30 +1575,58 @@ export class TankEngine {
 		owner: TankEntity,
 		range: number,
 	): { x: number; y: number } | null {
-		let best: { x: number; y: number } | null = null;
-		let bestD = range;
+		// 1. Defend owner immediately from close Crashers!
+		let bestCrasher: ShapeEntity | null = null;
+		let bestCrasherD = Math.min(290, range * 0.65);
+		this.shapeGrid.query(owner.x, owner.y, bestCrasherD, (idx) => {
+			const s = this.shapes[idx];
+			if (!s || s.dead || s.dying || s.kind !== "crasher") return;
+			const d = Math.hypot(s.x - owner.x, s.y - owner.y);
+			if (d < bestCrasherD) {
+				bestCrasherD = d;
+				bestCrasher = s;
+			}
+		});
+		if (bestCrasher) return bestCrasher;
 
+		// 2. Attack nearby enemy tanks outside enemy base safe zones (with slight intercept lead)
+		let bestTank: TankEntity | null = null;
+		let bestTankD = range;
 		this.tankGrid.query(owner.x, owner.y, range, (idx) => {
 			const t = this.tanks[idx];
 			if (!t || t.dead || t.team === owner.team || t.spawnProtection > 0) return;
+			if (isInsideEnemyBaseDanger(owner.team, t.x, t.y, 40)) return;
 			const d = Math.hypot(t.x - owner.x, t.y - owner.y);
-			if (d < bestD) {
-				bestD = d;
-				best = t;
+			if (d < bestTankD) {
+				bestTankD = d;
+				bestTank = t;
 			}
 		});
-		if (best) return best;
+		if (bestTank) {
+			const t = bestTank as TankEntity;
+			return { x: t.x + t.vx * 0.14, y: t.y + t.vy * 0.14 };
+		}
 
-		this.shapeGrid.query(owner.x, owner.y, range * 0.85, (idx) => {
+		// 3. Farm safe nearby shapes (Necro prioritizes Squares; skip full-HP Alpha Pentagons so auto-drones don't suicide)
+		let bestShape: ShapeEntity | null = null;
+		let bestShapeScore = -Infinity;
+		const isNecro = Boolean(TANK_CLASSES[owner.classId].infectSquares);
+		const shapeRange = range * 0.85;
+		this.shapeGrid.query(owner.x, owner.y, shapeRange, (idx) => {
 			const s = this.shapes[idx];
 			if (!s || s.dead || s.dying) return;
+			if (isInsideEnemyBaseDanger(owner.team, s.x, s.y, 40)) return;
+			if (s.kind === "alphaPentagon" && s.hp > s.maxHp * 0.3) return;
 			const d = Math.hypot(s.x - owner.x, s.y - owner.y);
-			if (d < bestD) {
-				bestD = d;
-				best = s;
+			if (d > shapeRange) return;
+			const score =
+				(isNecro && s.kind === "square" ? 420 : s.kind === "pentagon" ? 120 : 60) - d;
+			if (score > bestShapeScore) {
+				bestShapeScore = score;
+				bestShape = s;
 			}
 		});
-		return best;
+		return bestShape;
 	}
 
 	private resolveCollisions(dt: number): void {
@@ -1522,14 +1772,32 @@ export class TankEngine {
 				const ny = dy / d;
 
 				if (pr.kind === "protector") {
-					tank.vx += nx * 320;
-					tank.vy += ny * 320;
+					// Push intruder firmly OUTWARD away from base center (not inward!)
+					const baseC = getTeamBaseCenter(pr.team);
+					const outX = tank.x - baseC.x;
+					const outY = tank.y - baseC.y;
+					const outD = Math.hypot(outX, outY) || 1;
+					const inSafeZone = distanceOutsideTeamBase(pr.team, tank.x, tank.y) === 0;
+					const push = inSafeZone ? 340 : 210;
+					tank.vx += (outX / outD) * push * dt * 14;
+					tank.vy += (outY / outD) * push * dt * 14;
+					pr.vx -= nx * 140;
+					pr.vy -= ny * 140;
+
+					// Decisive but reactable DPS (stronger if deep inside colored base box)
+					const dpsScale = inSafeZone ? 12.5 : 8.5;
 					this.damageTank(
 						tank,
-						pr.damage * dt * 16,
+						pr.damage * dt * dpsScale,
 						null,
 						`${TEAMS[pr.team].name} Base Protector`,
 					);
+					pr.hp -= bodyDamageForTank(tank) * dt * 5;
+					pr.hitFlash = 1;
+					if (pr.hp <= 0) {
+						pr.dying = true;
+						pr.dieTimer = 0.12;
+					}
 					return;
 				}
 
@@ -1556,58 +1824,84 @@ export class TankEngine {
 					pr.dieTimer = 0.1;
 				}
 			});
-			if (pr.dead || pr.dying || pr.kind === "protector") continue;
-
-			// D2. Projectile vs Shapes
-			this.shapeGrid.query(pr.x, pr.y, pr.radius + 95, (sIdx) => {
-				if (pr.dead || pr.dying) return false;
-				const sh = this.shapes[sIdx];
-				if (!sh || sh.dead || sh.dying) return;
-				const dx = sh.x - pr.x;
-				const dy = sh.y - pr.y;
-				const minD = sh.radius + pr.radius;
-				if (dx * dx + dy * dy >= minD * minD) return;
-
-				const d = Math.hypot(dx, dy) || 1;
-				const nx = dx / d;
-				const ny = dy / d;
-				const tick = pr.kind === "drone" ? dt * 14 : 1;
-
-				const kb = sh.kind === "alphaPentagon" ? 12 : 90;
-				sh.vx += nx * kb;
-				sh.vy += ny * kb;
-				if (pr.kind === "drone") {
-					pr.vx -= nx * 110;
-					pr.vy -= ny * 110;
-				}
-
-				sh.hp -= pr.damage * tick;
-				sh.hitFlash = 1;
-				sh.lastDamagedAt = this.clock;
-				pr.hp -= sh.bodyDmg * (pr.kind === "drone" ? dt * 7 : 0.72);
-				pr.hitFlash = 1;
-
-				if (sh.hp <= 0) {
-					this.killShape(sh, owner);
-				}
-				if (pr.hp <= 0) {
-					pr.dying = true;
-					pr.dieTimer = 0.1;
-				}
-			});
 			if (pr.dead || pr.dying) continue;
 
-			// D3. Projectile vs Enemy Projectiles (Authentic diep.io bullet clashing!)
+			// D2. Projectile vs Shapes (Protectors ignore neutral polygons)
+			if (pr.kind !== "protector") {
+				this.shapeGrid.query(pr.x, pr.y, pr.radius + 95, (sIdx) => {
+					if (pr.dead || pr.dying) return false;
+					const sh = this.shapes[sIdx];
+					if (!sh || sh.dead || sh.dying) return;
+					const dx = sh.x - pr.x;
+					const dy = sh.y - pr.y;
+					const minD = sh.radius + pr.radius;
+					if (dx * dx + dy * dy >= minD * minD) return;
+
+					const d = Math.hypot(dx, dy) || 1;
+					const nx = dx / d;
+					const ny = dy / d;
+					const tick = pr.kind === "drone" ? dt * 14 : 1;
+
+					const kb = sh.kind === "alphaPentagon" ? 12 : 90;
+					sh.vx += nx * kb;
+					sh.vy += ny * kb;
+					if (pr.kind === "drone") {
+						pr.vx -= nx * 110;
+						pr.vy -= ny * 110;
+					}
+
+					sh.hp -= pr.damage * tick;
+					sh.hitFlash = 1;
+					sh.lastDamagedAt = this.clock;
+					if (sh.kind === "crasher") {
+						sh.provokedUntil = this.clock + 4.5;
+					}
+					pr.hp -= sh.bodyDmg * (pr.kind === "drone" ? dt * 7 : 0.72);
+					pr.hitFlash = 1;
+
+					if (sh.hp <= 0) {
+						this.killShape(sh, owner);
+					}
+					if (pr.hp <= 0) {
+						pr.dying = true;
+						pr.dieTimer = 0.1;
+					}
+				});
+			}
+			if (pr.dead || pr.dying) continue;
+
+			// D3. Projectile vs Enemy Projectiles (Authentic diep.io bullet clashing + Protector interception!)
 			this.projGrid.query(pr.x, pr.y, pr.radius + 32, (j) => {
 				if (j <= i || pr.dead || pr.dying) return;
 				const o = this.projectiles[j];
-				if (!o || o.dead || o.dying || o.team === pr.team || o.kind === "protector") {
+				if (!o || o.dead || o.dying || o.team === pr.team) {
 					return;
 				}
 				const dx = o.x - pr.x;
 				const dy = o.y - pr.y;
 				const minD = pr.radius + o.radius;
 				if (dx * dx + dy * dy >= minD * minD) return;
+
+				if (pr.kind === "protector" || o.kind === "protector") {
+					const prot = pr.kind === "protector" ? pr : o;
+					const enemyProj = pr.kind === "protector" ? o : pr;
+					if (enemyProj.kind === "protector") return;
+					// Base Protectors shred enemy bullets & drones invading base space!
+					const mult = enemyProj.kind === "drone" ? dt * 18 : 2.2;
+					enemyProj.hp -= prot.damage * mult;
+					prot.hp -= enemyProj.damage * (enemyProj.kind === "drone" ? dt * 5 : 0.45);
+					enemyProj.hitFlash = 1;
+					prot.hitFlash = 1;
+					if (enemyProj.hp <= 0) {
+						enemyProj.dying = true;
+						enemyProj.dieTimer = 0.09;
+					}
+					if (prot.hp <= 0) {
+						prot.dying = true;
+						prot.dieTimer = 0.12;
+					}
+					return;
+				}
 
 				const mult = pr.kind === "drone" || o.kind === "drone" ? dt * 14 : 0.85;
 				const dmgA = pr.damage * mult;
