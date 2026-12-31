@@ -186,6 +186,8 @@ export const deMessages: MessageDictionary = {
 		mode: "Modus",
 		loading: "Wird geladen...",
 		closeGame: "Spiel schließen",
+		backToPlayground: "Zurück",
+		leaveConfirm: "Beenden?",
 		mobileNoticeTitle: "Am besten auf dem Desktop",
 		mobileNoticeBody:
 			"Diese Projekte wurden vor allem für größere Bildschirme entworfen. Auf Mobilgeräten können sie funktionieren, aber am Desktop ist das Erlebnis meist besser.",

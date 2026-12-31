@@ -187,6 +187,8 @@ export const ruMessages: MessageDictionary = {
 		mode: "Режим",
 		loading: "Загрузка...",
 		closeGame: "Закрыть игру",
+		backToPlayground: "Назад",
+		leaveConfirm: "Выйти?",
 		mobileNoticeTitle: "Лучше на десктопе",
 		mobileNoticeBody:
 			"Эти проекты в первую очередь рассчитаны на большие экраны. На мобильных они могут работать, но лучший опыт обычно на десктопе.",

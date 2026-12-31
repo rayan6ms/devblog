@@ -15,6 +15,7 @@ import {
 	FaVolumeHigh,
 	FaVolumeXmark,
 } from "react-icons/fa6";
+import { useRegisterPlaygroundDismiss } from "../dismissContext";
 
 type AxisSetting = "auto" | "horizontal" | "vertical";
 type WaveMode = "harmonic" | "square" | "sawtooth" | "triangle" | "detuned";
@@ -197,6 +198,7 @@ export default function SineWaves() {
 	const [settings, setSettings] = useState<WaveSettings>(DEFAULT_SETTINGS);
 	const [activePreset, setActivePreset] = useState<PresetId | null>("classic");
 	const [controlsOpen, setControlsOpen] = useState(false);
+	useRegisterPlaygroundDismiss(controlsOpen, () => setControlsOpen(false));
 	const [soundOn, setSoundOn] = useState(false);
 
 	const settingsRef = useRef(settings);
@@ -851,7 +853,7 @@ export default function SineWaves() {
 							}`}
 						>
 							<FaSliders className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-							<span>Tune</span>
+							<span>{controlsOpen ? "Done" : "Tune"}</span>
 						</button>
 					</div>
 				</div>
@@ -875,6 +877,18 @@ export default function SineWaves() {
 				{/* Mobile / Compact Settings Popover (anchored cleanly below top bar) */}
 				{controlsOpen ? (
 					<div className="absolute inset-x-3 top-3 z-30 rounded-2xl border border-zinc-800 bg-lessDarkBg/96 p-4 shadow-2xl shadow-black/60 backdrop-blur-md @[900px]:hidden">
+						<div className="mb-3 flex items-center justify-between border-b border-zinc-800/80 pb-2">
+							<span className="text-xs font-semibold text-wheat">
+								Wave Settings
+							</span>
+							<button
+								type="button"
+								onClick={() => setControlsOpen(false)}
+								className={`inline-flex h-8 cursor-pointer items-center justify-center rounded-lg border border-zinc-800 bg-darkBg px-2.5 text-xs font-medium text-zinc-200 transition-colors hover:border-zinc-700 hover:bg-greyBg hover:text-wheat ${focusRing}`}
+							>
+								Done
+							</button>
+						</div>
 						<div className="grid grid-cols-1 gap-3.5 @[460px]:grid-cols-2">
 							<div className="flex flex-col gap-1.5">
 								<div className="flex items-center justify-between text-xs">

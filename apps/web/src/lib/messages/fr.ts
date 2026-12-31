@@ -187,6 +187,8 @@ export const frMessages: MessageDictionary = {
 		mode: "Mode",
 		loading: "Chargement...",
 		closeGame: "Fermer le jeu",
+		backToPlayground: "Retour",
+		leaveConfirm: "Quitter ?",
 		mobileNoticeTitle: "Mieux sur desktop",
 		mobileNoticeBody:
 			"Ces projets ont surtout été pensés pour les grands écrans. Ils peuvent fonctionner sur mobile, mais l'expérience est généralement meilleure sur ordinateur.",

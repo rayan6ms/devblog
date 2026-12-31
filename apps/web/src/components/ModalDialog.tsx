@@ -36,6 +36,7 @@ type ModalDialogProps = {
 	isOpen: boolean;
 	onClose: () => void;
 	onRequestClose?: () => void;
+	dismissOnBackdropClick?: boolean;
 	ariaLabelledBy?: string;
 	ariaLabel?: string;
 	className?: string;
@@ -46,6 +47,7 @@ export default function ModalDialog({
 	isOpen,
 	onClose,
 	onRequestClose,
+	dismissOnBackdropClick = true,
 	ariaLabelledBy,
 	ariaLabel,
 	className = "",
@@ -156,10 +158,16 @@ export default function ModalDialog({
 
 		let pressedOutside = false;
 		const onPointerDown = (event: PointerEvent) => {
+			if (!dismissOnBackdropClick) return;
 			pressedOutside = isOutside(event);
 		};
 		const onPointerUp = (event: PointerEvent) => {
-			if (pressedOutside && isOutside(event) && dialog.open) {
+			if (
+				dismissOnBackdropClick &&
+				pressedOutside &&
+				isOutside(event) &&
+				dialog.open
+			) {
 				handleDismissAttempt();
 			}
 			pressedOutside = false;
@@ -175,7 +183,7 @@ export default function ModalDialog({
 			dialog.removeEventListener("pointerdown", onPointerDown);
 			dialog.removeEventListener("pointerup", onPointerUp);
 		};
-	}, [handleDismissAttempt, onClose]);
+	}, [dismissOnBackdropClick, handleDismissAttempt, onClose]);
 
 	return (
 		<dialog

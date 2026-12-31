@@ -20,6 +20,7 @@ import {
 	FaRobot,
 	FaSliders,
 } from "react-icons/fa6";
+import { useRegisterPlaygroundDismiss } from "../dismissContext";
 import { loadPhaserModule } from "../gameLoader";
 import { CertifiedSnakeAutoplay } from "./autoplay";
 
@@ -2058,6 +2059,9 @@ export default function SnakePhaser({
 	const [theme, setTheme] = useState<SnakeTheme>(SNAKE_THEMES[0]);
 	const [stageSize, setStageSize] = useState({ width: 0, height: 0 });
 	const [mobileOptionsOpen, setMobileOptionsOpen] = useState(false);
+	useRegisterPlaygroundDismiss(mobileOptionsOpen, () =>
+		setMobileOptionsOpen(false),
+	);
 
 	const speedRef = useRef(speed);
 	const pausedRef = useRef(paused);
@@ -2472,6 +2476,14 @@ export default function SnakePhaser({
 
 			{/* Main workspace: stacked on mobile, single sidebar + full-height stage on desktop */}
 			<div className="relative flex min-h-0 flex-1 flex-col @[960px]:grid @[960px]:grid-cols-[288px_minmax(0,1fr)]">
+				{mobileOptionsOpen ? (
+					<div
+						aria-hidden="true"
+						onClick={() => setMobileOptionsOpen(false)}
+						className="absolute inset-0 z-10 bg-black/45 @[960px]:hidden"
+					/>
+				) : null}
+
 				{/* Desktop sidebar / Mobile slide-down Options sheet */}
 				<aside
 					className={`${

@@ -182,6 +182,8 @@ export const jaMessages: MessageDictionary = {
 		mode: "モード",
 		loading: "読み込み中...",
 		closeGame: "ゲームを閉じる",
+		backToPlayground: "戻る",
+		leaveConfirm: "終了？",
 		mobileNoticeTitle: "デスクトップ向き",
 		mobileNoticeBody:
 			"これらの作品は主に大きな画面向けに作られています。モバイルでも動く場合はありますが、体験としてはデスクトップのほうが向いています。",

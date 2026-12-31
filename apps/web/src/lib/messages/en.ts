@@ -173,6 +173,8 @@ export const enMessages = {
 		mode: "Mode",
 		loading: "Loading...",
 		closeGame: "Close game",
+		backToPlayground: "Back",
+		leaveConfirm: "Leave?",
 		mobileNoticeTitle: "Best on desktop",
 		mobileNoticeBody:
 			"These projects were designed mainly for larger screens. They may still work on mobile, but desktop usually gives the best experience.",

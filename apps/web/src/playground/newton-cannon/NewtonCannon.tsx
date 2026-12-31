@@ -23,6 +23,7 @@ import {
 	FaVolumeHigh,
 	FaVolumeXmark,
 } from "react-icons/fa6";
+import { useRegisterPlaygroundDismiss } from "../dismissContext";
 import {
 	playDiscoverySound,
 	playFlybySound,
@@ -294,6 +295,11 @@ export default function NewtonCannon() {
 	const [activePreset, setActivePreset] = useState<string | null>("circular");
 	const [simMenuOpen, setSimMenuOpen] = useState(false);
 	const [discoveriesOpen, setDiscoveriesOpen] = useState(false);
+
+	useRegisterPlaygroundDismiss(simMenuOpen || discoveriesOpen, () => {
+		setSimMenuOpen(false);
+		setDiscoveriesOpen(false);
+	});
 	const [toast, setToast] = useState<string | null>(null);
 	const [probeCount, setProbeCount] = useState(0);
 	const [activeInMoonSoi, setActiveInMoonSoi] = useState(false);
@@ -2418,8 +2424,26 @@ export default function NewtonCannon() {
 
 				{/* Mobile Sim Options popover (anchored cleanly inside stage) */}
 				{simMenuOpen ? (
-					<div className="absolute inset-x-3 top-3 z-30 flex flex-col gap-2.5 rounded-2xl border border-zinc-800 bg-lessDarkBg/96 p-3.5 shadow-2xl shadow-black/60 backdrop-blur-md @[820px]:hidden">
-						<div className="grid grid-cols-2 gap-2">
+					<>
+						<div
+							aria-hidden="true"
+							onClick={() => setSimMenuOpen(false)}
+							className="absolute inset-0 z-20 bg-black/40 @[820px]:hidden"
+						/>
+						<div className="absolute inset-x-3 top-3 z-30 flex flex-col gap-2.5 rounded-2xl border border-zinc-800 bg-lessDarkBg/96 p-3.5 shadow-2xl shadow-black/60 backdrop-blur-md @[820px]:hidden">
+							<div className="flex items-center justify-between border-b border-zinc-800/80 pb-2">
+								<span className="text-xs font-semibold text-wheat">
+									Simulation Options
+								</span>
+								<button
+									type="button"
+									onClick={() => setSimMenuOpen(false)}
+									className="inline-flex h-8 cursor-pointer items-center justify-center rounded-lg border border-zinc-800 bg-darkBg px-2.5 text-xs font-medium text-zinc-200 transition-colors hover:border-zinc-700 hover:bg-greyBg hover:text-wheat focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a99bff]"
+								>
+									Done
+								</button>
+							</div>
+							<div className="grid grid-cols-2 gap-2">
 							<button
 								type="button"
 								aria-pressed={moonMode !== "off"}
@@ -2462,20 +2486,36 @@ export default function NewtonCannon() {
 							Drag the reticle to aim, drag the Moon to align transfers, or hold
 							Brake/Boost in flight to capture into lunar orbit.
 						</p>
-					</div>
+						</div>
+					</>
 				) : null}
 
 				{/* Discoveries popover (anchored cleanly inside stage) */}
 				{discoveriesOpen ? (
-					<div className="absolute right-3 top-3 z-30 w-[min(19.5rem,calc(100%-1.5rem))] rounded-2xl border border-zinc-800 bg-lessDarkBg/96 p-3.5 shadow-2xl shadow-black/60 backdrop-blur-md">
-						<div className="mb-2.5 flex items-center justify-between">
-							<span className="text-xs font-semibold text-wheat">
-								Orbital Discoveries
-							</span>
-							<span className="font-mono text-xs tabular-nums text-zinc-400">
-								{unlockedIds.length}/{DISCOVERIES.length}
-							</span>
-						</div>
+					<>
+						<div
+							aria-hidden="true"
+							onClick={() => setDiscoveriesOpen(false)}
+							className="absolute inset-0 z-20 bg-black/35"
+						/>
+						<div className="absolute right-3 top-3 z-30 w-[min(19.5rem,calc(100%-1.5rem))] rounded-2xl border border-zinc-800 bg-lessDarkBg/96 p-3.5 shadow-2xl shadow-black/60 backdrop-blur-md">
+							<div className="mb-2.5 flex items-center justify-between gap-2">
+								<div className="flex items-center gap-2">
+									<span className="text-xs font-semibold text-wheat">
+										Orbital Discoveries
+									</span>
+									<span className="font-mono text-xs tabular-nums text-zinc-400">
+										{unlockedIds.length}/{DISCOVERIES.length}
+									</span>
+								</div>
+								<button
+									type="button"
+									onClick={() => setDiscoveriesOpen(false)}
+									className="inline-flex h-7 cursor-pointer items-center justify-center rounded-lg border border-zinc-800 bg-darkBg px-2 text-[11px] font-medium text-zinc-200 transition-colors hover:border-zinc-700 hover:bg-greyBg hover:text-wheat focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a99bff]"
+								>
+									Done
+								</button>
+							</div>
 						<ul className="space-y-1.5">
 							{DISCOVERIES.map((item) => {
 								const done = unlockedIds.includes(item.id);
@@ -2509,7 +2549,8 @@ export default function NewtonCannon() {
 								);
 							})}
 						</ul>
-					</div>
+						</div>
+					</>
 				) : null}
 
 				{/* Live orbital telemetry pill */}

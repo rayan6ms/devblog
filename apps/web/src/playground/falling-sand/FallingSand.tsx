@@ -13,6 +13,7 @@ import {
 	FaSliders,
 	FaXmark,
 } from "react-icons/fa6";
+import { useRegisterPlaygroundDismiss } from "../dismissContext";
 import { loadPhaserModule } from "../gameLoader";
 import {
 	bindPhaserResize,
@@ -929,6 +930,11 @@ export default function FallingSand() {
 	const [effectsOpen, setEffectsOpen] = useState<boolean>(false);
 	const [mobileToolsOpen, setMobileToolsOpen] = useState<boolean>(false);
 
+	useRegisterPlaygroundDismiss(effectsOpen || mobileToolsOpen, () => {
+		setEffectsOpen(false);
+		setMobileToolsOpen(false);
+	});
+
 	const settingsRef = useRef<SettingsSnapshot>({
 		brush: "circle",
 		hueMode: "cycle",
@@ -1623,6 +1629,18 @@ export default function FallingSand() {
 				{/* Mobile Tools Sheet */}
 				{mobileToolsOpen ? (
 					<div className="absolute inset-x-0 top-full z-30 max-h-[calc(100vh-140px)] overflow-y-auto overscroll-contain border-b border-zinc-800 bg-lessDarkBg/98 px-3.5 py-3.5 shadow-2xl backdrop-blur-md @[960px]:hidden">
+						<div className="mb-3 flex items-center justify-between border-b border-zinc-800/80 pb-2">
+							<span className="text-xs font-semibold text-wheat">
+								Tools &amp; Effects
+							</span>
+							<button
+								type="button"
+								onClick={() => setMobileToolsOpen(false)}
+								className={`inline-flex h-8 cursor-pointer items-center justify-center rounded-lg border border-zinc-800 bg-darkBg px-2.5 text-xs font-medium text-zinc-200 transition-colors hover:border-zinc-700 hover:bg-greyBg hover:text-wheat ${focusRing}`}
+							>
+								Done
+							</button>
+						</div>
 						<div className="flex flex-col gap-3.5">
 							{/* Brush */}
 							<div className="flex flex-col gap-2">

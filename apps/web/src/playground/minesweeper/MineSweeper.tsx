@@ -10,6 +10,7 @@ import {
 	FaRobot,
 	FaSliders,
 } from "react-icons/fa6";
+import { useRegisterPlaygroundDismiss } from "../dismissContext";
 import { loadPhaserModule } from "../gameLoader";
 import {
 	bindPhaserResize,
@@ -1836,6 +1837,9 @@ export default function MineSweeper() {
 	const [speedIndex, setSpeedIndex] = useState(1);
 	const [pointerMode, setPointerMode] = useState<PointerMode>("reveal");
 	const [mobileOptionsOpen, setMobileOptionsOpen] = useState(false);
+	useRegisterPlaygroundDismiss(mobileOptionsOpen, () =>
+		setMobileOptionsOpen(false),
+	);
 
 	useEffect(() => {
 		settingsRef.current.difficulty = difficulty;
@@ -2056,7 +2060,7 @@ export default function MineSweeper() {
 							className={mobileOptionsOpen ? btnActive : btnBase}
 						>
 							<FaSliders className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-							<span>Options</span>
+							<span>{mobileOptionsOpen ? "Done" : "Options"}</span>
 						</button>
 					</div>
 
@@ -2150,8 +2154,26 @@ export default function MineSweeper() {
 
 				{/* Mobile Options popover (anchored cleanly inside stage) */}
 				{mobileOptionsOpen ? (
-					<div className="absolute inset-x-3 top-3 z-20 rounded-2xl border border-zinc-800 bg-lessDarkBg/96 p-4 shadow-2xl shadow-black/60 backdrop-blur-md @[880px]:hidden">
-						<div className="flex flex-col gap-3.5">
+					<>
+						<div
+							aria-hidden="true"
+							onClick={() => setMobileOptionsOpen(false)}
+							className="absolute inset-0 z-10 bg-black/45 @[880px]:hidden"
+						/>
+						<div className="absolute inset-x-3 top-3 z-20 rounded-2xl border border-zinc-800 bg-lessDarkBg/96 p-4 shadow-2xl shadow-black/60 backdrop-blur-md @[880px]:hidden">
+							<div className="mb-3 flex items-center justify-between border-b border-zinc-800/80 pb-2">
+								<span className="text-xs font-semibold text-wheat">
+									Options
+								</span>
+								<button
+									type="button"
+									onClick={() => setMobileOptionsOpen(false)}
+									className={`inline-flex h-8 cursor-pointer items-center justify-center rounded-lg border border-zinc-800 bg-darkBg px-2.5 text-xs font-medium text-zinc-200 transition-colors hover:border-zinc-700 hover:bg-greyBg hover:text-wheat ${focusRing}`}
+								>
+									Done
+								</button>
+							</div>
+							<div className="flex flex-col gap-3.5">
 							<div>
 								<div className="mb-2 text-xs font-medium text-zinc-400">
 									Difficulty
@@ -2218,8 +2240,9 @@ export default function MineSweeper() {
 							<p className="text-xs leading-relaxed text-zinc-400">
 								Tip: long-press any tile to place a flag without switching modes.
 							</p>
+							</div>
 						</div>
-					</div>
+					</>
 				) : null}
 
 				{status === "loading" && (

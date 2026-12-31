@@ -17,6 +17,7 @@ import {
 	FaTerminal,
 	FaTrashCan,
 } from "react-icons/fa6";
+import { useRegisterPlaygroundDismiss } from "../dismissContext";
 import {
 	ASCII_BANNER,
 	type OutputKind,
@@ -531,6 +532,7 @@ export default function Terminal() {
 	const [historyIndex, setHistoryIndex] = useState<number | null>(null);
 	const [themeIndex, setThemeIndex] = useState(0);
 	const [showMobileCmds, setShowMobileCmds] = useState(false);
+	useRegisterPlaygroundDismiss(showMobileCmds, () => setShowMobileCmds(false));
 
 	const entryCounterRef = useRef(1);
 	const draftBeforeHistoryRef = useRef("");

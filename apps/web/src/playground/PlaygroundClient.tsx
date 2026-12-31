@@ -7,11 +7,12 @@ import React, {
 	useRef,
 	useState,
 } from "react";
-import { FaEye, FaGamepad, FaPlay, FaXmark } from "react-icons/fa6";
+import { FaArrowLeft, FaEye, FaPlay } from "react-icons/fa6";
 import Image from "@/components/AppImage";
 import Footer from "@/components/Footer";
 import { useI18n } from "@/components/LocaleProvider";
 import ModalDialog from "@/components/ModalDialog";
+import { PlaygroundDismissProvider } from "./dismissContext";
 import {
 	consumePendingGameId,
 	type GameImporter,
@@ -480,11 +481,15 @@ const Playground: React.FC = () => {
 	const [isCardTiltEnabled, setIsCardTiltEnabled] = useState(false);
 	const [isGameMountReady, setIsGameMountReady] = useState(false);
 	const [gameMountVersion, setGameMountVersion] = useState(0);
+	const [exitArmed, setExitArmed] = useState(false);
 	const [mobileViewportBox, setMobileViewportBox] = useState<{
 		height: number;
 		offsetTop: number;
 	} | null>(null);
 	const gameViewportRef = useRef<HTMLDivElement | null>(null);
+	const tryDismissInGameRef = useRef<() => boolean>(() => false);
+	const gameOpenedAtRef = useRef(0);
+	const exitArmTimerRef = useRef<number | null>(null);
 
 	const playable = useMemo(() => games.filter((g) => g.mode === "play"), []);
 	const watchOnly = useMemo(() => games.filter((g) => g.mode === "watch"), []);
@@ -512,6 +517,7 @@ const Playground: React.FC = () => {
 			const match = games.find((g) => g.id === pendingId);
 			if (match) {
 				preloadGameModule(match);
+				gameOpenedAtRef.current = performance.now();
 				setSelectedGame(match);
 			}
 		}
@@ -568,20 +574,62 @@ const Playground: React.FC = () => {
 		};
 	}, []);
 
-	const openGame = useCallback((g: Game) => {
-		preloadGameModule(g);
-		const cached = getCachedGameComponent(g.id);
-		startTransition(() => {
-			setSelectedGame(g);
-			setSelectedComponent(() => cached);
-		});
+	const clearExitArm = useCallback(() => {
+		if (exitArmTimerRef.current !== null) {
+			window.clearTimeout(exitArmTimerRef.current);
+			exitArmTimerRef.current = null;
+		}
+		setExitArmed(false);
 	}, []);
+
+	useEffect(() => clearExitArm, [clearExitArm]);
+
+	const openGame = useCallback(
+		(g: Game) => {
+			preloadGameModule(g);
+			const cached = getCachedGameComponent(g.id);
+			clearExitArm();
+			gameOpenedAtRef.current = performance.now();
+			startTransition(() => {
+				setSelectedGame(g);
+				setSelectedComponent(() => cached);
+			});
+		},
+		[clearExitArm],
+	);
 	const closeGame = useCallback(() => {
+		clearExitArm();
 		startTransition(() => {
 			setSelectedGame(null);
 			setSelectedComponent(null);
 		});
-	}, []);
+	}, [clearExitArm]);
+
+	const requestExitGame = useCallback(() => {
+		if (!selectedGame) return;
+		const elapsedMs = performance.now() - gameOpenedAtRef.current;
+		const needsConfirm = selectedGame.mode === "play" && elapsedMs >= 4000;
+		if (!needsConfirm || exitArmed) {
+			closeGame();
+			return;
+		}
+		setExitArmed(true);
+		if (exitArmTimerRef.current !== null) {
+			window.clearTimeout(exitArmTimerRef.current);
+		}
+		exitArmTimerRef.current = window.setTimeout(() => {
+			exitArmTimerRef.current = null;
+			setExitArmed(false);
+		}, 3000);
+	}, [closeGame, exitArmed, selectedGame]);
+
+	const handleDialogRequestClose = useCallback(() => {
+		if (tryDismissInGameRef.current()) {
+			clearExitArm();
+			return;
+		}
+		requestExitGame();
+	}, [clearExitArm, requestExitGame]);
 	const selectedGameText = selectedGame
 		? messages.playgroundPage.games[selectedGame.id]
 		: null;
@@ -898,6 +946,8 @@ const Playground: React.FC = () => {
 			<ModalDialog
 				isOpen={isOpen}
 				onClose={closeGame}
+				onRequestClose={handleDialogRequestClose}
+				dismissOnBackdropClick={false}
 				ariaLabelledBy="game-title"
 				className="playground-modal-dialog"
 			>
@@ -918,9 +968,41 @@ const Playground: React.FC = () => {
 					>
 						<div className="relative z-20 flex shrink-0 items-center justify-between gap-3 border-b border-zinc-800 bg-lessDarkBg px-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] pt-[max(0.625rem,env(safe-area-inset-top))] pb-2.5 md:px-5 md:py-3">
 							<div className="flex min-w-0 items-center gap-2.5 md:gap-3">
-								<span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-zinc-800 bg-darkBg/80 text-purpleContrast">
-									<FaGamepad className="h-4 w-4" aria-hidden="true" />
-								</span>
+								<button
+									type="button"
+									onClick={(e) => {
+										e.currentTarget.blur();
+										requestExitGame();
+									}}
+									aria-label={
+										exitArmed
+											? messages.playgroundPage.leaveConfirm
+											: messages.playgroundPage.closeGame
+									}
+									title={
+										exitArmed
+											? messages.playgroundPage.leaveConfirm
+											: messages.playgroundPage.closeGame
+									}
+									className={`inline-flex h-10 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-xl border px-3 text-xs font-semibold leading-none transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a99bff] pointer-coarse:h-11 md:h-9 ${
+										exitArmed
+											? "border-rose-500/65 bg-rose-500/20 text-rose-200 hover:bg-rose-500/30"
+											: "border-zinc-800 bg-darkBg/80 text-zinc-200 hover:border-zinc-600 hover:bg-greyBg hover:text-wheat"
+									}`}
+								>
+									<FaArrowLeft className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+									<span className={exitArmed ? "inline" : "hidden sm:inline"}>
+										{exitArmed
+											? messages.playgroundPage.leaveConfirm
+											: messages.playgroundPage.backToPlayground}
+									</span>
+								</button>
+
+								<span
+									aria-hidden="true"
+									className="h-5 w-px shrink-0 bg-zinc-800"
+								/>
+
 								<div className="min-w-0">
 									<div className="flex items-center gap-2">
 										<h2
@@ -951,16 +1033,6 @@ const Playground: React.FC = () => {
 									) : null}
 								</div>
 							</div>
-
-							<button
-								type="button"
-								onClick={closeGame}
-								autoFocus
-								aria-label={messages.playgroundPage.closeGame}
-								className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-zinc-800 bg-darkBg/80 text-zinc-300 transition-colors hover:border-zinc-600 hover:bg-greyBg hover:text-wheat pointer-coarse:h-11 pointer-coarse:w-11 md:h-9 md:w-9"
-							>
-								<FaXmark className="h-4 w-4" aria-hidden="true" />
-							</button>
 						</div>
 
 						{isMobileViewport && selectedGame.mobileSupport !== "playable" ? (
@@ -976,33 +1048,38 @@ const Playground: React.FC = () => {
 
 						<div
 							ref={gameViewportRef}
+							onPointerDownCapture={() => {
+								if (exitArmed) clearExitArm();
+							}}
 							className="min-h-0 flex-1 overflow-hidden"
 							style={{
 								contain: "layout paint style",
 								isolation: "isolate",
 							}}
 						>
-							{SelectedComponent && isGameMountReady ? (
-								<GameErrorBoundary
-									resetKey={gameComponentKey}
-									loadingLabel={messages.playgroundPage.loading}
-									onExhausted={() => {
-										void recoverGameFromStaleBuild(selectedGame.id);
-									}}
-								>
-									<SelectedComponent key={gameComponentKey} />
-								</GameErrorBoundary>
-							) : (
-								<div className="flex h-full w-full flex-col items-center justify-center gap-3 p-6 text-center">
-									<span
-										aria-hidden="true"
-										className="h-7 w-7 animate-spin rounded-full border-2 border-zinc-700 border-t-purpleContrast"
-									/>
-									<p className="text-sm text-zinc-300">
-										{messages.playgroundPage.loading}
-									</p>
-								</div>
-							)}
+							<PlaygroundDismissProvider tryDismissRef={tryDismissInGameRef}>
+								{SelectedComponent && isGameMountReady ? (
+									<GameErrorBoundary
+										resetKey={gameComponentKey}
+										loadingLabel={messages.playgroundPage.loading}
+										onExhausted={() => {
+											void recoverGameFromStaleBuild(selectedGame.id);
+										}}
+									>
+										<SelectedComponent key={gameComponentKey} />
+									</GameErrorBoundary>
+								) : (
+									<div className="flex h-full w-full flex-col items-center justify-center gap-3 p-6 text-center">
+										<span
+											aria-hidden="true"
+											className="h-7 w-7 animate-spin rounded-full border-2 border-zinc-700 border-t-purpleContrast"
+										/>
+										<p className="text-sm text-zinc-300">
+											{messages.playgroundPage.loading}
+										</p>
+									</div>
+								)}
+							</PlaygroundDismissProvider>
 						</div>
 					</div>
 				) : null}

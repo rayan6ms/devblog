@@ -176,6 +176,8 @@ export const ptBrMessages: MessageDictionary = {
 		mode: "Modo",
 		loading: "Carregando...",
 		closeGame: "Fechar jogo",
+		backToPlayground: "Voltar",
+		leaveConfirm: "Sair?",
 		mobileNoticeTitle: "Melhor no desktop",
 		mobileNoticeBody:
 			"Esses projetos foram pensados principalmente para telas maiores. Eles podem funcionar no celular, mas a melhor experiência costuma ser no desktop.",

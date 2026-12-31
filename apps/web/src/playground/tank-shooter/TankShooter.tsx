@@ -15,6 +15,7 @@ import {
 	FaRotateRight,
 	FaTrophy,
 } from "react-icons/fa6";
+import { useRegisterPlaygroundDismiss } from "../dismissContext";
 import { TANK_CLASSES } from "./classes";
 import { type PlayerInputState, TankEngine } from "./engine";
 import { drawTankPreview, renderTankArena } from "./renderer";
@@ -121,6 +122,11 @@ export default function TankShooter({ className = "" }: { className?: string }) 
 	const [statsExpanded, setStatsExpanded] = useState(false);
 	const [upgradesHidden, setUpgradesHidden] = useState(false);
 	const [boardExpanded, setBoardExpanded] = useState(false);
+
+	useRegisterPlaygroundDismiss(boardExpanded || statsExpanded, () => {
+		setBoardExpanded(false);
+		setStatsExpanded(false);
+	});
 
 	const syncHud = useCallback(() => {
 		const eng = engineRef.current;

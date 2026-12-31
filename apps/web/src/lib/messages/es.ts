@@ -176,6 +176,8 @@ export const esMessages: MessageDictionary = {
 		mode: "Modo",
 		loading: "Cargando...",
 		closeGame: "Cerrar juego",
+		backToPlayground: "Volver",
+		leaveConfirm: "¿Salir?",
 		mobileNoticeTitle: "Mejor en escritorio",
 		mobileNoticeBody:
 			"Estos proyectos se diseñaron sobre todo para pantallas grandes. Pueden funcionar en móvil, pero la mejor experiencia suele estar en escritorio.",
