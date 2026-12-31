@@ -1,5 +1,16 @@
 import { useEffect, useRef, useState } from "react";
 import {
+	FaArrowRotateRight,
+	FaFlag,
+	FaGaugeHigh,
+	FaHandPointer,
+	FaLightbulb,
+	FaPause,
+	FaPlay,
+	FaRobot,
+	FaSliders,
+} from "react-icons/fa6";
+import {
 	bindPhaserResize,
 	measureHostMetrics,
 	type PhaserResizeHandle,
@@ -13,7 +24,6 @@ type PhaserCanvasTexture = import("phaser").Textures.CanvasTexture;
 type PhaserImage = import("phaser").GameObjects.Image;
 
 type DifficultyKey = "beginner" | "intermediate" | "expert";
-type ThemeKey = "aurora" | "ember" | "glacier" | "voltage";
 type PointerMode = "reveal" | "flag";
 type LoadStatus = "loading" | "ready" | "error";
 type GameStatus = "ready" | "playing" | "won" | "lost";
@@ -23,42 +33,11 @@ type Size = {
 	height: number;
 };
 
-type HslColor = {
-	h: number;
-	s: number;
-	l: number;
-};
-
-type ThemeSeed = {
-	name: string;
-	backgroundTop: HslColor;
-	backgroundBottom: HslColor;
-	panel: HslColor;
-	panelEdge: HslColor;
-	board: HslColor;
-	boardEdge: HslColor;
-	hidden: HslColor;
-	hiddenDeep: HslColor;
-	revealed: HslColor;
-	revealedEdge: HslColor;
-	accent: HslColor;
-	accentAlt: HslColor;
-	text: HslColor;
-	muted: HslColor;
-	flag: HslColor;
-	mine: HslColor;
-};
-
 type ThemePalette = {
-	name: string;
-	backgroundTop: string;
-	backgroundBottom: string;
+	background: string;
 	panel: string;
 	panelEdge: string;
-	board: string;
-	boardEdge: string;
 	hidden: string;
-	hiddenDeep: string;
 	hiddenStroke: string;
 	revealed: string;
 	revealedEdge: string;
@@ -151,9 +130,6 @@ type SettingsSnapshot = {
 	difficulty: DifficultyKey;
 	autoplay: boolean;
 	solverDelayMs: number;
-	themeKey: ThemeKey;
-	hueShift: number;
-	glowBoost: number;
 	pointerMode: PointerMode;
 };
 
@@ -188,7 +164,7 @@ type Bridge = {
 };
 
 const FONT_STACK =
-	'"IBM Plex Mono","Fira Code","SFMono-Regular",Menlo,Monaco,Consolas,"Liberation Mono","Courier New",monospace';
+	'"IBM Plex Sans Variable", "IBM Plex Sans", system-ui, sans-serif';
 
 const DIFFICULTIES: Record<DifficultyKey, LevelConfig> = {
 	beginner: { key: "beginner", label: "Beginner", cols: 9, rows: 9, mines: 10 },
@@ -209,13 +185,10 @@ const DIFFICULTY_ORDER: DifficultyKey[] = [
 ];
 
 const SPEED_OPTIONS = [
-	{ label: "Think", delayMs: 1000 },
-	{ label: "Measured", delayMs: 700 },
-	{ label: "Calm", delayMs: 420 },
-	{ label: "Quick", delayMs: 180 },
+	{ label: "Slow", delayMs: 850 },
+	{ label: "Normal", delayMs: 420 },
+	{ label: "Fast", delayMs: 160 },
 ] as const;
-
-const THEME_ORDER: ThemeKey[] = ["aurora", "ember", "glacier", "voltage"];
 
 const EMPTY_UI_STATE: UiState = {
 	status: "ready",
@@ -231,167 +204,36 @@ const EMPTY_UI_STATE: UiState = {
 	pointerMode: "reveal",
 };
 
-const THEME_SEEDS: Record<ThemeKey, ThemeSeed> = {
-	aurora: {
-		name: "Aurora",
-		backgroundTop: { h: 0.58, s: 0.68, l: 0.14 },
-		backgroundBottom: { h: 0.86, s: 0.74, l: 0.08 },
-		panel: { h: 0.63, s: 0.32, l: 0.12 },
-		panelEdge: { h: 0.58, s: 0.44, l: 0.26 },
-		board: { h: 0.61, s: 0.28, l: 0.1 },
-		boardEdge: { h: 0.58, s: 0.48, l: 0.3 },
-		hidden: { h: 0.54, s: 0.78, l: 0.52 },
-		hiddenDeep: { h: 0.72, s: 0.72, l: 0.36 },
-		revealed: { h: 0.62, s: 0.18, l: 0.9 },
-		revealedEdge: { h: 0.56, s: 0.18, l: 0.72 },
-		accent: { h: 0.48, s: 0.92, l: 0.56 },
-		accentAlt: { h: 0.82, s: 0.88, l: 0.62 },
-		text: { h: 0.56, s: 0.2, l: 0.94 },
-		muted: { h: 0.57, s: 0.18, l: 0.72 },
-		flag: { h: 0.08, s: 0.92, l: 0.6 },
-		mine: { h: 0.95, s: 0.86, l: 0.58 },
-	},
-	ember: {
-		name: "Ember",
-		backgroundTop: { h: 0.04, s: 0.82, l: 0.14 },
-		backgroundBottom: { h: 0.94, s: 0.78, l: 0.08 },
-		panel: { h: 0.03, s: 0.34, l: 0.11 },
-		panelEdge: { h: 0.06, s: 0.5, l: 0.26 },
-		board: { h: 0.02, s: 0.28, l: 0.09 },
-		boardEdge: { h: 0.05, s: 0.56, l: 0.28 },
-		hidden: { h: 0.06, s: 0.9, l: 0.52 },
-		hiddenDeep: { h: 0.96, s: 0.82, l: 0.38 },
-		revealed: { h: 0.09, s: 0.26, l: 0.9 },
-		revealedEdge: { h: 0.08, s: 0.18, l: 0.74 },
-		accent: { h: 0.11, s: 0.98, l: 0.62 },
-		accentAlt: { h: 0.98, s: 0.88, l: 0.62 },
-		text: { h: 0.09, s: 0.18, l: 0.95 },
-		muted: { h: 0.08, s: 0.22, l: 0.72 },
-		flag: { h: 0.01, s: 0.94, l: 0.58 },
-		mine: { h: 0.94, s: 0.88, l: 0.58 },
-	},
-	glacier: {
-		name: "Glacier",
-		backgroundTop: { h: 0.52, s: 0.54, l: 0.16 },
-		backgroundBottom: { h: 0.66, s: 0.54, l: 0.08 },
-		panel: { h: 0.57, s: 0.28, l: 0.13 },
-		panelEdge: { h: 0.52, s: 0.42, l: 0.28 },
-		board: { h: 0.58, s: 0.24, l: 0.1 },
-		boardEdge: { h: 0.53, s: 0.48, l: 0.28 },
-		hidden: { h: 0.54, s: 0.74, l: 0.56 },
-		hiddenDeep: { h: 0.63, s: 0.62, l: 0.4 },
-		revealed: { h: 0.56, s: 0.2, l: 0.92 },
-		revealedEdge: { h: 0.56, s: 0.14, l: 0.76 },
-		accent: { h: 0.51, s: 0.96, l: 0.62 },
-		accentAlt: { h: 0.59, s: 0.82, l: 0.64 },
-		text: { h: 0.56, s: 0.22, l: 0.96 },
-		muted: { h: 0.56, s: 0.18, l: 0.74 },
-		flag: { h: 0.98, s: 0.88, l: 0.6 },
-		mine: { h: 0.92, s: 0.74, l: 0.56 },
-	},
-	voltage: {
-		name: "Voltage",
-		backgroundTop: { h: 0.7, s: 0.7, l: 0.14 },
-		backgroundBottom: { h: 0.56, s: 0.7, l: 0.08 },
-		panel: { h: 0.7, s: 0.34, l: 0.12 },
-		panelEdge: { h: 0.73, s: 0.48, l: 0.3 },
-		board: { h: 0.72, s: 0.26, l: 0.1 },
-		boardEdge: { h: 0.68, s: 0.56, l: 0.3 },
-		hidden: { h: 0.76, s: 0.88, l: 0.56 },
-		hiddenDeep: { h: 0.58, s: 0.84, l: 0.38 },
-		revealed: { h: 0.7, s: 0.18, l: 0.9 },
-		revealedEdge: { h: 0.69, s: 0.16, l: 0.74 },
-		accent: { h: 0.16, s: 0.94, l: 0.6 },
-		accentAlt: { h: 0.62, s: 0.98, l: 0.62 },
-		text: { h: 0.7, s: 0.2, l: 0.95 },
-		muted: { h: 0.68, s: 0.18, l: 0.74 },
-		flag: { h: 0.03, s: 0.94, l: 0.58 },
-		mine: { h: 0.92, s: 0.88, l: 0.58 },
+const DEVBLOG_THEME: ThemePalette = {
+	background: "#14171a",
+	panel: "#1b1e23",
+	panelEdge: "#2e323a",
+	hidden: "#2c313d",
+	hiddenStroke: "#3c4354",
+	revealed: "#16191f",
+	revealedEdge: "#232730",
+	accent: "#a99bff",
+	accentAlt: "#7c66ff",
+	accentGlow: "#674ff8",
+	text: "#ede7da",
+	muted: "#a5a7ae",
+	flag: "#f43f5e",
+	mine: "#fb7185",
+	mineGlow: "rgba(244, 63, 94, 0.22)",
+	numberColors: {
+		1: "#60a5fa",
+		2: "#4ade80",
+		3: "#fb7185",
+		4: "#c084fc",
+		5: "#fbbf24",
+		6: "#2dd4bf",
+		7: "#ede7da",
+		8: "#a1a1aa",
 	},
 };
 
 function clamp(value: number, min: number, max: number) {
 	return Math.min(max, Math.max(min, value));
-}
-
-function wrap01(value: number) {
-	const wrapped = value % 1;
-	return wrapped < 0 ? wrapped + 1 : wrapped;
-}
-
-function shiftColor(color: HslColor, hueShift: number, saturation = 0, lightness = 0) {
-	return {
-		h: wrap01(color.h + hueShift),
-		s: clamp(color.s + saturation, 0, 1),
-		l: clamp(color.l + lightness, 0, 1),
-	};
-}
-
-function toneColor(
-	color: HslColor,
-	hueShift: number,
-	saturationScale = 0.62,
-	lightnessShift = 0,
-) {
-	return {
-		h: wrap01(color.h + hueShift),
-		s: clamp(color.s * saturationScale, 0.05, 1),
-		l: clamp(color.l + lightnessShift, 0, 1),
-	};
-}
-
-function hslToCss(color: HslColor) {
-	return `hsl(${Math.round(wrap01(color.h) * 360)} ${Math.round(color.s * 100)}% ${Math.round(color.l * 100)}%)`;
-}
-
-function resolveTheme(themeKey: ThemeKey, hueShift: number, glowBoost: number): ThemePalette {
-	const seed = THEME_SEEDS[themeKey];
-	const accent = toneColor(
-		seed.accent,
-		hueShift * 0.18,
-		0.72 + glowBoost * 0.1,
-		0.02,
-	);
-	const accentAlt = toneColor(
-		seed.accentAlt,
-		hueShift * 0.26,
-		0.64 + glowBoost * 0.08,
-		0.04,
-	);
-	const numberShift = hueShift * 0.08;
-
-	return {
-		name: seed.name,
-		backgroundTop: hslToCss(toneColor(seed.backgroundTop, hueShift * 0.12, 0.34, 0.01)),
-		backgroundBottom: hslToCss(toneColor(seed.backgroundBottom, hueShift * 0.12, 0.28)),
-		panel: hslToCss(toneColor(seed.panel, hueShift * 0.08, 0.28, 0.01)),
-		panelEdge: hslToCss(toneColor(seed.panelEdge, hueShift * 0.14, 0.36, 0.02)),
-		board: hslToCss(toneColor(seed.board, hueShift * 0.06, 0.3, 0.01)),
-		boardEdge: hslToCss(toneColor(seed.boardEdge, hueShift * 0.12, 0.4, 0.03)),
-		hidden: hslToCss(toneColor(seed.hidden, hueShift * 0.16, 0.52, 0.01)),
-		hiddenDeep: hslToCss(toneColor(seed.hiddenDeep, hueShift * 0.18, 0.48, -0.01)),
-		hiddenStroke: hslToCss(toneColor(seed.hiddenDeep, hueShift * 0.18, 0.28, -0.09)),
-		revealed: hslToCss(toneColor(seed.revealed, hueShift * 0.03, 0.08, -0.12)),
-		revealedEdge: hslToCss(toneColor(seed.revealedEdge, hueShift * 0.03, 0.12, -0.08)),
-		accent: hslToCss(accent),
-		accentAlt: hslToCss(accentAlt),
-		accentGlow: hslToCss(toneColor(accent, 0.02, 0.56, 0.1)),
-		text: hslToCss(toneColor(seed.text, 0, 0.14)),
-		muted: hslToCss(toneColor(seed.muted, 0, 0.16, -0.02)),
-		flag: hslToCss(toneColor(seed.flag, hueShift * 0.04, 0.58, 0.01)),
-		mine: hslToCss(toneColor(seed.mine, hueShift * 0.04, 0.52, 0.03)),
-		mineGlow: hslToCss(toneColor(seed.mine, hueShift * 0.03, 0.42, 0.12)),
-		numberColors: {
-			1: hslToCss({ h: wrap01(0.58 + numberShift), s: 0.52, l: 0.42 }),
-			2: hslToCss({ h: wrap01(0.34 + numberShift), s: 0.42, l: 0.34 }),
-			3: hslToCss({ h: wrap01(0.01 + numberShift), s: 0.54, l: 0.46 }),
-			4: hslToCss({ h: wrap01(0.67 + numberShift), s: 0.46, l: 0.38 }),
-			5: hslToCss({ h: wrap01(0.92 + numberShift), s: 0.34, l: 0.34 }),
-			6: hslToCss({ h: wrap01(0.5 + numberShift), s: 0.42, l: 0.36 }),
-			7: hslToCss({ h: wrap01(0.8 + numberShift), s: 0.12, l: 0.24 }),
-			8: hslToCss({ h: wrap01(0.56 + numberShift), s: 0.1, l: 0.4 }),
-		},
-	};
 }
 
 function createNeighbors(cols: number, rows: number) {
@@ -811,7 +653,7 @@ function collectSubsetInferences(constraints: Constraint[]) {
 function enumerateComponent(variables: number[], constraints: Constraint[]) {
 	const probabilities = new Map<number, number>();
 	const variableToLocal = new Map<number, number>();
-	const variableDegrees = new Array<number>(variables.length).fill(0);
+	const variableDegrees = Array.from({ length: variables.length }, () => 0);
 	variables.forEach((variable, index) => variableToLocal.set(variable, index));
 
 	const localConstraints = constraints.map((constraint) => ({
@@ -1380,73 +1222,39 @@ function strokeRoundedRect(
 	context.stroke();
 }
 
-function drawPill(
-	context: CanvasRenderingContext2D,
-	x: number,
-	y: number,
-	text: string,
-	theme: ThemePalette,
-	fontSize: number,
-) {
-	context.font = `600 ${fontSize}px ${FONT_STACK}`;
-	const width = context.measureText(text).width + fontSize * 1.8;
-	const height = fontSize * 1.95;
-	const gradient = context.createLinearGradient(x, y, x + width, y + height);
-	gradient.addColorStop(0, "rgba(255,255,255,0.12)");
-	gradient.addColorStop(1, "rgba(255,255,255,0.05)");
-	fillRoundedRect(context, x, y, width, height, height / 2, gradient);
-	strokeRoundedRect(context, x, y, width, height, height / 2, theme.panelEdge, 1);
-	context.fillStyle = theme.text;
-	context.textBaseline = "middle";
-	context.fillText(text, x + fontSize * 0.9, y + height / 2);
-	return width;
-}
-
 function resolveLayout(size: Size, runtime: RuntimeGame): LayoutMetrics {
 	const minDim = Math.min(size.width, size.height);
-	const pad = clamp(minDim * 0.02, 6, 22);
-	const frameX = pad;
-	const frameY = pad;
-	const frameWidth = Math.max(40, size.width - pad * 2);
-	const frameHeight = Math.max(40, size.height - pad * 2);
-	const headerHeight = 0;
-	const boardPad = clamp(Math.min(frameWidth, frameHeight) * 0.028, 6, 20);
-	const boardAreaWidth = Math.max(32, frameWidth - boardPad * 2);
-	const boardAreaHeight = Math.max(32, frameHeight - boardPad * 2);
+	const pad = clamp(minDim * 0.035, 10, 24);
+	const boardPad = clamp(minDim * 0.02, 8, 14);
+	const availW = Math.max(40, size.width - (pad + boardPad) * 2);
+	const availH = Math.max(40, size.height - (pad + boardPad) * 2);
 	const cellSize = Math.max(
 		8,
-		Math.floor(
-			Math.min(
-				boardAreaWidth / runtime.level.cols,
-				boardAreaHeight / runtime.level.rows,
-			),
-		),
+		Math.floor(Math.min(availW / runtime.level.cols, availH / runtime.level.rows)),
 	);
 	const boardWidth = cellSize * runtime.level.cols;
 	const boardHeight = cellSize * runtime.level.rows;
-	const boardX = frameX + (frameWidth - boardWidth) / 2;
-	const boardY = frameY + (frameHeight - boardHeight) / 2;
+	const boardX = Math.floor((size.width - boardWidth) / 2);
+	const boardY = Math.floor((size.height - boardHeight) / 2);
+	const frameX = boardX - boardPad;
+	const frameY = boardY - boardPad;
+	const frameWidth = boardWidth + boardPad * 2;
+	const frameHeight = boardHeight + boardPad * 2;
+
 	return {
 		frameX,
 		frameY,
 		frameWidth,
 		frameHeight,
-		headerHeight,
+		headerHeight: 0,
 		boardX,
 		boardY,
 		boardWidth,
 		boardHeight,
 		cellSize,
-		boardRadius: Math.max(14, cellSize * 0.42),
+		boardRadius: clamp(Math.round(boardPad * 1.4), 12, 18),
 		pad,
 	};
-}
-
-function formatStatus(status: GameStatus) {
-	if (status === "won") return "Board cleared";
-	if (status === "lost") return "Mine hit";
-	if (status === "playing") return "Sweep in progress";
-	return "Ready to open";
 }
 
 function drawFlagIcon(
@@ -1516,30 +1324,19 @@ function drawMineIcon(
 function drawBoard(
 	surface: Surface,
 	runtime: RuntimeGame,
-	settings: SettingsSnapshot,
 	hoveredCell: number | null,
 	pulseTimeMs: number,
 ) {
-	const theme = resolveTheme(settings.themeKey, settings.hueShift, settings.glowBoost);
+	const theme = DEVBLOG_THEME;
 	const context = surface.context;
 	const size = { width: surface.width, height: surface.height };
 	const layout = resolveLayout(size, runtime);
 	const pulse = 0.5 + Math.sin(pulseTimeMs / 420) * 0.5;
+	const inset = Math.max(1, Math.min(2, layout.cellSize * 0.045));
 
 	context.clearRect(0, 0, surface.width, surface.height);
-
-	const background = context.createLinearGradient(0, 0, 0, surface.height);
-	background.addColorStop(0, theme.backgroundTop);
-	background.addColorStop(1, theme.backgroundBottom);
-	context.fillStyle = background;
+	context.fillStyle = theme.background;
 	context.fillRect(0, 0, surface.width, surface.height);
-
-	context.beginPath();
-	context.fillStyle = theme.accentGlow;
-	context.globalAlpha = 0.035;
-	context.arc(surface.width * 0.84, surface.height * 0.14, Math.max(surface.width, surface.height) * 0.2, 0, Math.PI * 2);
-	context.fill();
-	context.globalAlpha = 1;
 
 	fillRoundedRect(
 		context,
@@ -1547,7 +1344,7 @@ function drawBoard(
 		layout.frameY,
 		layout.frameWidth,
 		layout.frameHeight,
-		28,
+		layout.boardRadius,
 		theme.panel,
 	);
 	strokeRoundedRect(
@@ -1556,7 +1353,7 @@ function drawBoard(
 		layout.frameY,
 		layout.frameWidth,
 		layout.frameHeight,
-		28,
+		layout.boardRadius,
 		theme.panelEdge,
 		1.5,
 	);
@@ -1564,12 +1361,15 @@ function drawBoard(
 	for (let index = 0; index < runtime.cells.length; index += 1) {
 		const row = Math.floor(index / runtime.level.cols);
 		const col = index % runtime.level.cols;
-		const x = layout.boardX + col * layout.cellSize;
-		const y = layout.boardY + row * layout.cellSize;
-		const sizePx = layout.cellSize;
+		const x = layout.boardX + col * layout.cellSize + inset;
+		const y = layout.boardY + row * layout.cellSize + inset;
+		const sizePx = Math.max(4, layout.cellSize - inset * 2);
 		const cell = runtime.cells[index];
-		const radius = Math.max(4, sizePx * 0.18);
-		const isFocus = runtime.solverFocus === index && runtime.state !== "lost" && runtime.state !== "won";
+		const radius = Math.max(3, Math.min(8, sizePx * 0.16));
+		const isFocus =
+			runtime.solverFocus === index &&
+			runtime.state !== "lost" &&
+			runtime.state !== "won";
 		const isHover = hoveredCell === index;
 
 		if (cell.revealed) {
@@ -1578,28 +1378,28 @@ function drawBoard(
 		} else {
 			fillRoundedRect(context, x, y, sizePx, sizePx, radius, theme.hidden);
 			strokeRoundedRect(context, x, y, sizePx, sizePx, radius, theme.hiddenStroke, 1);
-			context.strokeStyle = "rgba(255,255,255,0.05)";
+			context.strokeStyle = "rgba(255,255,255,0.06)";
 			context.lineWidth = 1;
 			context.beginPath();
-			context.moveTo(x + sizePx * 0.2, y + sizePx * 0.18);
-			context.lineTo(x + sizePx * 0.8, y + sizePx * 0.18);
+			context.moveTo(x + sizePx * 0.22, y + 1.5);
+			context.lineTo(x + sizePx * 0.78, y + 1.5);
 			context.stroke();
 		}
 
 		if (!cell.revealed && (isHover || isFocus)) {
 			context.save();
-			context.globalAlpha = isFocus ? 0.08 + pulse * 0.08 : 0.05;
+			context.globalAlpha = isFocus ? 0.12 + pulse * 0.08 : 0.1;
 			fillRoundedRect(context, x, y, sizePx, sizePx, radius, theme.accentGlow);
 			context.restore();
 			strokeRoundedRect(
 				context,
-				x + 1,
-				y + 1,
-				sizePx - 2,
-				sizePx - 2,
+				x + 0.5,
+				y + 0.5,
+				sizePx - 1,
+				sizePx - 1,
 				radius,
 				isFocus ? theme.accent : theme.accentAlt,
-				isFocus ? 2 : 1.4,
+				isFocus ? 2 : 1.5,
 			);
 		}
 
@@ -1613,7 +1413,7 @@ function drawBoard(
 
 		if (showMine) {
 			if (runtime.explosion === index) {
-				fillRoundedRect(context, x, y, sizePx, sizePx, radius, "rgba(239,68,68,0.24)");
+				fillRoundedRect(context, x, y, sizePx, sizePx, radius, "rgba(244,63,94,0.24)");
 			}
 			drawMineIcon(context, x, y, sizePx, theme);
 			continue;
@@ -1621,10 +1421,10 @@ function drawBoard(
 
 		if (cell.revealed && cell.adjacent > 0) {
 			context.fillStyle = theme.numberColors[cell.adjacent] ?? theme.text;
-			context.font = `800 ${Math.max(12, sizePx * 0.58)}px ${FONT_STACK}`;
+			context.font = `700 ${Math.max(11, Math.round(sizePx * 0.56))}px ${FONT_STACK}`;
 			context.textAlign = "center";
 			context.textBaseline = "middle";
-			context.fillText(`${cell.adjacent}`, x + sizePx / 2, y + sizePx / 2 + 1);
+			context.fillText(`${cell.adjacent}`, x + sizePx / 2, y + sizePx / 2 + 0.5);
 			context.textAlign = "left";
 			context.textBaseline = "alphabetic";
 		}
@@ -1656,8 +1456,6 @@ function mountMinesweeper(
 
 		private cleanupInput: (() => void) | null = null;
 
-		private themeFingerprint = "";
-
 		private difficultyKey = bridge.settingsRef.current.difficulty;
 
 		constructor() {
@@ -1665,14 +1463,13 @@ function mountMinesweeper(
 		}
 
 		create() {
-			activeScene = this;
 			currentMetrics = measureHostMetrics(host);
 			this.surface = createSurface(
 				currentMetrics,
 				this,
 				`minesweeper-surface-${Math.random().toString(36).slice(2)}`,
 			);
-			this.cameras.main.setBackgroundColor("#04060c");
+			this.cameras.main.setBackgroundColor("#14171a");
 			this.input.mouse?.disableContextMenu();
 			this.cleanupInput = this.bindInput();
 			refreshSolverPreview(this.runtime);
@@ -1704,12 +1501,6 @@ function mountMinesweeper(
 			if (this.difficultyKey !== bridge.settingsRef.current.difficulty) {
 				this.difficultyKey = bridge.settingsRef.current.difficulty;
 				this.resetBoard();
-				needsRender = true;
-			}
-
-			const fingerprint = `${bridge.settingsRef.current.themeKey}:${bridge.settingsRef.current.hueShift.toFixed(3)}:${bridge.settingsRef.current.glowBoost.toFixed(3)}`;
-			if (fingerprint !== this.themeFingerprint) {
-				this.themeFingerprint = fingerprint;
 				needsRender = true;
 			}
 
@@ -1964,7 +1755,6 @@ function mountMinesweeper(
 			drawBoard(
 				this.surface,
 				this.runtime,
-				bridge.settingsRef.current,
 				this.hoveredCell,
 				this.pulseTimeMs,
 			);
@@ -1981,10 +1771,13 @@ function mountMinesweeper(
 	}
 
 	host.innerHTML = "";
+	const minesweeperScene = new MinesweeperScene();
+	activeScene = minesweeperScene;
+
 	game = new PhaserLib.Game({
 		type: PhaserLib.CANVAS,
 		parent: host,
-		backgroundColor: "#04060c",
+		backgroundColor: "#14171a",
 		width: currentMetrics.pixelWidth,
 		height: currentMetrics.pixelHeight,
 		banner: false,
@@ -1992,7 +1785,7 @@ function mountMinesweeper(
 		audio: { noAudio: true },
 		antialias: true,
 		pixelArt: false,
-		scene: [MinesweeperScene],
+		scene: minesweeperScene as PhaserScene,
 	});
 
 	resizeHandle = bindPhaserResize(host, game, PhaserLib, {
@@ -2021,15 +1814,13 @@ function defaultDifficultyForViewport(): DifficultyKey {
 
 export default function MineSweeper() {
 	const initialDifficulty = defaultDifficultyForViewport();
+	const stageRef = useRef<HTMLDivElement | null>(null);
 	const hostRef = useRef<HTMLDivElement | null>(null);
 	const controlsRef = useRef<SceneControls | null>(null);
 	const settingsRef = useRef<SettingsSnapshot>({
 		difficulty: initialDifficulty,
 		autoplay: false,
 		solverDelayMs: SPEED_OPTIONS[1].delayMs,
-		themeKey: "glacier",
-		hueShift: 0,
-		glowBoost: 0.12,
 		pointerMode: "reveal",
 	});
 	const [status, setStatus] = useState<LoadStatus>("loading");
@@ -2042,9 +1833,6 @@ export default function MineSweeper() {
 	const [difficulty, setDifficulty] = useState<DifficultyKey>(initialDifficulty);
 	const [autoplay, setAutoplay] = useState(false);
 	const [speedIndex, setSpeedIndex] = useState(1);
-	const [themeKey, setThemeKey] = useState<ThemeKey>("glacier");
-	const [hueShift, setHueShift] = useState(0);
-	const [glowBoost, setGlowBoost] = useState(0.12);
 	const [pointerMode, setPointerMode] = useState<PointerMode>("reveal");
 	const [mobileOptionsOpen, setMobileOptionsOpen] = useState(false);
 
@@ -2057,20 +1845,9 @@ export default function MineSweeper() {
 	}, [autoplay]);
 
 	useEffect(() => {
-		settingsRef.current.solverDelayMs = SPEED_OPTIONS[speedIndex]?.delayMs ?? SPEED_OPTIONS[0].delayMs;
+		settingsRef.current.solverDelayMs =
+			SPEED_OPTIONS[speedIndex]?.delayMs ?? SPEED_OPTIONS[1].delayMs;
 	}, [speedIndex]);
-
-	useEffect(() => {
-		settingsRef.current.themeKey = themeKey;
-	}, [themeKey]);
-
-	useEffect(() => {
-		settingsRef.current.hueShift = hueShift;
-	}, [hueShift]);
-
-	useEffect(() => {
-		settingsRef.current.glowBoost = glowBoost;
-	}, [glowBoost]);
 
 	useEffect(() => {
 		settingsRef.current.pointerMode = pointerMode;
@@ -2098,6 +1875,7 @@ export default function MineSweeper() {
 				});
 				setErrorMessage("");
 				setStatus("ready");
+				stageRef.current?.focus({ preventScroll: true });
 			} catch (error) {
 				console.error("Minesweeper failed to initialize", error);
 				if (!cancelled) {
@@ -2118,16 +1896,32 @@ export default function MineSweeper() {
 	useEffect(() => {
 		const onKeyDown = (event: KeyboardEvent) => {
 			const target = event.target;
-			if (
-				target instanceof HTMLElement &&
-				(target.isContentEditable || target.closest("input, textarea, select"))
-			) {
-				return;
+			if (target instanceof HTMLElement) {
+				if (
+					target.isContentEditable ||
+					target.closest("input, textarea, select")
+				) {
+					return;
+				}
+				if (
+					(event.code === "Space" || event.code === "Enter") &&
+					target.closest("button, a")
+				) {
+					return;
+				}
 			}
 
-			if (event.key.toLowerCase() === "p") {
+			if (event.repeat) return;
+			const key = event.key.toLowerCase();
+			if (key === "p") {
 				event.preventDefault();
 				controlsRef.current?.togglePause();
+			} else if (key === "r") {
+				event.preventDefault();
+				controlsRef.current?.reset();
+			} else if (key === "h") {
+				event.preventDefault();
+				controlsRef.current?.solverStep();
 			}
 		};
 
@@ -2135,465 +1929,400 @@ export default function MineSweeper() {
 		return () => window.removeEventListener("keydown", onKeyDown);
 	}, []);
 
-	const theme = resolveTheme(themeKey, hueShift, glowBoost);
-	const speed = SPEED_OPTIONS[speedIndex] ?? SPEED_OPTIONS[0];
-	const statusLabel = uiState.paused ? "Paused" : formatStatus(uiState.status);
+	const speed = SPEED_OPTIONS[speedIndex] ?? SPEED_OPTIONS[1];
+	const focusRing =
+		"focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a99bff]";
+	const btnSurfaceBase = `h-11 cursor-pointer items-center justify-center gap-1.5 rounded-[10px] border border-zinc-800 bg-darkBg/80 px-2.5 text-xs font-medium leading-none text-wheat transition-colors hover:border-zinc-600 hover:bg-greyBg @[880px]:h-9 @[880px]:px-3 ${focusRing}`;
+	const btnSurfaceActive = `h-11 cursor-pointer items-center justify-center gap-1.5 rounded-[10px] border border-purpleContrast/60 bg-purpleContrast/20 px-2.5 text-xs font-semibold leading-none text-wheat transition-colors hover:bg-purpleContrast/28 @[880px]:h-9 @[880px]:px-3 ${focusRing}`;
+	const btnBase = `inline-flex ${btnSurfaceBase}`;
+	const btnActive = `inline-flex ${btnSurfaceActive}`;
 
 	return (
-		<div
-			className="@container relative flex h-full min-h-0 w-full select-none flex-col overflow-hidden"
-			style={{
-				backgroundImage: `linear-gradient(180deg, ${theme.backgroundTop} 0%, ${theme.backgroundBottom} 100%)`,
-				color: theme.text,
-			}}
-		>
-			{/* Top stats + compact mobile controls */}
-			<div
-				className="shrink-0 border-b px-3 py-2 @[960px]:px-5 @[960px]:py-3.5"
-				style={{ borderColor: theme.panelEdge, backgroundColor: "rgba(10,12,18,0.28)" }}
-			>
-				<div className="flex flex-wrap items-center justify-between gap-2 @[960px]:gap-4">
-					<div className="hidden min-w-0 text-sm leading-6 @[960px]:block" style={{ color: theme.muted }}>
-						{statusLabel} • {uiState.solverLabel} • risk {uiState.solverRiskText}
+		<div className="@container relative flex h-full min-h-0 w-full select-none flex-col overflow-hidden bg-darkBg font-sans text-wheat">
+			{/* Top HUD */}
+			<div className="shrink-0 border-b border-zinc-800 bg-lessDarkBg/95 px-3 py-2 @[880px]:px-5 @[880px]:py-2.5">
+				<div className="flex flex-col gap-2 @[880px]:flex-row @[880px]:items-center @[880px]:justify-between @[880px]:gap-4">
+					{/* Left: Stats + Desktop Difficulty Switcher */}
+					<div className="flex items-center justify-between gap-3 @[880px]:justify-start @[880px]:gap-5">
+						<div className="flex flex-1 items-center justify-between gap-3 text-xs tabular-nums @[880px]:flex-none @[880px]:gap-4">
+							<span className="text-zinc-400">
+								Mines{" "}
+								<strong className="font-mono font-semibold text-wheat">
+									{uiState.minesLeft}
+								</strong>
+							</span>
+							<span className="text-zinc-400">
+								Time{" "}
+								<strong className="font-mono font-semibold text-wheat">
+									{uiState.elapsedSec}s
+								</strong>
+							</span>
+							<span className="text-zinc-400">
+								Clear{" "}
+								<strong className="font-mono font-semibold text-wheat">
+									{uiState.progress.toFixed(0)}%
+								</strong>
+							</span>
+						</div>
+
+						{/* Desktop segmented difficulty switcher */}
+						<div className="hidden overflow-hidden rounded-[10px] border border-zinc-800 bg-darkBg/80 @[880px]:inline-flex">
+							{DIFFICULTY_ORDER.map((key) => {
+								const active = difficulty === key;
+								return (
+									<button
+										key={key}
+										type="button"
+										aria-pressed={active}
+										onClick={(event) => {
+											event.currentTarget.blur();
+											setDifficulty(key);
+										}}
+										className={`inline-flex h-9 cursor-pointer items-center justify-center px-3 text-xs leading-none transition-colors ${focusRing} ${
+											active
+												? "bg-purpleContrast/25 font-semibold text-wheat"
+												: "font-medium text-zinc-400 hover:bg-greyBg hover:text-wheat"
+										}`}
+									>
+										{DIFFICULTIES[key].label}
+									</button>
+								);
+							})}
+						</div>
 					</div>
 
-					<div
-						className="flex flex-1 flex-wrap items-center justify-between gap-x-3 gap-y-1 font-mono text-[11px] uppercase tracking-[0.14em] @[960px]:flex-none @[960px]:gap-x-4 @[960px]:tracking-[0.18em]"
-						style={{ color: theme.muted }}
-					>
-						<span className="tabular-nums">
-							Mines <strong style={{ color: theme.text }}>{uiState.minesLeft}</strong>
-						</span>
-						<span className="tabular-nums">
-							Time <strong style={{ color: theme.text }}>{uiState.elapsedSec}s</strong>
-						</span>
-						<span className="hidden tabular-nums @[480px]:inline">
-							Pts <strong style={{ color: theme.text }}>{uiState.score}</strong>
-						</span>
-						<span className="tabular-nums">
-							Clear <strong style={{ color: theme.text }}>{uiState.progress.toFixed(0)}%</strong>
-						</span>
-					</div>
-				</div>
-
-				{/* Compact mobile action bar */}
-				<div className="mt-2 grid grid-cols-4 gap-1.5 @[960px]:hidden">
-					<button
-						type="button"
-						onClick={(event) => {
-							event.currentTarget.blur();
-							setPointerMode((value) => (value === "reveal" ? "flag" : "reveal"));
-						}}
-						className="inline-flex min-h-9 items-center justify-center rounded-full border px-2 py-1 text-[11px] font-semibold uppercase tracking-[0.1em] transition pointer-coarse:min-h-10"
-						style={{
-							borderColor: pointerMode === "flag" ? theme.flag : theme.accent,
-							backgroundColor:
+					{/* Mobile 4-button action bar */}
+					<div className="grid grid-cols-4 gap-1.5 @[880px]:hidden">
+						<button
+							type="button"
+							aria-pressed={pointerMode === "flag"}
+							onClick={(event) => {
+								event.currentTarget.blur();
+								setPointerMode((value) => (value === "reveal" ? "flag" : "reveal"));
+							}}
+							className={
 								pointerMode === "flag"
-									? "rgba(239,68,68,0.22)"
-									: "rgba(255,255,255,0.08)",
-							color: theme.text,
-						}}
-					>
-						{pointerMode === "flag" ? "🚩 Flag" : "Reveal"}
-					</button>
-					<button
-						type="button"
-						onClick={(event) => {
-							event.currentTarget.blur();
-							controlsRef.current?.reset();
-						}}
-						className="inline-flex min-h-9 items-center justify-center rounded-full px-2 py-1 text-[11px] font-semibold uppercase tracking-[0.1em] transition pointer-coarse:min-h-10"
-						style={{ backgroundColor: theme.text, color: theme.backgroundBottom }}
-					>
-						New
-					</button>
-					<button
-						type="button"
-						onClick={(event) => {
-							event.currentTarget.blur();
-							controlsRef.current?.togglePause();
-						}}
-						className="inline-flex min-h-9 items-center justify-center rounded-full border px-2 py-1 text-[11px] font-semibold uppercase tracking-[0.1em] transition pointer-coarse:min-h-10"
-						style={{
-							borderColor: theme.panelEdge,
-							backgroundColor: "rgba(8,10,16,0.24)",
-						}}
-					>
-						{uiState.paused ? "Resume" : "Pause"}
-					</button>
-					<button
-						type="button"
-						aria-expanded={mobileOptionsOpen}
-						onClick={(event) => {
-							event.currentTarget.blur();
-							setMobileOptionsOpen((open) => !open);
-						}}
-						className="inline-flex min-h-9 items-center justify-center rounded-full border px-2 py-1 text-[11px] font-semibold uppercase tracking-[0.1em] transition pointer-coarse:min-h-10"
-						style={{
-							borderColor: mobileOptionsOpen ? theme.accent : theme.panelEdge,
-							backgroundColor: mobileOptionsOpen
-								? "rgba(255,255,255,0.12)"
-								: "rgba(8,10,16,0.24)",
-						}}
-					>
-						{mobileOptionsOpen ? "Close" : "Options"}
-					</button>
+									? `inline-flex h-11 cursor-pointer items-center justify-center gap-1.5 rounded-[10px] border border-rose-500/60 bg-rose-500/20 px-2 text-xs font-semibold leading-none text-rose-100 transition-colors ${focusRing}`
+									: btnBase
+							}
+						>
+							{pointerMode === "flag" ? (
+								<FaFlag className="h-3 w-3 shrink-0 text-rose-300" aria-hidden="true" />
+							) : (
+								<FaHandPointer className="h-3 w-3 shrink-0 text-zinc-300" aria-hidden="true" />
+							)}
+							<span>{pointerMode === "flag" ? "Flag" : "Reveal"}</span>
+						</button>
+
+						<button
+							type="button"
+							aria-pressed={uiState.paused}
+							onClick={(event) => {
+								event.currentTarget.blur();
+								controlsRef.current?.togglePause();
+							}}
+							className={
+								uiState.paused
+									? `inline-flex h-11 cursor-pointer items-center justify-center gap-1.5 rounded-[10px] border border-purpleContrast bg-purpleContrast px-2 text-xs font-semibold leading-none text-white transition-colors ${focusRing}`
+									: btnBase
+							}
+						>
+							{uiState.paused ? (
+								<FaPlay className="h-3 w-3 shrink-0" aria-hidden="true" />
+							) : (
+								<FaPause className="h-3 w-3 shrink-0" aria-hidden="true" />
+							)}
+							<span>{uiState.paused ? "Resume" : "Pause"}</span>
+						</button>
+
+						<button
+							type="button"
+							onClick={(event) => {
+								event.currentTarget.blur();
+								controlsRef.current?.reset();
+							}}
+							className={btnBase}
+						>
+							<FaArrowRotateRight className="h-3 w-3 shrink-0" aria-hidden="true" />
+							<span>New</span>
+						</button>
+
+						<button
+							type="button"
+							aria-expanded={mobileOptionsOpen}
+							onClick={(event) => {
+								event.currentTarget.blur();
+								setMobileOptionsOpen((open) => !open);
+							}}
+							className={mobileOptionsOpen ? btnActive : btnBase}
+						>
+							<FaSliders className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+							<span>Options</span>
+						</button>
+					</div>
+
+					{/* Desktop action bar */}
+					<div className="hidden items-center gap-2 @[880px]:flex">
+						<button
+							type="button"
+							aria-pressed={autoplay}
+							onClick={(event) => {
+								event.currentTarget.blur();
+								setAutoplay((value) => !value);
+							}}
+							className={autoplay ? btnActive : btnBase}
+						>
+							<FaRobot className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+							<span>{autoplay ? "Auto On" : "Auto"}</span>
+						</button>
+
+						{autoplay ? (
+							<button
+								type="button"
+								onClick={(event) => {
+									event.currentTarget.blur();
+									setSpeedIndex((value) => (value + 1) % SPEED_OPTIONS.length);
+								}}
+								aria-label={`Solver speed: ${speed.label}`}
+								title="Cycle autoplay speed"
+								className={btnBase}
+							>
+								<FaGaugeHigh className="h-3.5 w-3.5 shrink-0 text-zinc-400" aria-hidden="true" />
+								<span>{speed.label}</span>
+							</button>
+						) : null}
+
+						<button
+							type="button"
+							onClick={(event) => {
+								event.currentTarget.blur();
+								controlsRef.current?.solverStep();
+							}}
+							title="Reveal one safe hint step (H)"
+							className={btnBase}
+						>
+							<FaLightbulb className="h-3.5 w-3.5 shrink-0 text-amber-300" aria-hidden="true" />
+							<span>Hint</span>
+						</button>
+
+						<button
+							type="button"
+							aria-pressed={uiState.paused}
+							onClick={(event) => {
+								event.currentTarget.blur();
+								controlsRef.current?.togglePause();
+							}}
+							className={
+								uiState.paused
+									? `inline-flex h-9 cursor-pointer items-center justify-center gap-1.5 rounded-[10px] border border-purpleContrast bg-purpleContrast px-3 text-xs font-semibold leading-none text-white transition-colors hover:bg-purpleContrast/90 ${focusRing}`
+									: btnBase
+							}
+						>
+							{uiState.paused ? (
+								<FaPlay className="h-3 w-3 shrink-0" aria-hidden="true" />
+							) : (
+								<FaPause className="h-3 w-3 shrink-0" aria-hidden="true" />
+							)}
+							<span>{uiState.paused ? "Resume" : "Pause"}</span>
+						</button>
+
+						<button
+							type="button"
+							onClick={(event) => {
+								event.currentTarget.blur();
+								controlsRef.current?.reset();
+							}}
+							className={btnBase}
+						>
+							<FaArrowRotateRight className="h-3 w-3 shrink-0" aria-hidden="true" />
+							<span>New</span>
+						</button>
+					</div>
 				</div>
 			</div>
 
-			<div className="relative flex min-h-0 flex-1 flex-col @[960px]:flex-row">
-				{/* Sidebar: always visible on desktop, collapsible overlay sheet on mobile */}
-				<div
-					className={`${
-						mobileOptionsOpen
-							? "absolute inset-x-0 top-0 z-20 max-h-full overflow-y-auto overscroll-contain border-b shadow-2xl backdrop-blur-md"
-							: "hidden"
-					} w-full px-4 py-4 @[960px]:static @[960px]:block @[960px]:w-[310px] @[960px]:shrink-0 @[960px]:overflow-y-auto @[960px]:border-b-0 @[960px]:border-r @[960px]:px-5 @[960px]:py-5 @[960px]:shadow-none`}
-					style={{
-						borderColor: theme.panelEdge,
-						backgroundColor: mobileOptionsOpen
-							? "rgba(8,12,20,0.94)"
-							: "rgba(10,12,18,0.2)",
-					}}
-				>
-					<div className="grid gap-4">
-						<div className="hidden @[960px]:block">
-							<div
-								className="text-xs font-semibold uppercase tracking-[0.24em]"
-								style={{ color: theme.muted }}
-							>
-								Run
-							</div>
-							<div className="mt-3 flex flex-wrap gap-2">
-								<button
-									type="button"
-									onClick={(event) => {
-										event.currentTarget.blur();
-										controlsRef.current?.reset();
-									}}
-									className="rounded-full px-4 py-2 text-xs font-semibold uppercase tracking-[0.18em] transition"
-									style={{ backgroundColor: theme.text, color: theme.backgroundBottom }}
-								>
-									New board
-								</button>
-								<button
-									type="button"
-									onClick={(event) => {
-										event.currentTarget.blur();
-										controlsRef.current?.togglePause();
-									}}
-									className="rounded-full border px-4 py-2 text-xs font-semibold uppercase tracking-[0.18em] transition"
-									style={{
-										borderColor: theme.panelEdge,
-										backgroundColor: "rgba(8,10,16,0.2)",
-									}}
-								>
-									{uiState.paused ? "Resume" : "Pause"}
-								</button>
-								<button
-									type="button"
-									onClick={(event) => {
-										event.currentTarget.blur();
-										setAutoplay((value) => !value);
-									}}
-									className="rounded-full border px-4 py-2 text-xs font-semibold uppercase tracking-[0.18em] transition"
-									style={{
-										borderColor: autoplay ? theme.accent : theme.panelEdge,
-										backgroundColor: autoplay
-											? "rgba(255,255,255,0.1)"
-											: "rgba(8,10,16,0.2)",
-									}}
-								>
-									Autoplay {autoplay ? "On" : "Off"}
-								</button>
-								<button
-									type="button"
-									onClick={(event) => {
-										event.currentTarget.blur();
-										controlsRef.current?.solverStep();
-									}}
-									className="rounded-full border px-4 py-2 text-xs font-semibold uppercase tracking-[0.18em] transition"
-									style={{
-										borderColor: theme.panelEdge,
-										backgroundColor: "rgba(8,10,16,0.2)",
-									}}
-								>
-									Solver step
-								</button>
-							</div>
-						</div>
+			{/* Board Stage */}
+			<div
+				ref={stageRef}
+				tabIndex={-1}
+				className="relative min-h-0 flex-1 overflow-hidden bg-darkBg pb-[env(safe-area-inset-bottom)] outline-none @[880px]:pb-0"
+			>
+				<div ref={hostRef} className="absolute inset-0" />
 
-						<div>
-							<div
-								className="text-xs font-semibold uppercase tracking-[0.24em]"
-								style={{ color: theme.muted }}
-							>
-								Difficulty
+				{/* Mobile Options popover (anchored cleanly inside stage) */}
+				{mobileOptionsOpen ? (
+					<div className="absolute inset-x-3 top-3 z-20 rounded-2xl border border-zinc-800 bg-lessDarkBg/96 p-4 shadow-2xl shadow-black/60 backdrop-blur-md @[880px]:hidden">
+						<div className="flex flex-col gap-3.5">
+							<div>
+								<div className="mb-2 text-xs font-medium text-zinc-400">
+									Difficulty
+								</div>
+								<div className="grid grid-cols-3 gap-1.5">
+									{DIFFICULTY_ORDER.map((key) => {
+										const active = difficulty === key;
+										return (
+											<button
+												key={key}
+												type="button"
+												aria-pressed={active}
+												onClick={() => {
+													setDifficulty(key);
+													setMobileOptionsOpen(false);
+												}}
+												className={active ? btnActive : btnBase}
+											>
+												{DIFFICULTIES[key].label}
+											</button>
+										);
+									})}
+								</div>
 							</div>
-							<div className="mt-2.5 flex flex-wrap gap-2">
-								{DIFFICULTY_ORDER.map((key) => {
-									const active = difficulty === key;
-									return (
-										<button
-											key={key}
-											type="button"
-											onClick={() => {
-												setDifficulty(key);
-												setMobileOptionsOpen(false);
-											}}
-											className="min-h-9 rounded-full border px-3.5 py-1.5 text-xs font-semibold uppercase tracking-[0.16em] transition pointer-coarse:min-h-10"
-											style={{
-												borderColor: active ? theme.accent : theme.panelEdge,
-												backgroundColor: active
-													? "rgba(255,255,255,0.1)"
-													: "rgba(8,10,16,0.16)",
-												color: active ? theme.text : theme.muted,
-											}}
-										>
-											{DIFFICULTIES[key].label}
-										</button>
-									);
-								})}
-							</div>
-						</div>
 
-						<div>
-							<div
-								className="text-xs font-semibold uppercase tracking-[0.24em]"
-								style={{ color: theme.muted }}
-							>
-								Solver & Autoplay
+							<div>
+								<div className="mb-2 text-xs font-medium text-zinc-400">
+									Solver & Assist
+								</div>
+								<div className="grid grid-cols-3 gap-1.5">
+									<button
+										type="button"
+										aria-pressed={autoplay}
+										onClick={() => setAutoplay((value) => !value)}
+										className={autoplay ? btnActive : btnBase}
+									>
+										<FaRobot className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+										<span>{autoplay ? "Auto On" : "Auto"}</span>
+									</button>
+									<button
+										type="button"
+										onClick={() => {
+											controlsRef.current?.solverStep();
+											setMobileOptionsOpen(false);
+										}}
+										className={btnBase}
+									>
+										<FaLightbulb className="h-3.5 w-3.5 shrink-0 text-amber-300" aria-hidden="true" />
+										<span>Hint</span>
+									</button>
+									<button
+										type="button"
+										onClick={() =>
+											setSpeedIndex((value) => (value + 1) % SPEED_OPTIONS.length)
+										}
+										className={btnBase}
+									>
+										<FaGaugeHigh className="h-3.5 w-3.5 shrink-0 text-zinc-400" aria-hidden="true" />
+										<span>{speed.label}</span>
+									</button>
+								</div>
 							</div>
-							<div className="mt-2.5 flex flex-wrap gap-2">
-								<button
-									type="button"
-									onClick={() => setAutoplay((value) => !value)}
-									className="min-h-9 rounded-full border px-3.5 py-1.5 text-xs font-semibold uppercase tracking-[0.16em] transition pointer-coarse:min-h-10 @[960px]:hidden"
-									style={{
-										borderColor: autoplay ? theme.accent : theme.panelEdge,
-										backgroundColor: autoplay
-											? "rgba(255,255,255,0.1)"
-											: "rgba(8,10,16,0.16)",
-									}}
-								>
-									Autoplay {autoplay ? "On" : "Off"}
-								</button>
-								<button
-									type="button"
-									onClick={() => {
-										controlsRef.current?.solverStep();
-										setMobileOptionsOpen(false);
-									}}
-									className="min-h-9 rounded-full border px-3.5 py-1.5 text-xs font-semibold uppercase tracking-[0.16em] transition pointer-coarse:min-h-10 @[960px]:hidden"
-									style={{
-										borderColor: theme.panelEdge,
-										backgroundColor: "rgba(8,10,16,0.16)",
-									}}
-								>
-									Hint step
-								</button>
-								<button
-									type="button"
-									onClick={() =>
-										setSpeedIndex((value) => (value + 1) % SPEED_OPTIONS.length)
-									}
-									className="min-h-9 rounded-full border px-3.5 py-1.5 text-xs font-semibold uppercase tracking-[0.16em] transition pointer-coarse:min-h-10"
-									style={{
-										borderColor: theme.panelEdge,
-										backgroundColor: "rgba(8,10,16,0.16)",
-									}}
-								>
-									Speed {speed.label}
-								</button>
-								<button
-									type="button"
-									onClick={() =>
-										setPointerMode((value) => (value === "reveal" ? "flag" : "reveal"))
-									}
-									className="hidden min-h-9 rounded-full border px-3.5 py-1.5 text-xs font-semibold uppercase tracking-[0.16em] transition @[960px]:inline-flex @[960px]:items-center"
-									style={{
-										borderColor: theme.panelEdge,
-										backgroundColor: "rgba(8,10,16,0.16)",
-									}}
-								>
-									Touch {pointerMode}
-								</button>
-							</div>
-							<p className="mt-2 text-[11px] @[960px]:hidden" style={{ color: theme.muted }}>
-								Tip: long-press any tile to flag without switching modes.
+
+							<p className="text-xs leading-relaxed text-zinc-400">
+								Tip: long-press any tile to place a flag without switching modes.
 							</p>
 						</div>
+					</div>
+				) : null}
 
+				{status === "loading" && (
+					<div className="absolute inset-0 grid place-items-center bg-darkBg/80 px-6 text-center text-sm text-zinc-400">
+						Loading Minesweeper...
+					</div>
+				)}
+
+				{status === "error" && (
+					<div className="absolute inset-0 grid place-items-center bg-darkBg/90 px-6 text-center text-sm text-rose-300">
 						<div>
-							<div
-								className="text-xs font-semibold uppercase tracking-[0.24em]"
-								style={{ color: theme.muted }}
-							>
-								Color system
-							</div>
-							<div className="mt-2.5 flex flex-wrap gap-2">
-								{THEME_ORDER.map((key) => {
-									const swatch = resolveTheme(key, 0, 0.2);
-									const active = themeKey === key;
-									return (
-										<button
-											key={key}
-											type="button"
-											onClick={() => setThemeKey(key)}
-											className="min-h-9 rounded-full border px-3 py-1.5 text-xs font-semibold uppercase tracking-[0.16em] transition pointer-coarse:min-h-10"
-											style={{
-												borderColor: active ? theme.accent : theme.panelEdge,
-												backgroundColor: active
-													? "rgba(255,255,255,0.1)"
-													: "rgba(8,10,16,0.16)",
-												color: active ? theme.text : swatch.muted,
-											}}
-										>
-											{swatch.name}
-										</button>
-									);
-								})}
-							</div>
-							<div className="mt-2.5 flex flex-wrap gap-2">
+							<div>Unable to load Minesweeper right now.</div>
+							{errorMessage ? (
+								<div className="mt-2 font-mono text-xs text-zinc-400">
+									{errorMessage}
+								</div>
+							) : null}
+						</div>
+					</div>
+				)}
+
+				{status === "ready" && uiState.paused && (
+					<div className="absolute inset-0 z-10 grid place-items-center bg-darkBg/70 p-4 backdrop-blur-[2px]">
+						<div className="w-full max-w-[272px] rounded-2xl border border-zinc-800 bg-lessDarkBg/96 p-5 text-center shadow-2xl shadow-black/60">
+							<h3 className="font-somerton text-2xl uppercase tracking-[0.06em] text-wheat">
+								Paused
+							</h3>
+							<p className="mt-1 font-mono text-xs tabular-nums text-zinc-400">
+								{uiState.minesLeft} mines · {uiState.elapsedSec}s ·{" "}
+								{uiState.progress.toFixed(0)}% clear
+							</p>
+							<div className="mt-4 flex flex-col gap-2">
 								<button
 									type="button"
-									onClick={() => setHueShift(Math.random())}
-									className="min-h-9 rounded-full border px-3.5 py-1.5 text-xs font-semibold uppercase tracking-[0.16em] transition pointer-coarse:min-h-10"
-									style={{
-										borderColor: theme.panelEdge,
-										backgroundColor: "rgba(8,10,16,0.16)",
-									}}
+									onClick={() => controlsRef.current?.togglePause()}
+									className={`inline-flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-[10px] bg-purpleContrast px-4 text-sm font-semibold text-white transition-colors hover:bg-purpleContrast/90 active:scale-[0.99] ${focusRing}`}
 								>
-									Remix tone
+									<FaPlay className="h-3.5 w-3.5" aria-hidden="true" />
+									<span>Resume</span>
 								</button>
 								<button
 									type="button"
-									onClick={() =>
-										setGlowBoost((value) =>
-											value > 0.28 ? 0.04 : Number((value + 0.06).toFixed(2)),
-										)
-									}
-									className="min-h-9 rounded-full border px-3.5 py-1.5 text-xs font-semibold uppercase tracking-[0.16em] transition pointer-coarse:min-h-10"
-									style={{
-										borderColor: theme.panelEdge,
-										backgroundColor: "rgba(8,10,16,0.16)",
-									}}
+									onClick={() => controlsRef.current?.reset()}
+									className={`inline-flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-[10px] border border-zinc-700 bg-darkBg/80 px-4 text-sm font-medium text-wheat transition-colors hover:border-zinc-500 hover:bg-greyBg ${focusRing}`}
 								>
-									Accent {glowBoost.toFixed(2)}
+									<FaArrowRotateRight className="h-3.5 w-3.5" aria-hidden="true" />
+									<span>New Board</span>
 								</button>
 							</div>
 						</div>
 					</div>
-				</div>
+				)}
 
-				<div className="relative min-h-0 flex-1 overflow-hidden pb-[env(safe-area-inset-bottom)]">
-					<div ref={hostRef} className="absolute inset-0" />
-
-					{status === "loading" && (
-						<div className="absolute inset-0 grid place-items-center bg-black/10 px-6 text-center font-mono text-sm" style={{ color: theme.text }}>
-							Booting Phaser scene...
-						</div>
-					)}
-
-					{status === "error" && (
-						<div className="absolute inset-0 grid place-items-center bg-black/20 px-6 text-center font-mono text-sm" style={{ color: theme.flag }}>
-							<div>
-								<div>Unable to load the Minesweeper scene.</div>
-								{errorMessage ? (
-									<div className="mt-2 text-xs uppercase tracking-[0.16em]">
-										{errorMessage}
+				{status === "ready" && (uiState.status === "won" || uiState.status === "lost") && (
+					<div className="absolute inset-0 z-10 grid place-items-center bg-darkBg/70 p-4 backdrop-blur-[2px]">
+						<div className="w-full max-w-[272px] rounded-2xl border border-zinc-800 bg-lessDarkBg/96 p-5 text-center shadow-2xl shadow-black/60">
+							<h3 className="font-somerton text-2xl uppercase tracking-[0.06em] text-wheat">
+								{uiState.status === "won" ? "Field Cleared" : "Mine Hit"}
+							</h3>
+							<div className="mt-3 grid grid-cols-2 gap-2 rounded-xl border border-zinc-800/80 bg-darkBg/70 p-3">
+								<div>
+									<div className="text-[11px] text-zinc-400">Time</div>
+									<div className="mt-0.5 font-mono text-lg font-semibold tabular-nums text-wheat">
+										{uiState.elapsedSec}s
 									</div>
-								) : null}
+								</div>
+								<div>
+									<div className="text-[11px] text-zinc-400">Cleared</div>
+									<div className="mt-0.5 font-mono text-lg font-semibold tabular-nums text-wheat">
+										{uiState.progress.toFixed(0)}%
+									</div>
+								</div>
 							</div>
-						</div>
-					)}
-
-					{status === "ready" && uiState.paused && (
-						<div className="absolute inset-0 grid place-items-center bg-black/26 px-6 text-center">
-							<div
-								className="rounded-[26px] border px-8 py-7 shadow-[0_16px_44px_rgba(0,0,0,0.22)]"
-								style={{ borderColor: theme.panelEdge, backgroundColor: "rgba(11,13,19,0.76)" }}
+							<button
+								type="button"
+								onClick={() => controlsRef.current?.reset()}
+								className={`mt-4 inline-flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-[10px] bg-purpleContrast px-4 text-sm font-semibold text-white transition-colors hover:bg-purpleContrast/90 active:scale-[0.99] ${focusRing}`}
 							>
-								<div className="font-mono text-3xl font-semibold uppercase tracking-[0.14em]">
-									Paused
-								</div>
-								<div className="mt-3 text-sm leading-6" style={{ color: theme.muted }}>
-									Press <span style={{ color: theme.text }}>P</span> or use resume to continue.
-								</div>
-								<div className="mt-5 flex justify-center gap-2">
-									<button
-										type="button"
-										onClick={() => controlsRef.current?.togglePause()}
-										className="rounded-full px-4 py-2 text-xs font-semibold uppercase tracking-[0.18em]"
-										style={{ backgroundColor: theme.text, color: theme.backgroundBottom }}
-									>
-										Resume
-									</button>
-									<button
-										type="button"
-										onClick={() => controlsRef.current?.reset()}
-										className="rounded-full border px-4 py-2 text-xs font-semibold uppercase tracking-[0.18em]"
-										style={{ borderColor: theme.panelEdge, backgroundColor: "rgba(255,255,255,0.05)" }}
-									>
-										New board
-									</button>
-								</div>
-							</div>
+								<FaArrowRotateRight className="h-3.5 w-3.5" aria-hidden="true" />
+								<span>{uiState.status === "won" ? "Play Again" : "Try Again"}</span>
+							</button>
 						</div>
-					)}
+					</div>
+				)}
+			</div>
 
-					{status === "ready" && uiState.status === "won" && (
-						<div className="absolute inset-0 grid place-items-center bg-black/24 px-6 text-center">
-							<div
-								className="rounded-[26px] border px-8 py-7 shadow-[0_16px_44px_rgba(0,0,0,0.22)]"
-								style={{ borderColor: theme.panelEdge, backgroundColor: "rgba(11,13,19,0.76)" }}
-							>
-								<div className="font-mono text-3xl font-semibold uppercase tracking-[0.14em]">
-									Field cleared
-								</div>
-								<div className="mt-3 text-sm leading-6" style={{ color: theme.muted }}>
-									{uiState.score} points in {uiState.elapsedSec}s.
-								</div>
-								<div className="mt-5 flex justify-center gap-2">
-									<button
-										type="button"
-										onClick={() => controlsRef.current?.reset()}
-										className="rounded-full px-4 py-2 text-xs font-semibold uppercase tracking-[0.18em]"
-										style={{ backgroundColor: theme.text, color: theme.backgroundBottom }}
-									>
-										Play again
-									</button>
-								</div>
-							</div>
-						</div>
-					)}
-
-					{status === "ready" && uiState.status === "lost" && (
-						<div className="absolute inset-0 grid place-items-center bg-black/24 px-6 text-center">
-							<div
-								className="rounded-[26px] border px-8 py-7 shadow-[0_16px_44px_rgba(0,0,0,0.22)]"
-								style={{ borderColor: theme.panelEdge, backgroundColor: "rgba(11,13,19,0.76)" }}
-							>
-								<div className="font-mono text-3xl font-semibold uppercase tracking-[0.14em]">
-									Mine hit
-								</div>
-								<div className="mt-3 text-sm leading-6" style={{ color: theme.muted }}>
-									{uiState.score} points before the explosion.
-								</div>
-								<div className="mt-5 flex justify-center gap-2">
-									<button
-										type="button"
-										onClick={() => controlsRef.current?.reset()}
-										className="rounded-full px-4 py-2 text-xs font-semibold uppercase tracking-[0.18em]"
-										style={{ backgroundColor: theme.text, color: theme.backgroundBottom }}
-									>
-										Try again
-									</button>
-								</div>
-							</div>
-						</div>
-					)}
-				</div>
+			{/* Quiet Desktop Shortcut Strip */}
+			<div className="hidden shrink-0 items-center justify-center gap-2 border-t border-zinc-800/80 bg-lessDarkBg/90 px-4 py-2 text-[11px] text-zinc-400 @[880px]:flex">
+				<span className="font-mono text-zinc-300">Click</span>
+				<span>reveal</span>
+				<span aria-hidden="true">·</span>
+				<span className="font-mono text-zinc-300">Right-click</span>
+				<span>flag</span>
+				<span aria-hidden="true">·</span>
+				<span className="font-mono text-zinc-300">H</span>
+				<span>hint</span>
+				<span aria-hidden="true">·</span>
+				<span className="font-mono text-zinc-300">P</span>
+				<span>pause</span>
+				<span aria-hidden="true">·</span>
+				<span className="font-mono text-zinc-300">R</span>
+				<span>new</span>
 			</div>
 		</div>
 	);
