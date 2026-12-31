@@ -45,6 +45,7 @@ import {
 	buildDraftChoices,
 	xpRequiredForLevel,
 } from "./skills";
+import { getSurvivalAtlas } from "./sprites";
 import {
 	BEST_SCORE_KEY,
 	type DraftChoice,
@@ -59,6 +60,7 @@ import {
 	type Particle,
 	type PlayerState,
 	type Projectile,
+	type ScorchMark,
 	type SkillId,
 	TAU,
 	type Vec2,
@@ -71,6 +73,7 @@ const MAX_DT = 0.05;
 const SPATIAL_CELL = 64;
 const MAX_ENEMIES = 115;
 const MAX_PARTICLES = 220;
+const MAX_SCORCHES = 48;
 const MAX_TEXTS = 60;
 const MAX_GEMS = 150;
 const BOSS_INTERVALS = [60, 135, 220, 300] as const;
@@ -93,6 +96,7 @@ type SimState = {
 	gems: XpGem[];
 	pickups: WorldPickup[];
 	particles: Particle[];
+	scorches: ScorchMark[];
 	texts: FloatingText[];
 	// Weapon timers
 	boltTimer: number;
@@ -190,6 +194,7 @@ function createInitialSim(bestScore: number, phase: GamePhase): SimState {
 		gems: [],
 		pickups: [],
 		particles: [],
+		scorches: [],
 		texts: [],
 		boltTimer: 0.25,
 		stormTimer: 0.8,
@@ -234,6 +239,41 @@ function snapshotHud(s: SimState): HudSnapshot {
 		banner: s.banner,
 		endless: s.endless,
 	};
+}
+
+function HeroEmblem() {
+	const ref = useRef<HTMLCanvasElement | null>(null);
+	useEffect(() => {
+		const c = ref.current;
+		if (!c) return;
+		const ctx = c.getContext("2d");
+		if (!ctx) return;
+		const atlas = getSurvivalAtlas();
+		const sprite = atlas.hero.frames[0];
+		ctx.clearRect(0, 0, c.width, c.height);
+		ctx.imageSmoothingEnabled = false;
+		const scale = 2;
+		const dw = sprite.width * scale;
+		const dh = sprite.height * scale;
+		ctx.drawImage(
+			sprite,
+			Math.round((c.width - dw) * 0.5),
+			Math.round((c.height - dh) * 0.5),
+			dw,
+			dh,
+		);
+	}, []);
+	return (
+		<div className="mx-auto mb-2 inline-flex h-12 w-12 items-center justify-center rounded-full border border-[#c8943a]/55 bg-[#1d1828] shadow-[0_0_24px_rgba(229,184,92,0.18)] [@media(max-height:460px)]:hidden">
+			<canvas
+				ref={ref}
+				width={44}
+				height={44}
+				className="h-11 w-11 [image-rendering:pixelated]"
+				aria-hidden="true"
+			/>
+		</div>
+	);
 }
 
 function SkillIcon({ id, className }: { id: SkillId; className?: string }) {
@@ -817,14 +857,16 @@ export default function SurvivalShooter({
 
 				const deathColor =
 					enemy.kind === "boss"
-						? "#fb7185"
+						? "#d9485b"
 						: enemy.kind === "spitter"
-							? "#4ade80"
+							? "#62c96b"
 							: enemy.kind === "charger"
-								? "#fb923c"
+								? "#d97a38"
 								: enemy.kind === "golem"
-									? "#fbbf24"
-									: "#f43f5e";
+									? "#e5b85c"
+									: enemy.kind === "ghoul"
+										? "#d8d1c2"
+										: "#b83649";
 				spawnParticles(
 					enemy.x,
 					enemy.y,
@@ -832,6 +874,17 @@ export default function SurvivalShooter({
 					enemy.kind === "boss" ? 32 : enemy.elite ? 14 : 7,
 					enemy.kind === "boss" ? 210 : 120,
 				);
+
+				// Subtle charred/crimson ground mark on the flagstones
+				if (s.scorches.length >= MAX_SCORCHES) s.scorches.shift();
+				s.scorches.push({
+					x: enemy.x,
+					y: enemy.y + enemy.radius * 0.55,
+					radius: enemy.kind === "boss" ? 24 : enemy.kind === "golem" ? 15 : 9,
+					color: enemy.kind === "spitter" ? "#1d3826" : "#24111a",
+					life: 9.5,
+					maxLife: 9.5,
+				});
 
 				dropXpGem(enemy.x, enemy.y, enemy.xpValue);
 
@@ -1066,7 +1119,7 @@ export default function SurvivalShooter({
 								damage: dmg,
 								pierce,
 								knockback: 95,
-								color: boltLv === 5 ? "#67e8f9" : "#38bdf8",
+								color: boltLv === 5 ? "#8cd9f0" : "#67c6e3",
 								life: 1.15,
 								maxLife: 1.15,
 								hitIds: new Set(),
@@ -1100,7 +1153,7 @@ export default function SurvivalShooter({
 								((e.x - p.x) / outDist) * bladeKb,
 								((e.y - p.y) / outDist) * bladeKb,
 							);
-							spawnParticles(b.x, b.y, "#fde047", 4, 80);
+							spawnParticles(b.x, b.y, "#e5b85c", 4, 80);
 						}
 					}
 				}
@@ -1135,7 +1188,7 @@ export default function SurvivalShooter({
 								const midY = (prevPt.y + cur.y) * 0.5 + (Math.random() - 0.5) * 26;
 								pts.push({ x: midX, y: midY }, { x: cur.x, y: cur.y });
 								damageEnemy(cur, dmg, 0, 0);
-								spawnParticles(cur.x, cur.y, "#c4b5fd", 5, 95);
+								spawnParticles(cur.x, cur.y, "#b794f6", 5, 95);
 
 								// Find nearest unhit neighbor
 								let nextTarget: EnemyState | null = null;
@@ -1173,7 +1226,7 @@ export default function SurvivalShooter({
 						y: p.y,
 						radius: 16,
 						maxRadius: radius,
-						color: "#67e8f9",
+						color: "#8cd9f0",
 						life: 0.34,
 						maxLife: 0.34,
 					});
@@ -1223,7 +1276,7 @@ export default function SurvivalShooter({
 								damage: 0,
 								pierce: 0,
 								knockback: 0,
-								color: "#4ade80",
+								color: "#62c96b",
 								life: flightTime,
 								maxLife: flightTime,
 								hitIds: new Set(),
@@ -1262,7 +1315,7 @@ export default function SurvivalShooter({
 							damage: dmg,
 							pierce,
 							knockback: 75,
-							color: "#fb7185",
+							color: "#e05263",
 							life: 0.72,
 							maxLife: 0.72,
 							hitIds: new Set(),
@@ -1308,7 +1361,7 @@ export default function SurvivalShooter({
 							life: proj.poolDuration ?? 3.5,
 							maxLife: proj.poolDuration ?? 3.5,
 						});
-						spawnParticles(proj.x, proj.y, "#4ade80", 10, 90);
+						spawnParticles(proj.x, proj.y, "#62c96b", 10, 90);
 						s.projectiles.splice(i, 1);
 					}
 					continue;
@@ -1448,7 +1501,7 @@ export default function SurvivalShooter({
 								damage: e.damage,
 								pierce: 1,
 								knockback: 0,
-								color: "#4ade80",
+								color: "#62c96b",
 								life: 2.6,
 								maxLife: 2.6,
 								hitIds: new Set(),
@@ -1633,6 +1686,10 @@ export default function SurvivalShooter({
 				pt.life -= dt;
 				if (pt.life <= 0) s.particles.splice(i, 1);
 			}
+			for (let i = s.scorches.length - 1; i >= 0; i -= 1) {
+				s.scorches[i].life -= dt;
+				if (s.scorches[i].life <= 0) s.scorches.splice(i, 1);
+			}
 			for (let i = s.texts.length - 1; i >= 0; i -= 1) {
 				const ft = s.texts[i];
 				ft.y += ft.vy * dt;
@@ -1693,6 +1750,7 @@ export default function SurvivalShooter({
 				gems: s.gems,
 				pickups: s.pickups,
 				particles: s.particles,
+				scorches: s.scorches,
 				texts: s.texts,
 				blades: computeBlades(s),
 				stick: stickRef.current,
@@ -1759,35 +1817,35 @@ export default function SurvivalShooter({
 
 	return (
 		<div
-			className={`@container relative flex h-full min-h-0 w-full select-none flex-col overflow-hidden bg-[#060b16] text-slate-100 ${className}`}
+			className={`@container relative flex h-full min-h-0 w-full select-none flex-col overflow-hidden bg-[#0e0c14] text-[#f1ece1] ${className}`}
 		>
 			{/* Razor-sharp full-width Vampire Survivors XP Progress Bar */}
-			<div className="relative h-2.5 w-full shrink-0 overflow-hidden bg-slate-900">
+			<div className="relative h-2.5 w-full shrink-0 overflow-hidden bg-[#171421]">
 				<div
-					className="h-full bg-gradient-to-r from-sky-400 via-cyan-300 to-violet-400 shadow-[0_0_10px_rgba(56,189,248,0.65)] transition-[width] duration-150"
+					className="h-full bg-gradient-to-r from-[#3a7cb8] via-[#67c6e3] to-[#e5b85c] transition-[width] duration-150"
 					style={{ width: `${xpPct}%` }}
 				/>
 			</div>
 
-			{/* Compact Top Arcade HUD */}
-			<div className="shrink-0 border-b border-slate-800/80 bg-[#081020]/95 px-2.5 py-1.5 backdrop-blur @[640px]:px-4 @[640px]:py-2">
+			{/* Compact Top Gothic HUD */}
+			<div className="shrink-0 border-b border-[#2e293d] bg-[#14111d]/95 px-2.5 py-1.5 backdrop-blur @[640px]:px-4 @[640px]:py-2">
 				<div className="flex items-center justify-between gap-2">
 					{/* Left stats: Level, Timer, Kills, Score */}
 					<div className="flex min-w-0 items-center gap-1.5 @[480px]:gap-2">
-						<span className="inline-flex h-7 shrink-0 items-center justify-center whitespace-nowrap rounded-md border border-sky-400/45 bg-sky-500/18 px-2 font-mono text-[11px] font-bold leading-none text-sky-200">
+						<span className="inline-flex h-7 shrink-0 items-center justify-center whitespace-nowrap rounded-md border border-[#e5b85c]/45 bg-[#e5b85c]/14 px-2 font-mono text-[11px] font-bold leading-none text-[#f7df99]">
 							LV {hud.level}
 						</span>
 
-						<span className="inline-flex h-7 shrink-0 items-center justify-center whitespace-nowrap rounded-md border border-slate-700/70 bg-slate-900/90 px-2 font-mono text-[11px] font-bold leading-none tabular-nums text-slate-100">
+						<span className="inline-flex h-7 shrink-0 items-center justify-center whitespace-nowrap rounded-md border border-[#352f45] bg-[#1c1828] px-2 font-mono text-[11px] font-bold leading-none tabular-nums text-[#f1ece1]">
 							{formatTimer(hud.elapsed)}
 						</span>
 
-						<span className="inline-flex h-7 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-rose-500/35 bg-rose-950/55 px-2 font-mono text-[11px] font-bold leading-none tabular-nums text-rose-200">
-							<FaSkull className="h-2.5 w-2.5 text-rose-400" aria-hidden="true" />
+						<span className="inline-flex h-7 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-[#d9485b]/40 bg-[#2b141c] px-2 font-mono text-[11px] font-bold leading-none tabular-nums text-[#f5bac2]">
+							<FaSkull className="h-2.5 w-2.5 text-[#e05263]" aria-hidden="true" />
 							<span>{hud.kills}</span>
 						</span>
 
-						<span className="hidden h-7 shrink-0 items-center justify-center whitespace-nowrap rounded-md border border-amber-400/35 bg-amber-950/50 px-2 font-mono text-[11px] font-bold leading-none tabular-nums text-amber-200 @[440px]:inline-flex">
+						<span className="hidden h-7 shrink-0 items-center justify-center whitespace-nowrap rounded-md border border-[#c8943a]/35 bg-[#241c14] px-2 font-mono text-[11px] font-bold leading-none tabular-nums text-[#f0d08a] @[440px]:inline-flex">
 							{hud.score}
 						</span>
 					</div>
@@ -1800,7 +1858,7 @@ export default function SurvivalShooter({
 								<span
 									key={id}
 									title={`${def.name} Lv ${lv}`}
-									className="inline-flex h-7 shrink-0 items-center justify-center gap-1 rounded-md border border-slate-700/80 bg-slate-900/90 px-1.5 font-mono text-[10px] font-bold leading-none text-slate-200"
+									className="inline-flex h-7 shrink-0 items-center justify-center gap-1 rounded-md border border-[#352f45] bg-[#1c1828] px-1.5 font-mono text-[10px] font-bold leading-none text-[#e4ddd0]"
 								>
 									<span style={{ color: def.color }}>
 										<SkillIcon id={id} className="h-3 w-3" />
@@ -1820,12 +1878,12 @@ export default function SurvivalShooter({
 								toggleSound();
 							}}
 							aria-label={soundOn ? "Mute sound" : "Enable sound"}
-							className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-700/70 bg-slate-900 text-slate-200 transition hover:bg-slate-800 pointer-coarse:h-9 pointer-coarse:w-9"
+							className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#352f45] bg-[#1c1828] text-[#e4ddd0] transition hover:border-[#e5b85c]/50 hover:bg-[#262135] pointer-coarse:h-9 pointer-coarse:w-9"
 						>
 							{soundOn ? (
 								<FaVolumeHigh className="h-3.5 w-3.5" />
 							) : (
-								<FaVolumeXmark className="h-3.5 w-3.5 text-slate-500" />
+								<FaVolumeXmark className="h-3.5 w-3.5 text-[#7a7387]" />
 							)}
 						</button>
 
@@ -1836,7 +1894,7 @@ export default function SurvivalShooter({
 								togglePause();
 							}}
 							aria-label={hud.phase === "paused" ? "Resume game" : "Pause game"}
-							className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-700/70 bg-slate-900 text-slate-200 transition hover:bg-slate-800 pointer-coarse:h-9 pointer-coarse:w-9"
+							className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#352f45] bg-[#1c1828] text-[#e4ddd0] transition hover:border-[#e5b85c]/50 hover:bg-[#262135] pointer-coarse:h-9 pointer-coarse:w-9"
 						>
 							{hud.phase === "paused" ? (
 								<FaPlay className="h-3 w-3" />
@@ -1852,7 +1910,7 @@ export default function SurvivalShooter({
 								startNewRun();
 							}}
 							aria-label="Restart run"
-							className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-700/70 bg-slate-900 text-slate-200 transition hover:bg-slate-800 pointer-coarse:h-9 pointer-coarse:w-9"
+							className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#352f45] bg-[#1c1828] text-[#e4ddd0] transition hover:border-[#e5b85c]/50 hover:bg-[#262135] pointer-coarse:h-9 pointer-coarse:w-9"
 						>
 							<FaRotateRight className="h-3.5 w-3.5" />
 						</button>
@@ -1874,19 +1932,19 @@ export default function SurvivalShooter({
 				{/* Dedicated Boss HP Bar */}
 				{hud.bossName && hud.bossMaxHp > 0 && hud.phase === "playing" ? (
 					<div className="pointer-events-none absolute inset-x-4 top-2.5 flex justify-center">
-						<div className="w-full max-w-sm rounded-xl border border-rose-500/50 bg-slate-950/88 px-3 py-1.5 shadow-xl backdrop-blur">
-							<div className="mb-1 flex items-center justify-between font-mono text-[10px] font-bold uppercase tracking-wider text-rose-200">
+						<div className="w-full max-w-sm rounded-xl border border-[#d9485b]/55 bg-[#14101c]/92 px-3 py-1.5 shadow-xl backdrop-blur">
+							<div className="mb-1 flex items-center justify-between font-mono text-[10px] font-bold uppercase tracking-wider text-[#f5bac2]">
 								<span className="inline-flex items-center gap-1.5">
-									<FaCrown className="h-3 w-3 text-amber-300" />
+									<FaCrown className="h-3 w-3 text-[#e5b85c]" />
 									<span>{hud.bossName}</span>
 								</span>
 								<span className="tabular-nums">
 									{hud.bossHp}/{hud.bossMaxHp}
 								</span>
 							</div>
-							<div className="h-2 w-full overflow-hidden rounded-full bg-rose-950">
+							<div className="h-2 w-full overflow-hidden rounded-full bg-[#2b141c]">
 								<div
-									className="h-full bg-gradient-to-r from-rose-500 to-amber-400 transition-[width] duration-100"
+									className="h-full bg-gradient-to-r from-[#b8283e] via-[#d9485b] to-[#e5b85c] transition-[width] duration-100"
 									style={{
 										width: `${clamp((hud.bossHp / hud.bossMaxHp) * 100, 0, 100)}%`,
 									}}
@@ -1903,7 +1961,7 @@ export default function SurvivalShooter({
 							hud.bossName ? "top-14" : "top-2.5"
 						}`}
 					>
-						<span className="inline-flex min-h-7 items-center justify-center rounded-full border border-sky-400/45 bg-slate-950/85 px-3.5 py-1 text-center font-mono text-[11px] font-semibold leading-none text-sky-100 shadow-lg backdrop-blur">
+						<span className="inline-flex min-h-7 items-center justify-center rounded-full border border-[#e5b85c]/45 bg-[#14111d]/90 px-3.5 py-1 text-center font-mono text-[11px] font-semibold leading-none text-[#f7df99] shadow-lg backdrop-blur">
 							{hud.banner}
 						</span>
 					</div>
@@ -1917,7 +1975,7 @@ export default function SurvivalShooter({
 							return (
 								<span
 									key={id}
-									className="inline-flex h-6 items-center justify-center gap-1 rounded-md border border-slate-700/75 bg-slate-950/78 px-1.5 font-mono text-[10px] font-bold leading-none text-slate-200 backdrop-blur"
+									className="inline-flex h-6 items-center justify-center gap-1 rounded-md border border-[#352f45] bg-[#14111d]/86 px-1.5 font-mono text-[10px] font-bold leading-none text-[#e4ddd0] backdrop-blur"
 								>
 									<span style={{ color: def.color }}>
 										<SkillIcon id={id} className="h-2.5 w-2.5" />
@@ -1929,16 +1987,19 @@ export default function SurvivalShooter({
 					</div>
 				) : null}
 
-				{/* Vampire Survivors 3-Card Level-Up Draft Modal */}
+				{/* Vampire Survivors 3-Card Gothic Level-Up Draft Modal */}
 				{hud.phase === "levelUp" && hud.draftChoices.length > 0 ? (
-					<div className="absolute inset-0 z-30 flex items-center justify-center bg-slate-950/80 p-2.5 backdrop-blur-xs">
-						<div className="flex max-h-full w-full max-w-2xl flex-col overflow-y-auto rounded-2xl border border-amber-400/45 bg-[#081022]/96 p-3.5 shadow-2xl @[560px]:p-5 [@media(max-height:460px)]:p-2.5">
+					<div className="absolute inset-0 z-30 flex items-center justify-center bg-[#09070f]/82 p-2.5 backdrop-blur-xs">
+						<div className="flex max-h-full w-full max-w-2xl flex-col overflow-y-auto rounded-2xl border border-[#c8943a]/55 bg-[#14111d]/97 p-3.5 shadow-[0_24px_60px_rgba(0,0,0,0.75)] @[560px]:p-5 [@media(max-height:460px)]:p-2.5">
 							<div className="text-center">
-								<div className="font-mono text-[10px] font-bold uppercase tracking-[0.26em] text-amber-300 [@media(max-height:460px)]:hidden">
+								<div className="font-mono text-[10px] font-bold uppercase tracking-[0.26em] text-[#e5b85c] [@media(max-height:460px)]:hidden">
 									Level {hud.level} Reached
 								</div>
-								<h3 className="mt-0.5 font-mono text-lg font-extrabold tracking-wide text-slate-50 @[560px]:text-xl [@media(max-height:460px)]:mt-0 [@media(max-height:460px)]:text-sm">
-									LEVEL {hud.level} · CHOOSE AN UPGRADE
+								<h3 className="mt-0.5 font-mono text-base font-extrabold tracking-wide text-[#f1ece1] @[420px]:text-lg @[560px]:text-xl [@media(max-height:460px)]:mt-0 [@media(max-height:460px)]:text-sm">
+									<span className="hidden [@media(max-height:460px)]:inline">
+										LV {hud.level} ·{" "}
+									</span>
+									CHOOSE AN UPGRADE
 								</h3>
 							</div>
 
@@ -1951,12 +2012,12 @@ export default function SurvivalShooter({
 											type="button"
 											data-draft-card="true"
 											onClick={() => selectDraftChoice(choice)}
-											className="group flex items-center gap-3 rounded-xl border border-slate-700/80 bg-slate-900/90 p-3 text-left transition hover:border-amber-300/80 hover:bg-slate-800/90 active:scale-[0.98] @[560px]:flex-col @[560px]:items-start @[560px]:justify-between @[560px]:p-3.5 [@media(max-height:460px)]:p-2.5"
+											className="group flex items-center gap-3 rounded-xl border border-[#383148] bg-[#1c1828]/95 p-3 text-left transition hover:border-[#e5b85c]/80 hover:bg-[#241f33] active:scale-[0.98] @[560px]:flex-col @[560px]:items-start @[560px]:justify-between @[560px]:p-3.5 [@media(max-height:460px)]:p-2.5"
 										>
 											<div className="flex w-full items-center gap-3 @[560px]:flex-col @[560px]:items-start [@media(max-height:460px)]:gap-1.5">
 												<div className="flex w-full items-center justify-between gap-2">
 													<span
-														className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/15 bg-slate-950/90 shadow-inner [@media(max-height:460px)]:h-8 [@media(max-height:460px)]:w-8"
+														className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#3e364f] bg-[#120f1a] shadow-inner [@media(max-height:460px)]:h-8 [@media(max-height:460px)]:w-8"
 														style={{ color: def.color }}
 													>
 														<SkillIcon
@@ -1967,20 +2028,20 @@ export default function SurvivalShooter({
 
 													<div className="flex min-w-0 flex-1 flex-col @[560px]:hidden">
 														<div className="flex items-center gap-1.5">
-															<span className="truncate font-mono text-xs font-bold text-slate-50">
+															<span className="truncate font-mono text-xs font-bold text-[#f1ece1]">
 																{def.name}
 															</span>
 															<span
 																className={`inline-flex h-5 shrink-0 items-center justify-center rounded-full px-1.5 font-mono text-[9px] font-bold leading-none uppercase ${
 																	choice.isNew
-																		? "bg-amber-400/20 text-amber-200"
-																		: "bg-sky-400/20 text-sky-200"
+																		? "bg-[#e5b85c]/20 text-[#f7df99]"
+																		: "bg-[#67c6e3]/20 text-[#b7e7f7]"
 																}`}
 															>
 																{choice.isNew ? "New" : `Lv ${choice.nextLevel}`}
 															</span>
 														</div>
-														<p className="mt-1 text-[11px] leading-snug text-slate-300">
+														<p className="mt-1 text-[11px] leading-snug text-[#c4bbb0]">
 															{choice.description}
 														</p>
 													</div>
@@ -1988,8 +2049,8 @@ export default function SurvivalShooter({
 													<span
 														className={`hidden h-5 shrink-0 items-center justify-center rounded-full px-2 font-mono text-[10px] font-bold leading-none uppercase @[560px]:inline-flex ${
 															choice.isNew
-																? "bg-amber-400/20 text-amber-200"
-																: "bg-sky-400/20 text-sky-200"
+																? "bg-[#e5b85c]/20 text-[#f7df99]"
+																: "bg-[#67c6e3]/20 text-[#b7e7f7]"
 														}`}
 													>
 														{choice.isNew ? "New" : `Lv ${choice.nextLevel}`}
@@ -1998,23 +2059,23 @@ export default function SurvivalShooter({
 
 												<div className="hidden @[560px]:block">
 													<div className="flex items-center gap-1.5">
-														<span className="font-mono text-sm font-bold text-slate-50 [@media(max-height:460px)]:text-xs">
+														<span className="font-mono text-sm font-bold text-[#f1ece1] [@media(max-height:460px)]:text-xs">
 															{def.name}
 														</span>
 													</div>
-													<div className="mt-0.5 font-mono text-[10px] uppercase tracking-wider text-slate-400 [@media(max-height:460px)]:hidden">
+													<div className="mt-0.5 font-mono text-[10px] uppercase tracking-wider text-[#958b9e] [@media(max-height:460px)]:hidden">
 														{def.category === "weapon" ? "Weapon" : "Relic"} ·{" "}
 														{def.shortTag}
 													</div>
-													<p className="mt-2 text-xs leading-relaxed text-slate-300 [@media(max-height:460px)]:mt-1 [@media(max-height:460px)]:text-[11px] [@media(max-height:460px)]:leading-snug">
+													<p className="mt-2 text-xs leading-relaxed text-[#c4bbb0] [@media(max-height:460px)]:mt-1 [@media(max-height:460px)]:text-[11px] [@media(max-height:460px)]:leading-snug">
 														{choice.description}
 													</p>
 												</div>
 											</div>
 
-											<div className="hidden w-full items-center justify-between border-t border-slate-800 pt-2 font-mono text-[10px] text-slate-400 @[560px]:mt-3 @[560px]:flex [@media(max-height:460px)]:mt-1.5 [@media(max-height:460px)]:pt-1.5">
+											<div className="hidden w-full items-center justify-between border-t border-[#2e293d] pt-2 font-mono text-[10px] text-[#958b9e] @[560px]:mt-3 @[560px]:flex [@media(max-height:460px)]:mt-1.5 [@media(max-height:460px)]:pt-1.5">
 												<span>Press {idx + 1}</span>
-												<span className="font-semibold text-amber-300 group-hover:text-amber-200">
+												<span className="font-semibold text-[#e5b85c] group-hover:text-[#f7df99]">
 													Select →
 												</span>
 											</div>
@@ -2028,16 +2089,17 @@ export default function SurvivalShooter({
 
 				{/* Start / Pause / Victory / Game Over Modal */}
 				{showModal ? (
-					<div className="absolute inset-0 z-30 flex items-center justify-center bg-slate-950/76 p-2.5 backdrop-blur-xs">
-						<div className="flex max-h-full w-full max-w-md flex-col overflow-y-auto rounded-2xl border border-slate-700/80 bg-[#081022]/96 p-4 text-center shadow-2xl @[520px]:p-5 [@media(max-height:460px)]:max-w-lg [@media(max-height:460px)]:p-3">
-							<div className="font-mono text-[10px] font-bold uppercase tracking-[0.24em] text-sky-300">
+					<div className="absolute inset-0 z-30 flex items-center justify-center bg-[#09070f]/52 p-2.5 backdrop-blur-[2px]">
+						<div className="flex max-h-full w-full max-w-md flex-col overflow-y-auto rounded-2xl border border-[#c8943a]/45 bg-[#14111d]/93 p-4 text-center shadow-[0_24px_60px_rgba(0,0,0,0.78)] @[520px]:p-5 [@media(max-height:460px)]:max-w-lg [@media(max-height:460px)]:p-3">
+							{hud.phase === "intro" ? <HeroEmblem /> : null}
+							<div className="font-mono text-[10px] font-bold uppercase tracking-[0.24em] text-[#e5b85c]">
 								{hud.phase === "victory"
 									? "Sanctuary Cleared!"
 									: hud.phase === "gameover"
 										? hud.waveLabel
-										: "Arena Roguelite"}
+										: "Gothic Arena Roguelite"}
 							</div>
-							<h3 className="mt-0.5 font-mono text-xl font-extrabold tracking-wide text-slate-50 [@media(max-height:460px)]:text-base">
+							<h3 className="mt-0.5 font-mono text-xl font-extrabold tracking-wide text-[#f1ece1] [@media(max-height:460px)]:text-base">
 								{hud.phase === "intro"
 									? "SURVIVAL SHOOTER"
 									: hud.phase === "paused"
@@ -2047,34 +2109,34 @@ export default function SurvivalShooter({
 											: "FALLEN IN BATTLE"}
 							</h3>
 
-							<p className="mt-1.5 text-xs leading-relaxed text-slate-300 [@media(max-height:460px)]:hidden">
+							<p className="mt-1.5 text-xs leading-relaxed text-[#c4bbb0] [@media(max-height:460px)]:hidden">
 								{hud.phase === "intro"
-									? "All weapons fire automatically. Dodge swarming hordes, collect XP gems to draft powerful weapon synergies, and defeat the Dread Warden."
+									? "All weapons fire automatically. Dodge swarming hordes, collect XP gems to draft weapon synergies, and defeat the Dread Warden."
 									: `Survived ${formatTimer(hud.elapsed)} · Level ${hud.level} · ${hud.kills} defeated · Score ${hud.score} (Best ${hud.bestScore}).`}
 							</p>
 
-							<div className="mt-3 grid grid-cols-3 gap-2 rounded-xl border border-slate-800 bg-slate-900/70 p-2 text-center font-mono [@media(max-height:460px)]:mt-2 [@media(max-height:460px)]:py-1.5">
+							<div className="mt-3 grid grid-cols-3 gap-2 rounded-xl border border-[#2e293d] bg-[#1c1828]/85 p-2 text-center font-mono [@media(max-height:460px)]:mt-2 [@media(max-height:460px)]:py-1.5">
 								<div>
-									<div className="text-[10px] uppercase text-slate-500">Best</div>
-									<div className="mt-0.5 text-sm font-bold tabular-nums text-amber-200">
+									<div className="text-[10px] uppercase text-[#8e8599]">Best</div>
+									<div className="mt-0.5 text-sm font-bold tabular-nums text-[#f0d08a]">
 										{hud.bestScore}
 									</div>
 								</div>
 								<div>
-									<div className="text-[10px] uppercase text-slate-500">Time</div>
-									<div className="mt-0.5 text-sm font-bold tabular-nums text-sky-200">
+									<div className="text-[10px] uppercase text-[#8e8599]">Time</div>
+									<div className="mt-0.5 text-sm font-bold tabular-nums text-[#9edcf0]">
 										{formatTimer(hud.elapsed)}
 									</div>
 								</div>
 								<div>
-									<div className="text-[10px] uppercase text-slate-500">Kills</div>
-									<div className="mt-0.5 text-sm font-bold tabular-nums text-rose-300">
+									<div className="text-[10px] uppercase text-[#8e8599]">Kills</div>
+									<div className="mt-0.5 text-sm font-bold tabular-nums text-[#e87988]">
 										{hud.kills}
 									</div>
 								</div>
 							</div>
 
-							<p className="mt-2.5 text-[11px] leading-snug text-slate-400 [@media(max-height:460px)]:hidden">
+							<p className="mt-2.5 text-[11px] leading-snug text-[#958b9e] [@media(max-height:460px)]:hidden">
 								<span className="hidden @[760px]:inline">
 									Move with WASD, Arrow Keys, or click-drag · Press 1–3 on Level Up
 								</span>
@@ -2087,7 +2149,7 @@ export default function SurvivalShooter({
 								<button
 									type="button"
 									onClick={resumeOrStart}
-									className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-sky-400 px-5 font-mono text-xs font-bold leading-none uppercase tracking-wider text-slate-950 shadow-lg shadow-sky-500/20 transition hover:bg-sky-300 active:scale-95 [@media(max-height:460px)]:h-9"
+									className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-[#e5b85c] px-5 font-mono text-xs font-bold leading-none uppercase tracking-wider text-[#141019] shadow-lg shadow-[#e5b85c]/20 transition hover:bg-[#f2ca74] active:scale-95 [@media(max-height:460px)]:h-9"
 								>
 									<FaPlay className="h-3 w-3" aria-hidden="true" />
 									<span>
@@ -2105,7 +2167,7 @@ export default function SurvivalShooter({
 									<button
 										type="button"
 										onClick={startNewRun}
-										className="inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-slate-700 bg-slate-900 px-4 font-mono text-xs font-semibold leading-none uppercase tracking-wider text-slate-200 hover:bg-slate-800 [@media(max-height:460px)]:h-9"
+										className="inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-[#383148] bg-[#1c1828] px-4 font-mono text-xs font-semibold leading-none uppercase tracking-wider text-[#e4ddd0] hover:border-[#e5b85c]/50 hover:bg-[#241f33] [@media(max-height:460px)]:h-9"
 									>
 										<FaRotateRight className="h-3 w-3" aria-hidden="true" />
 										<span>New Run</span>

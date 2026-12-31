@@ -172,6 +172,15 @@ export type Particle = {
 	maxLife: number;
 };
 
+export type ScorchMark = {
+	x: number;
+	y: number;
+	radius: number;
+	color: string;
+	life: number;
+	maxLife: number;
+};
+
 export type FloatingText = {
 	x: number;
 	y: number;
