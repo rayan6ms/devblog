@@ -1,4 +1,5 @@
 import { type MutableRefObject, useEffect, useRef, useState } from "react";
+import { FaArrowRotateRight, FaPause, FaPlay } from "react-icons/fa6";
 import {
 	bindPhaserResize,
 	getCanvasDpr,
@@ -10,6 +11,7 @@ type PhaserModule = typeof import("phaser");
 type PhaserGame = import("phaser").Game;
 type PhaserScene = import("phaser").Scene;
 type PhaserGraphics = import("phaser").GameObjects.Graphics;
+type PhaserImage = import("phaser").GameObjects.Image;
 type PhaserText = import("phaser").GameObjects.Text;
 
 type Phase = "ready" | "running" | "gameOver";
@@ -26,6 +28,7 @@ type RuntimeState = {
 	paused: boolean;
 	score: number;
 	best: number;
+	isNewBest: boolean;
 	viewportPaddingX: number;
 	birdY: number;
 	birdVelocity: number;
@@ -46,6 +49,7 @@ type UiState = {
 	paused: boolean;
 	score: number;
 	best: number;
+	isNewBest: boolean;
 };
 
 type FlappyBirdControls = {
@@ -71,7 +75,7 @@ type Layout = {
 };
 
 const FONT_STACK =
-	'"Azeret Mono", "JetBrains Mono", "SFMono-Regular", Consolas, monospace';
+	'"IBM Plex Sans Variable", "IBM Plex Sans", system-ui, sans-serif';
 const STORAGE_KEY = "flappy-bird-phaser-best";
 const WORLD_WIDTH = 420;
 const WORLD_HEIGHT = 720;
@@ -111,6 +115,7 @@ const EMPTY_UI_STATE: UiState = {
 	paused: false,
 	score: 0,
 	best: 0,
+	isNewBest: false,
 };
 
 function clamp(value: number, min: number, max: number): number {
@@ -126,14 +131,22 @@ function wrapOffset(value: number, span: number): number {
 	return result < 0 ? result + span : result;
 }
 
-function isEditableTarget(target: EventTarget | null): boolean {
+function shouldIgnoreKeyEvent(event: KeyboardEvent): boolean {
+	const target = event.target;
 	if (!(target instanceof HTMLElement)) return false;
-	return (
+	if (
 		target.isContentEditable ||
-		target.tagName === "INPUT" ||
-		target.tagName === "TEXTAREA" ||
-		target.tagName === "SELECT"
-	);
+		target.closest("input, textarea, select")
+	) {
+		return true;
+	}
+	if (
+		(event.code === "Space" || event.code === "Enter") &&
+		target.closest("button, a")
+	) {
+		return true;
+	}
+	return false;
 }
 
 const GAME_OVER_RETRY_COOLDOWN = 0.35;
@@ -185,6 +198,7 @@ function createRuntimeState(best: number): RuntimeState {
 		paused: false,
 		score: 0,
 		best,
+		isNewBest: false,
 		viewportPaddingX: 0,
 		birdY: READY_BIRD_Y,
 		birdVelocity: 0,
@@ -260,6 +274,7 @@ function syncUi(bridge: Bridge, state: RuntimeState): void {
 		paused: state.paused,
 		score: state.score,
 		best: state.best,
+		isNewBest: state.isNewBest,
 	});
 }
 
@@ -282,6 +297,7 @@ function flapBird(state: RuntimeState): void {
 function updateBestScore(state: RuntimeState): void {
 	if (state.score <= state.best) return;
 	state.best = state.score;
+	state.isNewBest = true;
 	saveBestScore(state.best);
 }
 
@@ -417,17 +433,61 @@ function stepGame(state: RuntimeState, dt: number): void {
 	stepGameOver(state, dt);
 }
 
+const SKY_TEXTURE_KEY = "flappy-twilight-sky";
+const SUN_TEXTURE_KEY = "flappy-dusk-sun";
+
+function ensureAtmosphereTextures(scene: PhaserScene): void {
+	if (!scene.textures.exists(SKY_TEXTURE_KEY)) {
+		const skyTex = scene.textures.createCanvas(SKY_TEXTURE_KEY, 2, 256);
+		if (skyTex) {
+			const ctx = skyTex.getContext();
+			const grad = ctx.createLinearGradient(0, 0, 0, 256);
+			grad.addColorStop(0, "#172338");
+			grad.addColorStop(0.32, "#243d61");
+			grad.addColorStop(0.62, "#3f6a91");
+			grad.addColorStop(0.84, "#7ea3b8");
+			grad.addColorStop(1, "#d8ac82");
+			ctx.fillStyle = grad;
+			ctx.fillRect(0, 0, 2, 256);
+			skyTex.refresh();
+		}
+	}
+
+	if (!scene.textures.exists(SUN_TEXTURE_KEY)) {
+		const sunTex = scene.textures.createCanvas(SUN_TEXTURE_KEY, 160, 160);
+		if (sunTex) {
+			const ctx = sunTex.getContext();
+			const glow = ctx.createRadialGradient(80, 80, 24, 80, 80, 76);
+			glow.addColorStop(0, "rgba(254, 240, 179, 0.42)");
+			glow.addColorStop(0.45, "rgba(253, 230, 138, 0.14)");
+			glow.addColorStop(1, "rgba(253, 230, 138, 0)");
+			ctx.fillStyle = glow;
+			ctx.fillRect(0, 0, 160, 160);
+
+			ctx.beginPath();
+			ctx.arc(80, 80, 30, 0, Math.PI * 2);
+			ctx.fillStyle = "#fef0b3";
+			ctx.fill();
+			sunTex.refresh();
+		}
+	}
+}
+
 function drawCloud(
 	graphics: PhaserGraphics,
 	x: number,
 	y: number,
 	scale: number,
-	alpha: number,
 ): void {
-	graphics.fillStyle(0xffffff, alpha);
-	graphics.fillEllipse(x, y, 74 * scale, 34 * scale);
-	graphics.fillEllipse(x - 26 * scale, y + 2 * scale, 42 * scale, 26 * scale);
-	graphics.fillEllipse(x + 24 * scale, y + 4 * scale, 48 * scale, 28 * scale);
+	graphics.fillStyle(0xdbe3ec, 1);
+	graphics.fillEllipse(x, y + 4 * scale, 72 * scale, 26 * scale);
+	graphics.fillEllipse(x - 24 * scale, y + 5 * scale, 40 * scale, 20 * scale);
+	graphics.fillEllipse(x + 22 * scale, y + 6 * scale, 44 * scale, 20 * scale);
+
+	graphics.fillStyle(0xf1ece3, 1);
+	graphics.fillEllipse(x, y, 70 * scale, 28 * scale);
+	graphics.fillEllipse(x - 24 * scale, y + 2 * scale, 38 * scale, 22 * scale);
+	graphics.fillEllipse(x + 22 * scale, y + 3 * scale, 42 * scale, 22 * scale);
 }
 
 function drawHillBand(
@@ -439,7 +499,6 @@ function drawHillBand(
 		speed: number;
 		offset: number;
 		color: number;
-		alpha: number;
 	},
 ): void {
 	const spacing = config.radius * 1.5;
@@ -447,7 +506,7 @@ function drawHillBand(
 	const travel = (config.offset * config.speed) % spacing;
 	const count = Math.ceil((config.width + spacing * 6) / spacing);
 
-	graphics.fillStyle(config.color, config.alpha);
+	graphics.fillStyle(config.color, 1);
 	for (let index = -3; index < count; index += 1) {
 		const x = ((index * spacing - travel) % loopWidth) - spacing;
 		graphics.fillCircle(x, config.baseline, config.radius);
@@ -464,6 +523,7 @@ function drawPipe(
 	graphics: PhaserGraphics,
 	pipe: PipeState,
 	offsetX: number,
+	extraTopHeight: number,
 ): void {
 	const capInset = 7;
 	const bodyInset = 8;
@@ -474,38 +534,39 @@ function drawPipe(
 	const capWidth = PIPE_WIDTH + capInset * 2;
 	const gapTop = pipe.gapY - pipe.gapSize / 2;
 	const gapBottom = pipe.gapY + pipe.gapSize / 2;
-	const topBodyHeight = Math.max(0, gapTop - PIPE_CAP_HEIGHT);
+	const topOriginY = -extraTopHeight;
+	const topBodyHeight = Math.max(0, gapTop - PIPE_CAP_HEIGHT - topOriginY);
 	const bottomBodyHeight = Math.max(0, PLAY_HEIGHT - gapBottom - PIPE_CAP_HEIGHT);
 
-	graphics.fillStyle(0x1f7a39, 1);
+	graphics.fillStyle(0x217a46, 1);
 	if (topBodyHeight > 0) {
-		graphics.fillRect(bodyLeft, 0, bodyWidth, topBodyHeight);
+		graphics.fillRect(bodyLeft, topOriginY, bodyWidth, topBodyHeight);
 	}
-	graphics.fillRoundedRect(capLeft, gapTop - PIPE_CAP_HEIGHT, capWidth, PIPE_CAP_HEIGHT, 14);
+	graphics.fillRoundedRect(capLeft, gapTop - PIPE_CAP_HEIGHT, capWidth, PIPE_CAP_HEIGHT, 10);
 	if (bottomBodyHeight > 0) {
 		graphics.fillRect(bodyLeft, gapBottom + PIPE_CAP_HEIGHT, bodyWidth, bottomBodyHeight);
 	}
-	graphics.fillRoundedRect(capLeft, gapBottom, capWidth, PIPE_CAP_HEIGHT, 14);
+	graphics.fillRoundedRect(capLeft, gapBottom, capWidth, PIPE_CAP_HEIGHT, 10);
 
-	graphics.fillStyle(0x31c45f, 0.88);
+	graphics.fillStyle(0x36b569, 1);
 	if (topBodyHeight > 0) {
-		graphics.fillRect(bodyLeft + 7, 0, 12, topBodyHeight);
+		graphics.fillRect(bodyLeft + 8, topOriginY, 11, topBodyHeight);
 	}
-	graphics.fillRoundedRect(capLeft + 10, gapTop - PIPE_CAP_HEIGHT + 4, 12, PIPE_CAP_HEIGHT - 8, 6);
+	graphics.fillRoundedRect(capLeft + 10, gapTop - PIPE_CAP_HEIGHT + 4, 11, PIPE_CAP_HEIGHT - 8, 5);
 	if (bottomBodyHeight > 0) {
-		graphics.fillRect(bodyLeft + 7, gapBottom + PIPE_CAP_HEIGHT, 12, bottomBodyHeight);
+		graphics.fillRect(bodyLeft + 8, gapBottom + PIPE_CAP_HEIGHT, 11, bottomBodyHeight);
 	}
-	graphics.fillRoundedRect(capLeft + 10, gapBottom + 4, 12, PIPE_CAP_HEIGHT - 8, 6);
+	graphics.fillRoundedRect(capLeft + 10, gapBottom + 4, 11, PIPE_CAP_HEIGHT - 8, 5);
 
-	graphics.lineStyle(4, 0x0d3d1f, 0.9);
+	graphics.lineStyle(3.5, 0x103b22, 1);
 	if (topBodyHeight > 0) {
-		graphics.strokeRect(bodyLeft, 0, bodyWidth, topBodyHeight);
+		graphics.strokeRect(bodyLeft, topOriginY, bodyWidth, topBodyHeight);
 	}
-	graphics.strokeRoundedRect(capLeft, gapTop - PIPE_CAP_HEIGHT, capWidth, PIPE_CAP_HEIGHT, 14);
+	graphics.strokeRoundedRect(capLeft, gapTop - PIPE_CAP_HEIGHT, capWidth, PIPE_CAP_HEIGHT, 10);
 	if (bottomBodyHeight > 0) {
 		graphics.strokeRect(bodyLeft, gapBottom + PIPE_CAP_HEIGHT, bodyWidth, bottomBodyHeight);
 	}
-	graphics.strokeRoundedRect(capLeft, gapBottom, capWidth, PIPE_CAP_HEIGHT, 14);
+	graphics.strokeRoundedRect(capLeft, gapBottom, capWidth, PIPE_CAP_HEIGHT, 10);
 }
 
 function drawGround(
@@ -514,22 +575,22 @@ function drawGround(
 	viewWidth: number,
 	extraBottomHeight = 0,
 ): void {
-	graphics.fillStyle(0x84cc16, 1);
+	graphics.fillStyle(0x528f44, 1);
 	graphics.fillRect(0, PLAY_HEIGHT - 8, viewWidth, 12);
-	graphics.fillStyle(0xd4a94a, 1);
+	graphics.fillStyle(0xb9914c, 1);
 	graphics.fillRect(0, PLAY_HEIGHT, viewWidth, GROUND_HEIGHT + extraBottomHeight);
-	graphics.fillStyle(0xbd8b2d, 0.85);
+	graphics.fillStyle(0x9e7738, 1);
 
 	for (
 		let x = -GROUND_PATTERN - groundOffset;
 		x < viewWidth + GROUND_PATTERN;
 		x += GROUND_PATTERN
 	) {
-		graphics.fillRoundedRect(x, PLAY_HEIGHT + 18, GROUND_PATTERN - 8, 22, 8);
-		graphics.fillRoundedRect(x + 8, PLAY_HEIGHT + 54, GROUND_PATTERN - 10, 18, 8);
+		graphics.fillRoundedRect(x, PLAY_HEIGHT + 18, GROUND_PATTERN - 8, 20, 6);
+		graphics.fillRoundedRect(x + 12, PLAY_HEIGHT + 52, GROUND_PATTERN - 10, 16, 6);
 	}
 
-	graphics.lineStyle(4, 0x6b4b10, 0.6);
+	graphics.lineStyle(3.5, 0x3b2c12, 0.85);
 	graphics.beginPath();
 	graphics.moveTo(0, PLAY_HEIGHT);
 	graphics.lineTo(viewWidth, PLAY_HEIGHT);
@@ -537,92 +598,103 @@ function drawGround(
 }
 
 function drawBird(graphics: PhaserGraphics, phase: Phase, wingTime: number): void {
-	const flap = phase === "gameOver" ? 0.08 : 0.5 + Math.sin(wingTime * 10.5) * 0.5;
-	const wingLift = lerp(-2, 12, flap);
+	const flap = phase === "gameOver" ? 0.1 : 0.5 + Math.sin(wingTime * 10.5) * 0.5;
+	const wingLift = lerp(-3, 9, flap);
 
 	graphics.clear();
-	graphics.fillStyle(0x000000, 0.18);
-	graphics.fillEllipse(-4, 12, 42, 20);
+
+	// Outer body + subtle outline
+	graphics.fillStyle(0x1f1912, 1);
+	graphics.fillEllipse(0, 0, 41, 31);
 
 	graphics.fillStyle(0xf59e0b, 1);
-	graphics.fillEllipse(0, 0, 38, 28);
+	graphics.fillEllipse(0, 0, 36, 26);
 
-	graphics.fillStyle(0xfcd34d, 1);
-	graphics.fillEllipse(-6, -3, 26, 20);
+	// Warm belly / upper highlight
+	graphics.fillStyle(0xfde047, 1);
+	graphics.fillEllipse(-4, -3, 24, 17);
 
-	graphics.fillStyle(0xb45309, 1);
-	graphics.fillEllipse(-8, wingLift, 22, 14);
-
+	// Beak pointing forward (+x)
 	graphics.fillStyle(0xf97316, 1);
-	graphics.fillTriangle(11, 1, 27, -4, 27, 6);
+	graphics.fillTriangle(12, -4, 12, 5, 27, 0);
+	graphics.lineStyle(2, 0x7c2d12, 0.9);
+	graphics.strokeTriangle(12, -4, 12, 5, 27, 0);
 
+	// Wing
+	graphics.fillStyle(0xb45309, 1);
+	graphics.fillEllipse(-7, wingLift, 20, 12);
+
+	// Eye
 	graphics.fillStyle(0xffffff, 1);
-	graphics.fillCircle(5, -6, 6);
-	graphics.fillStyle(0x111827, 1);
-	graphics.fillCircle(7, -6, 2.8);
+	graphics.fillCircle(6, -5, 5.8);
+	graphics.fillStyle(0x14171a, 1);
+	graphics.fillCircle(8, -5, 2.6);
 }
 
 function drawWorld(
-	backdropGraphics: PhaserGraphics,
+	skyImage: PhaserImage,
+	sunImage: PhaserImage,
 	worldGraphics: PhaserGraphics,
 	birdGraphics: PhaserGraphics,
 	scene: PhaserScene,
 	layout: Layout,
 	state: RuntimeState,
 ): void {
-	backdropGraphics.clear();
-	backdropGraphics.fillGradientStyle(0x071221, 0x071221, 0x102c4a, 0x102c4a, 1);
-	backdropGraphics.fillRect(0, 0, scene.scale.width, scene.scale.height);
-	backdropGraphics.fillStyle(0x03101a, 0.14);
-	backdropGraphics.fillRect(0, 0, scene.scale.width, scene.scale.height);
+	const extraTopHeight = Math.max(0, layout.y / layout.scale + 2);
+	const extraBottomHeight = Math.max(
+		0,
+		(scene.scale.height - (layout.y + layout.height)) / layout.scale + 2,
+	);
+	const skyBottomPx = layout.y + PLAY_HEIGHT * layout.scale;
+
+	skyImage
+		.setPosition(0, 0)
+		.setDisplaySize(scene.scale.width, Math.max(1, skyBottomPx + 2));
+
+	sunImage
+		.setPosition(
+			layout.x + (layout.viewWidth - 76) * layout.scale,
+			layout.y + 86 * layout.scale,
+		)
+		.setScale(layout.scale);
 
 	worldGraphics.clear();
 	worldGraphics.setPosition(layout.x, layout.y);
 	worldGraphics.setScale(layout.scale);
-	worldGraphics.fillGradientStyle(0x7dd3fc, 0x7dd3fc, 0xbfe8ff, 0xfef3c7, 1);
-	worldGraphics.fillRect(0, 0, layout.viewWidth, PLAY_HEIGHT);
-	worldGraphics.fillStyle(0xfde68a, 0.95);
-	worldGraphics.fillCircle(layout.viewWidth - 72, 86, 34);
 
 	for (const cloud of CLOUDS) {
 		const span = layout.viewWidth + 170;
 		const x =
 			((cloud.x - state.scrollDistance * cloud.speed) % span + span) % span - 70;
-		drawCloud(worldGraphics, x, cloud.y, cloud.scale, 0.75);
+		drawCloud(worldGraphics, x, cloud.y, cloud.scale);
 	}
 
 	drawHillBand(worldGraphics, {
 		width: layout.viewWidth,
-		baseline: PLAY_HEIGHT - 148,
-		radius: 70,
+		baseline: PLAY_HEIGHT - 138,
+		radius: 72,
 		speed: 0.18,
 		offset: state.scrollDistance,
-		color: 0x91c788,
-		alpha: 0.9,
+		color: 0x3b6357,
 	});
 	drawHillBand(worldGraphics, {
 		width: layout.viewWidth,
-		baseline: PLAY_HEIGHT - 106,
-		radius: 84,
+		baseline: PLAY_HEIGHT - 96,
+		radius: 86,
 		speed: 0.32,
 		offset: state.scrollDistance,
-		color: 0x5a9b55,
-		alpha: 0.95,
+		color: 0x2a4e42,
 	});
 
 	for (const pipe of state.pipes) {
-		drawPipe(worldGraphics, pipe, layout.gameplayOffsetX);
+		drawPipe(worldGraphics, pipe, layout.gameplayOffsetX, extraTopHeight);
 	}
 
-	const extraBottomHeight = Math.max(
-		0,
-		(scene.scale.height - (layout.y + layout.height)) / layout.scale + 2,
-	);
 	drawGround(worldGraphics, state.groundOffset, layout.viewWidth, extraBottomHeight);
 
 	if (state.flashAlpha > 0) {
 		worldGraphics.fillStyle(0xffffff, state.flashAlpha * 0.26);
-		worldGraphics.fillRect(0, 0, layout.viewWidth, WORLD_HEIGHT);
+		worldGraphics.fillRect(0, -extraTopHeight, layout.viewWidth, WORLD_HEIGHT + extraTopHeight + extraBottomHeight);
 	}
 
 	birdGraphics.setPosition(
@@ -642,12 +714,11 @@ function mountFlappyBird(
 	let game: PhaserGame | null = null;
 	let resizeHandle: PhaserResizeHandle | null = null;
 	let activeScene: PhaserScene | null = null;
-	let backdropGraphics: PhaserGraphics | null = null;
+	let skyImage: PhaserImage | null = null;
+	let sunImage: PhaserImage | null = null;
 	let worldGraphics: PhaserGraphics | null = null;
 	let birdGraphics: PhaserGraphics | null = null;
 	let scoreText: PhaserText | null = null;
-	let promptText: PhaserText | null = null;
-	let detailText: PhaserText | null = null;
 	let state = createRuntimeState(loadBestScore());
 	let accumulator = 0;
 
@@ -688,74 +759,24 @@ function mountFlappyBird(
 	};
 
 	const renderScene = (scene: PhaserScene) => {
-		if (!backdropGraphics || !worldGraphics || !birdGraphics || !scoreText || !promptText || !detailText) {
+		if (!skyImage || !sunImage || !worldGraphics || !birdGraphics || !scoreText) {
 			return;
 		}
 
 		const dpr = getCanvasDpr();
 		const layout = resolveLayout(scene);
 		syncViewportPadding(state, layout);
-		drawWorld(backdropGraphics, worldGraphics, birdGraphics, scene, layout, state);
+		drawWorld(skyImage, sunImage, worldGraphics, birdGraphics, scene, layout, state);
 
-		const wrapWidth = Math.max(160 * dpr, scene.scale.width - 32 * dpr);
-		detailText.setWordWrapWidth(wrapWidth, true);
-
-		scoreText
-			.setText(String(state.score))
-			.setPosition(scene.scale.width / 2, layout.y + 18 * layout.scale)
-			.setFontSize(Math.max(28 * dpr, Math.floor(layout.scale * 38)))
-			.setStroke("#172033", Math.max(4, Math.round(6 * dpr)));
-
-		if (state.paused) {
-			promptText
-				.setText("PAUSED")
-				.setPosition(scene.scale.width / 2, layout.y + layout.height * 0.34)
-				.setFontSize(Math.max(18 * dpr, Math.floor(layout.scale * 28)))
-				.setStroke("#172033", Math.max(5, Math.round(8 * dpr)))
-				.setVisible(true);
-			detailText
-				.setText("Tap Resume or press P to continue")
-				.setPosition(scene.scale.width / 2, layout.y + layout.height * 0.42)
-				.setFontSize(Math.max(11 * dpr, Math.floor(layout.scale * 13)))
-				.setStroke("#172033", Math.max(3, Math.round(5 * dpr)))
-				.setVisible(true);
-			return;
+		const showLiveScore = state.phase === "running" && !state.paused;
+		scoreText.setVisible(showLiveScore);
+		if (showLiveScore) {
+			scoreText
+				.setText(String(state.score))
+				.setPosition(scene.scale.width / 2, Math.max(18 * dpr, layout.y + 18 * layout.scale))
+				.setFontSize(Math.max(30 * dpr, Math.floor(layout.scale * 42)))
+				.setStroke("#14171a", Math.max(4, Math.round(6 * dpr)));
 		}
-
-		if (state.phase === "ready") {
-			promptText
-				.setText("FLAPPY BIRD")
-				.setPosition(scene.scale.width / 2, layout.y + layout.height * 0.24)
-				.setFontSize(Math.max(20 * dpr, Math.floor(layout.scale * 34)))
-				.setStroke("#172033", Math.max(5, Math.round(8 * dpr)))
-				.setVisible(true);
-			detailText
-				.setText("Tap, click, or press Space to flap")
-				.setPosition(scene.scale.width / 2, layout.y + layout.height * 0.32)
-				.setFontSize(Math.max(11 * dpr, Math.floor(layout.scale * 13)))
-				.setStroke("#172033", Math.max(3, Math.round(5 * dpr)))
-				.setVisible(true);
-			return;
-		}
-
-		if (state.phase === "gameOver") {
-			promptText
-				.setText("CRASH")
-				.setPosition(scene.scale.width / 2, layout.y + layout.height * 0.26)
-				.setFontSize(Math.max(20 * dpr, Math.floor(layout.scale * 34)))
-				.setStroke("#172033", Math.max(5, Math.round(8 * dpr)))
-				.setVisible(true);
-			detailText
-				.setText("Tap to retry or press R to reset")
-				.setPosition(scene.scale.width / 2, layout.y + layout.height * 0.34)
-				.setFontSize(Math.max(11 * dpr, Math.floor(layout.scale * 13)))
-				.setStroke("#172033", Math.max(3, Math.round(5 * dpr)))
-				.setVisible(true);
-			return;
-		}
-
-		promptText.setVisible(false);
-		detailText.setVisible(false);
 	};
 
 	class FlappyBirdScene extends PhaserLib.Scene {
@@ -764,7 +785,6 @@ function mountFlappyBird(
 		}
 
 		create() {
-			activeScene = this;
 			const canvas = this.game.canvas;
 			canvas.style.display = "block";
 			canvas.style.width = "100%";
@@ -772,32 +792,19 @@ function mountFlappyBird(
 			canvas.style.touchAction = "none";
 			canvas.style.userSelect = "none";
 
-			backdropGraphics = this.add.graphics().setDepth(0);
-			worldGraphics = this.add.graphics().setDepth(1);
-			birdGraphics = this.add.graphics().setDepth(2);
+			ensureAtmosphereTextures(this);
+			skyImage = this.add.image(0, 0, SKY_TEXTURE_KEY).setOrigin(0, 0).setDepth(0);
+			sunImage = this.add.image(0, 0, SUN_TEXTURE_KEY).setOrigin(0.5, 0.5).setDepth(1);
+			worldGraphics = this.add.graphics().setDepth(2);
+			birdGraphics = this.add.graphics().setDepth(3);
 
 			scoreText = this.add.text(0, 0, "0", {
 				fontFamily: FONT_STACK,
 				fontStyle: "700",
-				color: "#fff8dc",
+				color: "#ede7da",
 				align: "center",
 			});
-			scoreText.setOrigin(0.5, 0).setDepth(5).setStroke("#172033", 8);
-
-			promptText = this.add.text(0, 0, "", {
-				fontFamily: FONT_STACK,
-				fontStyle: "700",
-				color: "#fff8dc",
-				align: "center",
-			});
-			promptText.setOrigin(0.5, 0.5).setDepth(5).setStroke("#172033", 10);
-
-			detailText = this.add.text(0, 0, "", {
-				fontFamily: FONT_STACK,
-				color: "#e2e8f0",
-				align: "center",
-			});
-			detailText.setOrigin(0.5, 0.5).setDepth(5).setStroke("#172033", 6);
+			scoreText.setOrigin(0.5, 0).setDepth(5).setStroke("#14171a", 6).setVisible(false);
 
 			this.input.on("pointerdown", () => {
 				handlePrimaryAction();
@@ -840,7 +847,7 @@ function mountFlappyBird(
 	}
 
 	const handleKeyDown = (event: KeyboardEvent) => {
-		if (isEditableTarget(event.target)) return;
+		if (shouldIgnoreKeyEvent(event)) return;
 
 		if (
 			event.code === "Space" ||
@@ -852,15 +859,19 @@ function mountFlappyBird(
 			return;
 		}
 
-		if (event.code === "KeyP") {
+		if (event.code === "KeyP" && !event.repeat) {
 			event.preventDefault();
 			handleTogglePause();
 			return;
 		}
 
-		if (event.code === "KeyR" || event.code === "Enter") {
+		if ((event.code === "KeyR" || event.code === "Enter") && !event.repeat) {
 			event.preventDefault();
-			handleRestart();
+			if (state.phase === "gameOver" && event.code === "Enter") {
+				handlePrimaryAction();
+			} else {
+				handleRestart();
+			}
 		}
 	};
 
@@ -882,16 +893,19 @@ function mountFlappyBird(
 	document.addEventListener("visibilitychange", handleVisibilityChange);
 
 	const initialSize = measureHostMetrics(host);
+	const flappyScene = new FlappyBirdScene();
+	activeScene = flappyScene;
+
 	game = new PhaserLib.Game({
 		type: PhaserLib.CANVAS,
 		parent: host,
 		width: initialSize.pixelWidth,
 		height: initialSize.pixelHeight,
-		scene: new FlappyBirdScene() as PhaserScene,
+		scene: flappyScene as PhaserScene,
 		banner: false,
 		disableContextMenu: true,
 		audio: { noAudio: true },
-		backgroundColor: "#071221",
+		backgroundColor: "#14171a",
 		transparent: false,
 		antialias: true,
 		pixelArt: false,
@@ -910,34 +924,19 @@ function mountFlappyBird(
 		window.removeEventListener("keydown", handleKeyDown);
 		document.removeEventListener("visibilitychange", handleVisibilityChange);
 		bridge.controlsRef.current = null;
-		backdropGraphics = null;
+		skyImage = null;
+		sunImage = null;
 		worldGraphics = null;
 		birdGraphics = null;
 		scoreText = null;
-		promptText = null;
-		detailText = null;
 		game?.destroy(true);
 		game = null;
 		host.innerHTML = "";
 	};
 }
 
-function statusLabel(uiState: UiState, status: "loading" | "ready" | "error"): string {
-	if (status === "loading") return "Loading";
-	if (status === "error") return "Error";
-	if (uiState.paused) return "Paused";
-	if (uiState.phase === "running") return "Flying";
-	if (uiState.phase === "gameOver") return "Crashed";
-	return "Ready";
-}
-
-function primaryLabel(uiState: UiState): string {
-	if (uiState.phase === "running") return "Flap";
-	if (uiState.phase === "gameOver") return "Retry";
-	return "Start";
-}
-
 export default function FlappyBird(): React.JSX.Element {
+	const stageRef = useRef<HTMLDivElement | null>(null);
 	const hostRef = useRef<HTMLDivElement | null>(null);
 	const controlsRef = useRef<FlappyBirdControls | null>(null);
 	const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
@@ -964,7 +963,10 @@ export default function FlappyBird(): React.JSX.Element {
 				cleanup = mountFlappyBird(hostRef.current, PhaserLib, {
 					controlsRef,
 					onReady: () => {
-						if (!cancelled) setStatus("ready");
+						if (!cancelled) {
+							setStatus("ready");
+							stageRef.current?.focus({ preventScroll: true });
+						}
 					},
 					onUiState: (nextState) => {
 						if (!cancelled) setUiState(nextState);
@@ -982,23 +984,26 @@ export default function FlappyBird(): React.JSX.Element {
 		};
 	}, []);
 
-	return (
-		<div className="@container relative flex h-full min-h-0 w-full select-none flex-col overflow-hidden bg-[radial-gradient(circle_at_top,#1f5f8b_0%,#13324f_34%,#08101b_100%)] text-slate-100">
-			<div className="shrink-0 border-b border-[#2a4e68] bg-[#08131f]/80 backdrop-blur">
-				<div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 @[640px]:px-5 @[640px]:py-3">
-					<div className="hidden font-mono text-xs text-slate-300 @[760px]:block">
-						Space, click, or tap to flap. P pauses. R resets the round.
-					</div>
+	const topBtnClass =
+		"inline-flex h-11 cursor-pointer items-center justify-center gap-1.5 rounded-[10px] border border-zinc-800 bg-darkBg/80 px-3 text-xs font-medium text-wheat transition-colors hover:border-zinc-600 hover:bg-greyBg disabled:cursor-not-allowed disabled:opacity-45 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a99bff] @[640px]:h-9 @[640px]:px-3.5";
 
-					<div className="flex items-center gap-3 font-mono text-[11px] uppercase tracking-[0.16em] text-slate-300 @[640px]:gap-4">
-						<span className="tabular-nums">
-							Score <strong className="text-[#fef3c7]">{uiState.score}</strong>
+	return (
+		<div className="@container relative flex h-full min-h-0 w-full select-none flex-col overflow-hidden bg-darkBg font-sans text-wheat">
+			{/* Top HUD */}
+			<div className="shrink-0 border-b border-zinc-800 bg-lessDarkBg/95 px-3 py-2 @[640px]:px-5 @[640px]:py-2.5">
+				<div className="flex items-center justify-between gap-3">
+					<div className="flex items-center gap-4 text-xs tabular-nums @[640px]:gap-5">
+						<span className="text-zinc-400">
+							Score{" "}
+							<strong className="font-mono font-semibold text-wheat">
+								{uiState.score}
+							</strong>
 						</span>
-						<span className="tabular-nums">
-							Best <strong className="text-[#fef3c7]">{uiState.best}</strong>
-						</span>
-						<span className="hidden text-slate-100 @[480px]:inline">
-							{statusLabel(uiState, status)}
+						<span className="text-zinc-400">
+							Best{" "}
+							<strong className="font-mono font-semibold text-wheat">
+								{uiState.best}
+							</strong>
 						</span>
 					</div>
 
@@ -1007,28 +1012,23 @@ export default function FlappyBird(): React.JSX.Element {
 							type="button"
 							onClick={(event) => {
 								event.currentTarget.blur();
-								controlsRef.current?.primaryAction();
-							}}
-							disabled={status !== "ready"}
-							className="hidden min-h-9 rounded-full bg-[#fff3b0] px-4 py-1.5 font-mono text-xs font-semibold uppercase tracking-[0.16em] text-[#122133] transition hover:bg-[#fff7cb] disabled:cursor-not-allowed disabled:opacity-45 @[640px]:inline-flex @[640px]:items-center"
-						>
-							{primaryLabel(uiState)}
-						</button>
-						<button
-							type="button"
-							onClick={(event) => {
-								event.currentTarget.blur();
 								controlsRef.current?.togglePause();
 							}}
 							disabled={status !== "ready" || uiState.phase !== "running"}
-							className={`inline-flex min-h-9 items-center rounded-full border px-3 py-1.5 font-mono text-[11px] font-semibold uppercase tracking-[0.14em] transition disabled:cursor-not-allowed disabled:opacity-45 pointer-coarse:min-h-10 @[640px]:px-4 @[640px]:text-xs ${
+							className={
 								uiState.paused
-									? "border-[#fff3b0] bg-[#fff3b0] text-[#122133]"
-									: "border-[#355168] bg-[#0b1825] text-slate-100 hover:border-[#4c6f8f] hover:bg-[#102133]"
-							}`}
+									? "inline-flex h-11 cursor-pointer items-center justify-center gap-1.5 rounded-[10px] border border-purpleContrast bg-purpleContrast px-3 text-xs font-semibold text-white transition-colors hover:bg-purpleContrast/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a99bff] @[640px]:h-9 @[640px]:px-3.5"
+									: topBtnClass
+							}
 						>
-							{uiState.paused ? "Resume" : "Pause"}
+							{uiState.paused ? (
+								<FaPlay className="h-3 w-3 shrink-0" aria-hidden="true" />
+							) : (
+								<FaPause className="h-3 w-3 shrink-0" aria-hidden="true" />
+							)}
+							<span>{uiState.paused ? "Resume" : "Pause"}</span>
 						</button>
+
 						<button
 							type="button"
 							onClick={(event) => {
@@ -1036,29 +1036,141 @@ export default function FlappyBird(): React.JSX.Element {
 								controlsRef.current?.restart();
 							}}
 							disabled={status !== "ready"}
-							className="inline-flex min-h-9 items-center rounded-full border border-[#355168] bg-[#0b1825] px-3 py-1.5 font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-100 transition hover:border-[#4c6f8f] hover:bg-[#102133] disabled:cursor-not-allowed disabled:opacity-45 pointer-coarse:min-h-10 @[640px]:px-4 @[640px]:text-xs"
+							className={topBtnClass}
 						>
-							Restart
+							<FaArrowRotateRight
+								className="h-3 w-3 shrink-0"
+								aria-hidden="true"
+							/>
+							<span>Restart</span>
 						</button>
 					</div>
 				</div>
 			</div>
 
-			<div className="min-h-0 flex-1 overflow-hidden bg-[linear-gradient(180deg,rgba(12,23,36,0.68),rgba(7,15,24,0.9))] pb-[env(safe-area-inset-bottom)]">
+			{/* Phaser Stage */}
+			<div
+				ref={stageRef}
+				tabIndex={-1}
+				className="relative min-h-0 flex-1 overflow-hidden bg-darkBg outline-none"
+			>
 				<div ref={hostRef} className="h-full w-full touch-none" />
+
+				{status === "ready" && uiState.phase === "ready" && !uiState.paused ? (
+					<div className="pointer-events-none absolute inset-x-0 top-[14%] flex justify-center px-4">
+						<div className="rounded-xl border border-zinc-700/70 bg-lessDarkBg/85 px-4 py-2 text-center shadow-lg shadow-black/40 backdrop-blur-sm">
+							<p className="text-xs font-medium text-wheat pointer-coarse:hidden">
+								Press{" "}
+								<kbd className="rounded border border-zinc-700 bg-darkBg px-1.5 py-0.5 font-mono text-[11px] text-wheat">
+									Space
+								</kbd>{" "}
+								or click to fly
+							</p>
+							<p className="hidden text-xs font-medium text-wheat pointer-coarse:block">
+								Tap anywhere to fly
+							</p>
+						</div>
+					</div>
+				) : null}
+
+				{status === "ready" && uiState.paused ? (
+					<div className="absolute inset-0 z-10 grid place-items-center bg-darkBg/65 p-4 backdrop-blur-[2px]">
+						<div className="w-full max-w-[264px] rounded-2xl border border-zinc-800 bg-lessDarkBg/96 p-5 text-center shadow-2xl shadow-black/60">
+							<h3 className="font-somerton text-2xl uppercase tracking-[0.06em] text-wheat">
+								Paused
+							</h3>
+							<p className="mt-1 font-mono text-xs tabular-nums text-zinc-400">
+								Score {uiState.score} · Best {uiState.best}
+							</p>
+							<div className="mt-4 flex flex-col gap-2">
+								<button
+									type="button"
+									onClick={() => controlsRef.current?.togglePause()}
+									className="inline-flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-[10px] bg-purpleContrast px-4 text-sm font-semibold text-white transition-colors hover:bg-purpleContrast/90 active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a99bff]"
+								>
+									<FaPlay className="h-3.5 w-3.5" aria-hidden="true" />
+									<span>Resume</span>
+								</button>
+								<button
+									type="button"
+									onClick={() => controlsRef.current?.restart()}
+									className="inline-flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-[10px] border border-zinc-700 bg-darkBg/80 px-4 text-sm font-medium text-wheat transition-colors hover:border-zinc-500 hover:bg-greyBg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a99bff]"
+								>
+									<FaArrowRotateRight
+										className="h-3.5 w-3.5"
+										aria-hidden="true"
+									/>
+									<span>Restart</span>
+								</button>
+							</div>
+						</div>
+					</div>
+				) : null}
+
+				{status === "ready" && uiState.phase === "gameOver" ? (
+					<div className="absolute inset-0 z-10 grid place-items-center bg-darkBg/65 p-4 backdrop-blur-[2px]">
+						<div className="w-full max-w-[272px] rounded-2xl border border-zinc-800 bg-lessDarkBg/96 p-5 text-center shadow-2xl shadow-black/60">
+							<h3 className="font-somerton text-2xl uppercase tracking-[0.06em] text-wheat">
+								Game Over
+							</h3>
+							{uiState.isNewBest && uiState.score > 0 ? (
+								<p className="mt-1 text-xs font-medium text-[#c8c0ff]">
+									New personal best
+								</p>
+							) : null}
+							<div className="mt-3 grid grid-cols-2 gap-2 rounded-xl border border-zinc-800/80 bg-darkBg/70 p-3">
+								<div>
+									<div className="text-[11px] text-zinc-400">Score</div>
+									<div className="mt-0.5 font-mono text-lg font-semibold tabular-nums text-wheat">
+										{uiState.score}
+									</div>
+								</div>
+								<div>
+									<div className="text-[11px] text-zinc-400">Best</div>
+									<div className="mt-0.5 font-mono text-lg font-semibold tabular-nums text-wheat">
+										{uiState.best}
+									</div>
+								</div>
+							</div>
+							<button
+								type="button"
+								onClick={() => controlsRef.current?.primaryAction()}
+								className="mt-4 inline-flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-[10px] bg-purpleContrast px-4 text-sm font-semibold text-white transition-colors hover:bg-purpleContrast/90 active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a99bff]"
+							>
+								<FaArrowRotateRight
+									className="h-3.5 w-3.5"
+									aria-hidden="true"
+								/>
+								<span>Play Again</span>
+							</button>
+						</div>
+					</div>
+				) : null}
+
+				{status === "loading" ? (
+					<div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-darkBg/80 text-sm text-zinc-400">
+						Loading Flappy Bird...
+					</div>
+				) : null}
+
+				{status === "error" ? (
+					<div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-darkBg/90 px-6 text-center text-sm text-rose-300">
+						Unable to load Flappy Bird right now.
+					</div>
+				) : null}
 			</div>
 
-			{status === "loading" ? (
-				<div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-[#06101a]/58 text-sm font-semibold tracking-[0.3em] text-slate-200">
-					Loading Phaser...
-				</div>
-			) : null}
-
-			{status === "error" ? (
-				<div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-[#06101a]/78 px-6 text-center text-sm font-medium text-rose-200">
-					Unable to load Flappy Bird right now.
-				</div>
-			) : null}
+			{/* Quiet Desktop Shortcut Hint */}
+			<div className="hidden shrink-0 items-center justify-center gap-2 border-t border-zinc-800/80 bg-lessDarkBg/90 px-4 py-2 text-[11px] text-zinc-400 @[640px]:flex">
+				<span className="font-mono text-zinc-300">Space / W / ↑ / Click</span>
+				<span>flap</span>
+				<span aria-hidden="true">·</span>
+				<span className="font-mono text-zinc-300">P</span>
+				<span>pause</span>
+				<span aria-hidden="true">·</span>
+				<span className="font-mono text-zinc-300">R</span>
+				<span>restart</span>
+			</div>
 		</div>
 	);
 }
