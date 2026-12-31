@@ -8,6 +8,15 @@ import {
 	useState,
 } from "react";
 import {
+	FaArrowRotateRight,
+	FaFlag,
+	FaLightbulb,
+	FaPause,
+	FaPlay,
+	FaRotateLeft,
+	FaRotateRight,
+} from "react-icons/fa6";
+import {
 	bindPhaserResize,
 	measureHostMetrics,
 	type PhaserResizeHandle,
@@ -307,8 +316,7 @@ function drawBoardFrame(
 	size: number,
 	state: BoardSnapshot,
 ) {
-	const { game, flip, lastMove, selected, moves, hintMove, overlay, paused } =
-		state;
+	const { game, flip, lastMove, selected, moves, hintMove } = state;
 	const cell = size / 8;
 
 	context.setTransform(1, 0, 0, 1, 0, 0);
@@ -405,26 +413,6 @@ function drawBoardFrame(
 
 	if (hintMove) {
 		drawArrow(context, hintMove.from, hintMove.to, flip, cell);
-	}
-
-	if (overlay || paused) {
-		context.fillStyle = COLORS.dim;
-		context.fillRect(0, 0, size, size);
-		context.fillStyle = "#fff";
-		context.textAlign = "center";
-		context.textBaseline = "middle";
-		context.font = `700 ${Math.floor(size * 0.058)}px sans-serif`;
-		context.fillText(overlay ?? "Paused", size / 2, size / 2, size * 0.88);
-		if (overlay) {
-			context.fillStyle = "rgba(228,228,231,0.85)";
-			context.font = `500 ${Math.floor(size * 0.032)}px sans-serif`;
-			context.fillText(
-				"Tap to inspect board",
-				size / 2,
-				size / 2 + size * 0.08,
-				size * 0.85,
-			);
-		}
 	}
 }
 
@@ -1351,7 +1339,6 @@ export default function ChessPhaser() {
 	}, [game, hintsMode, playAs, engineReady]);
 
 	const isAIvAI = playAs === null;
-	const effectivePlayAs: "w" | "b" = playAs ?? "w";
 	const topColor: "w" | "b" = flip ? "w" : "b";
 	const bottomColor: "w" | "b" = flip ? "b" : "w";
 	const topTaken = topColor === "b" ? taken.w : taken.b;
@@ -1359,16 +1346,12 @@ export default function ChessPhaser() {
 	const topPct = topColor === "w" ? whitePct * 100 : 100 - whitePct * 100;
 	const bottomPct = bottomColor === "w" ? whitePct * 100 : 100 - whitePct * 100;
 	const turnLabel = game.turn() === "w" ? "White" : "Black";
-	const playingLabel = isAIvAI
-		? "AI vs AI"
-		: playAs === "w"
-			? "White"
-			: "Black";
 	const topRoleLabel = `${topColor === "w" ? "White" : "Black"} · AI`;
 	const bottomRoleLabel = isAIvAI
 		? `${bottomColor === "w" ? "White" : "Black"} · AI`
 		: `You · ${bottomColor === "w" ? "White" : "Black"}`;
 	const inCheck = game.inCheck();
+	const canUndo = !isAIvAI && pairs.length > 0;
 
 	function togglePause() {
 		const nextPaused = !paused;
@@ -1415,13 +1398,10 @@ export default function ChessPhaser() {
 		});
 	}
 
-	const hintsButtonClass = isAIvAI
-		? "border-zinc-700/40 bg-zinc-800/30 text-zinc-500 cursor-not-allowed"
-		: hintsMode === "off"
-			? "border-zinc-700 bg-zinc-800/70 text-zinc-100 hover:bg-zinc-700"
-			: hintsMode === "once"
-				? "border-yellow-500/60 bg-yellow-500/20 text-yellow-100 hover:bg-yellow-500/30"
-				: "border-yellow-500/60 bg-yellow-500/30 text-yellow-100 hover:bg-yellow-500/40";
+	const focusRing =
+		"focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a99bff]";
+	const btnBase = `inline-flex h-11 cursor-pointer items-center justify-center gap-1.5 rounded-[10px] border border-zinc-800 bg-darkBg/80 px-3 text-xs font-medium leading-none text-wheat transition-colors hover:border-zinc-600 hover:bg-greyBg disabled:cursor-not-allowed disabled:opacity-40 @[900px]:h-9 ${focusRing}`;
+	const btnActive = `inline-flex h-11 cursor-pointer items-center justify-center gap-1.5 rounded-[10px] border border-purpleContrast/60 bg-purpleContrast/20 px-3 text-xs font-semibold leading-none text-wheat transition-colors hover:bg-purpleContrast/28 disabled:cursor-not-allowed disabled:opacity-40 @[900px]:h-9 ${focusRing}`;
 
 	const hintsLabel =
 		hintsMode === "off" ? "Off" : hintsMode === "once" ? "Once" : "Always";
@@ -1443,151 +1423,189 @@ export default function ChessPhaser() {
 	return (
 		<div
 			ref={rootRef}
-			className="@container flex h-full min-h-0 w-full flex-col overflow-y-auto overscroll-contain @[900px]:overflow-hidden"
+			className="@container flex h-full min-h-0 w-full select-none flex-col overflow-y-auto overscroll-contain bg-darkBg font-sans text-wheat @[900px]:overflow-hidden"
 		>
 			{/* Desktop toolbar */}
 			<div
 				ref={toolbarRef}
-				className="hidden shrink-0 flex-wrap items-center gap-3 border-b border-zinc-700/50 bg-zinc-900/40 px-3 py-2.5 @[900px]:flex"
+				className="hidden shrink-0 items-center justify-between gap-3 border-b border-zinc-800 bg-lessDarkBg/95 px-5 py-2.5 @[900px]:flex"
 			>
-				<div className="flex items-center gap-2">
-					<span className="text-sm text-zinc-300">Play as</span>
-					<div className="inline-flex overflow-hidden rounded-lg border border-zinc-700/60">
-						<button
-							type="button"
-							onClick={() => startNewGame("w")}
-							className={`px-3.5 py-1.5 text-sm ${playAs === "w" ? "bg-zinc-200 font-medium text-zinc-900" : "bg-zinc-800/60 text-zinc-200 hover:bg-zinc-700/60"}`}
+				<div className="flex items-center gap-3">
+					<div className="flex items-center gap-2">
+						<span className="text-xs text-zinc-400">Play as</span>
+						<div className="inline-flex overflow-hidden rounded-[10px] border border-zinc-800 bg-darkBg/80">
+							<button
+								type="button"
+								aria-pressed={playAs === "w"}
+								onClick={() => startNewGame("w")}
+								className={`inline-flex h-9 cursor-pointer items-center px-3 text-xs leading-none transition-colors ${focusRing} ${
+									playAs === "w"
+										? "bg-purpleContrast/25 font-semibold text-wheat"
+										: "font-medium text-zinc-400 hover:bg-greyBg hover:text-wheat"
+								}`}
+							>
+								White
+							</button>
+							<button
+								type="button"
+								aria-pressed={playAs === "b"}
+								onClick={() => startNewGame("b")}
+								className={`inline-flex h-9 cursor-pointer items-center px-3 text-xs leading-none transition-colors ${focusRing} ${
+									playAs === "b"
+										? "bg-purpleContrast/25 font-semibold text-wheat"
+										: "font-medium text-zinc-400 hover:bg-greyBg hover:text-wheat"
+								}`}
+							>
+								Black
+							</button>
+							<button
+								type="button"
+								aria-pressed={isAIvAI}
+								onClick={() => startNewGame(null)}
+								className={`inline-flex h-9 cursor-pointer items-center px-3 text-xs leading-none transition-colors ${focusRing} ${
+									isAIvAI
+										? "bg-purpleContrast/25 font-semibold text-wheat"
+										: "font-medium text-zinc-400 hover:bg-greyBg hover:text-wheat"
+								}`}
+							>
+								AI vs AI
+							</button>
+						</div>
+					</div>
+
+					<div className="flex items-center gap-2">
+						<label
+							htmlFor="chess-difficulty-desktop"
+							className="text-xs text-zinc-400"
 						>
-							White
-						</button>
-						<button
-							type="button"
-							onClick={() => startNewGame("b")}
-							className={`px-3.5 py-1.5 text-sm ${playAs === "b" ? "bg-zinc-200 font-medium text-zinc-900" : "bg-zinc-800/60 text-zinc-200 hover:bg-zinc-700/60"}`}
+							Difficulty
+						</label>
+						<select
+							id="chess-difficulty-desktop"
+							value={depth}
+							onChange={(event) => setDepth(Number(event.target.value))}
+							className={`h-9 rounded-[10px] border border-zinc-800 bg-darkBg/80 px-2.5 text-xs text-wheat transition-colors hover:border-zinc-600 ${focusRing}`}
 						>
-							Black
-						</button>
-						<button
-							type="button"
-							onClick={() => startNewGame(null)}
-							className={`px-3.5 py-1.5 text-sm ${isAIvAI ? "bg-zinc-200 font-medium text-zinc-900" : "bg-zinc-800/60 text-zinc-200 hover:bg-zinc-700/60"}`}
-						>
-							AI vs AI
-						</button>
+							<option value={1}>Easy</option>
+							<option value={3}>Medium</option>
+							<option value={6}>Hard</option>
+							<option value={10}>No Way</option>
+						</select>
 					</div>
 				</div>
 
-				<div className="flex items-center gap-2">
-					<label
-						htmlFor="chess-difficulty-desktop"
-						className="text-sm text-zinc-300"
-					>
-						Difficulty
-					</label>
-					<select
-						id="chess-difficulty-desktop"
-						value={depth}
-						onChange={(event) => setDepth(Number(event.target.value))}
-						className="rounded-md border border-zinc-700 bg-zinc-800/70 px-2.5 py-1.5 text-sm text-zinc-100"
-					>
-						<option value={1}>Easy</option>
-						<option value={3}>Medium</option>
-						<option value={6}>Hard</option>
-						<option value={10}>No Way</option>
-					</select>
-				</div>
-
-				<div className="flex items-center gap-2">
+				<div className="flex items-center gap-1.5">
 					<button
 						type="button"
+						aria-pressed={hintsMode !== "off"}
 						onClick={cycleHints}
 						disabled={isAIvAI}
-						className={`select-none rounded-md border px-3.5 py-1.5 text-sm ${hintsButtonClass}`}
-						title="Cycle: Once → Always → Off"
+						className={hintsMode !== "off" && !isAIvAI ? btnActive : btnBase}
+						title="Cycle hints: Once → Always → Off"
 					>
-						💡 Hints: {hintsLabel}
+						<FaLightbulb
+							className={`h-3 w-3 shrink-0 ${
+								hintsMode !== "off" && !isAIvAI ? "text-amber-300" : "text-zinc-400"
+							}`}
+							aria-hidden="true"
+						/>
+						<span>Hints: {hintsLabel}</span>
 					</button>
-				</div>
 
-				<div className="flex items-center gap-2">
 					<button
 						type="button"
+						aria-pressed={paused}
 						onClick={togglePause}
-						className="rounded-md border border-zinc-700 bg-zinc-800/70 px-3.5 py-1.5 text-sm text-zinc-100 hover:bg-zinc-700"
+						className={
+							paused
+								? `inline-flex h-9 cursor-pointer items-center justify-center gap-1.5 rounded-[10px] border border-purpleContrast bg-purpleContrast px-3 text-xs font-semibold leading-none text-white transition-colors hover:bg-purpleContrast/90 ${focusRing}`
+								: btnBase
+						}
 					>
-						{paused ? "▶ Resume" : "⏸ Pause"}
+						{paused ? (
+							<FaPlay className="h-3 w-3 shrink-0" aria-hidden="true" />
+						) : (
+							<FaPause className="h-3 w-3 shrink-0" aria-hidden="true" />
+						)}
+						<span>{paused ? "Resume" : "Pause"}</span>
 					</button>
+
 					<button
 						type="button"
 						onClick={() => startNewGame(playAs)}
-						className="rounded-md border border-zinc-700 bg-zinc-800/70 px-3.5 py-1.5 text-sm text-zinc-100 hover:bg-zinc-700"
+						className={btnBase}
 					>
-						New
+						<FaArrowRotateRight className="h-3 w-3 shrink-0" aria-hidden="true" />
+						<span>New</span>
 					</button>
+
 					<button
 						type="button"
 						onClick={undo}
-						className="rounded-md border border-zinc-700 bg-zinc-800/70 px-3.5 py-1.5 text-sm text-zinc-100 hover:bg-zinc-700"
+						disabled={!canUndo}
+						className={btnBase}
 					>
-						Undo
+						<FaRotateLeft className="h-3 w-3 shrink-0" aria-hidden="true" />
+						<span>Undo</span>
 					</button>
+
 					<button
 						type="button"
 						onClick={redo}
 						disabled={redoCount === 0}
-						className={`rounded-md border px-3.5 py-1.5 text-sm ${
-							redoCount
-								? "border-zinc-700 bg-zinc-800/70 text-zinc-100 hover:bg-zinc-700"
-								: "border-zinc-700/40 bg-zinc-800/30 text-zinc-500 cursor-not-allowed"
-						}`}
+						className={btnBase}
 					>
-						Redo
+						<FaRotateRight className="h-3 w-3 shrink-0" aria-hidden="true" />
+						<span>Redo</span>
 					</button>
+
 					<button
 						type="button"
 						onClick={surrender}
-						className="rounded-md border border-red-600/40 bg-red-600/20 px-3.5 py-1.5 text-sm text-red-200 hover:bg-red-600/30"
+						className={`inline-flex h-9 cursor-pointer items-center justify-center gap-1.5 rounded-[10px] border border-rose-500/35 bg-rose-500/12 px-3 text-xs font-medium leading-none text-rose-200 transition-colors hover:border-rose-500/55 hover:bg-rose-500/20 ${focusRing}`}
 					>
-						Surrender
+						<FaFlag className="h-3 w-3 shrink-0" aria-hidden="true" />
+						<span>Resign</span>
 					</button>
 				</div>
 			</div>
 
-			{/* Main responsive workspace */}
-			<div className="mx-auto flex w-full max-w-[560px] flex-col gap-2.5 px-2.5 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))] @[900px]:mx-0 @[900px]:grid @[900px]:min-h-0 @[900px]:max-w-none @[900px]:flex-1 @[900px]:grid-cols-[36px_minmax(0,1fr)_340px] @[900px]:items-center @[900px]:gap-3 @[900px]:px-3 @[900px]:py-2">
-				{/* Desktop vertical evaluation bar */}
+			{/* Main responsive workspace: centered unified cluster on desktop, stacked on mobile */}
+			<div className="mx-auto flex w-full max-w-[560px] flex-col gap-3 px-3 pt-2.5 pb-[max(1rem,env(safe-area-inset-bottom))] @[900px]:mx-0 @[900px]:min-h-0 @[900px]:max-w-none @[900px]:flex-1 @[900px]:flex-row @[900px]:items-center @[900px]:justify-center @[900px]:gap-4 @[900px]:px-5 @[900px]:py-3">
+				{/* Desktop vertical material balance bar hugging the board */}
 				<div
-					className="hidden items-stretch @[900px]:flex"
+					className="hidden shrink-0 items-stretch @[900px]:flex"
 					style={{ height: boardSize }}
+					aria-label={`Material balance: White ${totals.w}, Black ${totals.b}`}
 				>
-					<div className="relative w-9 overflow-hidden rounded-lg border border-zinc-700/60 bg-zinc-800/60">
-						<div className="absolute inset-0 bg-zinc-900" />
+					<div className="relative w-7 overflow-hidden rounded-lg border border-zinc-800 bg-lessDarkBg">
+						<div className="absolute inset-0 bg-[#181b21]" />
 						{flip ? (
 							<div
-								className="absolute inset-x-0 top-0 transition-[height] duration-300"
-								style={{ height: `${whitePct * 100}%`, background: "#e4e4e7" }}
+								className="absolute inset-x-0 top-0 bg-wheat/90 transition-[height] duration-300"
+								style={{ height: `${whitePct * 100}%` }}
 							/>
 						) : (
 							<div
-								className="absolute inset-x-0 bottom-0 transition-[height] duration-300"
-								style={{ height: `${whitePct * 100}%`, background: "#e4e4e7" }}
+								className="absolute inset-x-0 bottom-0 bg-wheat/90 transition-[height] duration-300"
+								style={{ height: `${whitePct * 100}%` }}
 							/>
 						)}
 						{flip ? (
 							<>
-								<div className="absolute left-0 top-1 w-full py-1 text-center text-[10px] leading-none font-bold text-zinc-800">
+								<div className="absolute inset-x-0 top-1.5 text-center font-mono text-[10px] font-bold leading-none tabular-nums text-zinc-900">
 									{totals.w}
 								</div>
-								<div className="absolute left-0 bottom-1 w-full py-1 text-center text-[10px] leading-none font-bold text-zinc-200">
+								<div className="absolute inset-x-0 bottom-1.5 text-center font-mono text-[10px] font-bold leading-none tabular-nums text-zinc-300">
 									{totals.b}
 								</div>
 							</>
 						) : (
 							<>
-								<div className="absolute left-0 top-1 w-full py-1 text-center text-[10px] leading-none font-bold text-zinc-200">
+								<div className="absolute inset-x-0 top-1.5 text-center font-mono text-[10px] font-bold leading-none tabular-nums text-zinc-300">
 									{totals.b}
 								</div>
-								<div className="absolute left-0 bottom-1 w-full py-1 text-center text-[10px] leading-none font-bold text-zinc-800">
+								<div className="absolute inset-x-0 bottom-1.5 text-center font-mono text-[10px] font-bold leading-none tabular-nums text-zinc-900">
 									{totals.w}
 								</div>
 							</>
@@ -1596,7 +1614,7 @@ export default function ChessPhaser() {
 				</div>
 
 				{/* Board column */}
-				<div className="flex min-h-0 min-w-0 flex-col items-center justify-center gap-1.5">
+				<div className="flex shrink-0 flex-col items-center justify-center gap-2">
 					{/* Mobile opponent strip */}
 					<div
 						className="flex w-full items-center justify-between gap-2 @[900px]:hidden"
@@ -1607,11 +1625,11 @@ export default function ChessPhaser() {
 								aria-hidden="true"
 								className={`h-2.5 w-2.5 shrink-0 rounded-full border ${
 									topColor === "w"
-										? "border-zinc-500 bg-zinc-100"
-										: "border-zinc-600 bg-zinc-900"
-								} ${game.turn() === topColor && !overlay && !paused ? "ring-2 ring-purpleContrast/70" : ""}`}
+										? "border-zinc-500 bg-wheat"
+										: "border-zinc-600 bg-darkBg"
+								} ${game.turn() === topColor && !overlay && !paused ? "ring-2 ring-purpleContrast/80" : ""}`}
 							/>
-							<span className="truncate text-xs font-semibold text-zinc-200">
+							<span className="truncate text-xs font-semibold text-wheat">
 								{topRoleLabel}
 							</span>
 							{topTaken.length > 0 ? (
@@ -1625,42 +1643,82 @@ export default function ChessPhaser() {
 							) : null}
 						</div>
 
-						<div
-							className="shrink-0 select-none rounded-md px-2 py-0.5 text-xs font-bold tabular-nums"
-							style={{
-								background: topColor === "w" ? "#e4e4e7" : "#27272a",
-								color: topColor === "w" ? "#18181b" : "#f4f4f5",
-							}}
-						>
+						<span className="shrink-0 rounded-md border border-zinc-800 bg-lessDarkBg px-2 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-zinc-300">
 							{topPct.toFixed(1)}%
-						</div>
+						</span>
 					</div>
 
-					{/* Mobile horizontal material advantage bar */}
+					{/* Mobile horizontal material balance bar */}
 					<div
-						className="relative h-1.5 w-full overflow-hidden rounded-full border border-zinc-700/60 bg-zinc-900 @[900px]:hidden"
+						className="relative h-1.5 w-full overflow-hidden rounded-full border border-zinc-800 bg-lessDarkBg @[900px]:hidden"
 						style={{ maxWidth: boardSize }}
 						aria-label={`Material balance: White ${totals.w}, Black ${totals.b}`}
 					>
 						<div
-							className="h-full bg-zinc-200 transition-[width] duration-300"
+							className="h-full bg-wheat/90 transition-[width] duration-300"
 							style={{ width: `${whitePct * 100}%` }}
 						/>
 					</div>
 
 					{/* Square chessboard host (persists across layout changes) */}
 					<div
-						className="relative overflow-hidden rounded-lg shadow-lg shadow-black/40 ring-1 ring-zinc-700/60"
+						className="relative overflow-hidden rounded-xl border border-zinc-800 shadow-2xl shadow-black/50"
 						style={{ width: boardSize, height: boardSize }}
 					>
 						<div ref={containerRef} className="h-full w-full" />
-						{overlay ? (
-							<button
-								type="button"
-								aria-label="Dismiss game outcome overlay"
-								className="absolute inset-0 cursor-pointer bg-transparent"
-								onClick={() => setOverlay(null)}
-							/>
+
+						{/* Interactive DevBlog Pause / Outcome overlay */}
+						{overlay || paused ? (
+							<div className="absolute inset-0 z-10 grid place-items-center bg-darkBg/70 p-4 backdrop-blur-[2px]">
+								<div className="w-full max-w-[264px] rounded-2xl border border-zinc-800 bg-lessDarkBg/96 p-5 text-center shadow-2xl shadow-black/60">
+									<h3 className="font-somerton text-2xl uppercase tracking-[0.06em] text-wheat">
+										{overlay ? "Game Over" : "Paused"}
+									</h3>
+									<p className="mt-1 text-xs text-zinc-400">
+										{overlay ?? `${turnLabel} to move`}
+									</p>
+									<div className="mt-4 flex flex-col gap-2">
+										{overlay ? (
+											<>
+												<button
+													type="button"
+													onClick={() => startNewGame(playAs)}
+													className={`inline-flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-[10px] bg-purpleContrast px-4 text-sm font-semibold text-white transition-colors hover:bg-purpleContrast/90 ${focusRing}`}
+												>
+													<FaArrowRotateRight className="h-3.5 w-3.5" aria-hidden="true" />
+													<span>Play Again</span>
+												</button>
+												<button
+													type="button"
+													onClick={() => setOverlay(null)}
+													className={`inline-flex h-11 w-full cursor-pointer items-center justify-center rounded-[10px] border border-zinc-700 bg-darkBg/80 px-4 text-sm font-medium text-wheat transition-colors hover:border-zinc-500 hover:bg-greyBg ${focusRing}`}
+												>
+													Inspect Board
+												</button>
+											</>
+										) : (
+											<>
+												<button
+													type="button"
+													onClick={togglePause}
+													className={`inline-flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-[10px] bg-purpleContrast px-4 text-sm font-semibold text-white transition-colors hover:bg-purpleContrast/90 ${focusRing}`}
+												>
+													<FaPlay className="h-3.5 w-3.5" aria-hidden="true" />
+													<span>Resume</span>
+												</button>
+												<button
+													type="button"
+													onClick={() => startNewGame(playAs)}
+													className={`inline-flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-[10px] border border-zinc-700 bg-darkBg/80 px-4 text-sm font-medium text-wheat transition-colors hover:border-zinc-500 hover:bg-greyBg ${focusRing}`}
+												>
+													<FaArrowRotateRight className="h-3.5 w-3.5" aria-hidden="true" />
+													<span>New Game</span>
+												</button>
+											</>
+										)}
+									</div>
+								</div>
+							</div>
 						) : null}
 					</div>
 
@@ -1674,11 +1732,11 @@ export default function ChessPhaser() {
 								aria-hidden="true"
 								className={`h-2.5 w-2.5 shrink-0 rounded-full border ${
 									bottomColor === "w"
-										? "border-zinc-500 bg-zinc-100"
-										: "border-zinc-600 bg-zinc-900"
-								} ${game.turn() === bottomColor && !overlay && !paused ? "ring-2 ring-purpleContrast/70" : ""}`}
+										? "border-zinc-500 bg-wheat"
+										: "border-zinc-600 bg-darkBg"
+								} ${game.turn() === bottomColor && !overlay && !paused ? "ring-2 ring-purpleContrast/80" : ""}`}
 							/>
-							<span className="truncate text-xs font-semibold text-zinc-100">
+							<span className="truncate text-xs font-semibold text-wheat">
 								{bottomRoleLabel}
 							</span>
 							{bottomTaken.length > 0 ? (
@@ -1696,107 +1754,134 @@ export default function ChessPhaser() {
 							<span
 								className={`rounded-md px-2 py-0.5 text-[11px] font-medium ${
 									inCheck
-										? "bg-red-500/20 text-red-200"
+										? "bg-rose-500/20 text-rose-200"
 										: thinking
-											? "animate-pulse bg-purpleContrast/25 text-wheat"
-											: "bg-zinc-800 text-zinc-300"
+											? "animate-pulse bg-purpleContrast/25 text-[#c8c0ff]"
+											: "bg-lessDarkBg text-zinc-300"
 								}`}
 							>
 								{statusBadgeText}
 							</span>
-							<div
-								className="select-none rounded-md px-2 py-0.5 text-xs font-bold tabular-nums"
-								style={{
-									background: bottomColor === "w" ? "#e4e4e7" : "#27272a",
-									color: bottomColor === "w" ? "#18181b" : "#f4f4f5",
-								}}
-							>
+							<span className="rounded-md border border-zinc-800 bg-lessDarkBg px-2 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-wheat">
 								{bottomPct.toFixed(1)}%
-							</div>
+							</span>
 						</div>
 					</div>
 
 					{/* Mobile quick actions */}
 					<div
-						className="grid w-full grid-cols-3 gap-1.5 pt-1 @[900px]:hidden"
+						className="grid w-full grid-cols-3 gap-1.5 pt-0.5 @[900px]:hidden"
 						style={{ maxWidth: boardSize }}
 					>
 						<button
 							type="button"
 							onClick={undo}
-							className="min-h-10 rounded-lg border border-zinc-700 bg-zinc-800/80 px-2 py-1.5 text-xs font-medium text-zinc-100 active:bg-zinc-700 pointer-coarse:min-h-11"
+							disabled={!canUndo}
+							className={btnBase}
 						>
-							Undo
+							<FaRotateLeft className="h-3 w-3 shrink-0" aria-hidden="true" />
+							<span>Undo</span>
 						</button>
 						<button
 							type="button"
 							onClick={redo}
 							disabled={redoCount === 0}
-							className={`min-h-10 rounded-lg border px-2 py-1.5 text-xs font-medium pointer-coarse:min-h-11 ${
-								redoCount
-									? "border-zinc-700 bg-zinc-800/80 text-zinc-100 active:bg-zinc-700"
-									: "border-zinc-800 bg-zinc-900/50 text-zinc-500 cursor-not-allowed"
-							}`}
+							className={btnBase}
 						>
-							Redo
+							<FaRotateRight className="h-3 w-3 shrink-0" aria-hidden="true" />
+							<span>Redo</span>
 						</button>
 						<button
 							type="button"
+							aria-pressed={hintsMode !== "off"}
 							onClick={cycleHints}
 							disabled={isAIvAI}
-							className={`min-h-10 select-none rounded-lg border px-2 py-1.5 text-xs font-medium pointer-coarse:min-h-11 ${hintsButtonClass}`}
+							className={hintsMode !== "off" && !isAIvAI ? btnActive : btnBase}
 						>
-							💡 {hintsLabel}
+							<FaLightbulb
+								className={`h-3 w-3 shrink-0 ${
+									hintsMode !== "off" && !isAIvAI ? "text-amber-300" : "text-zinc-400"
+								}`}
+								aria-hidden="true"
+							/>
+							<span>{hintsMode === "off" ? "Hints" : hintsLabel}</span>
 						</button>
 						<button
 							type="button"
+							aria-pressed={paused}
 							onClick={togglePause}
-							className="min-h-10 rounded-lg border border-zinc-700 bg-zinc-800/80 px-2 py-1.5 text-xs font-medium text-zinc-100 active:bg-zinc-700 pointer-coarse:min-h-11"
+							className={
+								paused
+									? `inline-flex h-11 cursor-pointer items-center justify-center gap-1.5 rounded-[10px] border border-purpleContrast bg-purpleContrast px-3 text-xs font-semibold leading-none text-white transition-colors ${focusRing}`
+									: btnBase
+							}
 						>
-							{paused ? "▶ Resume" : "⏸ Pause"}
+							{paused ? (
+								<FaPlay className="h-3 w-3 shrink-0" aria-hidden="true" />
+							) : (
+								<FaPause className="h-3 w-3 shrink-0" aria-hidden="true" />
+							)}
+							<span>{paused ? "Resume" : "Pause"}</span>
 						</button>
 						<button
 							type="button"
 							onClick={() => startNewGame(playAs)}
-							className="min-h-10 rounded-lg border border-zinc-700 bg-zinc-800/80 px-2 py-1.5 text-xs font-medium text-zinc-100 active:bg-zinc-700 pointer-coarse:min-h-11"
+							className={btnBase}
 						>
-							New
+							<FaArrowRotateRight className="h-3 w-3 shrink-0" aria-hidden="true" />
+							<span>New</span>
 						</button>
 						<button
 							type="button"
 							onClick={surrender}
-							className="min-h-10 rounded-lg border border-red-600/40 bg-red-600/20 px-2 py-1.5 text-xs font-medium text-red-200 active:bg-red-600/30 pointer-coarse:min-h-11"
+							className={`inline-flex h-11 cursor-pointer items-center justify-center gap-1.5 rounded-[10px] border border-rose-500/35 bg-rose-500/12 px-3 text-xs font-medium leading-none text-rose-200 transition-colors active:bg-rose-500/20 ${focusRing}`}
 						>
-							Surrender
+							<FaFlag className="h-3 w-3 shrink-0" aria-hidden="true" />
+							<span>Resign</span>
 						</button>
 					</div>
 
 					{/* Mobile game setup card */}
 					<div
-						className="flex w-full flex-col gap-2.5 rounded-xl border border-zinc-800 bg-zinc-900/60 p-3 @[900px]:hidden"
+						className="flex w-full flex-col gap-2.5 rounded-2xl border border-zinc-800 bg-lessDarkBg/90 p-3 @[900px]:hidden"
 						style={{ maxWidth: boardSize }}
 					>
 						<div className="flex flex-col gap-1.5">
 							<span className="text-xs font-medium text-zinc-400">Play as</span>
-							<div className="grid grid-cols-3 overflow-hidden rounded-lg border border-zinc-700/60">
+							<div className="grid grid-cols-3 overflow-hidden rounded-[10px] border border-zinc-800 bg-darkBg/80">
 								<button
 									type="button"
+									aria-pressed={playAs === "w"}
 									onClick={() => startNewGame("w")}
-									className={`min-h-10 px-2 py-1.5 text-xs font-medium pointer-coarse:min-h-11 ${playAs === "w" ? "bg-zinc-200 text-zinc-900" : "bg-zinc-800/60 text-zinc-200"}`}
+									className={`inline-flex h-11 cursor-pointer items-center justify-center px-2 text-xs leading-none transition-colors ${focusRing} ${
+										playAs === "w"
+											? "bg-purpleContrast/25 font-semibold text-wheat"
+											: "font-medium text-zinc-400"
+									}`}
 								>
 									White
 								</button>
 								<button
 									type="button"
+									aria-pressed={playAs === "b"}
 									onClick={() => startNewGame("b")}
-									className={`min-h-10 px-2 py-1.5 text-xs font-medium pointer-coarse:min-h-11 ${playAs === "b" ? "bg-zinc-200 text-zinc-900" : "bg-zinc-800/60 text-zinc-200"}`}
+									className={`inline-flex h-11 cursor-pointer items-center justify-center px-2 text-xs leading-none transition-colors ${focusRing} ${
+										playAs === "b"
+											? "bg-purpleContrast/25 font-semibold text-wheat"
+											: "font-medium text-zinc-400"
+									}`}
 								>
 									Black
 								</button>
 								<button
 									type="button"
+									aria-pressed={isAIvAI}
 									onClick={() => startNewGame(null)}
-									className={`min-h-10 px-2 py-1.5 text-xs font-medium pointer-coarse:min-h-11 ${isAIvAI ? "bg-zinc-200 text-zinc-900" : "bg-zinc-800/60 text-zinc-200"}`}
+									className={`inline-flex h-11 cursor-pointer items-center justify-center px-2 text-xs leading-none transition-colors ${focusRing} ${
+										isAIvAI
+											? "bg-purpleContrast/25 font-semibold text-wheat"
+											: "font-medium text-zinc-400"
+									}`}
 								>
 									AI vs AI
 								</button>
@@ -1814,7 +1899,7 @@ export default function ChessPhaser() {
 								id="chess-difficulty-mobile"
 								value={depth}
 								onChange={(event) => setDepth(Number(event.target.value))}
-								className="min-h-10 flex-1 rounded-lg border border-zinc-700 bg-zinc-800/80 px-3 py-1.5 text-sm text-zinc-100 pointer-coarse:min-h-11"
+								className={`h-11 flex-1 rounded-[10px] border border-zinc-800 bg-darkBg/80 px-3 text-xs text-wheat ${focusRing}`}
 							>
 								<option value={1}>Easy</option>
 								<option value={3}>Medium</option>
@@ -1825,186 +1910,201 @@ export default function ChessPhaser() {
 					</div>
 				</div>
 
-				{/* Move history & desktop captures sidebar */}
+				{/* Move history & desktop player/opponent sidebar */}
 				<div
-					className="mx-auto flex w-full flex-col rounded-xl border border-zinc-700/50 bg-zinc-900/60 p-3 @[900px]:mx-0 @[900px]:h-full @[900px]:min-h-0 @[900px]:w-[340px]"
+					className="mx-auto flex w-full flex-col overflow-hidden rounded-2xl border border-zinc-800 bg-lessDarkBg/90 @[900px]:mx-0 @[900px]:w-[320px] @[900px]:shrink-0"
 					style={
 						isWideLayout
-							? { maxHeight: Math.max(boardSize, 320) }
+							? { height: Math.max(boardSize, 320) }
 							: { maxWidth: boardSize }
 					}
 				>
-					<div className="flex items-center justify-between border-b border-zinc-800 pb-2 @[900px]:hidden">
-						<span className="text-xs font-semibold uppercase tracking-[0.12em] text-zinc-300">
+					{/* Desktop opponent header + captures */}
+					<div className="hidden shrink-0 flex-col gap-1.5 border-b border-zinc-800 px-3.5 py-3 @[900px]:flex">
+						<div className="flex items-center justify-between gap-2">
+							<div className="flex items-center gap-2">
+								<span
+									aria-hidden="true"
+									className={`h-2.5 w-2.5 shrink-0 rounded-full border ${
+										topColor === "w"
+											? "border-zinc-500 bg-wheat"
+											: "border-zinc-600 bg-darkBg"
+									} ${game.turn() === topColor && !overlay && !paused ? "ring-2 ring-purpleContrast/80" : ""}`}
+								/>
+								<span className="text-xs font-semibold text-wheat">
+									{topRoleLabel}
+								</span>
+							</div>
+							<span className="rounded-md border border-zinc-800 bg-darkBg/80 px-2 py-0.5 font-mono text-xs font-semibold tabular-nums text-zinc-300">
+								{topPct.toFixed(1)}%
+							</span>
+						</div>
+						<div className="flex min-h-[20px] flex-wrap items-center gap-0.5 text-base leading-none text-zinc-300">
+							{topTaken.length > 0 ? (
+								topTaken.map((piece, index) => (
+									<span key={index}>
+										{GLYPH[piece][topColor === "w" ? "b" : "w"]}
+									</span>
+								))
+							) : (
+								<span className="text-[11px] text-zinc-500">No captures</span>
+							)}
+						</div>
+					</div>
+
+					{/* Move history header */}
+					<div className="flex shrink-0 items-center justify-between border-b border-zinc-800/80 px-3.5 py-2">
+						<span className="text-xs font-medium text-zinc-400">
 							Move history
 						</span>
-						<span className="text-xs tabular-nums text-zinc-500">
+						<span className="font-mono text-[11px] tabular-nums text-zinc-500">
 							{pairs.length} {pairs.length === 1 ? "turn" : "turns"}
 						</span>
 					</div>
 
-					<div className="flex min-h-0 flex-1 flex-col justify-start gap-2 @[900px]:gap-3">
-						{/* Desktop opponent captures + score */}
-						<div className="hidden h-20 shrink-0 items-start justify-between gap-2 @[900px]:flex">
-							<div className="flex flex-wrap gap-1 overflow-hidden text-2xl leading-none">
-								{(effectivePlayAs === "w" ? taken.w : taken.b).map(
-									(piece, index) => (
-										<span key={index}>
-											{GLYPH[piece][effectivePlayAs === "w" ? "b" : "w"]}
+					{/* Move list */}
+					<div
+						ref={moveListRef}
+						className="max-h-56 overflow-y-auto @[900px]:max-h-none @[900px]:min-h-0 @[900px]:flex-1"
+					>
+						{pairs.length === 0 ? (
+							<div className="grid h-full min-h-[96px] place-items-center px-4 text-center text-xs text-zinc-500">
+								No moves yet
+							</div>
+						) : (
+							pairs.map((row, index) => {
+								const even = index % 2 === 1;
+								const rowClass = even ? "bg-greyBg/30" : "bg-transparent";
+								const whiteBar = Math.min(1, row.w.timeMs / MOVE_TIME_LIMIT_MS);
+								const blackBar = row.b
+									? Math.min(1, row.b.timeMs / MOVE_TIME_LIMIT_MS)
+									: 0;
+
+								return (
+									<div
+										key={row.index}
+										className={`${rowClass} flex items-center gap-2 px-3 py-1.5`}
+									>
+										<span className="w-6 shrink-0 text-right font-mono text-xs tabular-nums text-zinc-500">
+											{row.index}.
 										</span>
-									),
-								)}
-							</div>
-							<div className="select-none">
-								<div
-									className="rounded-xl px-2 py-1 text-2xl font-extrabold tabular-nums"
-									style={{
-										background: effectivePlayAs === "w" ? "#2d2e2e" : "#e4e4e7",
-										color: effectivePlayAs === "w" ? "#ffffff" : "#2d2e2e",
-									}}
-								>
-									{(effectivePlayAs === "w"
-										? 100 - whitePct * 100
-										: whitePct * 100
-									).toFixed(1)}
-								</div>
-							</div>
-						</div>
 
-						{/* Move list */}
-						<div
-							ref={moveListRef}
-							className="-mx-3 max-h-56 overflow-y-auto @[900px]:max-h-none @[900px]:min-h-0 @[900px]:flex-1"
-						>
-							{pairs.length === 0 ? (
-								<p className="px-3 py-4 text-center text-xs text-zinc-500">
-									No moves yet
-								</p>
-							) : (
-								pairs.map((row, index) => {
-									const even = index % 2 === 1;
-									const rowClass = even ? "bg-zinc-800/40" : "bg-zinc-900/40";
-									const whiteBar = Math.min(
-										1,
-										row.w.timeMs / MOVE_TIME_LIMIT_MS,
-									);
-									const blackBar = row.b
-										? Math.min(1, row.b.timeMs / MOVE_TIME_LIMIT_MS)
-										: 0;
-
-									return (
-										<div
-											key={row.index}
-											className={`${rowClass} flex items-center gap-2 px-2 py-1.5`}
-										>
-											<span className="w-6 shrink-0 text-right text-xs tabular-nums text-zinc-400">
-												{row.index}.
+										<div className="flex min-w-0 flex-1 items-center gap-1.5 text-wheat">
+											<span className="text-base leading-none">
+												{GLYPH[row.w.piece].b}
 											</span>
+											<span className="truncate font-mono text-xs font-medium">
+												{row.w.san}
+											</span>
+										</div>
 
-											<div className="flex min-w-0 flex-1 items-center gap-1.5 text-zinc-100">
-												<span className="text-base leading-none">
-													{GLYPH[row.w.piece].b}
-												</span>
-												<span className="truncate text-sm">{row.w.san}</span>
-											</div>
+										<div className="flex min-w-0 flex-1 items-center gap-1.5 text-zinc-400">
+											{row.b ? (
+												<>
+													<span className="text-base leading-none">
+														{GLYPH[row.b.piece].w}
+													</span>
+													<span className="truncate font-mono text-xs font-medium">
+														{row.b.san}
+													</span>
+												</>
+											) : (
+												<span className="text-xs text-zinc-600">…</span>
+											)}
+										</div>
 
-											<div className="flex min-w-0 flex-1 items-center gap-1.5 text-zinc-400">
+										<div className="ml-auto w-24 shrink-0">
+											<div className="flex flex-col gap-1">
+												<div className="flex items-center gap-1">
+													<div className="relative h-2 flex-1">
+														<div
+															className="absolute inset-y-0 right-0 rounded-sm bg-wheat/80"
+															style={{ width: `${whiteBar * 100}%` }}
+														/>
+													</div>
+													<span className="w-9 text-right font-mono text-[10px] leading-none tabular-nums text-zinc-300">
+														{fmtSec(row.w.timeMs)}
+													</span>
+												</div>
 												{row.b ? (
-													<>
-														<span className="text-base leading-none">
-															{GLYPH[row.b.piece].w}
-														</span>
-														<span className="truncate text-sm">
-															{row.b.san}
-														</span>
-													</>
-												) : (
-													<span className="text-xs text-zinc-600">…</span>
-												)}
-											</div>
-
-											<div className="ml-auto w-24 shrink-0 @[900px]:w-28">
-												<div className="flex flex-col gap-1">
 													<div className="flex items-center gap-1">
-														<div className="relative h-2.5 flex-1">
+														<div className="relative h-2 flex-1">
 															<div
-																className="absolute inset-y-0 right-0 rounded-sm bg-zinc-200"
-																style={{ width: `${whiteBar * 100}%` }}
+																className="absolute inset-y-0 right-0 rounded-sm bg-zinc-500"
+																style={{ width: `${blackBar * 100}%` }}
 															/>
 														</div>
-														<span className="w-9 text-right text-[10px] leading-none tabular-nums text-zinc-300">
-															{fmtSec(row.w.timeMs)}
+														<span className="w-9 text-right font-mono text-[10px] leading-none tabular-nums text-zinc-400">
+															{fmtSec(row.b.timeMs)}
 														</span>
 													</div>
-													{row.b ? (
-														<div className="flex items-center gap-1">
-															<div className="relative h-2.5 flex-1">
-																<div
-																	className="absolute inset-y-0 right-0 rounded-sm bg-zinc-500"
-																	style={{ width: `${blackBar * 100}%` }}
-																/>
-															</div>
-															<span className="w-9 text-right text-[10px] leading-none tabular-nums text-zinc-400">
-																{fmtSec(row.b.timeMs)}
-															</span>
-														</div>
-													) : null}
-												</div>
+												) : null}
 											</div>
 										</div>
-									);
-								})
+									</div>
+								);
+							})
+						)}
+					</div>
+
+					{/* Desktop player footer + captures */}
+					<div className="hidden shrink-0 flex-col gap-1.5 border-t border-zinc-800 px-3.5 py-3 @[900px]:flex">
+						<div className="flex min-h-[20px] flex-wrap items-center gap-0.5 text-base leading-none text-zinc-300">
+							{bottomTaken.length > 0 ? (
+								bottomTaken.map((piece, index) => (
+									<span key={index}>
+										{GLYPH[piece][bottomColor === "w" ? "b" : "w"]}
+									</span>
+								))
+							) : (
+								<span className="text-[11px] text-zinc-500">No captures</span>
 							)}
 						</div>
-
-						{/* Desktop player captures + score */}
-						<div className="hidden h-20 shrink-0 items-end justify-between gap-2 @[900px]:flex">
-							<div className="flex flex-wrap gap-1 overflow-hidden text-2xl leading-none">
-								{(effectivePlayAs === "w" ? taken.b : taken.w).map(
-									(piece, index) => (
-										<span key={index}>
-											{GLYPH[piece][effectivePlayAs === "w" ? "w" : "b"]}
-										</span>
-									),
-								)}
+						<div className="flex items-center justify-between gap-2">
+							<div className="flex items-center gap-2">
+								<span
+									aria-hidden="true"
+									className={`h-2.5 w-2.5 shrink-0 rounded-full border ${
+										bottomColor === "w"
+											? "border-zinc-500 bg-wheat"
+											: "border-zinc-600 bg-darkBg"
+									} ${game.turn() === bottomColor && !overlay && !paused ? "ring-2 ring-purpleContrast/80" : ""}`}
+								/>
+								<span className="text-xs font-semibold text-wheat">
+									{bottomRoleLabel}
+								</span>
 							</div>
-							<div className="select-none">
-								<div
-									className="rounded-xl px-2 py-1 text-2xl font-extrabold tabular-nums"
-									style={{
-										background: effectivePlayAs === "w" ? "#e4e4e7" : "#2d2e2e",
-										color: effectivePlayAs === "w" ? "#2d2e2e" : "#ffffff",
-									}}
-								>
-									{(effectivePlayAs === "w"
-										? whitePct * 100
-										: 100 - whitePct * 100
-									).toFixed(1)}
-								</div>
-							</div>
+							<span className="rounded-md border border-zinc-800 bg-darkBg/80 px-2 py-0.5 font-mono text-xs font-semibold tabular-nums text-wheat">
+								{bottomPct.toFixed(1)}%
+							</span>
 						</div>
 					</div>
 				</div>
 			</div>
 
-			{/* Desktop status footer */}
+			{/* Quiet Desktop Status Footer */}
 			<div
 				ref={footerRef}
-				className="mx-auto hidden shrink-0 items-center gap-2 px-3 py-1.5 text-sm text-zinc-200 @[900px]:flex"
+				className="hidden shrink-0 items-center justify-center gap-2 border-t border-zinc-800/80 bg-lessDarkBg/90 px-4 py-2 text-xs text-zinc-400 @[900px]:flex"
 			>
-				<span>
-					Turn: <strong>{turnLabel}</strong>
+				<span
+					className={
+						inCheck
+							? "font-semibold text-rose-300"
+							: thinking
+								? "animate-pulse font-medium text-[#c8c0ff]"
+								: "font-medium text-wheat"
+					}
+				>
+					{statusBadgeText}
 				</span>
-				<span>•</span>
-				<span>
-					Playing as: <strong>{playingLabel}</strong>
-				</span>
-				<span>•</span>
-				<span>
-					AI:{" "}
-					<strong className={thinking ? "animate-pulse" : ""}>
-						{thinking ? "Thinking…" : "Idle"}
-					</strong>
+				<span aria-hidden="true">·</span>
+				<span className="text-[11px]">
+					{paused
+						? "Resume to continue"
+						: overlay
+							? "Start a new game or inspect the board"
+							: "Click a piece to see legal moves"}
 				</span>
 			</div>
 		</div>
