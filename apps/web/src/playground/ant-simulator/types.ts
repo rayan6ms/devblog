@@ -114,6 +114,9 @@ export type AntEntity = {
 	vy: number;
 	angle: number;
 	targetAngle: number;
+	/** Smooth persistent wander drift so ants walk calmly instead of jittering */
+	wanderTurn: number;
+	wanderTimer: number;
 	speed: number;
 	size: number;
 	hp: number;
@@ -124,9 +127,10 @@ export type AntEntity = {
 	state: AntState;
 	carrying: number; // 0 = empty, >0 = food weight
 	carryColor: string;
-	trailBudget: number; // decays with time since leaving food/home so pheromone forms a real uphill gradient!
+	trailBudget: number;
 	biteCooldown: number;
 	hitFlash: number;
+	staggerTimer: number;
 	panicTimer: number;
 	age: number;
 	alive: boolean;
@@ -152,14 +156,16 @@ export type SpiderEntity = {
 	patrolX: number;
 	patrolY: number;
 	carryingPrey: boolean;
-	preyColor: string;
+	preyCaste: AntCaste;
 	biteCooldown: number;
 	lungeCooldown: number;
+	sweepCooldown: number;
+	sweepFlash: number;
 	hitFlash: number;
 	alive: boolean;
 };
 
-export type FoodKind = "berry" | "honeydew" | "seeds" | "carcass";
+export type FoodKind = "berry" | "apple" | "seeds" | "carcass";
 
 export type FoodCrumb = {
 	dx: number;
@@ -175,6 +181,7 @@ export type FoodPatch = {
 	kind: FoodKind;
 	x: number;
 	y: number;
+	angle: number;
 	radius: number;
 	color: string;
 	highlight: string;
@@ -182,6 +189,16 @@ export type FoodPatch = {
 	crumbs: FoodCrumb[];
 	totalAmount: number;
 	maxAmount: number;
+};
+
+export type FallenAnt = {
+	x: number;
+	y: number;
+	angle: number;
+	size: number;
+	caste: AntCaste;
+	age: number;
+	maxAge: number;
 };
 
 export type RockObstacle = {

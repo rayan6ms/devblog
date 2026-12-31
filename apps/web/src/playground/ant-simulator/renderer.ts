@@ -1,6 +1,7 @@
 import { type AntColonyEngine } from "./engine";
 import {
 	type AntEntity,
+	type FallenAnt,
 	type FoodPatch,
 	type RockObstacle,
 	type SpiderEntity,
@@ -492,52 +493,326 @@ export class AntTerrariumRenderer {
 		ctx.restore();
 	}
 
-	// ---- Crumb-by-Crumb Organic Food Patches ----
+	// ---- Handcrafted Botanical Food Patches (Apple Wedge, Woodland Berries, Acorn & Seeds, Fallen Spider Husk) ----
 	private drawFoodPatch(ctx: CanvasRenderingContext2D, patch: FoodPatch): void {
+		const ratio = clamp(patch.totalAmount / Math.max(1, patch.maxAmount), 0.08, 1);
 		ctx.save();
 		ctx.translate(patch.x, patch.y);
 
-		// Soft ground stain / juice halo under food cluster
-		const ratio = clamp(patch.totalAmount / Math.max(1, patch.maxAmount), 0, 1);
-		const haloR = 16 + ratio * 18;
-		const halo = ctx.createRadialGradient(0, 0, 2, 0, 0, haloR);
-		halo.addColorStop(0, "rgba(10, 6, 4, 0.34)");
-		halo.addColorStop(1, "rgba(10, 6, 4, 0)");
-		ctx.fillStyle = halo;
-		ctx.beginPath();
-		ctx.arc(0, 0, haloR, 0, TAU);
-		ctx.fill();
+		if (patch.kind === "apple") {
+			ctx.rotate(patch.angle);
+			const r = 25 * (0.62 + 0.38 * ratio);
 
-		for (const crumb of patch.crumbs) {
-			const cRatio = clamp(crumb.amount / crumb.maxAmount, 0.2, 1);
-			const r = crumb.radius * (0.45 + 0.55 * cRatio);
-			// Ground shadow
-			ctx.fillStyle = "rgba(8, 5, 3, 0.42)";
+			// Soft warm moisture stain & shadow under the fallen wedge
+			const stain = ctx.createRadialGradient(2, 4, 3, 2, 4, r * 1.35);
+			stain.addColorStop(0, "rgba(12, 7, 4, 0.48)");
+			stain.addColorStop(0.7, "rgba(42, 22, 10, 0.2)");
+			stain.addColorStop(1, "rgba(12, 7, 4, 0)");
+			ctx.fillStyle = stain;
 			ctx.beginPath();
-			ctx.arc(crumb.dx + 1.5, crumb.dy + 2, r, 0, TAU);
+			ctx.ellipse(2, 4, r * 1.25, r * 0.9, 0, 0, TAU);
 			ctx.fill();
 
-			// Plump morsel body
-			ctx.fillStyle = patch.color;
-			ctx.strokeStyle = patch.stroke;
-			ctx.lineWidth = 1.2;
+			// Curved crimson-amber apple skin rind along outer arc
+			ctx.fillStyle = "#9e2d22";
+			ctx.strokeStyle = "#47110b";
+			ctx.lineWidth = 1.4;
 			ctx.beginPath();
-			if (patch.kind === "seeds") {
-				ctx.ellipse(crumb.dx, crumb.dy, r * 1.22, r * 0.72, crumb.shade * Math.PI, 0, TAU);
-			} else {
-				ctx.arc(crumb.dx, crumb.dy, r, 0, TAU);
-			}
+			ctx.arc(0, 0, r * 1.06, -1.25, 1.25);
+			ctx.quadraticCurveTo(-r * 0.32, 0, Math.cos(-1.25) * r * 1.06, Math.sin(-1.25) * r * 1.06);
+			ctx.closePath();
 			ctx.fill();
 			ctx.stroke();
 
-			// Glossy highlight drop
-			ctx.fillStyle = patch.highlight;
-			ctx.globalAlpha = 0.78;
+			// Warm creamy-golden apple flesh inside the rind (visibly narrows as ants nibble it!)
+			const fleshScale = 0.48 + 0.46 * ratio;
+			const fleshGrad = ctx.createRadialGradient(-r * 0.1, -r * 0.15, 2, 0, 0, r);
+			fleshGrad.addColorStop(0, "#fff5db");
+			fleshGrad.addColorStop(0.6, "#ecd095");
+			fleshGrad.addColorStop(1, "#cfa662");
+			ctx.fillStyle = fleshGrad;
 			ctx.beginPath();
-			ctx.arc(crumb.dx - r * 0.28, crumb.dy - r * 0.28, r * 0.34, 0, TAU);
+			ctx.arc(0, 0, r * 0.9, -1.18, 1.18);
+			ctx.quadraticCurveTo(
+				r * (0.48 - fleshScale * 0.8),
+				0,
+				Math.cos(-1.18) * r * 0.9,
+				Math.sin(-1.18) * r * 0.9,
+			);
+			ctx.closePath();
 			ctx.fill();
-			ctx.globalAlpha = 1;
+
+			// Individual organic bite notches & morsel texture from active crumbs
+			for (const crumb of patch.crumbs) {
+				const cRatio = clamp(crumb.amount / crumb.maxAmount, 0.25, 1);
+				ctx.fillStyle = "rgba(255, 248, 224, 0.45)";
+				ctx.beginPath();
+				ctx.arc(crumb.dx * 0.55, crumb.dy * 0.55, crumb.radius * 0.36 * cRatio, 0, TAU);
+				ctx.fill();
+			}
+
+			// Two tiny dark apple pips near the inner core when >35% remains
+			if (ratio > 0.35) {
+				ctx.fillStyle = "#3b1d10";
+				ctx.beginPath();
+				ctx.ellipse(-r * 0.04, -r * 0.22, 2.3, 1.3, 0.4, 0, TAU);
+				ctx.ellipse(-r * 0.04, r * 0.22, 2.3, 1.3, -0.4, 0, TAU);
+				ctx.fill();
+			}
+
+			// Subtle crisp skin gloss arc
+			ctx.strokeStyle = "rgba(255, 188, 152, 0.45)";
+			ctx.lineWidth = 1.6;
+			ctx.beginPath();
+			ctx.arc(0, 0, r * 0.99, -0.95, 0.45);
+			ctx.stroke();
+
+			ctx.restore();
+			return;
 		}
+
+		if (patch.kind === "berry") {
+			// Translucent deep burgundy juice stain seeping into the forest soil
+			const stainR = 16 + ratio * 15;
+			const stain = ctx.createRadialGradient(0, 2, 2, 0, 2, stainR);
+			stain.addColorStop(0, "rgba(76, 14, 28, 0.48)");
+			stain.addColorStop(0.65, "rgba(56, 10, 22, 0.2)");
+			stain.addColorStop(1, "rgba(56, 10, 22, 0)");
+			ctx.fillStyle = stain;
+			ctx.beginPath();
+			ctx.arc(0, 2, stainR, 0, TAU);
+			ctx.fill();
+
+			// Curved woody twig & tiny calyx sepals anchoring the woodland berry cluster
+			ctx.save();
+			ctx.rotate(patch.angle);
+			ctx.strokeStyle = "#4d3624";
+			ctx.lineWidth = 2.0;
+			ctx.lineCap = "round";
+			ctx.beginPath();
+			ctx.moveTo(-14, -10);
+			ctx.quadraticCurveTo(-5, -14, 4, -8);
+			ctx.stroke();
+			// Two tiny sage-green forest calyx leaves
+			ctx.fillStyle = "#4a6e36";
+			ctx.strokeStyle = "#243819";
+			ctx.lineWidth = 0.9;
+			for (const [lx, ly, la] of [[-8, -11, -0.6], [-2, -13, 0.5]] as const) {
+				ctx.save();
+				ctx.translate(lx, ly);
+				ctx.rotate(la);
+				ctx.beginPath();
+				ctx.ellipse(0, 0, 6.2, 2.8, 0, 0, TAU);
+				ctx.fill();
+				ctx.stroke();
+				ctx.restore();
+			}
+			ctx.restore();
+
+			// Plump shaded woodland berry drupelets (each berry genuinely shrinks & disappears as harvested!)
+			for (const crumb of patch.crumbs) {
+				const cRatio = clamp(crumb.amount / crumb.maxAmount, 0.22, 1);
+				const r = crumb.radius * (0.48 + 0.52 * cRatio);
+
+				ctx.fillStyle = "rgba(8, 4, 4, 0.45)";
+				ctx.beginPath();
+				ctx.arc(crumb.dx + 1.4, crumb.dy + 2, r, 0, TAU);
+				ctx.fill();
+
+				const bg = ctx.createRadialGradient(
+					crumb.dx - r * 0.3,
+					crumb.dy - r * 0.32,
+					r * 0.12,
+					crumb.dx,
+					crumb.dy,
+					r * 1.05,
+				);
+				bg.addColorStop(0, crumb.shade > 0.5 ? "#d95b6e" : "#bd3e54");
+				bg.addColorStop(0.55, "#7d1c2e");
+				bg.addColorStop(1, "#380914");
+				ctx.fillStyle = bg;
+				ctx.strokeStyle = "rgba(28, 6, 12, 0.8)";
+				ctx.lineWidth = 1.0;
+				ctx.beginPath();
+				ctx.arc(crumb.dx, crumb.dy, r, 0, TAU);
+				ctx.fill();
+				ctx.stroke();
+
+				// Delicate tiny dimple + berry gloss speck
+				ctx.fillStyle = "rgba(255, 210, 218, 0.55)";
+				ctx.beginPath();
+				ctx.arc(crumb.dx - r * 0.28, crumb.dy - r * 0.3, r * 0.24, 0, TAU);
+				ctx.fill();
+			}
+
+			ctx.restore();
+			return;
+		}
+
+		if (patch.kind === "seeds") {
+			// Soft feathered ground shadow (no hard circle edge!) + rustic cracked acorn cap
+			const sR = 22 + ratio * 10;
+			const seedShadow = ctx.createRadialGradient(0, 2, 3, 0, 2, sR);
+			seedShadow.addColorStop(0, "rgba(10, 7, 4, 0.34)");
+			seedShadow.addColorStop(0.65, "rgba(10, 7, 4, 0.14)");
+			seedShadow.addColorStop(1, "rgba(10, 7, 4, 0)");
+			ctx.fillStyle = seedShadow;
+			ctx.beginPath();
+			ctx.arc(0, 2, sR, 0, TAU);
+			ctx.fill();
+
+			// Small textured acorn cap tucked at one edge
+			ctx.save();
+			ctx.rotate(patch.angle);
+			ctx.translate(-11, -7);
+			ctx.fillStyle = "#5c3f26";
+			ctx.strokeStyle = "#291b0f";
+			ctx.lineWidth = 1.2;
+			ctx.beginPath();
+			ctx.arc(0, 0, 8.5, Math.PI * 0.85, Math.PI * 2.15);
+			ctx.closePath();
+			ctx.fill();
+			ctx.stroke();
+			// Tiny acorn stem
+			ctx.strokeStyle = "#47301d";
+			ctx.lineWidth = 1.8;
+			ctx.beginPath();
+			ctx.moveTo(0, -8);
+			ctx.lineTo(1, -12);
+			ctx.stroke();
+			ctx.restore();
+
+			// Tapered sunflower / woodland seeds with dark stripe hulls
+			for (const crumb of patch.crumbs) {
+				const cRatio = clamp(crumb.amount / crumb.maxAmount, 0.25, 1);
+				const rx = crumb.radius * 1.32 * (0.55 + 0.45 * cRatio);
+				const ry = crumb.radius * 0.66 * (0.55 + 0.45 * cRatio);
+				const rot = crumb.shade * TAU;
+
+				ctx.save();
+				ctx.translate(crumb.dx, crumb.dy);
+				ctx.rotate(rot);
+
+				ctx.fillStyle = "rgba(8, 5, 3, 0.4)";
+				ctx.beginPath();
+				ctx.ellipse(1.2, 1.8, rx, ry, 0, 0, TAU);
+				ctx.fill();
+
+				ctx.fillStyle = crumb.shade > 0.45 ? "#d9c58c" : "#bfa365";
+				ctx.strokeStyle = "#45361d";
+				ctx.lineWidth = 1.05;
+				ctx.beginPath();
+				ctx.moveTo(rx, 0);
+				ctx.quadraticCurveTo(0, -ry * 1.35, -rx, 0);
+				ctx.quadraticCurveTo(0, ry * 1.35, rx, 0);
+				ctx.closePath();
+				ctx.fill();
+				ctx.stroke();
+
+				// Characteristic dark hull stripe along seed center
+				ctx.strokeStyle = "rgba(56, 42, 22, 0.55)";
+				ctx.lineWidth = 0.85;
+				ctx.beginPath();
+				ctx.moveTo(-rx * 0.65, 0);
+				ctx.lineTo(rx * 0.65, 0);
+				ctx.stroke();
+				ctx.restore();
+			}
+
+			ctx.restore();
+			return;
+		}
+
+		// CARCASS — Natural curled fallen Wolf Spider husk (fades & shrinks cleanly as ants harvest it!)
+		ctx.rotate(patch.angle);
+		const sc = 0.6 + 0.4 * ratio;
+		ctx.globalAlpha = 0.45 + 0.55 * ratio;
+		ctx.scale(sc, sc);
+
+		// Ground shadow
+		ctx.fillStyle = "rgba(6, 4, 3, 0.36)";
+		ctx.beginPath();
+		ctx.ellipse(1, 3, 19, 13, 0, 0, TAU);
+		ctx.fill();
+
+		// 8 Curled inward arachnid legs (classic natural death curl!)
+		ctx.strokeStyle = "#2b221c";
+		ctx.lineWidth = 2.0;
+		ctx.lineCap = "round";
+		for (const side of [-1, 1]) {
+			for (const ox of [-7, -2, 3, 8]) {
+				ctx.beginPath();
+				ctx.moveTo(ox, side * 4);
+				ctx.quadraticCurveTo(ox * 1.35, side * 14, ox * 0.8, side * 10);
+				ctx.stroke();
+			}
+		}
+
+		// Desaturated weathered spider carapace & shrunken abdomen
+		ctx.fillStyle = "#3d332c";
+		ctx.strokeStyle = "#1a1410";
+		ctx.lineWidth = 1.3;
+		ctx.beginPath();
+		ctx.ellipse(-7, 0, 9.5 * (0.65 + 0.35 * ratio), 7.2 * (0.65 + 0.35 * ratio), 0, 0, TAU);
+		ctx.fill();
+		ctx.stroke();
+
+		ctx.fillStyle = "#4a3e35";
+		ctx.beginPath();
+		ctx.ellipse(4, 0, 6.2, 5.2, 0, 0, TAU);
+		ctx.fill();
+		ctx.stroke();
+
+		ctx.restore();
+	}
+
+	// ---- Subtle Natural Fallen Ant Remains (Curled legs, gently fading into the soil) ----
+	private drawFallenAnt(ctx: CanvasRenderingContext2D, fa: FallenAnt): void {
+		const lifeT = clamp(fa.age / fa.maxAge, 0, 1);
+		const alpha = lifeT < 0.55 ? 0.72 : 0.72 * (1 - (lifeT - 0.55) / 0.45);
+		if (alpha <= 0.02) return;
+
+		const s = fa.size * 0.88;
+		const mutedBody = fa.caste === "soldier" ? "#542a22" : "#5e3824";
+		const mutedDark = "#24140c";
+
+		ctx.save();
+		ctx.translate(fa.x, fa.y);
+		ctx.rotate(fa.angle);
+		ctx.globalAlpha = alpha;
+
+		// Soft curled legs tucked close to the thorax
+		ctx.strokeStyle = mutedDark;
+		ctx.lineWidth = 1.25;
+		ctx.lineCap = "round";
+		for (const side of [-1, 1]) {
+			for (const ax of [-s * 0.3, 0, s * 0.32]) {
+				ctx.beginPath();
+				ctx.moveTo(ax, side * s * 0.25);
+				ctx.quadraticCurveTo(ax + s * 0.1, side * s * 0.95, ax - s * 0.12, side * s * 0.78);
+				ctx.stroke();
+			}
+		}
+
+		// Muted curled 3-segment body
+		ctx.fillStyle = mutedBody;
+		ctx.strokeStyle = mutedDark;
+		ctx.lineWidth = 0.95;
+		ctx.beginPath();
+		ctx.ellipse(-s * 0.72, s * 0.08, s * 0.58, s * 0.42, 0.22, 0, TAU);
+		ctx.fill();
+		ctx.stroke();
+
+		ctx.beginPath();
+		ctx.ellipse(0, 0, s * 0.38, s * 0.28, 0, 0, TAU);
+		ctx.fill();
+		ctx.stroke();
+
+		ctx.beginPath();
+		ctx.ellipse(s * 0.62, s * 0.08, s * 0.36, s * 0.32, -0.2, 0, TAU);
+		ctx.fill();
+		ctx.stroke();
+
 		ctx.restore();
 	}
 
@@ -858,14 +1133,30 @@ export class AntTerrariumRenderer {
 		ctx.arc(s * 0.48, s * 0.26, 1.2, 0, TAU);
 		ctx.fill();
 
-		// 7. Silk-wrapped captured prey bundle if returning to burrow
+		// 7. Captured curled ant prey gripped cleanly in the spider's chelicerae
 		if (spider.carryingPrey) {
-			ctx.fillStyle = "#d9d4c7";
-			ctx.strokeStyle = "#6b655c";
-			ctx.lineWidth = 1.1;
+			const preyCol = spider.preyCaste === "soldier" ? "#6b2218" : "#874020";
+			ctx.save();
+			ctx.translate(s * 0.96, 0);
+			ctx.rotate(Math.PI * 0.5);
+			ctx.fillStyle = preyCol;
+			ctx.strokeStyle = "#1f0d06";
+			ctx.lineWidth = 0.95;
 			ctx.beginPath();
-			ctx.ellipse(s * 0.98, 0, s * 0.36, s * 0.26, 0, 0, TAU);
+			ctx.ellipse(-3.2, 0, 3.2, 2.3, 0, 0, TAU);
+			ctx.ellipse(0.6, 0, 2.2, 1.7, 0, 0, TAU);
+			ctx.ellipse(3.6, 0, 2.1, 1.8, 0, 0, TAU);
 			ctx.fill();
+			ctx.stroke();
+			ctx.restore();
+		}
+
+		// Subtle earthen dust arc when spider executes a defensive leg sweep
+		if (spider.sweepFlash > 0.05) {
+			ctx.strokeStyle = `rgba(218, 190, 152, ${(spider.sweepFlash * 0.45).toFixed(3)})`;
+			ctx.lineWidth = 3.2;
+			ctx.beginPath();
+			ctx.arc(0, 0, s * (1.8 + (1 - spider.sweepFlash) * 0.75), -1.35, 1.35);
 			ctx.stroke();
 		}
 
@@ -924,7 +1215,12 @@ export class AntTerrariumRenderer {
 			ctx.stroke();
 		}
 
-		// 4. Individual crumb-by-crumb food patches
+		// 4. Subtle fallen ant remains resting on the soil
+		for (const fa of engine.fallenAnts) {
+			this.drawFallenAnt(ctx, fa);
+		}
+
+		// 5. Handcrafted organic food patches (apple wedges, berries, seeds, spider husks)
 		for (const patch of engine.foods) {
 			this.drawFoodPatch(ctx, patch);
 		}

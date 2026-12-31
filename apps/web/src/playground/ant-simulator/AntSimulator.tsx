@@ -29,12 +29,12 @@ function computeLogicalWorld(
 ): { w: number; h: number } {
 	const aspect = cssW / Math.max(1, cssH);
 	if (aspect < 0.9) {
-		const w = 600;
-		const h = clamp(Math.round(w / Math.max(0.45, aspect)), 660, 1080);
+		const w = 720;
+		const h = clamp(Math.round(w / Math.max(0.45, aspect)), 820, 1220);
 		return { w, h };
 	}
-	const w = 1120;
-	const h = clamp(Math.round(w / clamp(aspect, 1.0, 2.35)), 480, 920);
+	const w = 1360;
+	const h = clamp(Math.round(w / clamp(aspect, 1.0, 2.35)), 580, 1020);
 	return { w, h };
 }
 
@@ -48,7 +48,7 @@ export default function AntSimulator({
 
 	const engineRef = useRef<AntColonyEngine | null>(null);
 	if (!engineRef.current) {
-		engineRef.current = new AntColonyEngine(1120, 680, 0);
+		engineRef.current = new AntColonyEngine(1360, 820, 0);
 	}
 	const rendererRef = useRef<AntTerrariumRenderer | null>(null);
 	if (!rendererRef.current) {
@@ -69,7 +69,7 @@ export default function AntSimulator({
 	const [tool, setTool] = useState<SandboxTool>("watch");
 	const [showPheromones, setShowPheromones] = useState(true);
 	const [paused, setPaused] = useState(false);
-	const [fastSpeed, setFastSpeed] = useState(false);
+	const [speedPreset, setSpeedPreset] = useState<1 | 2 | 3>(1);
 	const [hud, setHud] = useState<SimHudSnapshot>(() =>
 		engineRef.current!.getHudSnapshot(),
 	);
@@ -80,8 +80,8 @@ export default function AntSimulator({
 	pheroRef.current = showPheromones;
 	const pausedRef = useRef(paused);
 	pausedRef.current = paused;
-	const fastRef = useRef(fastSpeed);
-	fastRef.current = fastSpeed;
+	const speedRef = useRef<1 | 2 | 3>(speedPreset);
+	speedRef.current = speedPreset;
 
 	const syncHud = useCallback(() => {
 		const eng = engineRef.current;
@@ -202,11 +202,8 @@ export default function AntSimulator({
 			lastNow = now;
 
 			if (!pausedRef.current) {
-				const speed = fastRef.current ? 2 : 1;
-				if (speed === 2) {
-					eng.step(rawDt, 1);
-					eng.step(rawDt, 1);
-				} else {
+				const steps = speedRef.current;
+				for (let s = 0; s < steps; s += 1) {
 					eng.step(rawDt, 1);
 				}
 			}
@@ -250,7 +247,7 @@ export default function AntSimulator({
 
 			let changed = false;
 			if (activeTool === "food") {
-				const kinds = ["berry", "honeydew", "seeds"] as const;
+				const kinds = ["apple", "berry", "seeds"] as const;
 				changed = eng.dropFoodAt(
 					wx,
 					wy,
@@ -300,22 +297,22 @@ export default function AntSimulator({
 		{
 			id: "watch",
 			label: "Watch",
-			icon: <FaEye className="h-3.5 w-3.5" aria-hidden="true" />,
+			icon: <FaEye className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />,
 		},
 		{
 			id: "food",
 			label: "Food",
-			icon: <FaSeedling className="h-3.5 w-3.5" aria-hidden="true" />,
+			icon: <FaSeedling className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />,
 		},
 		{
 			id: "rock",
 			label: "Rock",
-			icon: <FaMountain className="h-3.5 w-3.5" aria-hidden="true" />,
+			icon: <FaMountain className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />,
 		},
 		{
 			id: "spider",
 			label: "Spider",
-			icon: <FaSpider className="h-3.5 w-3.5" aria-hidden="true" />,
+			icon: <FaSpider className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />,
 		},
 	];
 
@@ -409,14 +406,16 @@ export default function AntSimulator({
 
 						<button
 							type="button"
-							aria-pressed={fastSpeed}
-							onClick={() => setFastSpeed((v) => !v)}
-							aria-label={fastSpeed ? "Normal speed" : "Double speed"}
-							title="Toggle 2× speed"
-							className={`${fastSpeed ? activeCtrlBtnClass : ctrlBtnClass} font-mono tabular-nums`}
+							aria-pressed={speedPreset > 1}
+							onClick={() =>
+								setSpeedPreset((v) => (v === 1 ? 2 : v === 2 ? 3 : 1))
+							}
+							aria-label={`Simulation speed: ${speedPreset}x`}
+							title="Cycle 1× / 2× / 3× speed"
+							className={`${speedPreset > 1 ? activeCtrlBtnClass : ctrlBtnClass} font-mono tabular-nums`}
 						>
 							<FaForward className="h-3 w-3" aria-hidden="true" />
-							<span>{fastSpeed ? "2×" : "1×"}</span>
+							<span>{speedPreset}×</span>
 						</button>
 
 						<button
@@ -510,8 +509,8 @@ export default function AntSimulator({
 									onClick={() => setTool(btn.id)}
 									className={
 										active
-											? "inline-flex h-11 cursor-pointer items-center justify-center gap-1.5 rounded-[10px] border border-purpleContrast bg-purpleContrast px-3 text-xs font-semibold leading-none text-white transition-colors hover:bg-purpleContrast/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a99bff] @[640px]:h-9"
-											: "inline-flex h-11 cursor-pointer items-center justify-center gap-1.5 rounded-[10px] border border-zinc-800 bg-darkBg px-3 text-xs font-medium leading-none text-zinc-300 transition-colors hover:border-zinc-700 hover:bg-greyBg hover:text-wheat focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a99bff] @[640px]:h-9"
+											? "inline-flex h-11 cursor-pointer items-center justify-center gap-1 rounded-[10px] border border-purpleContrast bg-purpleContrast px-1.5 text-[11px] font-semibold leading-none text-white transition-colors hover:bg-purpleContrast/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a99bff] @[380px]:gap-1.5 @[380px]:px-3 @[380px]:text-xs @[640px]:h-9"
+											: "inline-flex h-11 cursor-pointer items-center justify-center gap-1 rounded-[10px] border border-zinc-800 bg-darkBg px-1.5 text-[11px] font-medium leading-none text-zinc-300 transition-colors hover:border-zinc-700 hover:bg-greyBg hover:text-wheat focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a99bff] @[380px]:gap-1.5 @[380px]:px-3 @[380px]:text-xs @[640px]:h-9"
 									}
 								>
 									{btn.icon}
