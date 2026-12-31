@@ -238,7 +238,7 @@ export default function TankShooter({ className = "" }: { className?: string }) 
 			if (
 				target instanceof HTMLElement &&
 				(target.isContentEditable ||
-					target.closest("input, textarea, select"))
+					target.closest("input, textarea, select, button, a"))
 			) {
 				return;
 			}
@@ -516,9 +516,12 @@ export default function TankShooter({ className = "" }: { className?: string }) 
 	const maxStatCap = hud.meleeOnly ? 10 : 7;
 	const topLeaderScore = hud.leaderboard[0]?.score ?? 1;
 
+	const hudPillClass =
+		"inline-flex h-11 min-w-11 cursor-pointer items-center justify-center gap-1.5 rounded-[10px] border border-zinc-800/95 bg-lessDarkBg/92 px-3 text-xs font-medium leading-none text-wheat shadow-lg shadow-black/25 backdrop-blur-sm transition-colors hover:border-zinc-700 hover:bg-greyBg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a99bff] @[680px]:h-9 @[680px]:min-w-9";
+
 	return (
 		<div
-			className={`@container relative flex h-full min-h-0 w-full select-none flex-col overflow-hidden bg-[#b8b8b8] font-sans text-white ${className}`}
+			className={`@container relative flex h-full min-h-0 w-full select-none flex-col overflow-hidden bg-darkBg font-sans text-wheat ${className}`}
 		>
 			<div ref={stageRef} className="relative min-h-0 flex-1 overflow-hidden">
 				<canvas
@@ -528,50 +531,51 @@ export default function TankShooter({ className = "" }: { className?: string }) 
 					onPointerUp={handlePointerEnd}
 					onPointerCancel={handlePointerEnd}
 					onContextMenu={(e) => e.preventDefault()}
+					aria-label="Tank Shooter arena"
 					className="block h-full w-full cursor-crosshair touch-none"
 				/>
 
-				{/* ================= TOP-LEFT: CLASS UPGRADES & QUICK TOGGLES ================= */}
+				{/* ================= TOP-LEFT: QUICK TOGGLES & CLASS UPGRADES ================= */}
 				{hud.phase === "playing" ? (
-					<div className="pointer-events-none absolute top-2.5 left-2.5 z-20 flex max-w-[min(280px,62%)] flex-col gap-1.5">
+					<div className="pointer-events-none absolute top-2.5 left-2.5 z-20 flex max-w-[min(280px,64%)] flex-col gap-2">
 						<div className="pointer-events-auto flex flex-wrap items-center gap-1.5">
 							<button
 								type="button"
+								aria-pressed={hud.autoFire}
+								aria-label="Toggle auto-fire"
 								onClick={(e) => {
 									e.currentTarget.blur();
 									toggleAutoFire();
 								}}
-								className={`inline-flex h-7 items-center justify-center gap-1.5 rounded-lg border px-2 text-[11px] font-bold leading-none shadow-sm transition ${
+								className={
 									hud.autoFire
-										? "border-[#0085a8] bg-[#00b2e1] text-white"
-										: "border-black/25 bg-black/55 text-white/90 hover:bg-black/70"
-								}`}
+										? "inline-flex h-11 min-w-11 cursor-pointer items-center justify-center gap-1.5 rounded-[10px] border border-purpleContrast bg-purpleContrast px-3 text-xs font-semibold leading-none text-white shadow-lg shadow-black/25 transition-colors hover:bg-purpleContrast/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a99bff] @[680px]:h-9 @[680px]:min-w-9"
+										: hudPillClass
+								}
 								title="Toggle Auto-Fire (E)"
 							>
-								<FaCrosshairs className="h-3 w-3" aria-hidden="true" />
+								<FaCrosshairs className="h-3.5 w-3.5" aria-hidden="true" />
 								<span>Auto</span>
 							</button>
 
 							<button
 								type="button"
+								aria-pressed={hud.autoSpin}
+								aria-label="Toggle auto-spin"
 								onClick={(e) => {
 									e.currentTarget.blur();
 									toggleAutoSpin();
 								}}
-								className={`inline-flex h-7 items-center justify-center gap-1.5 rounded-lg border px-2 text-[11px] font-bold leading-none shadow-sm transition ${
+								className={
 									hud.autoSpin
-										? "border-[#b59431] bg-[#ead266] text-[#222]"
-										: "border-black/25 bg-black/55 text-white/90 hover:bg-black/70"
-								}`}
+										? "inline-flex h-11 min-w-11 cursor-pointer items-center justify-center gap-1.5 rounded-[10px] border border-purpleContrast bg-purpleContrast px-3 text-xs font-semibold leading-none text-white shadow-lg shadow-black/25 transition-colors hover:bg-purpleContrast/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a99bff] @[680px]:h-9 @[680px]:min-w-9"
+										: hudPillClass
+								}
 								title="Toggle Auto-Spin (C)"
 							>
-								<FaRotate className="h-3 w-3" aria-hidden="true" />
+								<FaRotate className="h-3.5 w-3.5" aria-hidden="true" />
 								<span className="hidden @[460px]:inline">Spin</span>
 							</button>
-
-							<span className="inline-flex h-7 items-center justify-center rounded-lg border border-black/20 bg-black/45 px-2 font-mono text-[10px] font-bold leading-none tabular-nums text-white/85">
-								{hud.fps} FPS
-							</span>
 						</div>
 
 						{/* Tank Class Upgrade Cards (Lv 15 / 30 / 45) */}
@@ -581,21 +585,21 @@ export default function TankShooter({ className = "" }: { className?: string }) 
 									<button
 										type="button"
 										onClick={() => setUpgradesHidden(false)}
-										className="inline-flex h-8 items-center justify-center gap-1.5 rounded-lg border border-amber-300/70 bg-black/70 px-2.5 text-xs font-bold leading-none text-amber-200 shadow-md"
+										className="inline-flex h-11 items-center justify-center gap-1.5 rounded-[10px] border border-purpleContrast/70 bg-lessDarkBg/95 px-3 text-xs font-semibold leading-none text-[#c8c0ff] shadow-lg backdrop-blur-sm @[680px]:h-9"
 									>
 										<span>Upgrades ({hud.upgrades.length})</span>
-										<FaChevronDown className="h-2.5 w-2.5" />
+										<FaChevronDown className="h-2.5 w-2.5" aria-hidden="true" />
 									</button>
 								) : (
-									<div className="rounded-xl border border-black/35 bg-black/62 p-2 shadow-lg backdrop-blur-xs">
-										<div className="mb-1.5 flex items-center justify-between gap-2">
-											<span className="text-[11px] font-extrabold uppercase tracking-wider text-[#ffe869]">
-												Upgrades
+									<div className="rounded-xl border border-zinc-800 bg-lessDarkBg/94 p-2.5 shadow-xl backdrop-blur-sm">
+										<div className="mb-2 flex items-center justify-between gap-2">
+											<span className="text-xs font-semibold text-wheat">
+												Class Upgrades
 											</span>
 											<button
 												type="button"
 												onClick={() => setUpgradesHidden(true)}
-												className="inline-flex h-5 items-center justify-center rounded px-1.5 text-[10px] font-bold leading-none text-white/75 hover:bg-white/15 hover:text-white"
+												className="inline-flex h-7 items-center justify-center rounded-md px-2 text-[11px] font-medium leading-none text-zinc-400 hover:bg-greyBg hover:text-wheat"
 											>
 												Hide
 											</button>
@@ -609,17 +613,14 @@ export default function TankShooter({ className = "" }: { className?: string }) 
 														type="button"
 														data-upgrade-card="true"
 														onClick={() => handleUpgrade(clsId)}
-														style={{
-															background: `linear-gradient(180deg, ${def.cardTop} 0%, ${def.cardTop} 56%, ${def.cardBottom} 56%, ${def.cardBottom} 100%)`,
-														}}
-														className="group flex flex-col items-center justify-center rounded-lg border-2 border-[#3f3f3f] p-1.5 shadow transition hover:scale-[1.03] active:scale-95"
+														className="group flex cursor-pointer flex-col items-center justify-center rounded-[10px] border border-zinc-800 bg-darkBg p-2 transition-colors hover:border-[#a99bff]/70 hover:bg-greyBg active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a99bff]"
 													>
 														<TankPreviewBadge
 															classId={clsId}
 															team={hud.playerTeam}
 															size={44}
 														/>
-														<span className="mt-0.5 truncate text-[11px] font-extrabold leading-tight text-white [text-shadow:0_1px_2px_rgba(0,0,0,0.85)]">
+														<span className="mt-1 truncate text-[11px] font-semibold leading-tight text-wheat">
 															{def.name}
 														</span>
 													</button>
@@ -633,10 +634,10 @@ export default function TankShooter({ className = "" }: { className?: string }) 
 					</div>
 				) : null}
 
-				{/* ================= TOP-CENTER: EVENT BANNER ================= */}
+				{/* ================= EVENT BANNER (below top controls on mobile to prevent overlap) ================= */}
 				{hud.banner && hud.phase === "playing" ? (
-					<div className="pointer-events-none absolute inset-x-4 top-2.5 z-20 flex justify-center">
-						<span className="inline-flex min-h-7 items-center justify-center rounded-full border border-black/30 bg-black/68 px-3.5 py-1 text-center text-xs font-bold leading-none text-white shadow-md backdrop-blur-xs">
+					<div className="pointer-events-none absolute inset-x-4 top-15 z-20 flex justify-center @[680px]:top-2.5">
+						<span className="inline-flex min-h-7 items-center justify-center rounded-lg border border-zinc-800 bg-lessDarkBg/94 px-3 py-1 text-center text-xs font-medium leading-none text-wheat shadow-lg backdrop-blur-sm">
 							{hud.banner}
 						</span>
 					</div>
@@ -647,49 +648,53 @@ export default function TankShooter({ className = "" }: { className?: string }) 
 					<div className="pointer-events-none absolute top-2.5 right-2.5 z-20 flex flex-col items-end">
 						<button
 							type="button"
+							aria-expanded={boardExpanded}
 							onClick={() => setBoardExpanded((v) => !v)}
-							className="pointer-events-auto inline-flex h-7 items-center justify-center gap-1.5 rounded-lg border border-black/25 bg-black/58 px-2 text-[11px] font-bold leading-none text-white shadow-sm @[680px]:hidden [@media(max-height:440px)]:inline-flex"
+							className={`pointer-events-auto ${hudPillClass} @[680px]:hidden [@media(max-height:440px)]:inline-flex`}
 						>
-							<FaTrophy className="h-3 w-3 text-[#ffe869]" aria-hidden="true" />
+							<FaTrophy className="h-3.5 w-3.5 text-[#a99bff]" aria-hidden="true" />
 							<span>Top</span>
 							{boardExpanded ? (
-								<FaChevronUp className="h-2.5 w-2.5" />
+								<FaChevronUp className="h-2.5 w-2.5" aria-hidden="true" />
 							) : (
-								<FaChevronDown className="h-2.5 w-2.5" />
+								<FaChevronDown className="h-2.5 w-2.5" aria-hidden="true" />
 							)}
 						</button>
 
 						<div
 							className={`${
-								boardExpanded ? "mt-1.5 flex" : "hidden @[680px]:flex [@media(max-height:440px)]:hidden"
-							} w-44 flex-col gap-1 rounded-xl border border-black/25 bg-black/52 p-2 shadow-md backdrop-blur-xs @[680px]:w-48`}
+								boardExpanded
+									? "mt-1.5 flex"
+									: "hidden @[680px]:flex [@media(max-height:440px)]:hidden"
+							} w-48 flex-col gap-1.5 rounded-xl border border-zinc-800 bg-lessDarkBg/92 p-2.5 shadow-xl backdrop-blur-sm`}
 						>
-							<div className="text-center text-[11px] font-extrabold uppercase tracking-wider text-white/95">
-								Scoreboard
+							<div className="flex items-center justify-between text-[11px] font-semibold text-zinc-300">
+								<span>Scoreboard</span>
+								<FaTrophy className="h-3 w-3 text-[#a99bff]" aria-hidden="true" />
 							</div>
 							{hud.leaderboard.slice(0, 6).map((row) => {
 								const pct = clamp(
 									(row.score / Math.max(1, topLeaderScore)) * 100,
-									8,
+									10,
 									100,
 								);
 								return (
 									<div
 										key={row.id}
-										className="relative h-4.5 w-full overflow-hidden rounded-full bg-black/50"
+										className="relative h-5 w-full overflow-hidden rounded-md bg-darkBg"
 									>
 										<div
-											className="h-full rounded-full transition-[width] duration-200"
+											className="h-full rounded-md opacity-85 transition-[width] duration-200"
 											style={{
 												width: `${pct}%`,
 												backgroundColor: TEAMS[row.team].fill,
 											}}
 										/>
-										<div className="absolute inset-0 flex items-center justify-between px-2 text-[10px] font-bold leading-none text-white [text-shadow:0_1px_2px_rgba(0,0,0,0.9)]">
+										<div className="absolute inset-0 flex items-center justify-between px-2 text-[11px] font-semibold leading-none text-white [text-shadow:0_1px_2px_rgba(0,0,0,0.85)]">
 											<span className="truncate">
 												{row.isPlayer ? `${row.name} ★` : row.name}
 											</span>
-											<span className="ml-1 shrink-0 tabular-nums">
+											<span className="ml-1 shrink-0 font-mono text-[10px] tabular-nums">
 												{formatScore(row.score)}
 											</span>
 										</div>
@@ -700,22 +705,22 @@ export default function TankShooter({ className = "" }: { className?: string }) 
 					</div>
 				) : null}
 
-				{/* ================= BOTTOM-LEFT: DIEP.IO STAT UPGRADES ================= */}
+				{/* ================= BOTTOM-LEFT: STAT UPGRADES ================= */}
 				{hud.phase === "playing" ? (
-					<div className="pointer-events-none absolute bottom-2 left-2 z-30 flex flex-col items-start gap-1.5 @[520px]:bottom-2.5 @[520px]:left-2.5">
+					<div className="pointer-events-none absolute bottom-[max(0.625rem,env(safe-area-inset-bottom))] left-2.5 z-30 flex flex-col items-start gap-1.5">
 						<div
 							className={`${
 								statsExpanded ? "flex" : "hidden"
-							} pointer-events-auto w-52 flex-col gap-1 rounded-xl border border-black/35 bg-black/72 p-2 shadow-lg backdrop-blur-xs @[680px]:flex @[680px]:w-56 @[680px]:bg-black/58`}
+							} pointer-events-auto w-56 flex-col gap-1 rounded-xl border border-zinc-800 bg-lessDarkBg/95 p-2.5 shadow-xl backdrop-blur-sm @[680px]:flex`}
 						>
-							<div className="flex items-center justify-between px-0.5 text-[10px] font-extrabold uppercase tracking-wider text-white/90">
-								<span>Upgrades</span>
+							<div className="mb-0.5 flex items-center justify-between text-[11px] font-semibold text-zinc-300">
+								<span>Stats</span>
 								<span
-									className={
-										hud.statPoints > 0 ? "text-[#ffe869]" : "text-white/55"
-									}
+									className={`font-mono tabular-nums ${
+										hud.statPoints > 0 ? "text-[#a99bff]" : "text-zinc-500"
+									}`}
 								>
-									x{hud.statPoints}
+									{hud.statPoints} pts
 								</span>
 							</div>
 
@@ -731,34 +736,36 @@ export default function TankShooter({ className = "" }: { className?: string }) 
 											e.currentTarget.blur();
 											handleSpendStat(meta.key);
 										}}
-										className={`group relative flex h-5.5 w-full items-center overflow-hidden rounded-full border border-black/45 bg-[#2d2d2d] text-left transition ${
+										className={`group relative flex h-9 w-full items-center overflow-hidden rounded-lg border border-zinc-800 bg-darkBg text-left transition-colors @[680px]:h-6 ${
 											canSpend
-												? "cursor-pointer hover:brightness-110 active:scale-[0.99]"
+												? "cursor-pointer hover:border-zinc-600 active:scale-[0.99]"
 												: "cursor-default opacity-80"
 										}`}
 									>
-										{/* Segmented diep.io stat bars */}
+										{/* Segmented stat bars */}
 										<div className="flex h-full flex-1 gap-[2px] p-[2px]">
 											{Array.from({ length: maxStatCap }).map((_, seg) => (
 												<div
 													key={seg}
-													className="h-full flex-1 rounded-[2px]"
+													className="h-full flex-1 rounded-[3px]"
 													style={{
 														backgroundColor:
-															seg < val ? meta.color : "rgba(255,255,255,0.08)",
+															seg < val
+																? meta.color
+																: "rgba(255,255,255,0.06)",
 													}}
 												/>
 											))}
 										</div>
-										<span className="pointer-events-none absolute inset-x-0 flex items-center justify-between px-2 text-[10px] font-bold leading-none text-white [text-shadow:0_1px_2px_rgba(0,0,0,0.95)]">
+										<span className="pointer-events-none absolute inset-x-0 flex items-center justify-between px-2 text-[11px] font-semibold leading-none text-white [text-shadow:0_1px_2px_rgba(0,0,0,0.9)] @[680px]:text-[10px]">
 											<span>{meta.label}</span>
-											<span className="font-mono text-[9px] opacity-80">
-												[{meta.hotkey}]
+											<span className="hidden font-mono text-[9px] text-white/80 @[680px]:inline">
+												{meta.hotkey}
 											</span>
 										</span>
 										{canSpend ? (
 											<span
-												className="inline-flex h-full w-5 shrink-0 items-center justify-center font-extrabold text-[#1c1c1c]"
+												className="inline-flex h-full w-7 shrink-0 items-center justify-center font-bold text-[#14171a] @[680px]:w-5"
 												style={{ backgroundColor: meta.color }}
 											>
 												+
@@ -769,14 +776,15 @@ export default function TankShooter({ className = "" }: { className?: string }) 
 							})}
 						</div>
 
-						{/* Mobile toggle pill anchored at bottom-left, drawer opens cleanly upward */}
+						{/* Mobile toggle button anchored at bottom-left */}
 						<button
 							type="button"
+							aria-expanded={statsExpanded}
 							onClick={() => setStatsExpanded((v) => !v)}
-							className={`pointer-events-auto inline-flex h-8 items-center justify-center gap-1.5 rounded-lg border px-2.5 text-xs font-extrabold leading-none shadow-md @[680px]:hidden ${
+							className={`pointer-events-auto @[680px]:hidden ${
 								hud.statPoints > 0
-									? "border-[#b59431] bg-[#ead266] text-[#1f1f1f]"
-									: "border-black/25 bg-black/62 text-white"
+									? "inline-flex h-11 min-w-11 cursor-pointer items-center justify-center gap-1.5 rounded-[10px] border border-purpleContrast bg-purpleContrast px-3 text-xs font-semibold leading-none text-white shadow-lg"
+									: hudPillClass
 							}`}
 						>
 							<FaPlus className="h-3 w-3" aria-hidden="true" />
@@ -789,31 +797,25 @@ export default function TankShooter({ className = "" }: { className?: string }) 
 
 				{/* ================= BOTTOM-CENTER: LEVEL, CLASS, SCORE & XP BAR ================= */}
 				{hud.phase === "playing" ? (
-					<div className="pointer-events-none absolute inset-x-0 bottom-2 z-10 flex justify-center pl-[92px] pr-[90px] @[420px]:pl-[104px] @[420px]:pr-[108px] @[680px]:bottom-2.5 @[680px]:px-60">
-						<div className="flex w-full max-w-[180px] flex-col items-center gap-1 @[420px]:max-w-xs @[680px]:max-w-sm">
-							<div className="truncate text-[11px] font-extrabold tracking-wide text-white [text-shadow:0_1px_3px_rgba(0,0,0,0.9)] @[420px]:text-xs">
-								{hud.playerName}
-							</div>
-
-							{/* Score Bar */}
-							<div className="relative h-3.5 w-full max-w-[160px] overflow-hidden rounded-full border-2 border-[#3f3f3f] bg-black/55 @[420px]:h-4 @[420px]:max-w-[200px]">
-								<div
-									className="h-full bg-[#66ea9c]"
-									style={{ width: `${clamp(hud.score / 250, 12, 100)}%` }}
-								/>
-								<span className="absolute inset-0 flex items-center justify-center text-[9px] font-extrabold leading-none text-white [text-shadow:0_1px_2px_rgba(0,0,0,0.9)] @[420px]:text-[10px]">
-									Score: {formatScore(hud.score)}
+					<div className="pointer-events-none absolute inset-x-0 bottom-[max(0.625rem,env(safe-area-inset-bottom))] z-10 flex justify-center pl-[104px] pr-[92px] @[420px]:pl-[112px] @[420px]:pr-[104px] @[680px]:px-64">
+						<div className="flex w-full max-w-[200px] flex-col gap-1.5 rounded-xl border border-zinc-800 bg-lessDarkBg/92 px-3 py-2 shadow-lg backdrop-blur-sm @[460px]:max-w-xs @[680px]:max-w-sm">
+							<div className="flex items-baseline justify-between gap-2 text-xs">
+								<span className="truncate font-semibold text-wheat">
+									{hud.playerName}
+								</span>
+								<span className="shrink-0 font-mono text-[11px] tabular-nums text-zinc-300">
+									Score {formatScore(hud.score)}
 								</span>
 							</div>
 
-							{/* Level & Class XP Bar */}
-							<div className="relative h-4.5 w-full overflow-hidden rounded-full border-2 border-[#3f3f3f] bg-black/60 @[420px]:h-5">
+							{/* Real Level & Class XP Bar */}
+							<div className="relative h-4.5 w-full overflow-hidden rounded-md border border-zinc-800 bg-darkBg">
 								<div
-									className="h-full bg-[#ead266] transition-[width] duration-150"
+									className="h-full bg-[#a99bff] transition-[width] duration-150"
 									style={{ width: `${hud.level >= LEVEL_CAP ? 100 : xpPct}%` }}
 								/>
-								<span className="absolute inset-0 flex items-center justify-center truncate px-1.5 text-[10px] font-extrabold leading-none text-white [text-shadow:0_1px_2px_rgba(0,0,0,0.9)] @[420px]:text-[11px]">
-									Lvl {hud.level} {hud.className}
+								<span className="absolute inset-0 flex items-center justify-center truncate px-2 font-mono text-[10px] font-semibold leading-none text-white [text-shadow:0_1px_2px_rgba(0,0,0,0.85)]">
+									Lv {hud.level} · {hud.className}
 								</span>
 							</div>
 						</div>
@@ -822,9 +824,9 @@ export default function TankShooter({ className = "" }: { className?: string }) 
 
 				{/* ================= TITLE / RESPAWN OVERLAY ================= */}
 				{hud.phase === "title" || hud.phase === "dead" ? (
-					<div className="absolute inset-0 z-30 flex items-center justify-center bg-black/48 p-3 backdrop-blur-[2px]">
-						<div className="flex max-h-full w-full max-w-md flex-col overflow-y-auto rounded-2xl border-2 border-[#3f3f3f] bg-[#24262b]/95 p-4 text-center shadow-2xl @[520px]:p-5 [@media(max-height:460px)]:max-w-lg [@media(max-height:460px)]:p-3">
-							<div className="mx-auto mb-1.5 flex items-center justify-center [@media(max-height:460px)]:hidden">
+					<div className="absolute inset-0 z-30 flex items-center justify-center bg-darkBg/65 p-3 backdrop-blur-[2px]">
+						<div className="flex max-h-full w-full max-w-sm flex-col overflow-y-auto rounded-2xl border border-zinc-800 bg-lessDarkBg/96 p-5 text-center shadow-2xl shadow-black/70 [@media(max-height:460px)]:max-w-md [@media(max-height:460px)]:p-3.5">
+							<div className="mx-auto mb-2 flex h-14 w-14 items-center justify-center rounded-xl border border-zinc-800 bg-darkBg [@media(max-height:460px)]:hidden">
 								<TankPreviewBadge
 									classId={
 										hud.phase === "dead" && hud.death
@@ -832,22 +834,19 @@ export default function TankShooter({ className = "" }: { className?: string }) 
 											: "twin"
 									}
 									team={selectedTeam}
-									size={56}
+									size={48}
 								/>
 							</div>
 
-							<div className="text-[10px] font-extrabold uppercase tracking-[0.22em] text-[#66eae5]">
-								{hud.phase === "dead" ? "Destroyed" : "4-Team Diep Arena"}
-							</div>
-							<h3 className="mt-0.5 text-xl font-black tracking-wide text-white [@media(max-height:460px)]:text-base">
-								{hud.phase === "dead" ? "YOU WERE ELIMINATED" : "TANK SHOOTER"}
+							<h3 className="font-somerton text-2xl uppercase tracking-[0.06em] text-wheat [@media(max-height:460px)]:text-lg">
+								{hud.phase === "dead" ? "Eliminated" : "Tank Shooter"}
 							</h3>
 
 							{hud.phase === "dead" && hud.death ? (
 								<>
-									<p className="mt-1 text-xs text-zinc-300">
-										Killed by{" "}
-										<span className="font-bold text-[#ffe869]">
+									<p className="mt-1 text-xs text-zinc-400">
+										Destroyed by{" "}
+										<span className="font-semibold text-wheat">
 											{hud.death.killerName}
 										</span>
 										{hud.death.killerClass
@@ -855,43 +854,42 @@ export default function TankShooter({ className = "" }: { className?: string }) 
 											: ""}
 									</p>
 
-									<div className="mt-2.5 grid grid-cols-4 gap-1.5 rounded-xl border border-white/10 bg-black/35 p-2 font-mono text-center [@media(max-height:460px)]:mt-1.5 [@media(max-height:460px)]:py-1">
-										<div>
-											<div className="text-[9px] uppercase text-zinc-400">Score</div>
-											<div className="text-xs font-bold text-[#66ea9c]">
+									<div className="mt-3 grid grid-cols-4 gap-1.5 text-center [@media(max-height:460px)]:mt-2">
+										<div className="rounded-[10px] border border-zinc-800 bg-darkBg px-1.5 py-2">
+											<div className="text-[10px] text-zinc-400">Score</div>
+											<div className="mt-0.5 font-mono text-xs font-semibold tabular-nums text-wheat">
 												{formatScore(hud.death.score)}
 											</div>
 										</div>
-										<div>
-											<div className="text-[9px] uppercase text-zinc-400">Level</div>
-											<div className="text-xs font-bold text-[#ead266]">
+										<div className="rounded-[10px] border border-zinc-800 bg-darkBg px-1.5 py-2">
+											<div className="text-[10px] text-zinc-400">Level</div>
+											<div className="mt-0.5 font-mono text-xs font-semibold tabular-nums text-wheat">
 												{hud.death.level}
 											</div>
 										</div>
-										<div>
-											<div className="text-[9px] uppercase text-zinc-400">Kills</div>
-											<div className="text-xs font-bold text-[#f14e54]">
+										<div className="rounded-[10px] border border-zinc-800 bg-darkBg px-1.5 py-2">
+											<div className="text-[10px] text-zinc-400">Kills</div>
+											<div className="mt-0.5 font-mono text-xs font-semibold tabular-nums text-wheat">
 												{hud.death.kills}
 											</div>
 										</div>
-										<div>
-											<div className="text-[9px] uppercase text-zinc-400">Time</div>
-											<div className="text-xs font-bold text-[#66eae5]">
+										<div className="rounded-[10px] border border-zinc-800 bg-darkBg px-1.5 py-2">
+											<div className="text-[10px] text-zinc-400">Time</div>
+											<div className="mt-0.5 font-mono text-xs font-semibold tabular-nums text-wheat">
 												{formatDuration(hud.death.aliveSec)}
 											</div>
 										</div>
 									</div>
 								</>
 							) : (
-								<p className="mt-1 text-xs leading-relaxed text-zinc-300 [@media(max-height:460px)]:hidden">
-									Destroy polygons and rival tanks to level up, upgrade stats (1–8),
-									and evolve across 27 iconic classes from Sniper &amp; Overlord to
-									Destroyer, Booster &amp; Spike.
+								<p className="mt-1.5 text-xs leading-relaxed text-zinc-400 [@media(max-height:460px)]:hidden">
+									Blast shapes and rival tanks to level up, upgrade stats, and
+									evolve your class.
 								</p>
 							)}
 
 							{/* Player Name + 4-Team Picker */}
-							<div className="mt-3 flex flex-col gap-2 [@media(max-height:460px)]:mt-2">
+							<div className="mt-3.5 flex flex-col gap-2 [@media(max-height:460px)]:mt-2">
 								<input
 									type="text"
 									maxLength={14}
@@ -900,9 +898,9 @@ export default function TankShooter({ className = "" }: { className?: string }) 
 									onKeyDown={(e) => {
 										if (e.key === "Enter") handleStartOrRespawn();
 									}}
-									placeholder="Tank Name"
-									aria-label="Tank Name"
-									className="h-9 w-full rounded-xl border border-white/15 bg-black/40 px-3 text-center text-base font-bold text-white outline-none placeholder:text-zinc-500 focus:border-[#00b2e1] @[640px]:text-sm"
+									placeholder="Tank name"
+									aria-label="Tank name"
+									className="h-11 w-full rounded-[10px] border border-zinc-800 bg-darkBg px-3 text-center text-base font-semibold text-wheat outline-none transition-colors placeholder:text-zinc-500 focus:border-[#a99bff] focus:ring-2 focus:ring-[#a99bff]/20 @[640px]:text-sm"
 								/>
 
 								<div className="grid grid-cols-4 gap-1.5">
@@ -912,15 +910,17 @@ export default function TankShooter({ className = "" }: { className?: string }) 
 											<button
 												key={t.id}
 												type="button"
+												aria-pressed={active}
 												onClick={() => setSelectedTeam(t.id)}
-												className={`inline-flex h-8 items-center justify-center gap-1.5 rounded-lg border text-[11px] font-bold leading-none transition ${
+												className={`inline-flex h-11 cursor-pointer items-center justify-center gap-1.5 rounded-[10px] border text-xs font-medium leading-none transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a99bff] @[640px]:h-9 ${
 													active
-														? "border-white bg-white/15 text-white ring-1 ring-white/40"
-														: "border-white/10 bg-black/30 text-zinc-300 hover:bg-white/10"
+														? "border-[#a99bff] bg-greyBg text-wheat"
+														: "border-zinc-800 bg-darkBg text-zinc-400 hover:border-zinc-700 hover:text-wheat"
 												}`}
 											>
 												<span
-													className="h-2.5 w-2.5 rounded-full"
+													aria-hidden="true"
+													className="h-2.5 w-2.5 shrink-0 rounded-full"
 													style={{ backgroundColor: t.fill }}
 												/>
 												<span>{t.name}</span>
@@ -930,31 +930,32 @@ export default function TankShooter({ className = "" }: { className?: string }) 
 								</div>
 							</div>
 
-							<p className="mt-2 text-[11px] leading-snug text-zinc-400 [@media(max-height:460px)]:hidden">
+							<button
+								type="button"
+								onClick={handleStartOrRespawn}
+								className="mt-4 inline-flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-[10px] bg-purpleContrast px-5 text-sm font-semibold leading-none text-white transition-colors hover:bg-purpleContrast/90 active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a99bff] [@media(max-height:460px)]:mt-2.5"
+							>
+								{hud.phase === "dead" ? (
+									<FaRotateRight className="h-3.5 w-3.5" aria-hidden="true" />
+								) : (
+									<FaPlay className="h-3.5 w-3.5" aria-hidden="true" />
+								)}
+								<span>
+									{hud.phase === "dead" ? "Respawn" : "Enter Arena"}
+								</span>
+							</button>
+
+							<p className="mt-3 text-[11px] leading-snug text-zinc-500 [@media(max-height:460px)]:hidden">
 								<span className="hidden @[760px]:inline">
-									WASD move · Mouse aim &amp; fire · Right-click drone repel · E Auto-Fire · 1–8 Stats
+									<span className="font-mono text-zinc-400">WASD</span> move ·
+									Mouse aim &amp; fire ·{" "}
+									<span className="font-mono text-zinc-400">E</span> auto ·{" "}
+									<span className="font-mono text-zinc-400">1–8</span> stats
 								</span>
 								<span className="@[760px]:hidden">
 									Left thumb moves · Right thumb aims &amp; fires
 								</span>
 							</p>
-
-							<div className="mt-3.5 flex items-center justify-center [@media(max-height:460px)]:mt-2">
-								<button
-									type="button"
-									onClick={handleStartOrRespawn}
-									className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-[#00b2e1] px-6 text-xs font-black leading-none uppercase tracking-wider text-white shadow-lg shadow-[#00b2e1]/25 transition hover:bg-[#19c4f2] active:scale-95 [@media(max-height:460px)]:h-9"
-								>
-									{hud.phase === "dead" ? (
-										<FaRotateRight className="h-3.5 w-3.5" aria-hidden="true" />
-									) : (
-										<FaPlay className="h-3 w-3" aria-hidden="true" />
-									)}
-									<span>
-										{hud.phase === "dead" ? "Respawn" : "Enter Arena"}
-									</span>
-								</button>
-							</div>
 						</div>
 					</div>
 				) : null}
