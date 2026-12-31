@@ -95,6 +95,7 @@ const games: Game[] = [
 		id: "tankShooter",
 		img: "playground/tank-shooter.png",
 		mode: "play",
+		mobileSupport: "playable",
 		importer: () => import("./tank-shooter/TankShooter"),
 	},
 	{
