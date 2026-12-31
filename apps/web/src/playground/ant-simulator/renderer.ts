@@ -1,0 +1,969 @@
+import { type AntColonyEngine } from "./engine";
+import {
+	type AntEntity,
+	type FoodPatch,
+	type RockObstacle,
+	type SpiderEntity,
+	TAU,
+	clamp,
+} from "./types";
+
+function hash2(x: number, y: number): number {
+	let n = Math.imul(x, 374_761_393) + Math.imul(y, 668_265_263);
+	n = (n ^ (n >>> 13)) >>> 0;
+	n = Math.imul(n, 1_274_126_177) >>> 0;
+	return ((n ^ (n >>> 16)) >>> 0) / 4_294_967_296;
+}
+
+export class AntTerrariumRenderer {
+	private terrainCanvas: HTMLCanvasElement | null = null;
+	private terrainVersion = -1;
+	private terrainW = 0;
+	private terrainH = 0;
+
+	private pheroCanvas: HTMLCanvasElement | null = null;
+	private pheroCtx: CanvasRenderingContext2D | null = null;
+	private pheroImg: ImageData | null = null;
+
+	private ensureTerrain(engine: AntColonyEngine): HTMLCanvasElement {
+		if (
+			this.terrainCanvas &&
+			this.terrainVersion === engine.terrainVersion &&
+			this.terrainW === engine.worldW &&
+			this.terrainH === engine.worldH
+		) {
+			return this.terrainCanvas;
+		}
+
+		const c = this.terrainCanvas ?? document.createElement("canvas");
+		c.width = engine.worldW;
+		c.height = engine.worldH;
+		this.terrainCanvas = c;
+		this.terrainVersion = engine.terrainVersion;
+		this.terrainW = engine.worldW;
+		this.terrainH = engine.worldH;
+
+		const ctx = c.getContext("2d");
+		if (!ctx) return c;
+
+		const b = engine.biome;
+		const W = engine.worldW;
+		const H = engine.worldH;
+
+		// 1. Rich warm forest-floor base soil gradient
+		const baseGrad = ctx.createRadialGradient(
+			W * 0.48,
+			H * 0.46,
+			40,
+			W * 0.5,
+			H * 0.5,
+			Math.max(W, H) * 0.78,
+		);
+		baseGrad.addColorStop(0, b.soilMid);
+		baseGrad.addColorStop(0.65, b.soilBase);
+		baseGrad.addColorStop(1, b.soilDark);
+		ctx.fillStyle = baseGrad;
+		ctx.fillRect(0, 0, W, H);
+
+		// 2. Organic mottled loam & moist soil undulations
+		for (let i = 0; i < 42; i += 1) {
+			const hx = hash2(i * 13 + engine.biomeIdx * 7, 19);
+			const hy = hash2(i * 29 + 5, engine.biomeIdx * 11 + 3);
+			const hr = hash2(i * 7, 91);
+			const px = hx * W;
+			const py = hy * H;
+			const r = 45 + hr * 120;
+			const g = ctx.createRadialGradient(px, py, 6, px, py, r);
+			const isLight = i % 3 === 0;
+			g.addColorStop(
+				0,
+				isLight ? "rgba(218, 178, 128, 0.055)" : "rgba(12, 8, 5, 0.14)",
+			);
+			g.addColorStop(1, "rgba(0, 0, 0, 0)");
+			ctx.fillStyle = g;
+			ctx.beginPath();
+			ctx.arc(px, py, r, 0, TAU);
+			ctx.fill();
+		}
+
+		// 3. Soft dappled forest canopy sunlight pools
+		for (let i = 0; i < 8; i += 1) {
+			const px = (0.14 + hash2(i + 41, engine.biomeIdx + 2) * 0.72) * W;
+			const py = (0.14 + hash2(i + 73, engine.biomeIdx + 9) * 0.72) * H;
+			const r = 90 + hash2(i + 17, 55) * 140;
+			const g = ctx.createRadialGradient(px, py, 10, px, py, r);
+			g.addColorStop(0, b.sunDapple);
+			g.addColorStop(1, "rgba(0, 0, 0, 0)");
+			ctx.fillStyle = g;
+			ctx.beginPath();
+			ctx.arc(px, py, r, 0, TAU);
+			ctx.fill();
+		}
+
+		// 4. Fine organic soil grains & tiny pebbles
+		for (let i = 0; i < 650; i += 1) {
+			const px = hash2(i * 3 + 1, 17) * W;
+			const py = hash2(i * 5 + 9, 43) * H;
+			const r = 0.7 + hash2(i, 101) * 1.6;
+			ctx.fillStyle =
+				i % 4 === 0
+					? "rgba(245, 220, 180, 0.08)"
+					: i % 3 === 0
+						? "rgba(10, 7, 5, 0.24)"
+						: "rgba(145, 118, 92, 0.11)";
+			ctx.beginPath();
+			ctx.arc(px, py, r, 0, TAU);
+			ctx.fill();
+		}
+
+		// 5. Subtle fallen twigs & organic leaves (mostly framing edges so trails read clearly!)
+		for (let i = 0; i < 24; i += 1) {
+			const edgeBias = i < 16;
+			let lx = hash2(i * 19 + 3, 27) * W;
+			let ly = hash2(i * 23 + 7, 61) * H;
+			if (edgeBias) {
+				// Push toward perimeter
+				if (i % 4 === 0) lx = 18 + hash2(i, 9) * 85;
+				else if (i % 4 === 1) lx = W - 18 - hash2(i, 11) * 85;
+				else if (i % 4 === 2) ly = 18 + hash2(i, 13) * 75;
+				else ly = H - 18 - hash2(i, 15) * 75;
+			}
+			const ang = hash2(i + 5, 83) * TAU;
+			const len = 12 + hash2(i + 3, 97) * 12;
+			const col = b.leafColors[i % b.leafColors.length];
+			this.drawFallenLeaf(ctx, lx, ly, len, ang, col);
+		}
+
+		// 6. Sculpted Anthill Earthen Mound
+		this.drawAnthillMound(ctx, engine);
+
+		// 7. Wolf Spider Silk-Lined Crevice Den
+		this.drawSpiderBurrow(ctx, engine);
+
+		// 8. Mossy Weathered Boulders (Rocks)
+		for (const rock of engine.rocks) {
+			this.drawRock(ctx, rock, b);
+		}
+
+		return c;
+	}
+
+	private drawFallenLeaf(
+		ctx: CanvasRenderingContext2D,
+		x: number,
+		y: number,
+		len: number,
+		angle: number,
+		color: string,
+	): void {
+		ctx.save();
+		ctx.translate(x, y);
+		ctx.rotate(angle);
+		ctx.globalAlpha = 0.55;
+		// Shadow
+		ctx.fillStyle = "rgba(8, 5, 3, 0.35)";
+		ctx.beginPath();
+		ctx.ellipse(2, 2.5, len * 0.6, len * 0.28, 0, 0, TAU);
+		ctx.fill();
+		// Leaf blade
+		ctx.fillStyle = color;
+		ctx.beginPath();
+		ctx.moveTo(-len * 0.65, 0);
+		ctx.quadraticCurveTo(0, -len * 0.42, len * 0.65, 0);
+		ctx.quadraticCurveTo(0, len * 0.42, -len * 0.65, 0);
+		ctx.closePath();
+		ctx.fill();
+		// Center vein
+		ctx.strokeStyle = "rgba(255, 240, 210, 0.16)";
+		ctx.lineWidth = 0.8;
+		ctx.beginPath();
+		ctx.moveTo(-len * 0.58, 0);
+		ctx.lineTo(len * 0.5, 0);
+		ctx.stroke();
+		ctx.restore();
+	}
+
+	private drawAnthillMound(
+		ctx: CanvasRenderingContext2D,
+		engine: AntColonyEngine,
+	): void {
+		const { x, y, radius: r } = engine.antNest;
+		const b = engine.biome;
+
+		ctx.save();
+		ctx.translate(x, y);
+
+		// Soft mound ambient shadow
+		const sh = ctx.createRadialGradient(3, 5, r * 0.5, 3, 5, r * 1.48);
+		sh.addColorStop(0, "rgba(8, 5, 3, 0.52)");
+		sh.addColorStop(1, "rgba(8, 5, 3, 0)");
+		ctx.fillStyle = sh;
+		ctx.beginPath();
+		ctx.arc(3, 5, r * 1.48, 0, TAU);
+		ctx.fill();
+
+		// Outer excavated earth slope
+		const moundGrad = ctx.createRadialGradient(-r * 0.22, -r * 0.22, r * 0.15, 0, 0, r * 1.18);
+		moundGrad.addColorStop(0, b.moundInner);
+		moundGrad.addColorStop(0.55, b.moundMid);
+		moundGrad.addColorStop(1, b.moundOuter);
+		ctx.fillStyle = moundGrad;
+		ctx.beginPath();
+		for (let i = 0; i <= 24; i += 1) {
+			const a = (i / 24) * TAU;
+			const rr = r * (1.06 + 0.08 * Math.sin(a * 5 + 1.2) + 0.05 * Math.cos(a * 3));
+			const px = Math.cos(a) * rr;
+			const py = Math.sin(a) * rr;
+			if (i === 0) ctx.moveTo(px, py);
+			else ctx.lineTo(px, py);
+		}
+		ctx.closePath();
+		ctx.fill();
+		ctx.strokeStyle = "rgba(20, 12, 6, 0.45)";
+		ctx.lineWidth = 1.6;
+		ctx.stroke();
+
+		// Excavated soil crumbs around mound rim
+		for (let i = 0; i < 34; i += 1) {
+			const a = (i / 34) * TAU + hash2(i, 7) * 0.25;
+			const d = r * (0.48 + hash2(i, 31) * 0.62);
+			ctx.fillStyle = i % 2 === 0 ? "rgba(225, 185, 130, 0.24)" : "rgba(22, 14, 8, 0.35)";
+			ctx.beginPath();
+			ctx.arc(Math.cos(a) * d, Math.sin(a) * d, 1.3 + hash2(i, 47) * 1.8, 0, TAU);
+			ctx.fill();
+		}
+
+		// Inner crater rim highlight
+		ctx.strokeStyle = "rgba(240, 204, 152, 0.24)";
+		ctx.lineWidth = 2;
+		ctx.beginPath();
+		ctx.arc(0, 0, r * 0.46, 0, TAU);
+		ctx.stroke();
+
+		// Deep recessed entrance tunnel
+		const holeGrad = ctx.createRadialGradient(2, 2, 2, 0, 0, r * 0.42);
+		holeGrad.addColorStop(0, "#0b0705");
+		holeGrad.addColorStop(0.7, "#1a110a");
+		holeGrad.addColorStop(1, b.moundMid);
+		ctx.fillStyle = holeGrad;
+		ctx.beginPath();
+		ctx.arc(0, 0, r * 0.42, 0, TAU);
+		ctx.fill();
+
+		ctx.restore();
+	}
+
+	private drawSpiderBurrow(
+		ctx: CanvasRenderingContext2D,
+		engine: AntColonyEngine,
+	): void {
+		const { x, y, radius: r } = engine.spiderDen;
+		ctx.save();
+		ctx.translate(x, y);
+
+		// Delicate silver-gray radial trapdoor web strands anchored into the soil
+		ctx.strokeStyle = "rgba(225, 222, 215, 0.16)";
+		ctx.lineWidth = 0.9;
+		const spokes = 11;
+		for (let i = 0; i < spokes; i += 1) {
+			const a = (i / spokes) * TAU + hash2(i, 19) * 0.18;
+			const len = r * (1.55 + hash2(i, 29) * 0.65);
+			ctx.beginPath();
+			ctx.moveTo(Math.cos(a) * r * 0.35, Math.sin(a) * r * 0.35);
+			ctx.lineTo(Math.cos(a) * len, Math.sin(a) * len);
+			ctx.stroke();
+		}
+		// 3 delicate irregular web rings
+		for (let ring = 0; ring < 3; ring += 1) {
+			const rr = r * (0.72 + ring * 0.38);
+			ctx.beginPath();
+			for (let i = 0; i <= spokes; i += 1) {
+				const a = ((i % spokes) / spokes) * TAU + hash2(i % spokes, 19) * 0.18;
+				const wobble = rr * (0.9 + hash2(i + ring * 13, 41) * 0.18);
+				const px = Math.cos(a) * wobble;
+				const py = Math.sin(a) * wobble;
+				if (i === 0) ctx.moveTo(px, py);
+				else ctx.lineTo(px, py);
+			}
+			ctx.closePath();
+			ctx.stroke();
+		}
+
+		// Dark mossy crevice lip
+		const rimGrad = ctx.createRadialGradient(0, 0, r * 0.2, 0, 0, r * 0.96);
+		rimGrad.addColorStop(0, "#0a0808");
+		rimGrad.addColorStop(0.55, "#1f1918");
+		rimGrad.addColorStop(1, "rgba(25, 20, 18, 0)");
+		ctx.fillStyle = rimGrad;
+		ctx.beginPath();
+		ctx.arc(0, 0, r * 0.96, 0, TAU);
+		ctx.fill();
+
+		// Deep dark burrow cave
+		ctx.fillStyle = "#080607";
+		ctx.beginPath();
+		ctx.ellipse(0, 0, r * 0.46, r * 0.36, 0.3, 0, TAU);
+		ctx.fill();
+
+		ctx.restore();
+	}
+
+	private drawRock(
+		ctx: CanvasRenderingContext2D,
+		rock: RockObstacle,
+		b: AntColonyEngine["biome"],
+	): void {
+		ctx.save();
+		ctx.translate(rock.x, rock.y);
+
+		// Ground drop shadow
+		ctx.save();
+		ctx.translate(4, 6);
+		ctx.fillStyle = "rgba(8, 6, 4, 0.46)";
+		ctx.beginPath();
+		for (let i = 0; i < rock.vertices.length; i += 1) {
+			const v = rock.vertices[i];
+			if (i === 0) ctx.moveTo(v.x, v.y);
+			else ctx.lineTo(v.x, v.y);
+		}
+		ctx.closePath();
+		ctx.fill();
+		ctx.restore();
+
+		// Rock volume gradient (sunlit top-left -> shaded bottom-right)
+		const rGrad = ctx.createLinearGradient(
+			-rock.radius,
+			-rock.radius,
+			rock.radius,
+			rock.radius,
+		);
+		rGrad.addColorStop(0, b.rockHighlight);
+		rGrad.addColorStop(0.55, b.rockFill);
+		rGrad.addColorStop(1, b.rockShadow);
+
+		ctx.fillStyle = rGrad;
+		ctx.strokeStyle = "rgba(18, 15, 12, 0.72)";
+		ctx.lineWidth = 1.6;
+		ctx.lineJoin = "round";
+		ctx.beginPath();
+		for (let i = 0; i < rock.vertices.length; i += 1) {
+			const v = rock.vertices[i];
+			if (i === 0) ctx.moveTo(v.x, v.y);
+			else ctx.lineTo(v.x, v.y);
+		}
+		ctx.closePath();
+		ctx.fill();
+		ctx.stroke();
+
+		// Internal chiseled stone facets, speckles & organic multi-tuft moss
+		ctx.save();
+		ctx.clip();
+
+		// Sunlit upper-left sculpted bevel plane
+		ctx.fillStyle = "rgba(255, 245, 228, 0.14)";
+		ctx.beginPath();
+		ctx.moveTo(-rock.radius * 1.1, -rock.radius * 1.1);
+		ctx.lineTo(rock.radius * 0.85, -rock.radius * 0.55);
+		ctx.lineTo(rock.radius * 0.08, rock.radius * 0.12);
+		ctx.lineTo(-rock.radius * 0.72, rock.radius * 0.42);
+		ctx.closePath();
+		ctx.fill();
+
+		// Shaded lower-right underside facet
+		ctx.fillStyle = "rgba(10, 8, 6, 0.24)";
+		ctx.beginPath();
+		ctx.moveTo(rock.radius * 0.08, rock.radius * 0.12);
+		ctx.lineTo(rock.radius * 1.1, -rock.radius * 0.2);
+		ctx.lineTo(rock.radius * 1.1, rock.radius * 1.1);
+		ctx.lineTo(-rock.radius * 0.65, rock.radius * 1.1);
+		ctx.closePath();
+		ctx.fill();
+
+		// Subtle carved stone crack & mineral speckles
+		ctx.strokeStyle = "rgba(14, 11, 9, 0.35)";
+		ctx.lineWidth = 1.1;
+		ctx.beginPath();
+		ctx.moveTo(-rock.radius * 0.32, -rock.radius * 0.18);
+		ctx.lineTo(rock.radius * 0.04, rock.radius * 0.08);
+		ctx.lineTo(rock.radius * 0.28, rock.radius * 0.02);
+		ctx.stroke();
+
+		for (let sp = 0; sp < 10; sp += 1) {
+			const sx = (hash2(sp * 7, Math.floor(rock.seed)) - 0.5) * rock.radius * 1.5;
+			const sy = (hash2(Math.floor(rock.seed), sp * 11) - 0.5) * rock.radius * 1.5;
+			ctx.fillStyle = sp % 2 === 0 ? "rgba(255,245,230,0.09)" : "rgba(12,10,8,0.18)";
+			ctx.beginPath();
+			ctx.arc(sx, sy, 1 + hash2(sp, 3) * 1.5, 0, TAU);
+			ctx.fill();
+		}
+
+		// Organic clustered velvet moss cushion on the shaded flank of the boulder
+		const mossBaseX = Math.cos(rock.mossAngle) * rock.radius * 0.42;
+		const mossBaseY = Math.sin(rock.mossAngle) * rock.radius * 0.42;
+		const tufts = 11;
+		for (let m = 0; m < tufts; m += 1) {
+			const hA = hash2(m * 13 + 3, Math.floor(rock.seed) + 7);
+			const hR = hash2(Math.floor(rock.seed) + 19, m * 17 + 5);
+			const hS = hash2(m * 29, Math.floor(rock.seed) + 41);
+			const localA = hA * TAU;
+			const localD = hR * rock.radius * 0.36;
+			const tx = mossBaseX + Math.cos(localA) * localD;
+			const ty = mossBaseY + Math.sin(localA) * localD;
+			const tr = rock.radius * (0.1 + hS * 0.14);
+
+			ctx.fillStyle = "rgba(24, 38, 17, 0.55)";
+			ctx.beginPath();
+			ctx.arc(tx + 1, ty + 1.4, tr * 1.12, 0, TAU);
+			ctx.fill();
+
+			ctx.fillStyle = b.mossColor;
+			ctx.globalAlpha = 0.78;
+			ctx.beginPath();
+			ctx.arc(tx, ty, tr, 0, TAU);
+			ctx.fill();
+
+			if (m % 2 === 0) {
+				ctx.fillStyle = "rgba(156, 194, 102, 0.42)";
+				ctx.beginPath();
+				ctx.arc(tx - tr * 0.22, ty - tr * 0.22, tr * 0.46, 0, TAU);
+				ctx.fill();
+			}
+			ctx.globalAlpha = 1;
+		}
+		ctx.restore();
+
+		ctx.restore();
+	}
+
+	// ---- Silky Smooth Pheromone Ribbon Layer ----
+	private renderPheromones(
+		ctx: CanvasRenderingContext2D,
+		engine: AntColonyEngine,
+	): void {
+		const g = engine.pheromones;
+		if (
+			!this.pheroCanvas ||
+			this.pheroCanvas.width !== g.cols ||
+			this.pheroCanvas.height !== g.rows
+		) {
+			const c = document.createElement("canvas");
+			c.width = g.cols;
+			c.height = g.rows;
+			this.pheroCanvas = c;
+			this.pheroCtx = c.getContext("2d");
+			this.pheroImg = this.pheroCtx ? this.pheroCtx.createImageData(g.cols, g.rows) : null;
+		}
+		if (!this.pheroCanvas || !this.pheroCtx || !this.pheroImg) return;
+
+		const data = this.pheroImg.data;
+		const [fr, fg, fb] = engine.biome.foodTrailRgb;
+		const [hr, hg, hb] = engine.biome.homeTrailRgb;
+		const [ar, ag, ab] = engine.biome.alarmTrailRgb;
+
+		const len = g.cols * g.rows;
+		for (let i = 0; i < len; i += 1) {
+			const fv = g.food[i];
+			const hv = g.home[i];
+			const av = g.alarm[i];
+			const off = i * 4;
+
+			if (fv < 0.015 && hv < 0.025 && av < 0.02) {
+				data[off + 3] = 0;
+				continue;
+			}
+
+			const fA = clamp(fv * 0.82, 0, 0.72);
+			const hA = clamp(hv * 0.34, 0, 0.24);
+			const aA = clamp(av * 0.9, 0, 0.72);
+			const sum = fA + hA + aA;
+			const inv = sum > 0.0001 ? 1 / sum : 0;
+
+			data[off] = Math.round((fr * fA + hr * hA + ar * aA) * inv);
+			data[off + 1] = Math.round((fg * fA + hg * hA + ag * aA) * inv);
+			data[off + 2] = Math.round((fb * fA + hb * hA + ab * aA) * inv);
+			data[off + 3] = Math.round(clamp(Math.max(fA, hA * 0.85, aA), 0, 0.78) * 255);
+		}
+
+		this.pheroCtx.putImageData(this.pheroImg, 0, 0);
+
+		ctx.save();
+		ctx.imageSmoothingEnabled = true;
+		ctx.drawImage(this.pheroCanvas, 0, 0, engine.worldW, engine.worldH);
+		ctx.restore();
+	}
+
+	// ---- Crumb-by-Crumb Organic Food Patches ----
+	private drawFoodPatch(ctx: CanvasRenderingContext2D, patch: FoodPatch): void {
+		ctx.save();
+		ctx.translate(patch.x, patch.y);
+
+		// Soft ground stain / juice halo under food cluster
+		const ratio = clamp(patch.totalAmount / Math.max(1, patch.maxAmount), 0, 1);
+		const haloR = 16 + ratio * 18;
+		const halo = ctx.createRadialGradient(0, 0, 2, 0, 0, haloR);
+		halo.addColorStop(0, "rgba(10, 6, 4, 0.34)");
+		halo.addColorStop(1, "rgba(10, 6, 4, 0)");
+		ctx.fillStyle = halo;
+		ctx.beginPath();
+		ctx.arc(0, 0, haloR, 0, TAU);
+		ctx.fill();
+
+		for (const crumb of patch.crumbs) {
+			const cRatio = clamp(crumb.amount / crumb.maxAmount, 0.2, 1);
+			const r = crumb.radius * (0.45 + 0.55 * cRatio);
+			// Ground shadow
+			ctx.fillStyle = "rgba(8, 5, 3, 0.42)";
+			ctx.beginPath();
+			ctx.arc(crumb.dx + 1.5, crumb.dy + 2, r, 0, TAU);
+			ctx.fill();
+
+			// Plump morsel body
+			ctx.fillStyle = patch.color;
+			ctx.strokeStyle = patch.stroke;
+			ctx.lineWidth = 1.2;
+			ctx.beginPath();
+			if (patch.kind === "seeds") {
+				ctx.ellipse(crumb.dx, crumb.dy, r * 1.22, r * 0.72, crumb.shade * Math.PI, 0, TAU);
+			} else {
+				ctx.arc(crumb.dx, crumb.dy, r, 0, TAU);
+			}
+			ctx.fill();
+			ctx.stroke();
+
+			// Glossy highlight drop
+			ctx.fillStyle = patch.highlight;
+			ctx.globalAlpha = 0.78;
+			ctx.beginPath();
+			ctx.arc(crumb.dx - r * 0.28, crumb.dy - r * 0.28, r * 0.34, 0, TAU);
+			ctx.fill();
+			ctx.globalAlpha = 1;
+		}
+		ctx.restore();
+	}
+
+	// ---- Anatomical 6-Leg Tripod-Gait Ant ----
+	private drawAnt(ctx: CanvasRenderingContext2D, ant: AntEntity): void {
+		const s = ant.size;
+		const isSoldier = ant.caste === "soldier";
+		const isScout = ant.caste === "scout";
+
+		const bodyDark = isSoldier
+			? "#3d120d"
+			: isScout
+				? "#6e3e12"
+				: "#52210e";
+		const bodyMain = isSoldier
+			? "#912c20"
+			: isScout
+				? "#d48a37"
+				: "#b55528";
+		const bodyHighlight = isSoldier
+			? "#cc5743"
+			: isScout
+				? "#f5be6b"
+				: "#e0854a";
+		const legColor = isSoldier ? "#6e291e" : isScout ? "#9c682e" : "#804523";
+
+		ctx.save();
+		ctx.translate(ant.x, ant.y);
+		ctx.rotate(ant.angle);
+
+		// 1. Soft ground shadow
+		ctx.fillStyle = "rgba(8, 5, 3, 0.38)";
+		ctx.beginPath();
+		ctx.ellipse(0, 2.2, s * 1.65, s * 0.82, 0, 0, TAU);
+		ctx.fill();
+
+		// 2. Authentic 6-Leg Alternating Tripod Gait (2-segment femur -> tibia, visible over dark soil!)
+		const swing = Math.sin(ant.stridePhase);
+		const legSpecs = [
+			{ ax: s * 0.34, dirX: 0.74, spreadY: 1.08, reachY: 1.62, group: 1 }, // Front pair
+			{ ax: -s * 0.04, dirX: 0.02, spreadY: 1.18, reachY: 1.72, group: -1 }, // Mid pair
+			{ ax: -s * 0.38, dirX: -0.8, spreadY: 1.12, reachY: 1.68, group: 1 }, // Rear pair
+		];
+
+		ctx.lineCap = "round";
+		ctx.lineJoin = "round";
+
+		for (let i = 0; i < legSpecs.length; i += 1) {
+			const spec = legSpecs[i];
+			for (const side of [-1, 1]) {
+				const phase = swing * spec.group * side;
+				const kneeX = spec.ax + s * (spec.dirX * 0.65 + phase * 0.28);
+				const kneeY = side * s * spec.spreadY;
+				const footX = spec.ax + s * (spec.dirX * 1.12 + phase * 0.44);
+				const footY = side * s * spec.reachY;
+
+				// Subtle dark outline under each leg + warm chitin highlight
+				ctx.strokeStyle = "rgba(14, 8, 4, 0.72)";
+				ctx.lineWidth = isSoldier ? 2.4 : 1.95;
+				ctx.beginPath();
+				ctx.moveTo(spec.ax, side * s * 0.24);
+				ctx.lineTo(kneeX, kneeY);
+				ctx.lineTo(footX, footY);
+				ctx.stroke();
+
+				ctx.strokeStyle = legColor;
+				ctx.lineWidth = isSoldier ? 1.35 : 1.1;
+				ctx.beginPath();
+				ctx.moveTo(spec.ax, side * s * 0.24);
+				ctx.lineTo(kneeX, kneeY);
+				ctx.lineTo(footX, footY);
+				ctx.stroke();
+			}
+		}
+
+		// 3. Sweeping Articulated Antennae (scape + funiculus tip!)
+		const antWave = Math.sin(ant.antennaPhase) * 0.24;
+		ctx.strokeStyle = legColor;
+		ctx.lineWidth = 0.95;
+		for (const side of [-1, 1]) {
+			const baseX = s * 0.92;
+			const baseY = side * s * 0.22;
+			const elbowX = s * (1.36 + (isScout ? 0.2 : 0));
+			const elbowY = side * s * (0.58 + antWave * side * 0.4);
+			const tipX = s * (1.76 + (isScout ? 0.35 : 0));
+			const tipY = side * s * (0.34 + antWave * side);
+			ctx.beginPath();
+			ctx.moveTo(baseX, baseY);
+			ctx.lineTo(elbowX, elbowY);
+			ctx.lineTo(tipX, tipY);
+			ctx.stroke();
+		}
+
+		// 4. Curved Mandibles (prominent pincers on Soldiers, open wide when biting!)
+		const jawOpen = 0.16 + ant.jawPhase * 0.36;
+		ctx.strokeStyle = isSoldier ? "#240a07" : "#30140a";
+		ctx.lineWidth = isSoldier ? 1.85 : 1.1;
+		for (const side of [-1, 1]) {
+			const mx = s * 1.02;
+			const my = side * s * (isSoldier ? 0.32 : 0.18);
+			const tipX = s * (isSoldier ? 1.56 : 1.26);
+			const tipY = side * s * (jawOpen + (isSoldier ? 0.14 : 0.04));
+			ctx.beginPath();
+			ctx.moveTo(mx, my);
+			ctx.quadraticCurveTo(
+				s * (isSoldier ? 1.42 : 1.18),
+				side * s * (isSoldier ? 0.56 : 0.32),
+				tipX,
+				tipY,
+			);
+			ctx.stroke();
+		}
+
+		// 5. Sculpted 3-Segment Chitin Body: Gaster (Abdomen), Petiole+Thorax, Head
+		const hitWhite = ant.hitFlash > 0.25;
+
+		// Gaster (rear oval with tergite stripes)
+		ctx.fillStyle = hitWhite ? "#f5e2d0" : bodyMain;
+		ctx.strokeStyle = bodyDark;
+		ctx.lineWidth = 1.1;
+		ctx.beginPath();
+		ctx.ellipse(-s * 0.82, 0, s * 0.68, s * 0.5, 0, 0, TAU);
+		ctx.fill();
+		ctx.stroke();
+
+		if (!hitWhite) {
+			// Tergite abdomen bands
+			ctx.strokeStyle = "rgba(25, 10, 5, 0.38)";
+			ctx.lineWidth = 0.9;
+			ctx.beginPath();
+			ctx.moveTo(-s * 0.72, -s * 0.42);
+			ctx.lineTo(-s * 0.72, s * 0.42);
+			ctx.moveTo(-s * 1.02, -s * 0.36);
+			ctx.lineTo(-s * 1.02, s * 0.36);
+			ctx.stroke();
+
+			// Glossy chitin highlight on gaster
+			ctx.fillStyle = bodyHighlight;
+			ctx.globalAlpha = 0.55;
+			ctx.beginPath();
+			ctx.ellipse(-s * 0.78, -s * 0.16, s * 0.32, s * 0.14, -0.15, 0, TAU);
+			ctx.fill();
+			ctx.globalAlpha = 1;
+		}
+
+		// Thorax (sleek oval waist)
+		ctx.fillStyle = hitWhite ? "#f5e2d0" : bodyMain;
+		ctx.strokeStyle = bodyDark;
+		ctx.lineWidth = 1.05;
+		ctx.beginPath();
+		ctx.ellipse(s * 0.04, 0, s * 0.46, s * 0.34, 0, 0, TAU);
+		ctx.fill();
+		ctx.stroke();
+
+		// Head (broad armored skull on Major Soldiers!)
+		ctx.fillStyle = hitWhite ? "#f5e2d0" : isSoldier ? "#6e1d15" : bodyMain;
+		ctx.strokeStyle = bodyDark;
+		ctx.lineWidth = 1.1;
+		ctx.beginPath();
+		ctx.ellipse(
+			s * 0.72,
+			0,
+			s * (isSoldier ? 0.52 : 0.4),
+			s * (isSoldier ? 0.54 : 0.36),
+			0,
+			0,
+			TAU,
+		);
+		ctx.fill();
+		ctx.stroke();
+
+		// Glossy compound eyes
+		ctx.fillStyle = "#120a07";
+		ctx.beginPath();
+		ctx.arc(s * 0.84, -s * (isSoldier ? 0.32 : 0.22), s * 0.12, 0, TAU);
+		ctx.arc(s * 0.84, s * (isSoldier ? 0.32 : 0.22), s * 0.12, 0, TAU);
+		ctx.fill();
+
+		// 6. Carried Food Morsel gripped right in the mandibles!
+		if (ant.carrying > 0) {
+			const mr = s * (0.44 + Math.min(0.22, ant.carrying * 0.1));
+			ctx.fillStyle = ant.carryColor;
+			ctx.strokeStyle = "rgba(25, 14, 6, 0.75)";
+			ctx.lineWidth = 1;
+			ctx.beginPath();
+			ctx.arc(s * 1.38, 0, mr, 0, TAU);
+			ctx.fill();
+			ctx.stroke();
+
+			ctx.fillStyle = "rgba(255, 250, 225, 0.7)";
+			ctx.beginPath();
+			ctx.arc(s * 1.3, -mr * 0.3, mr * 0.32, 0, TAU);
+			ctx.fill();
+		}
+
+		ctx.restore();
+	}
+
+	// ---- Anatomical 8-Leg Wolf Spider ----
+	private drawSpider(ctx: CanvasRenderingContext2D, spider: SpiderEntity): void {
+		const s = spider.size;
+		const hitGlow = clamp(spider.hitFlash, 0, 1);
+
+		ctx.save();
+		ctx.translate(spider.x, spider.y);
+		ctx.rotate(spider.angle);
+
+		// 1. Soft ground shadow
+		ctx.fillStyle = "rgba(6, 4, 3, 0.45)";
+		ctx.beginPath();
+		ctx.ellipse(0, 4, s * 1.48, s * 1.02, 0, 0, TAU);
+		ctx.fill();
+
+		// 2. Authentic 8-Leg Alternating Tetrapod Arachnid Gait (3-segment arched legs!)
+		const swing = Math.sin(spider.stridePhase);
+		const legSpecs = [
+			{ ax: s * 0.32, dx1: 0.75, dy1: 0.85, dx2: 1.55, dy2: 1.25, group: 1 },
+			{ ax: s * 0.12, dx1: 0.28, dy1: 1.05, dx2: 0.55, dy2: 1.65, group: -1 },
+			{ ax: -s * 0.08, dx1: -0.25, dy1: 1.05, dx2: -0.55, dy2: 1.65, group: 1 },
+			{ ax: -s * 0.28, dx1: -0.78, dy1: 0.88, dx2: -1.48, dy2: 1.32, group: -1 },
+		];
+
+		for (let i = 0; i < legSpecs.length; i += 1) {
+			const spec = legSpecs[i];
+			for (const side of [-1, 1]) {
+				const phase = swing * spec.group * side * (spider.state === "lunge" ? 0.36 : 0.26);
+				const kx = spec.ax + s * (spec.dx1 + phase * 0.7);
+				const ky = side * s * spec.dy1;
+				const fx = spec.ax + s * (spec.dx2 + phase * 1.15);
+				const fy = side * s * spec.dy2;
+
+				ctx.strokeStyle = "#140f0d";
+				ctx.lineWidth = 3.2;
+				ctx.lineCap = "round";
+				ctx.lineJoin = "round";
+				ctx.beginPath();
+				ctx.moveTo(spec.ax, side * s * 0.25);
+				ctx.lineTo(kx, ky);
+				ctx.lineTo(fx, fy);
+				ctx.stroke();
+
+				ctx.strokeStyle = "#6e5c4e";
+				ctx.lineWidth = 1.55;
+				ctx.beginPath();
+				ctx.moveTo(spec.ax, side * s * 0.25);
+				ctx.lineTo(kx, ky);
+				ctx.lineTo(fx, fy);
+				ctx.stroke();
+			}
+		}
+
+		// 3. Front Pedipalps
+		ctx.strokeStyle = "#59493e";
+		ctx.lineWidth = 2.0;
+		for (const side of [-1, 1]) {
+			ctx.beginPath();
+			ctx.moveTo(s * 0.56, side * s * 0.22);
+			ctx.quadraticCurveTo(s * 0.96, side * s * 0.42, s * 1.05, side * s * 0.16);
+			ctx.stroke();
+		}
+
+		// 4. Mottled Wolf Spider Abdomen (with dorsal chevron markings)
+		ctx.fillStyle = "#302722";
+		ctx.strokeStyle = "#140f0d";
+		ctx.lineWidth = 1.6;
+		ctx.beginPath();
+		ctx.ellipse(-s * 0.68, 0, s * 0.8, s * 0.62, 0, 0, TAU);
+		ctx.fill();
+		ctx.stroke();
+
+		// Organic tan wolf-spider dorsal chevrons
+		ctx.strokeStyle = "#8a745f";
+		ctx.lineWidth = 1.5;
+		for (let c = 0; c < 3; c += 1) {
+			const cx = -s * (0.38 + c * 0.28);
+			const span = s * (0.34 - c * 0.06);
+			ctx.beginPath();
+			ctx.moveTo(cx - span * 0.45, -span);
+			ctx.lineTo(cx + span * 0.35, 0);
+			ctx.lineTo(cx - span * 0.45, span);
+			ctx.stroke();
+		}
+
+		if (hitGlow > 0.08) {
+			ctx.fillStyle = `rgba(255, 196, 152, ${(hitGlow * 0.38).toFixed(3)})`;
+			ctx.beginPath();
+			ctx.ellipse(-s * 0.68, 0, s * 0.8, s * 0.62, 0, 0, TAU);
+			ctx.fill();
+		}
+
+		// 5. Cephalothorax (armored head-thorax with median dorsal stripe)
+		ctx.fillStyle = "#3d322c";
+		ctx.strokeStyle = "#140f0d";
+		ctx.lineWidth = 1.5;
+		ctx.beginPath();
+		ctx.ellipse(s * 0.22, 0, s * 0.52, s * 0.44, 0, 0, TAU);
+		ctx.fill();
+		ctx.stroke();
+
+		ctx.fillStyle = "#7a6654";
+		ctx.beginPath();
+		ctx.ellipse(s * 0.18, 0, s * 0.34, s * 0.12, 0, 0, TAU);
+		ctx.fill();
+
+		if (hitGlow > 0.08) {
+			ctx.fillStyle = `rgba(255, 196, 152, ${(hitGlow * 0.38).toFixed(3)})`;
+			ctx.beginPath();
+			ctx.ellipse(s * 0.22, 0, s * 0.52, s * 0.44, 0, 0, TAU);
+			ctx.fill();
+		}
+
+		// 6. Four Glossy Wolf Spider Eyes catching amber light
+		ctx.fillStyle = "#e8a848";
+		ctx.beginPath();
+		ctx.arc(s * 0.6, -s * 0.14, 1.85, 0, TAU);
+		ctx.arc(s * 0.6, s * 0.14, 1.85, 0, TAU);
+		ctx.arc(s * 0.48, -s * 0.26, 1.2, 0, TAU);
+		ctx.arc(s * 0.48, s * 0.26, 1.2, 0, TAU);
+		ctx.fill();
+
+		// 7. Silk-wrapped captured prey bundle if returning to burrow
+		if (spider.carryingPrey) {
+			ctx.fillStyle = "#d9d4c7";
+			ctx.strokeStyle = "#6b655c";
+			ctx.lineWidth = 1.1;
+			ctx.beginPath();
+			ctx.ellipse(s * 0.98, 0, s * 0.36, s * 0.26, 0, 0, TAU);
+			ctx.fill();
+			ctx.stroke();
+		}
+
+		ctx.restore();
+
+		// 8. Clean mini HP bar above spider ONLY when wounded in combat with Soldiers!
+		if (spider.hp < spider.maxHp - 1) {
+			const bw = 32;
+			const bh = 3.5;
+			const bx = spider.x - bw * 0.5;
+			const by = spider.y - s - 12;
+			const ratio = clamp(spider.hp / spider.maxHp, 0, 1);
+			ctx.fillStyle = "rgba(12, 8, 6, 0.85)";
+			ctx.fillRect(bx - 1, by - 1, bw + 2, bh + 2);
+			ctx.fillStyle = ratio > 0.45 ? "#e07a52" : "#d94646";
+			ctx.fillRect(bx, by, bw * ratio, bh);
+		}
+	}
+
+	render(
+		ctx: CanvasRenderingContext2D,
+		engine: AntColonyEngine,
+		cssW: number,
+		cssH: number,
+		dpr: number,
+		showPheromones: boolean,
+	): void {
+		ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+		const terrain = this.ensureTerrain(engine);
+		const scaleX = cssW / engine.worldW;
+		const scaleY = cssH / engine.worldH;
+
+		ctx.save();
+		ctx.scale(scaleX, scaleY);
+
+		// 1. Rich cached organic forest-floor terrarium + rocks + nests
+		ctx.drawImage(terrain, 0, 0);
+
+		// 2. Silky smooth pheromone scent ribbons (Food, Home, Alarm)
+		if (showPheromones) {
+			this.renderPheromones(ctx, engine);
+		}
+
+		// 3. Soft pulsing brood eggs inside the Anthill rim
+		for (const egg of engine.brood) {
+			const prog = 1 - clamp(egg.timer / egg.maxTimer, 0, 1);
+			const ex = engine.antNest.x + Math.cos(egg.angle + engine.clock * 0.4) * egg.dist;
+			const ey = engine.antNest.y + Math.sin(egg.angle + engine.clock * 0.4) * egg.dist;
+			ctx.fillStyle = "#f2e6cc";
+			ctx.strokeStyle = "rgba(92, 64, 38, 0.7)";
+			ctx.lineWidth = 0.9;
+			ctx.beginPath();
+			ctx.ellipse(ex, ey, 3.2 + prog * 1.1, 2.2 + prog * 0.7, egg.angle, 0, TAU);
+			ctx.fill();
+			ctx.stroke();
+		}
+
+		// 4. Individual crumb-by-crumb food patches
+		for (const patch of engine.foods) {
+			this.drawFoodPatch(ctx, patch);
+		}
+
+		// 5. All Ants (Workers, Scouts, Major Soldiers)
+		for (const ant of engine.ants) {
+			if (ant.alive) this.drawAnt(ctx, ant);
+		}
+
+		// 6. Stalking Wolf Spiders
+		for (const spider of engine.spiders) {
+			if (spider.alive) this.drawSpider(ctx, spider);
+		}
+
+		// 7. Crisp organic particles (crumbs, soil dust, combat sparks)
+		for (const pt of engine.particles) {
+			const a = clamp(pt.life / pt.maxLife, 0, 1);
+			ctx.globalAlpha = a * 0.9;
+			ctx.fillStyle = pt.color;
+			ctx.beginPath();
+			ctx.arc(pt.x, pt.y, pt.radius * (0.4 + 0.6 * a), 0, TAU);
+			ctx.fill();
+		}
+		ctx.globalAlpha = 1;
+
+		ctx.restore();
+
+		// 8. Subtle warm terrarium glass edge vignette
+		const vig = ctx.createRadialGradient(
+			cssW * 0.5,
+			cssH * 0.5,
+			Math.min(cssW, cssH) * 0.36,
+			cssW * 0.5,
+			cssH * 0.5,
+			Math.max(cssW, cssH) * 0.74,
+		);
+		vig.addColorStop(0, "rgba(10, 7, 5, 0)");
+		vig.addColorStop(1, "rgba(10, 7, 5, 0.42)");
+		ctx.fillStyle = vig;
+		ctx.fillRect(0, 0, cssW, cssH);
+	}
+}

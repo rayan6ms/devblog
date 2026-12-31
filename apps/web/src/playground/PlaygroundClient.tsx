@@ -76,6 +76,7 @@ const games: Game[] = [
 		id: "antSimulator",
 		img: "playground/ant-simulator.png",
 		mode: "watch",
+		mobileSupport: "playable",
 		importer: () => import("./ant-simulator/AntSimulator"),
 	},
 	{
