@@ -69,7 +69,8 @@ jobs:
 
       - name: OpenAPI drift check
         run: |
-          go run ./cmd/api openapi > /tmp/openapi.generated.json
+          PUBLIC_API_URL="$(jq -r '.servers[0].url' ../web/openapi.json)" \
+            go run ./cmd/api openapi > /tmp/openapi.generated.json
           diff -u ../web/openapi.json /tmp/openapi.generated.json
 
       - name: go build
