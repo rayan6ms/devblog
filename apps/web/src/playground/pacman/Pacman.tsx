@@ -586,27 +586,20 @@ function buildMazeCache(
 
 	ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-	// Deep arcade cabinet backdrop
-	const bg = ctx.createRadialGradient(
-		width * 0.5,
-		height * 0.45,
-		20,
-		width * 0.5,
-		height * 0.5,
-		Math.max(width, height) * 0.8,
-	);
-	bg.addColorStop(0, "#071024");
-	bg.addColorStop(1, "#02050d");
-	ctx.fillStyle = bg;
+	// DevBlog charcoal stage surround
+	ctx.fillStyle = "#14171a";
 	ctx.fillRect(0, 0, width, height);
 
 	const { tileSize: ts, boardX, boardY, boardWidth, boardHeight } = metrics;
 
-	// Subtle board well background
-	ctx.fillStyle = "#030712";
+	// Crisp arcade maze cabinet well framed in DevBlog surface border
+	ctx.fillStyle = "#0b0e14";
+	ctx.strokeStyle = "#2e323a";
+	ctx.lineWidth = 1.5;
 	ctx.beginPath();
-	ctx.roundRect(boardX - 4, boardY - 4, boardWidth + 8, boardHeight + 8, 8);
+	ctx.roundRect(boardX - 6, boardY - 6, boardWidth + 12, boardHeight + 12, 12);
 	ctx.fill();
+	ctx.stroke();
 
 	// Connected neon-blue walls: dark navy interior + glowing cyan-blue boundary strokes only where a wall faces open space
 	ctx.fillStyle = "#0c1e3e";
@@ -1011,16 +1004,28 @@ export default function Pacman() {
 		};
 	}, []);
 
+	// Focus stage on mount so Space/Arrows work immediately without triggering modal close button
+	useEffect(() => {
+		stageRef.current?.focus({ preventScroll: true });
+	}, []);
+
 	// Keyboard controls
 	useEffect(() => {
 		const onKeyDown = (event: KeyboardEvent) => {
 			const target = event.target;
-			if (
-				target instanceof HTMLElement &&
-				(target.isContentEditable ||
-					target.closest("input, textarea, select"))
-			) {
-				return;
+			if (target instanceof HTMLElement) {
+				if (
+					target.isContentEditable ||
+					target.closest("input, textarea, select")
+				) {
+					return;
+				}
+				if (
+					(event.code === "Space" || event.code === "Enter") &&
+					target.closest("button, a")
+				) {
+					return;
+				}
 			}
 			const key = event.key.toLowerCase();
 			if (key === "arrowleft" || key === "a") {
@@ -1035,14 +1040,14 @@ export default function Pacman() {
 			} else if (key === "arrowdown" || key === "s") {
 				event.preventDefault();
 				steer("down");
-			} else if (key === "p" || event.code === "Space") {
+			} else if ((key === "p" || event.code === "Space") && !event.repeat) {
 				event.preventDefault();
 				if (stateRef.current.phase === "gameOver") {
 					restartGame();
 				} else {
 					togglePause();
 				}
-			} else if (key === "r" || event.key === "Enter") {
+			} else if ((key === "r" || event.key === "Enter") && !event.repeat) {
 				if (
 					key === "r" ||
 					stateRef.current.phase === "gameOver" ||
@@ -1432,7 +1437,7 @@ export default function Pacman() {
 			if (mazeCacheRef.current) {
 				ctx.drawImage(mazeCacheRef.current, 0, 0, vp.width, vp.height);
 			} else {
-				ctx.fillStyle = "#020617";
+				ctx.fillStyle = "#14171a";
 				ctx.fillRect(0, 0, vp.width, vp.height);
 			}
 
@@ -1636,30 +1641,36 @@ export default function Pacman() {
 		hud.phase === "gameOver" ||
 		hud.phase === "levelClear" ||
 		(hud.paused && hud.phase === "playing");
+	const focusRing =
+		"focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a99bff]";
+	const iconBtnClass = `inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-[10px] border border-zinc-800 bg-darkBg/80 text-wheat transition-colors hover:border-zinc-600 hover:bg-greyBg @[640px]:h-9 @[640px]:w-9 ${focusRing}`;
 
 	return (
-		<div className="@container relative flex h-full min-h-0 w-full select-none flex-col overflow-hidden bg-[#02050d] text-slate-100">
-			{/* Compact Arcade HUD bar */}
-			<div className="shrink-0 border-b border-slate-800/80 bg-[#070d1d]/95 px-2.5 py-2 backdrop-blur @[640px]:px-4">
-				<div className="mx-auto flex max-w-4xl items-center justify-between gap-2">
+		<div className="@container relative flex h-full min-h-0 w-full select-none flex-col overflow-hidden bg-darkBg font-sans text-wheat">
+			{/* Top Arcade HUD bar */}
+			<div className="shrink-0 border-b border-zinc-800 bg-lessDarkBg/95 px-3 py-2 @[640px]:px-5 @[640px]:py-2.5">
+				<div className="flex items-center justify-between gap-2">
 					{/* Score, Best, Level & Lives */}
-					<div className="flex min-w-0 items-center gap-1.5 @[380px]:gap-2 @[520px]:gap-3">
-						<div className="inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-800 bg-slate-900/90 px-2 font-mono text-xs font-bold leading-none tabular-nums text-amber-300 @[380px]:px-2.5">
-							<span className="text-[10px] font-medium text-slate-400">
-								SCORE
-							</span>
-							<span>{hud.score.toString().padStart(4, "0")}</span>
-						</div>
+					<div className="flex min-w-0 items-center gap-3 text-xs tabular-nums @[520px]:gap-4">
+						<span className="whitespace-nowrap text-zinc-400">
+							Score{" "}
+							<strong className="font-mono font-semibold text-wheat">
+								{hud.score.toString().padStart(4, "0")}
+							</strong>
+						</span>
 
-						<div className="hidden h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-800 bg-slate-900/80 px-2.5 font-mono text-xs font-semibold leading-none tabular-nums text-slate-300 @[420px]:inline-flex">
-							<span className="text-[10px] font-medium text-slate-500">
-								BEST
-							</span>
-							<span>{hud.best.toString().padStart(4, "0")}</span>
-						</div>
+						<span className="hidden whitespace-nowrap text-zinc-400 @[460px]:inline">
+							Best{" "}
+							<strong className="font-mono font-semibold text-wheat">
+								{hud.best.toString().padStart(4, "0")}
+							</strong>
+						</span>
 
-						<span className="inline-flex h-7 shrink-0 items-center justify-center whitespace-nowrap rounded-md border border-sky-400/35 bg-sky-500/15 px-1.5 font-mono text-[11px] font-bold leading-none text-sky-200 @[380px]:px-2">
-							LV {hud.level}
+						<span className="whitespace-nowrap text-zinc-400">
+							Lv{" "}
+							<strong className="font-mono font-semibold text-[#c8c0ff]">
+								{hud.level}
+							</strong>
 						</span>
 
 						{/* Mini Pac-Man life icons */}
@@ -1683,36 +1694,54 @@ export default function Pacman() {
 						</div>
 					</div>
 
+					{/* Subtle Ready prompt in desktop HUD center (avoids overlapping maze wall!) */}
+					{hud.phase === "ready" && !hud.paused ? (
+						<span className="hidden rounded-lg border border-zinc-800 bg-darkBg/80 px-2.5 py-1 text-xs font-medium text-zinc-300 @[840px]:inline-flex">
+							Press a direction to start
+						</span>
+					) : null}
+
 					{/* Playback & audio buttons */}
 					<div className="flex shrink-0 items-center gap-1.5">
 						<button
 							type="button"
+							aria-pressed={hud.paused}
 							onClick={(e) => {
 								e.currentTarget.blur();
 								togglePause();
 							}}
 							aria-label={hud.paused ? "Resume game" : "Pause game"}
-							className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-700/70 bg-slate-900 text-slate-200 transition hover:bg-slate-800 pointer-coarse:h-9 pointer-coarse:w-9"
+							title={hud.paused ? "Resume (Space)" : "Pause (Space)"}
+							className={
+								hud.paused
+									? `inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-[10px] border border-purpleContrast bg-purpleContrast text-white transition-colors hover:bg-purpleContrast/90 @[640px]:h-9 @[640px]:w-9 ${focusRing}`
+									: iconBtnClass
+							}
 						>
 							{hud.paused || hud.phase === "ready" ? (
-								<FaPlay className="h-3 w-3" />
+								<FaPlay className="h-3 w-3" aria-hidden="true" />
 							) : (
-								<FaPause className="h-3 w-3" />
+								<FaPause className="h-3 w-3" aria-hidden="true" />
 							)}
 						</button>
 						<button
 							type="button"
+							aria-pressed={soundOn}
 							onClick={(e) => {
 								e.currentTarget.blur();
 								toggleSound();
 							}}
 							aria-label={soundOn ? "Mute sound" : "Enable sound"}
-							className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-700/70 bg-slate-900 text-slate-200 transition hover:bg-slate-800 pointer-coarse:h-9 pointer-coarse:w-9"
+							title={soundOn ? "Mute sound" : "Enable sound"}
+							className={iconBtnClass}
 						>
 							{soundOn ? (
-								<FaVolumeHigh className="h-3.5 w-3.5" />
+								<FaVolumeHigh className="h-3.5 w-3.5" aria-hidden="true" />
 							) : (
-								<FaVolumeXmark className="h-3.5 w-3.5 text-slate-500" />
+								<FaVolumeXmark
+									className="h-3.5 w-3.5 text-zinc-500"
+									aria-hidden="true"
+								/>
 							)}
 						</button>
 						<button
@@ -1722,16 +1751,21 @@ export default function Pacman() {
 								restartGame();
 							}}
 							aria-label="Restart game"
-							className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-700/70 bg-slate-900 text-slate-200 transition hover:bg-slate-800 pointer-coarse:h-9 pointer-coarse:w-9"
+							title="Restart (R)"
+							className={iconBtnClass}
 						>
-							<FaRotateRight className="h-3.5 w-3.5" />
+							<FaRotateRight className="h-3.5 w-3.5" aria-hidden="true" />
 						</button>
 					</div>
 				</div>
 			</div>
 
 			{/* Main Maze Stage */}
-			<div ref={stageRef} className="relative min-h-0 flex-1 overflow-hidden">
+			<div
+				ref={stageRef}
+				tabIndex={-1}
+				className="relative min-h-0 flex-1 overflow-hidden bg-darkBg outline-none"
+			>
 				<canvas
 					ref={canvasRef}
 					onPointerDown={handleCanvasPointerDown}
@@ -1741,54 +1775,56 @@ export default function Pacman() {
 					className="block h-full w-full touch-none"
 				/>
 
-				{/* Subtle READY prompt at bottom-center without obscuring Pac-Man */}
+				{/* Mobile READY prompt in empty space below maze */}
 				{hud.phase === "ready" && !hud.paused ? (
-					<div className="pointer-events-none absolute inset-x-4 bottom-2.5 flex justify-center">
-						<span className="inline-flex h-7 items-center justify-center rounded-full border border-amber-400/45 bg-slate-950/88 px-3.5 font-mono text-[11px] font-bold leading-none tracking-wider text-amber-300 shadow-lg backdrop-blur">
-							READY — SWIPE OR PRESS A DIRECTION
+					<div className="pointer-events-none absolute inset-x-4 bottom-3 flex justify-center @[840px]:hidden">
+						<span className="inline-flex items-center justify-center rounded-xl border border-zinc-700/80 bg-lessDarkBg/92 px-3.5 py-2 text-xs font-medium leading-none text-wheat shadow-lg backdrop-blur-sm">
+							Swipe or tap D-pad to start
 						</span>
 					</div>
 				) : null}
 
 				{/* Pause / Level Clear / Game Over overlay */}
 				{showOverlay ? (
-					<div className="absolute inset-0 flex items-center justify-center bg-slate-950/72 px-4 backdrop-blur-[2px]">
-						<div className="flex w-full max-w-xs flex-col items-center rounded-2xl border border-slate-700/80 bg-[#070e20]/95 p-5 text-center shadow-2xl">
-							<h3 className="font-mono text-xl font-extrabold tracking-widest text-amber-300">
+					<div className="absolute inset-0 z-10 flex items-center justify-center bg-darkBg/70 px-4 backdrop-blur-[2px]">
+						<div className="w-full max-w-[272px] rounded-2xl border border-zinc-800 bg-lessDarkBg/96 p-5 text-center shadow-2xl shadow-black/60">
+							<h3 className="font-somerton text-2xl uppercase tracking-[0.06em] text-wheat">
 								{hud.phase === "gameOver"
-									? "GAME OVER"
+									? "Game Over"
 									: hud.phase === "levelClear"
-										? `LEVEL ${hud.level} CLEAR!`
-										: "PAUSED"}
+										? `Level ${hud.level} Clear`
+										: "Paused"}
 							</h3>
-							<p className="mt-1.5 font-mono text-xs text-slate-300">
+							<p className="mt-1 font-mono text-xs tabular-nums text-zinc-400">
 								{hud.phase === "levelClear"
 									? "Bonus +500 · Loading next maze..."
 									: `Score ${hud.score} · Best ${hud.best}`}
 							</p>
 							{hud.phase !== "levelClear" ? (
-								<div className="mt-4 flex items-center gap-2">
+								<div className="mt-4 flex flex-col gap-2">
 									{hud.phase === "playing" ? (
 										<button
 											type="button"
 											onClick={togglePause}
-											className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-amber-400 px-5 font-mono text-xs font-bold leading-none uppercase tracking-wider text-slate-950 transition hover:bg-amber-300"
+											className={`inline-flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-[10px] bg-purpleContrast px-4 text-sm font-semibold text-white transition-colors hover:bg-purpleContrast/90 active:scale-[0.99] ${focusRing}`}
 										>
-											<FaPlay className="h-3 w-3" />
+											<FaPlay className="h-3.5 w-3.5" aria-hidden="true" />
 											<span>Resume</span>
 										</button>
 									) : null}
 									<button
 										type="button"
 										onClick={restartGame}
-										className={`inline-flex h-10 items-center justify-center gap-2 rounded-xl px-5 font-mono text-xs font-bold leading-none uppercase tracking-wider transition ${
+										className={`inline-flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-[10px] px-4 text-sm transition-colors ${focusRing} ${
 											hud.phase === "gameOver"
-												? "bg-amber-400 text-slate-950 hover:bg-amber-300"
-												: "border border-slate-700 bg-slate-900 text-slate-200 hover:bg-slate-800"
+												? "bg-purpleContrast font-semibold text-white hover:bg-purpleContrast/90 active:scale-[0.99]"
+												: "border border-zinc-700 bg-darkBg/80 font-medium text-wheat hover:border-zinc-500 hover:bg-greyBg"
 										}`}
 									>
-										<FaRotateRight className="h-3 w-3" />
-										<span>{hud.phase === "gameOver" ? "Play Again" : "Restart"}</span>
+										<FaRotateRight className="h-3.5 w-3.5" aria-hidden="true" />
+										<span>
+											{hud.phase === "gameOver" ? "Play Again" : "Restart"}
+										</span>
 									</button>
 								</div>
 							) : null}
@@ -1797,9 +1833,9 @@ export default function Pacman() {
 				) : null}
 			</div>
 
-			{/* Touch D-Pad for mobile/tablet portrait (hidden on desktop and ultra-short landscape where swipe is ideal) */}
+			{/* Touch D-Pad for mobile/tablet portrait */}
 			<div className="shrink-0 @[1024px]:hidden">
-				<div className="hidden flex-col items-center border-t border-slate-800/80 bg-[#070d1d]/95 pt-2 pb-[max(0.625rem,env(safe-area-inset-bottom))] [@media(min-height:520px)]:flex">
+				<div className="hidden flex-col items-center border-t border-zinc-800 bg-lessDarkBg/95 pt-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] [@media(min-height:520px)]:flex">
 					<div className="grid grid-cols-3 gap-1.5">
 						<div />
 						<button
@@ -1809,13 +1845,13 @@ export default function Pacman() {
 								e.preventDefault();
 								steer("up");
 							}}
-							className={`inline-flex h-11 w-14 items-center justify-center rounded-xl border transition active:scale-95 ${
+							className={`inline-flex h-12 w-14 cursor-pointer items-center justify-center rounded-[10px] border transition-colors active:scale-95 ${focusRing} ${
 								hud.activeDir === "up"
-									? "border-amber-400/70 bg-amber-400/20 text-amber-200"
-									: "border-slate-700/80 bg-slate-900/90 text-slate-200"
+									? "border-purpleContrast/60 bg-purpleContrast/20 text-[#c8c0ff]"
+									: "border-zinc-800 bg-darkBg/85 text-wheat hover:bg-greyBg"
 							}`}
 						>
-							<FaArrowUp className="h-4 w-4" />
+							<FaArrowUp className="h-4 w-4" aria-hidden="true" />
 						</button>
 						<div />
 
@@ -1826,13 +1862,13 @@ export default function Pacman() {
 								e.preventDefault();
 								steer("left");
 							}}
-							className={`inline-flex h-11 w-14 items-center justify-center rounded-xl border transition active:scale-95 ${
+							className={`inline-flex h-12 w-14 cursor-pointer items-center justify-center rounded-[10px] border transition-colors active:scale-95 ${focusRing} ${
 								hud.activeDir === "left"
-									? "border-amber-400/70 bg-amber-400/20 text-amber-200"
-									: "border-slate-700/80 bg-slate-900/90 text-slate-200"
+									? "border-purpleContrast/60 bg-purpleContrast/20 text-[#c8c0ff]"
+									: "border-zinc-800 bg-darkBg/85 text-wheat hover:bg-greyBg"
 							}`}
 						>
-							<FaArrowLeft className="h-4 w-4" />
+							<FaArrowLeft className="h-4 w-4" aria-hidden="true" />
 						</button>
 						<button
 							type="button"
@@ -1841,13 +1877,13 @@ export default function Pacman() {
 								e.preventDefault();
 								steer("down");
 							}}
-							className={`inline-flex h-11 w-14 items-center justify-center rounded-xl border transition active:scale-95 ${
+							className={`inline-flex h-12 w-14 cursor-pointer items-center justify-center rounded-[10px] border transition-colors active:scale-95 ${focusRing} ${
 								hud.activeDir === "down"
-									? "border-amber-400/70 bg-amber-400/20 text-amber-200"
-									: "border-slate-700/80 bg-slate-900/90 text-slate-200"
+									? "border-purpleContrast/60 bg-purpleContrast/20 text-[#c8c0ff]"
+									: "border-zinc-800 bg-darkBg/85 text-wheat hover:bg-greyBg"
 							}`}
 						>
-							<FaArrowDown className="h-4 w-4" />
+							<FaArrowDown className="h-4 w-4" aria-hidden="true" />
 						</button>
 						<button
 							type="button"
@@ -1856,21 +1892,28 @@ export default function Pacman() {
 								e.preventDefault();
 								steer("right");
 							}}
-							className={`inline-flex h-11 w-14 items-center justify-center rounded-xl border transition active:scale-95 ${
+							className={`inline-flex h-12 w-14 cursor-pointer items-center justify-center rounded-[10px] border transition-colors active:scale-95 ${focusRing} ${
 								hud.activeDir === "right"
-									? "border-amber-400/70 bg-amber-400/20 text-amber-200"
-									: "border-slate-700/80 bg-slate-900/90 text-slate-200"
+									? "border-purpleContrast/60 bg-purpleContrast/20 text-[#c8c0ff]"
+									: "border-zinc-800 bg-darkBg/85 text-wheat hover:bg-greyBg"
 							}`}
 						>
-							<FaArrowRight className="h-4 w-4" />
+							<FaArrowRight className="h-4 w-4" aria-hidden="true" />
 						</button>
 					</div>
 				</div>
 			</div>
 
-			{/* Desktop subtle controls footer */}
-			<div className="hidden shrink-0 items-center justify-center border-t border-slate-800/80 bg-[#070d1d]/95 py-1.5 font-mono text-[11px] leading-none text-slate-400 @[1024px]:flex">
-				Arrow Keys / WASD to move · Space to pause · R to restart · Swipe also supported
+			{/* Quiet Desktop Shortcut Strip */}
+			<div className="hidden shrink-0 items-center justify-center gap-2 border-t border-zinc-800/80 bg-lessDarkBg/90 px-4 py-2 text-[11px] text-zinc-400 @[1024px]:flex">
+				<span className="font-mono text-zinc-300">WASD / Arrows</span>
+				<span>move</span>
+				<span aria-hidden="true">·</span>
+				<span className="font-mono text-zinc-300">Space</span>
+				<span>pause</span>
+				<span aria-hidden="true">·</span>
+				<span className="font-mono text-zinc-300">R</span>
+				<span>restart</span>
 			</div>
 		</div>
 	);
