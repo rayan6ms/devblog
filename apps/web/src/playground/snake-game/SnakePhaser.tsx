@@ -7,6 +7,19 @@ import {
 	useRef,
 	useState,
 } from "react";
+import {
+	FaArrowRotateRight,
+	FaChevronDown,
+	FaChevronLeft,
+	FaChevronRight,
+	FaChevronUp,
+	FaMinus,
+	FaPause,
+	FaPlay,
+	FaPlus,
+	FaRobot,
+	FaSliders,
+} from "react-icons/fa6";
 
 type Point = { x: number; y: number };
 type Dir = { x: number; y: number };
@@ -45,7 +58,6 @@ type RgbColor = {
 type SnakeTheme = {
 	key: string;
 	label: string;
-	description: string;
 	accent: string;
 	snakeHead: RgbColor;
 	snakeTail: RgbColor;
@@ -62,13 +74,9 @@ type BoardTheme = {
 	arrow: string;
 	path: string;
 	pathDot: string;
-	overlayTint: string;
-	overlayText: string;
 	appleStem: string;
 	appleBody: string;
 	appleShadow: string;
-	stageGlow: string;
-	stageGrid: string;
 };
 
 type LoadStatus = "loading" | "ready" | "error";
@@ -126,7 +134,7 @@ const A_STAR_STEP = 1000;
 const SPEED_MIN = 1;
 const SPEED_MAX = 100;
 const SPEED_STEP = 0.5;
-const STAGE_PADDING = 8;
+const STAGE_PADDING = 0;
 const SNAKE_COLOR_INTERVALS = 15;
 const SNAKE_COLOR_SOFT_END = 11 / 15;
 
@@ -148,7 +156,6 @@ const SNAKE_THEMES: readonly SnakeTheme[] = [
 	{
 		key: "classic",
 		label: "Original",
-		description: "The original green-to-blue arcade body with red eyes.",
 		accent: "#22c55e",
 		snakeHead: { r: 0, g: 255, b: 0 },
 		snakeTail: { r: 0, g: 0, b: 255 },
@@ -157,7 +164,6 @@ const SNAKE_THEMES: readonly SnakeTheme[] = [
 	{
 		key: "solar-flare",
 		label: "Solar Flare",
-		description: "Gold head fading into hot pink.",
 		accent: "#fb923c",
 		snakeHead: { r: 251, g: 191, b: 36 },
 		snakeTail: { r: 236, g: 72, b: 153 },
@@ -166,7 +172,6 @@ const SNAKE_THEMES: readonly SnakeTheme[] = [
 	{
 		key: "midnight-bloom",
 		label: "Midnight Bloom",
-		description: "Pink head tapering into violet.",
 		accent: "#c084fc",
 		snakeHead: { r: 244, g: 114, b: 182 },
 		snakeTail: { r: 129, g: 140, b: 248 },
@@ -175,7 +180,6 @@ const SNAKE_THEMES: readonly SnakeTheme[] = [
 	{
 		key: "glacier",
 		label: "Glacier",
-		description: "Ice blue head with a mint tail.",
 		accent: "#67e8f9",
 		snakeHead: { r: 125, g: 211, b: 252 },
 		snakeTail: { r: 16, g: 185, b: 129 },
@@ -184,7 +188,6 @@ const SNAKE_THEMES: readonly SnakeTheme[] = [
 	{
 		key: "toxic",
 		label: "Toxic",
-		description: "Acid lime head with a deep purple tail.",
 		accent: "#a3e635",
 		snakeHead: { r: 163, g: 230, b: 53 },
 		snakeTail: { r: 88, g: 28, b: 135 },
@@ -193,7 +196,6 @@ const SNAKE_THEMES: readonly SnakeTheme[] = [
 	{
 		key: "ember",
 		label: "Ember",
-		description: "Flame orange body cooling into crimson.",
 		accent: "#f97316",
 		snakeHead: { r: 249, g: 115, b: 22 },
 		snakeTail: { r: 190, g: 24, b: 93 },
@@ -202,7 +204,6 @@ const SNAKE_THEMES: readonly SnakeTheme[] = [
 	{
 		key: "lagoon",
 		label: "Lagoon",
-		description: "Bright aqua blending into ocean blue.",
 		accent: "#22d3ee",
 		snakeHead: { r: 34, g: 211, b: 238 },
 		snakeTail: { r: 37, g: 99, b: 235 },
@@ -211,7 +212,6 @@ const SNAKE_THEMES: readonly SnakeTheme[] = [
 	{
 		key: "candy",
 		label: "Candy",
-		description: "Bubblegum pink sliding into cherry red.",
 		accent: "#fb7185",
 		snakeHead: { r: 251, g: 113, b: 133 },
 		snakeTail: { r: 220, g: 38, b: 38 },
@@ -220,7 +220,6 @@ const SNAKE_THEMES: readonly SnakeTheme[] = [
 	{
 		key: "citrus",
 		label: "Citrus",
-		description: "Lemon yellow with a tangerine finish.",
 		accent: "#facc15",
 		snakeHead: { r: 250, g: 204, b: 21 },
 		snakeTail: { r: 249, g: 115, b: 22 },
@@ -229,7 +228,6 @@ const SNAKE_THEMES: readonly SnakeTheme[] = [
 	{
 		key: "forest",
 		label: "Forest",
-		description: "Fresh green body fading into dark pine.",
 		accent: "#4ade80",
 		snakeHead: { r: 74, g: 222, b: 128 },
 		snakeTail: { r: 21, g: 128, b: 61 },
@@ -238,7 +236,6 @@ const SNAKE_THEMES: readonly SnakeTheme[] = [
 	{
 		key: "royal",
 		label: "Royal",
-		description: "Lavender highlights with a cobalt tail.",
 		accent: "#818cf8",
 		snakeHead: { r: 196, g: 181, b: 253 },
 		snakeTail: { r: 67, g: 56, b: 202 },
@@ -247,7 +244,6 @@ const SNAKE_THEMES: readonly SnakeTheme[] = [
 	{
 		key: "mono",
 		label: "Monochrome",
-		description: "White body fading into graphite.",
 		accent: "#e5e7eb",
 		snakeHead: { r: 255, g: 255, b: 255 },
 		snakeTail: { r: 82, g: 82, b: 91 },
@@ -257,76 +253,74 @@ const SNAKE_THEMES: readonly SnakeTheme[] = [
 
 const BOARD_THEMES: readonly BoardTheme[] = [
 	{
+		key: "devblog",
+		label: "DevBlog",
+		boardBg: "#14171a",
+		cellStart: "#232730",
+		cellEnd: "#1d2028",
+		boardShadow: "rgba(255, 255, 255, 0.06)",
+		arrow: "rgba(169, 155, 255, 0.5)",
+		path: "#a99bff",
+		pathDot: "rgba(169, 155, 255, 0.6)",
+		appleStem: "#34d399",
+		appleBody: "#f43f5e",
+		appleShadow: "#9f1239",
+	},
+	{
 		key: "classic",
 		label: "Classic",
 		boardBg: "rgb(18 18 18)",
-		cellStart: "rgba(122, 122, 122, 0.92)",
-		cellEnd: "rgba(76, 76, 76, 0.92)",
+		cellStart: "rgba(104, 104, 104, 0.92)",
+		cellEnd: "rgba(68, 68, 68, 0.92)",
 		boardShadow: "rgba(255, 255, 255, 0.08)",
 		arrow: "rgb(220 80 120)",
 		path: "rgb(70 150 255)",
 		pathDot: "rgba(70, 150, 255, 0.55)",
-		overlayTint: "rgba(0, 0, 0, 0.62)",
-		overlayText: "rgb(255 255 255)",
 		appleStem: "#2EAD53",
 		appleBody: "#BA222E",
 		appleShadow: "#821C29",
-		stageGlow: "rgba(56, 189, 248, 0.14)",
-		stageGrid: "rgba(125, 211, 252, 0.12)",
 	},
 	{
 		key: "ember",
 		label: "Ember",
-		boardBg: "rgb(28 14 9)",
-		cellStart: "rgba(251, 146, 60, 0.84)",
-		cellEnd: "rgba(194, 65, 12, 0.84)",
+		boardBg: "rgb(26 14 10)",
+		cellStart: "rgba(180, 88, 38, 0.72)",
+		cellEnd: "rgba(128, 46, 16, 0.74)",
 		boardShadow: "rgba(251, 146, 60, 0.12)",
 		arrow: "rgb(251 146 60)",
 		path: "rgb(244 114 182)",
 		pathDot: "rgba(244, 114, 182, 0.58)",
-		overlayTint: "rgba(20, 9, 4, 0.68)",
-		overlayText: "rgb(255 237 213)",
 		appleStem: "#65A30D",
 		appleBody: "#FB7185",
 		appleShadow: "#9F1239",
-		stageGlow: "rgba(251, 146, 60, 0.16)",
-		stageGrid: "rgba(253, 186, 116, 0.12)",
 	},
 	{
 		key: "midnight",
 		label: "Midnight",
-		boardBg: "rgb(9 13 28)",
-		cellStart: "rgba(129, 140, 248, 0.78)",
-		cellEnd: "rgba(79, 70, 229, 0.78)",
+		boardBg: "rgb(11 15 28)",
+		cellStart: "rgba(72, 82, 148, 0.72)",
+		cellEnd: "rgba(48, 52, 112, 0.74)",
 		boardShadow: "rgba(196, 181, 253, 0.12)",
 		arrow: "rgb(244 114 182)",
 		path: "rgb(129 140 248)",
 		pathDot: "rgba(129, 140, 248, 0.55)",
-		overlayTint: "rgba(7, 9, 20, 0.72)",
-		overlayText: "rgb(241 245 249)",
 		appleStem: "#34D399",
 		appleBody: "#F472B6",
 		appleShadow: "#9D174D",
-		stageGlow: "rgba(192, 132, 252, 0.16)",
-		stageGrid: "rgba(196, 181, 253, 0.12)",
 	},
 	{
 		key: "glacier",
 		label: "Glacier",
-		boardBg: "rgb(6 24 30)",
-		cellStart: "rgba(103, 232, 249, 0.72)",
-		cellEnd: "rgba(45, 212, 191, 0.7)",
+		boardBg: "rgb(8 24 30)",
+		cellStart: "rgba(44, 116, 132, 0.72)",
+		cellEnd: "rgba(26, 86, 98, 0.74)",
 		boardShadow: "rgba(103, 232, 249, 0.1)",
 		arrow: "rgb(34 197 94)",
 		path: "rgb(34 211 238)",
 		pathDot: "rgba(34, 211, 238, 0.5)",
-		overlayTint: "rgba(4, 17, 21, 0.68)",
-		overlayText: "rgb(236 254 255)",
 		appleStem: "#84CC16",
 		appleBody: "#F97316",
 		appleShadow: "#9A3412",
-		stageGlow: "rgba(34, 211, 238, 0.14)",
-		stageGrid: "rgba(103, 232, 249, 0.12)",
 	},
 ] as const;
 
@@ -1014,30 +1008,6 @@ function mountSnakeGame(
 		context.drawImage(appleSprite, boardInset + x * cellPx, boardInset + y * cellPx);
 	}
 
-	function drawOverlay(context: CanvasRenderingContext2D) {
-		if (!pausedRef.current && !overRef.current) return;
-
-		context.fillStyle = activeBoardTheme.overlayTint;
-		context.fillRect(0, 0, width, height);
-		context.fillStyle = activeBoardTheme.overlayText;
-		context.textAlign = "center";
-		context.textBaseline = "middle";
-		context.font =
-			'600 22px ui-monospace, "SFMono-Regular", "Cascadia Code", monospace';
-		context.fillText(
-			overRef.current ? (winRef.current ? "You Win!" : "Game Over") : "Paused",
-			width / 2,
-			height / 2 - 16,
-		);
-		context.font =
-			'500 14px ui-monospace, "SFMono-Regular", "Cascadia Code", monospace';
-		context.fillText(
-			"Enter to restart • Space to toggle pause",
-			width / 2,
-			height / 2 + 10,
-		);
-	}
-
 	function syncUi(now: number) {
 		if (now - lastUiSync.current <= 100) return;
 		setScore(scoreR.current);
@@ -1089,7 +1059,6 @@ function mountSnakeGame(
 
 		drawSnake(context);
 		drawApple(context);
-		drawOverlay(context);
 		syncUi(now);
 	}
 
@@ -1108,7 +1077,8 @@ function mountSnakeGame(
 		const target = event.target;
 		if (
 			target instanceof HTMLElement &&
-			(target.isContentEditable || target.closest("input, textarea, select"))
+			(target.isContentEditable ||
+				target.closest("input, textarea, select, button, a"))
 		) {
 			return;
 		}
@@ -2087,15 +2057,23 @@ export default function SnakePhaser({
 		Math.min(cellPx, Math.floor(640 / boardDimension)),
 	);
 	const length = score + 1;
-	const statusLabel =
-		status === "loading" ? "Loading" : status === "error" ? "Error" : "Ready";
-	const sessionLabel = gameOver
-		? win
-			? "Won"
-			: "Game Over"
-		: paused
-			? "Paused"
-			: statusLabel;
+	const snakeSwatch = `linear-gradient(135deg, ${colorToCss(theme.snakeHead)}, ${colorToCss(theme.snakeTail)})`;
+	const togglePause = () => {
+		if (overRef.current) return;
+		const nextPaused = !pausedRef.current;
+		pausedRef.current = nextPaused;
+		setPaused(nextPaused);
+	};
+	const toggleAutoPlay = () => {
+		const nextAutoPlay = !autoRef.current;
+		autoRef.current = nextAutoPlay;
+		setAutoPlay(nextAutoPlay);
+	};
+	const togglePathHints = () => {
+		const nextShowArrows = !arrowsRef.current;
+		arrowsRef.current = nextShowArrows;
+		setShowArrows(nextShowArrows);
+	};
 
 	useEffect(() => {
 		speedRef.current = speed;
@@ -2344,7 +2322,7 @@ export default function SnakePhaser({
 
 	return (
 		<div
-			className={`@container snake-root relative flex h-full min-h-0 w-full select-none flex-col overflow-hidden bg-[radial-gradient(circle_at_top,#173150_0%,#0b1422_35%,#050810_100%)] text-slate-100 ${className}`}
+			className={`@container snake-root relative flex h-full min-h-0 w-full select-none flex-col overflow-hidden bg-darkBg text-wheat ${className}`}
 		>
 			<style>{`
 				.snake-root,
@@ -2354,338 +2332,270 @@ export default function SnakePhaser({
 				}
 			`}</style>
 
-			{/* Top HUD: compact on mobile, full bar on wide screens */}
-			<div className="shrink-0 border-b border-[#233247] bg-[#07111d]/92 backdrop-blur">
-				<div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 @[1024px]:gap-3 @[1024px]:px-5 @[1024px]:py-3.5">
-					<div className="hidden font-mono text-xs text-slate-400 @[1200px]:block">
-						Classic snake, plenty of snake palettes, and a responsive square stage.
-					</div>
-					<div className="flex flex-1 flex-wrap items-center justify-between gap-x-3 gap-y-1 font-mono text-[11px] uppercase tracking-[0.14em] text-slate-400 @[1024px]:flex-none @[1024px]:gap-x-4 @[1024px]:tracking-[0.2em]">
-						<span className="tabular-nums">
-							Score <strong className="text-slate-100">{score}</strong>
-						</span>
-						<span className="tabular-nums">
-							Len <strong className="text-slate-100">{length}</strong>
-						</span>
-						<span className="hidden tabular-nums @[1024px]:inline">
-							Steps <strong className="text-slate-100">{steps}</strong>
+			{/* Mobile-only compact HUD (desktop uses the dedicated left sidebar) */}
+			<div className="shrink-0 border-b border-zinc-800 bg-lessDarkBg px-3 py-2 @[960px]:hidden">
+				<div className="flex items-center justify-between gap-2 text-xs text-zinc-400">
+					<div className="flex items-center gap-3.5 tabular-nums">
+						<span>
+							Score <strong className="font-semibold text-wheat">{score}</strong>
 						</span>
 						<span>
-							Mode <strong className="text-slate-100">{autoPlay ? "Auto" : "Play"}</strong>
+							Length <strong className="font-semibold text-wheat">{length}</strong>
 						</span>
-						<span className="hidden @[1024px]:inline">
-							Theme <strong className="text-slate-100">{boardTheme.label}</strong>
-						</span>
-						<span className="hidden @[1024px]:inline">
-							Snake <strong className="text-slate-100">{theme.label}</strong>
-						</span>
-						<span className="text-slate-200">{sessionLabel}</span>
 					</div>
+					<span
+						className={`rounded-md px-2 py-0.5 text-[11px] font-medium ${
+							gameOver
+								? win
+									? "bg-emerald-500/15 text-emerald-300"
+									: "bg-rose-500/15 text-rose-300"
+								: paused
+									? "bg-amber-400/15 text-amber-200"
+									: autoPlay
+										? "bg-purpleContrast/20 text-[#c4baff]"
+										: "bg-greyBg text-zinc-300"
+						}`}
+					>
+						{gameOver
+							? win
+								? "Won"
+								: "Game Over"
+							: paused
+								? "Paused"
+								: autoPlay
+									? "Auto"
+									: "Manual"}
+					</span>
 				</div>
 
-				{/* Mobile single-row quick action bar */}
-				<div className="grid grid-cols-4 gap-1.5 px-3 pb-2 @[1024px]:hidden">
+				<div className="mt-2 grid grid-cols-4 gap-1.5">
 					<button
 						type="button"
-						className="inline-flex min-h-9 items-center justify-center rounded-xl border border-slate-100 bg-slate-100 px-2 py-1 font-mono text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-950 transition hover:bg-white pointer-coarse:min-h-10"
+						className={`inline-flex h-11 items-center justify-center gap-1.5 rounded-[10px] border px-2 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a99bff] ${
+							paused
+								? "border-purpleContrast/60 bg-purpleContrast/20 text-wheat"
+								: "border-zinc-800 bg-darkBg text-zinc-200 active:bg-greyBg"
+						}`}
+						onClick={(event) => {
+							event.currentTarget.blur();
+							togglePause();
+						}}
+					>
+						{paused ? (
+							<FaPlay className="h-3 w-3 shrink-0" aria-hidden="true" />
+						) : (
+							<FaPause className="h-3 w-3 shrink-0" aria-hidden="true" />
+						)}
+						<span>{paused ? "Resume" : "Pause"}</span>
+					</button>
+					<button
+						type="button"
+						className="inline-flex h-11 items-center justify-center gap-1.5 rounded-[10px] border border-zinc-800 bg-darkBg px-2 text-xs font-medium text-zinc-200 transition-colors active:bg-greyBg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a99bff]"
 						onClick={(event) => {
 							event.currentTarget.blur();
 							restartGame();
 						}}
 					>
-						Restart
+						<FaArrowRotateRight className="h-3 w-3 shrink-0" aria-hidden="true" />
+						<span>Restart</span>
 					</button>
 					<button
 						type="button"
-						className={`inline-flex min-h-9 items-center justify-center rounded-xl border px-2 py-1 font-mono text-[11px] font-semibold uppercase tracking-[0.12em] transition pointer-coarse:min-h-10 ${
-							paused
-								? "border-amber-300/70 bg-amber-300/20 text-amber-100"
-								: "border-[#223048] bg-[#0b1320] text-slate-100"
-						}`}
-						onClick={(event) => {
-							event.currentTarget.blur();
-							const nextPaused = !pausedRef.current;
-							pausedRef.current = nextPaused;
-							setPaused(nextPaused);
-						}}
-					>
-						{paused ? "Resume" : "Pause"}
-					</button>
-					<button
-						type="button"
-						className={`inline-flex min-h-9 items-center justify-center rounded-xl border px-2 py-1 font-mono text-[11px] font-semibold uppercase tracking-[0.12em] transition pointer-coarse:min-h-10 ${
+						aria-pressed={autoPlay}
+						className={`inline-flex h-11 items-center justify-center gap-1.5 rounded-[10px] border px-2 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a99bff] ${
 							autoPlay
-								? "border-emerald-400/50 bg-emerald-400/15 text-emerald-200"
-								: "border-[#223048] bg-[#0b1320] text-slate-100"
+								? "border-purpleContrast/60 bg-purpleContrast/18 text-wheat"
+								: "border-zinc-800 bg-darkBg text-zinc-400 active:bg-greyBg"
 						}`}
 						onClick={(event) => {
 							event.currentTarget.blur();
-							const nextAutoPlay = !autoRef.current;
-							autoRef.current = nextAutoPlay;
-							setAutoPlay(nextAutoPlay);
+							toggleAutoPlay();
 						}}
 					>
-						{autoPlay ? "Auto On" : "Manual"}
+						<FaRobot className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+						<span>{autoPlay ? "Auto" : "Manual"}</span>
 					</button>
 					<button
 						type="button"
 						aria-expanded={mobileOptionsOpen}
-						className={`inline-flex min-h-9 items-center justify-center rounded-xl border px-2 py-1 font-mono text-[11px] font-semibold uppercase tracking-[0.12em] transition pointer-coarse:min-h-10 ${
+						className={`inline-flex h-11 items-center justify-center gap-1.5 rounded-[10px] border px-2 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a99bff] ${
 							mobileOptionsOpen
-								? "border-purpleContrast/70 bg-purpleContrast/20 text-wheat"
-								: "border-[#223048] bg-[#0b1320] text-slate-100"
+								? "border-[#a99bff]/60 bg-greyBg text-wheat"
+								: "border-zinc-800 bg-darkBg text-zinc-200 active:bg-greyBg"
 						}`}
 						onClick={(event) => {
 							event.currentTarget.blur();
 							setMobileOptionsOpen((open) => !open);
 						}}
 					>
-						{mobileOptionsOpen ? "Close" : "Options"}
-					</button>
-				</div>
-
-				{/* Desktop action bar */}
-				<div className="hidden flex-wrap gap-2 px-5 pb-3.5 @[1024px]:flex">
-					<button
-						type="button"
-						className="select-none rounded-xl border border-slate-100 bg-slate-100 px-4 py-2 font-mono text-xs font-semibold uppercase tracking-[0.2em] text-slate-950 transition hover:bg-white"
-						onClick={(event) => {
-							event.currentTarget.blur();
-							restartGame();
-						}}
-					>
-						Restart
-					</button>
-					<button
-						type="button"
-						className="select-none rounded-xl border border-[#223048] bg-[#0b1320] px-4 py-2 font-mono text-xs font-semibold uppercase tracking-[0.2em] text-slate-100 transition hover:border-[#2d4262] hover:bg-[#10192a]"
-						onClick={(event) => {
-							event.currentTarget.blur();
-							const nextPaused = !pausedRef.current;
-							pausedRef.current = nextPaused;
-							setPaused(nextPaused);
-						}}
-					>
-						{paused ? "Resume" : "Pause"}
-					</button>
-					<button
-						type="button"
-						className="select-none rounded-xl border border-[#223048] bg-[#0b1320] px-4 py-2 font-mono text-xs font-semibold uppercase tracking-[0.2em] text-slate-100 transition hover:border-[#2d4262] hover:bg-[#10192a]"
-						onClick={(event) => {
-							event.currentTarget.blur();
-							const nextAutoPlay = !autoRef.current;
-							autoRef.current = nextAutoPlay;
-							setAutoPlay(nextAutoPlay);
-						}}
-					>
-						{autoPlay ? "Autoplay On" : "Autoplay Off"}
-					</button>
-					<button
-						type="button"
-						className="select-none rounded-xl border border-[#223048] bg-[#0b1320] px-4 py-2 font-mono text-xs font-semibold uppercase tracking-[0.2em] text-slate-100 transition hover:border-[#2d4262] hover:bg-[#10192a]"
-						onClick={(event) => {
-							event.currentTarget.blur();
-							const nextShowArrows = !arrowsRef.current;
-							arrowsRef.current = nextShowArrows;
-							setShowArrows(nextShowArrows);
-						}}
-					>
-						{showArrows ? "Path Hints On" : "Path Hints Off"}
-					</button>
-					<button
-						type="button"
-						className="select-none rounded-xl border border-[#223048] bg-[#0b1320] px-4 py-2 font-mono text-xs font-semibold uppercase tracking-[0.2em] text-slate-100 transition hover:border-[#2d4262] hover:bg-[#10192a]"
-						onClick={(event) => {
-							event.currentTarget.blur();
-							setBoardTheme((current) => cycleOption(BOARD_THEMES, current));
-						}}
-					>
-						Theme {boardTheme.label}
-					</button>
-					<button
-						type="button"
-						className="select-none rounded-xl border border-[#223048] bg-[#0b1320] px-4 py-2 font-mono text-xs font-semibold uppercase tracking-[0.2em] text-slate-100 transition hover:border-[#2d4262] hover:bg-[#10192a]"
-						onClick={(event) => {
-							event.currentTarget.blur();
-							setTheme((current) => cycleOption(SNAKE_THEMES, current));
-						}}
-					>
-						Snake Colors {theme.label}
+						<FaSliders className="h-3 w-3 shrink-0" aria-hidden="true" />
+						<span>{mobileOptionsOpen ? "Done" : "Options"}</span>
 					</button>
 				</div>
 			</div>
 
-			{/* Main workspace: stacked mobile stage + D-pad, side-by-side on desktop */}
-			<div className="relative flex min-h-0 flex-1 flex-col @[1024px]:grid @[1024px]:grid-cols-[310px_minmax(0,1fr)] @[1024px]:gap-3 @[1024px]:px-5 @[1024px]:py-3">
-				{/* Options panel: overlay drawer on mobile, persistent sidebar on desktop */}
-				<div
+			{/* Main workspace: stacked on mobile, single sidebar + full-height stage on desktop */}
+			<div className="relative flex min-h-0 flex-1 flex-col @[960px]:grid @[960px]:grid-cols-[288px_minmax(0,1fr)]">
+				{/* Desktop sidebar / Mobile slide-down Options sheet */}
+				<aside
 					className={`${
 						mobileOptionsOpen
-							? "absolute inset-x-0 top-0 z-20 flex max-h-full flex-col gap-4 overflow-y-auto overscroll-contain border-b border-[#233247] bg-[#07111d]/96 px-4 py-4 shadow-2xl backdrop-blur-md"
+							? "absolute inset-x-0 top-0 z-20 flex max-h-full flex-col gap-4 overflow-y-auto overscroll-contain border-b border-zinc-800 bg-lessDarkBg/98 px-4 py-4 shadow-2xl shadow-black/60 backdrop-blur-md"
 							: "hidden"
-					} @[1024px]:static @[1024px]:flex @[1024px]:min-h-0 @[1024px]:flex-col @[1024px]:gap-4 @[1024px]:overflow-y-auto @[1024px]:border-b-0 @[1024px]:bg-transparent @[1024px]:p-0 @[1024px]:shadow-none`}
+					} @[960px]:static @[960px]:flex @[960px]:min-h-0 @[960px]:flex-col @[960px]:gap-5 @[960px]:overflow-y-auto @[960px]:border-r @[960px]:border-b-0 @[960px]:border-zinc-800 @[960px]:bg-lessDarkBg @[960px]:p-4 @[960px]:shadow-none`}
 				>
-					{/* Mobile-only theme & path toggles inside Options */}
-					<div className="grid grid-cols-2 gap-2 border-b border-[#223048] pb-4 @[1024px]:hidden">
+					{/* Desktop stats + primary actions (hidden on mobile where top bar handles them) */}
+					<div className="hidden space-y-3 border-b border-zinc-800 pb-4 @[960px]:block">
+						<div className="grid grid-cols-3 gap-2">
+							<div className="rounded-[10px] border border-zinc-800 bg-darkBg px-2.5 py-2">
+								<p className="text-[11px] font-medium text-zinc-400">Score</p>
+								<p className="mt-0.5 font-mono text-lg font-semibold tabular-nums text-wheat">
+									{score}
+								</p>
+							</div>
+							<div className="rounded-[10px] border border-zinc-800 bg-darkBg px-2.5 py-2">
+								<p className="text-[11px] font-medium text-zinc-400">Length</p>
+								<p className="mt-0.5 font-mono text-lg font-semibold tabular-nums text-wheat">
+									{length}
+								</p>
+							</div>
+							<div className="rounded-[10px] border border-zinc-800 bg-darkBg px-2.5 py-2">
+								<p className="text-[11px] font-medium text-zinc-400">Steps</p>
+								<p className="mt-0.5 font-mono text-lg font-semibold tabular-nums text-wheat">
+									{steps}
+								</p>
+							</div>
+						</div>
+
+						<div className="grid grid-cols-2 gap-2">
+							<button
+								type="button"
+								className={`inline-flex h-10 items-center justify-center gap-2 rounded-[10px] border px-3 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a99bff] ${
+									paused
+										? "border-purpleContrast bg-purpleContrast text-white hover:bg-purpleContrast/90"
+										: "border-zinc-800 bg-darkBg text-wheat hover:border-zinc-700 hover:bg-greyBg"
+								}`}
+								onClick={(event) => {
+									event.currentTarget.blur();
+									togglePause();
+								}}
+							>
+								{paused ? (
+									<FaPlay className="h-3 w-3" aria-hidden="true" />
+								) : (
+									<FaPause className="h-3 w-3" aria-hidden="true" />
+								)}
+								<span>{paused ? "Resume" : "Pause"}</span>
+							</button>
+							<button
+								type="button"
+								className="inline-flex h-10 items-center justify-center gap-2 rounded-[10px] border border-zinc-800 bg-darkBg px-3 text-xs font-semibold text-wheat transition-colors hover:border-zinc-700 hover:bg-greyBg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a99bff]"
+								onClick={(event) => {
+									event.currentTarget.blur();
+									restartGame();
+								}}
+							>
+								<FaArrowRotateRight className="h-3 w-3" aria-hidden="true" />
+								<span>Restart</span>
+							</button>
+						</div>
+
 						<button
 							type="button"
-							className="min-h-10 rounded-xl border border-[#223048] bg-[#0b1320] px-3 py-2 font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-100"
-							onClick={() =>
-								setBoardTheme((current) => cycleOption(BOARD_THEMES, current))
-							}
-						>
-							Theme: {boardTheme.label}
-						</button>
-						<button
-							type="button"
-							className="min-h-10 rounded-xl border border-[#223048] bg-[#0b1320] px-3 py-2 font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-100"
-							onClick={() =>
-								setTheme((current) => cycleOption(SNAKE_THEMES, current))
-							}
-						>
-							Snake: {theme.label}
-						</button>
-						<button
-							type="button"
-							className="min-h-10 rounded-xl border border-[#223048] bg-[#0b1320] px-3 py-2 font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-100"
-							onClick={() => {
-								const nextShowArrows = !arrowsRef.current;
-								arrowsRef.current = nextShowArrows;
-								setShowArrows(nextShowArrows);
+							aria-pressed={autoPlay}
+							className={`flex h-10 w-full items-center justify-between rounded-[10px] border px-3 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a99bff] ${
+								autoPlay
+									? "border-purpleContrast/55 bg-purpleContrast/15 text-wheat"
+									: "border-zinc-800 bg-darkBg text-zinc-400 hover:border-zinc-700 hover:text-wheat"
+							}`}
+							onClick={(event) => {
+								event.currentTarget.blur();
+								toggleAutoPlay();
 							}}
 						>
-							Hints: {showArrows ? "On" : "Off"}
-						</button>
-						<button
-							type="button"
-							className="min-h-10 rounded-xl border border-[#223048] bg-[#0b1320] px-3 py-2 font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-100"
-							onClick={() => setShowBodyGap((current) => !current)}
-						>
-							Gap: {showBodyGap ? "On" : "Off"}
-						</button>
-					</div>
-
-					<div className="border-b border-[#223048] pb-4">
-						<div className="flex items-start justify-between gap-3">
-							<div>
-								<p className="font-mono text-[11px] uppercase tracking-[0.22em] text-slate-400">
-									Speed
-								</p>
-								<p className="mt-1 font-mono text-2xl font-semibold tabular-nums text-slate-100 @[1024px]:mt-2 @[1024px]:text-3xl">
-									{speed.toFixed(1)}
-								</p>
-							</div>
-							<div className="font-mono text-[11px] uppercase tracking-[0.18em] text-slate-500">
-								Moves / sec
-							</div>
-						</div>
-
-						<div className="mt-3 flex items-center gap-3 @[1024px]:mt-4">
-							<button
-								type="button"
-								className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-[#223048] bg-[#0b1320] text-xl text-slate-100 transition hover:border-[#2d4262] hover:bg-[#10192a]"
-								onPointerDown={(event) => {
-									event.preventDefault();
-									event.currentTarget.setPointerCapture(event.pointerId);
-									startSpeedHold(-1);
-								}}
-								onPointerUp={clearSpeedHold}
-								onPointerCancel={clearSpeedHold}
-								onContextMenu={(event) => event.preventDefault()}
-								aria-label="Decrease speed"
-							>
-								-
-							</button>
-							<input
-								type="range"
-								min={SPEED_MIN}
-								max={SPEED_MAX}
-								step={SPEED_STEP}
-								value={speed}
-								onChange={(event) => {
-									setSpeed(Number(event.target.value));
-								}}
-								className="h-2 w-full cursor-pointer appearance-none rounded-full bg-[#162234] accent-slate-100"
-								aria-label="Snake speed"
-							/>
-							<button
-								type="button"
-								className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-[#223048] bg-[#0b1320] text-xl text-slate-100 transition hover:border-[#2d4262] hover:bg-[#10192a]"
-								onPointerDown={(event) => {
-									event.preventDefault();
-									event.currentTarget.setPointerCapture(event.pointerId);
-									startSpeedHold(1);
-								}}
-								onPointerUp={clearSpeedHold}
-								onPointerCancel={clearSpeedHold}
-								onContextMenu={(event) => event.preventDefault()}
-								aria-label="Increase speed"
-							>
-								+
-							</button>
-						</div>
-
-						<div className="mt-2.5 flex items-center justify-between font-mono text-[11px] uppercase tracking-[0.18em] text-slate-500">
-							<span>Precision {SPEED_STEP.toFixed(1)}</span>
-							<span>
-								Range {SPEED_MIN.toFixed(0)}-{SPEED_MAX.toFixed(0)}
+							<span className="inline-flex items-center gap-2">
+								<FaRobot
+									className={`h-3.5 w-3.5 ${autoPlay ? "text-[#a99bff]" : "text-zinc-500"}`}
+									aria-hidden="true"
+								/>
+								<span>Autoplay AI</span>
 							</span>
-						</div>
+							<span
+								className={`rounded-md px-1.5 py-0.5 text-[11px] font-semibold ${
+									autoPlay
+										? "bg-purpleContrast/25 text-[#c8c0ff]"
+										: "bg-greyBg text-zinc-400"
+								}`}
+							>
+								{autoPlay ? "On" : "Off"}
+							</span>
+						</button>
 					</div>
 
-					<div className="pb-2 @[1024px]:border-b @[1024px]:border-[#223048] @[1024px]:pb-4">
-						<div className="hidden items-center gap-3 @[1024px]:flex">
-							<span
-								className="h-3 w-3 rounded-full"
-								style={{ backgroundColor: theme.accent }}
-							/>
-							<div>
-								<p className="font-mono text-[11px] uppercase tracking-[0.22em] text-slate-400">
-									Snake Palette
-								</p>
-								<p className="mt-1 font-mono text-lg text-slate-100">
-									{theme.label}
-								</p>
+					{/* Gameplay settings */}
+					<div className="space-y-4 border-b border-zinc-800 pb-4">
+						<div>
+							<div className="flex items-baseline justify-between gap-2">
+								<span className="text-xs font-medium text-zinc-300">Speed</span>
+								<span className="font-mono text-xs font-semibold tabular-nums text-wheat">
+									{speed.toFixed(1)} moves/s
+								</span>
 							</div>
-						</div>
-						<p className="mt-3 hidden font-mono text-xs leading-6 text-slate-400 @[1024px]:block">
-							{theme.description}
-						</p>
-						<div className="mt-4 hidden grid-cols-2 gap-2 font-mono text-[11px] uppercase tracking-[0.18em] text-slate-300 @[1024px]:grid">
-							<div className="border-b border-[#223048] px-0 py-2 text-slate-400">
-								Theme {boardTheme.label}
-							</div>
-							<div className="border-b border-[#223048] px-0 py-2 text-slate-400">
-								Controls WASD / Arrows
-							</div>
-							<div className="border-b border-[#223048] px-0 py-2 text-slate-400">
-								Space Pause
-							</div>
-							<div className="border-b border-[#223048] px-0 py-2 text-slate-400">
-								Enter Restart
-							</div>
-							<div className="border-b border-[#223048] px-0 py-2 text-slate-400">
-								Board {boardDimension}x{boardDimension}
-							</div>
-						</div>
 
-						<div className="@[1024px]:mt-4 @[1024px]:border-t @[1024px]:border-[#223048] @[1024px]:pt-4">
-							<div className="flex items-start justify-between gap-3">
-								<div>
-									<p className="font-mono text-[11px] uppercase tracking-[0.22em] text-slate-400">
-										Board Size
-									</p>
-									<p className="mt-1 font-mono text-lg tabular-nums text-slate-100">
-										{boardDimension} x {boardDimension}
-									</p>
-								</div>
+							<div className="mt-2 flex items-center gap-2">
 								<button
 									type="button"
-									className="hidden rounded-lg border border-[#223048] bg-[#0b1320] px-3 py-1.5 font-mono text-[11px] uppercase tracking-[0.18em] text-slate-300 @[1024px]:inline-block"
-									onClick={() => setShowBodyGap((current) => !current)}
+									className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[10px] border border-zinc-800 bg-darkBg text-zinc-200 transition-colors hover:border-zinc-700 hover:bg-greyBg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a99bff] @[960px]:h-9 @[960px]:w-9"
+									onPointerDown={(event) => {
+										event.preventDefault();
+										event.currentTarget.setPointerCapture(event.pointerId);
+										startSpeedHold(-1);
+									}}
+									onPointerUp={clearSpeedHold}
+									onPointerCancel={clearSpeedHold}
+									onContextMenu={(event) => event.preventDefault()}
+									aria-label="Decrease speed"
 								>
-									Body Gap {showBodyGap ? "On" : "Off"}
+									<FaMinus className="h-3 w-3" aria-hidden="true" />
 								</button>
+								<input
+									type="range"
+									min={SPEED_MIN}
+									max={SPEED_MAX}
+									step={SPEED_STEP}
+									value={speed}
+									onChange={(event) => {
+										setSpeed(Number(event.target.value));
+									}}
+									className="h-11 w-full cursor-pointer accent-[#a99bff] @[960px]:h-8"
+									aria-label="Snake speed"
+								/>
+								<button
+									type="button"
+									className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[10px] border border-zinc-800 bg-darkBg text-zinc-200 transition-colors hover:border-zinc-700 hover:bg-greyBg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a99bff] @[960px]:h-9 @[960px]:w-9"
+									onPointerDown={(event) => {
+										event.preventDefault();
+										event.currentTarget.setPointerCapture(event.pointerId);
+										startSpeedHold(1);
+									}}
+									onPointerUp={clearSpeedHold}
+									onPointerCancel={clearSpeedHold}
+									onContextMenu={(event) => event.preventDefault()}
+									aria-label="Increase speed"
+								>
+									<FaPlus className="h-3 w-3" aria-hidden="true" />
+								</button>
+							</div>
+						</div>
+
+						<div>
+							<div className="flex items-baseline justify-between gap-2">
+								<span className="text-xs font-medium text-zinc-300">
+									Board size
+								</span>
+								<span className="font-mono text-xs font-semibold tabular-nums text-wheat">
+									{boardDimension} × {boardDimension}
+								</span>
 							</div>
 							<input
 								type="range"
@@ -2696,37 +2606,113 @@ export default function SnakePhaser({
 								onChange={(event) => {
 									setBoardDimension(Number(event.target.value));
 								}}
-								className="mt-3 h-2 w-full cursor-pointer appearance-none rounded-full bg-[#162234] accent-slate-100"
+								className="mt-1 h-11 w-full cursor-pointer accent-[#a99bff] @[960px]:h-8"
 								aria-label="Board size"
 							/>
-							<div className="mt-2.5 flex items-center justify-between font-mono text-[11px] uppercase tracking-[0.18em] text-slate-500">
-								<span>10 x 10</span>
-								<span>Default 20 x 20</span>
-								<span>30 x 30</span>
+							<div className="flex items-center justify-between font-mono text-[11px] tabular-nums text-zinc-500">
+								<span>10×10</span>
+								<span>20×20</span>
+								<span>30×30</span>
 							</div>
 						</div>
 					</div>
-				</div>
 
-				{/* Square Stage (swipeable) */}
+					{/* Appearance & display toggles */}
+					<div className="space-y-2">
+						<div className="grid grid-cols-2 gap-2">
+							<button
+								type="button"
+								className="flex h-11 items-center justify-between gap-2 rounded-[10px] border border-zinc-800 bg-darkBg px-3 text-xs font-medium text-wheat transition-colors hover:border-zinc-700 hover:bg-greyBg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a99bff] @[960px]:h-9"
+								onClick={(event) => {
+									event.currentTarget.blur();
+									setBoardTheme((current) => cycleOption(BOARD_THEMES, current));
+								}}
+							>
+								<span className="text-zinc-400">Board</span>
+								<span className="truncate font-semibold">{boardTheme.label}</span>
+							</button>
+							<button
+								type="button"
+								className="flex h-11 items-center justify-between gap-2 rounded-[10px] border border-zinc-800 bg-darkBg px-3 text-xs font-medium text-wheat transition-colors hover:border-zinc-700 hover:bg-greyBg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a99bff] @[960px]:h-9"
+								onClick={(event) => {
+									event.currentTarget.blur();
+									setTheme((current) => cycleOption(SNAKE_THEMES, current));
+								}}
+							>
+								<span className="flex min-w-0 items-center gap-1.5">
+									<span
+										aria-hidden="true"
+										className="h-2.5 w-2.5 shrink-0 rounded-full ring-1 ring-white/20"
+										style={{ background: snakeSwatch }}
+									/>
+									<span className="truncate font-semibold">{theme.label}</span>
+								</span>
+							</button>
+						</div>
+
+						<div className="grid grid-cols-2 gap-2">
+							<button
+								type="button"
+								aria-pressed={showArrows}
+								className={`flex h-11 items-center justify-between rounded-[10px] border px-3 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a99bff] @[960px]:h-9 ${
+									showArrows
+										? "border-purpleContrast/55 bg-purpleContrast/15 text-wheat"
+										: "border-zinc-800 bg-darkBg text-zinc-400 hover:border-zinc-700 hover:text-wheat"
+								}`}
+								onClick={(event) => {
+									event.currentTarget.blur();
+									togglePathHints();
+								}}
+							>
+								<span>Path hints</span>
+								<span className="font-mono text-[11px]">
+									{showArrows ? "On" : "Off"}
+								</span>
+							</button>
+							<button
+								type="button"
+								aria-pressed={showBodyGap}
+								className={`flex h-11 items-center justify-between rounded-[10px] border px-3 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a99bff] @[960px]:h-9 ${
+									showBodyGap
+										? "border-purpleContrast/55 bg-purpleContrast/15 text-wheat"
+										: "border-zinc-800 bg-darkBg text-zinc-400 hover:border-zinc-700 hover:text-wheat"
+								}`}
+								onClick={(event) => {
+									event.currentTarget.blur();
+									setShowBodyGap((current) => !current);
+								}}
+							>
+								<span>Body gap</span>
+								<span className="font-mono text-[11px]">
+									{showBodyGap ? "On" : "Off"}
+								</span>
+							</button>
+						</div>
+					</div>
+
+					{/* Desktop keyboard hints */}
+					<p className="mt-auto hidden pt-2 text-[11px] leading-5 text-zinc-500 @[960px]:block">
+						<span className="font-mono text-zinc-400">WASD/Arrows</span> move ·{" "}
+						<span className="font-mono text-zinc-400">Space</span> pause ·{" "}
+						<span className="font-mono text-zinc-400">Enter</span> reset
+					</p>
+				</aside>
+
+				{/* Centered Square Stage (swipeable) */}
 				<div
-					ref={stageViewportRef}
 					onPointerDown={handleStagePointerDown}
 					onPointerMove={handleStagePointerMove}
 					onPointerUp={handleStagePointerUp}
 					onPointerCancel={handleStagePointerCancel}
-					className="relative min-h-0 flex-1 touch-none overflow-hidden bg-[#07111d]/70"
+					className="relative min-h-0 flex-1 touch-none overflow-hidden bg-darkBg p-2.5 @[960px]:p-5"
 				>
 					<div
-						className="pointer-events-none absolute inset-0"
-						style={{
-							backgroundImage: `radial-gradient(circle at top, ${boardTheme.stageGlow}, transparent 55%), linear-gradient(135deg, ${boardTheme.stageGrid} 0, transparent 32%, transparent 68%, ${boardTheme.stageGrid} 100%)`,
-						}}
-					/>
-					<div className="absolute inset-0 grid place-items-center overflow-hidden p-1">
+						ref={stageViewportRef}
+						className="grid h-full w-full place-items-center overflow-hidden"
+					>
 						<div
 							ref={hostRef}
-							className="overflow-hidden rounded-lg bg-[#050810] shadow-lg shadow-black/40"
+							className="overflow-hidden rounded-xl border border-zinc-800 bg-darkBg shadow-xl shadow-black/40"
 							style={
 								boardDisplaySize > 0
 									? {
@@ -2744,35 +2730,62 @@ export default function SnakePhaser({
 						/>
 					</div>
 
-					{gameOver && status === "ready" ? (
-						<div className="pointer-events-none absolute inset-x-0 bottom-3 flex justify-center">
-							<button
-								type="button"
-								onClick={restartGame}
-								className="pointer-events-auto rounded-full bg-slate-100 px-5 py-2.5 font-mono text-xs font-semibold uppercase tracking-[0.18em] text-slate-950 shadow-lg shadow-black/50 transition active:scale-95"
-							>
-								{win ? "Play again" : "Tap to restart"}
-							</button>
+					{(paused || gameOver) && status === "ready" ? (
+						<div className="absolute inset-0 z-10 grid place-items-center bg-darkBg/70 p-4 backdrop-blur-[2px]">
+							<div className="w-full max-w-[260px] rounded-2xl border border-zinc-800 bg-lessDarkBg/95 p-5 text-center shadow-2xl shadow-black/60">
+								<h3 className="font-somerton text-2xl uppercase tracking-[0.06em] text-wheat">
+									{gameOver ? (win ? "You Win" : "Game Over") : "Paused"}
+								</h3>
+								<p className="mt-1 font-mono text-xs tabular-nums text-zinc-400">
+									Score {score} · Length {length}
+								</p>
+								<button
+									type="button"
+									onClick={gameOver ? restartGame : togglePause}
+									className="mt-4 inline-flex h-11 w-full items-center justify-center gap-2 rounded-[10px] bg-purpleContrast px-4 text-sm font-semibold text-white transition-colors hover:bg-purpleContrast/90 active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a99bff]"
+								>
+									{gameOver ? (
+										<>
+											<FaArrowRotateRight
+												className="h-3.5 w-3.5"
+												aria-hidden="true"
+											/>
+											<span>Play Again</span>
+										</>
+									) : (
+										<>
+											<FaPlay className="h-3.5 w-3.5" aria-hidden="true" />
+											<span>Resume</span>
+										</>
+									)}
+								</button>
+								<p className="mt-2.5 hidden text-[11px] text-zinc-500 @[960px]:block">
+									{gameOver ? "Press Enter to restart" : "Press Space to resume"}
+								</p>
+							</div>
 						</div>
 					) : null}
 
 					{status === "loading" && (
-						<div className="absolute inset-0 grid place-items-center bg-[#050810]/72 px-6 text-center font-mono text-sm text-slate-300">
-							Booting Phaser scene...
+						<div className="absolute inset-0 grid place-items-center bg-darkBg/80 px-6 text-center text-sm text-zinc-400">
+							Loading Snake...
 						</div>
 					)}
 
 					{status === "error" && (
-						<div className="absolute inset-0 grid place-items-center bg-[#050810]/82 px-6 text-center font-mono text-sm text-rose-300">
-							Unable to load the snake scene.
+						<div
+							role="alert"
+							className="absolute inset-0 grid place-items-center bg-darkBg/85 px-6 text-center text-sm text-rose-300"
+						>
+							Unable to load the snake board.
 						</div>
 					)}
 				</div>
 
 				{/* Compact mobile thumb D-pad (hidden on desktop and short landscape screens) */}
-				<div className="shrink-0 @[1024px]:hidden">
-					<div className="hidden flex-col items-center gap-1.5 border-t border-[#233247] bg-[#07111d]/92 px-3 pt-2 pb-[max(0.625rem,env(safe-area-inset-bottom))] [@media(min-height:540px)]:flex">
-						<div className="grid w-full max-w-[230px] grid-cols-3 gap-1.5">
+				<div className="shrink-0 @[960px]:hidden">
+					<div className="hidden flex-col items-center border-t border-zinc-800 bg-lessDarkBg px-3 pt-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] [@media(min-height:540px)]:flex">
+						<div className="grid w-full max-w-[236px] grid-cols-3 gap-1.5">
 							<div />
 							<button
 								type="button"
@@ -2781,9 +2794,9 @@ export default function SnakePhaser({
 									event.preventDefault();
 									steerRef.current?.(DIRS.UP);
 								}}
-								className="flex min-h-11 items-center justify-center rounded-xl border border-[#2a3d5a] bg-[#0d192a] text-base font-bold text-slate-100 active:bg-[#1a2e4a] touch-manipulation"
+								className="flex h-12 items-center justify-center rounded-[10px] border border-zinc-800 bg-darkBg text-wheat transition-colors active:border-[#a99bff]/60 active:bg-greyBg touch-manipulation"
 							>
-								▲
+								<FaChevronUp className="h-4 w-4" aria-hidden="true" />
 							</button>
 							<div />
 							<button
@@ -2793,9 +2806,9 @@ export default function SnakePhaser({
 									event.preventDefault();
 									steerRef.current?.(DIRS.LEFT);
 								}}
-								className="flex min-h-11 items-center justify-center rounded-xl border border-[#2a3d5a] bg-[#0d192a] text-base font-bold text-slate-100 active:bg-[#1a2e4a] touch-manipulation"
+								className="flex h-12 items-center justify-center rounded-[10px] border border-zinc-800 bg-darkBg text-wheat transition-colors active:border-[#a99bff]/60 active:bg-greyBg touch-manipulation"
 							>
-								◀
+								<FaChevronLeft className="h-4 w-4" aria-hidden="true" />
 							</button>
 							<button
 								type="button"
@@ -2804,9 +2817,9 @@ export default function SnakePhaser({
 									event.preventDefault();
 									steerRef.current?.(DIRS.DOWN);
 								}}
-								className="flex min-h-11 items-center justify-center rounded-xl border border-[#2a3d5a] bg-[#0d192a] text-base font-bold text-slate-100 active:bg-[#1a2e4a] touch-manipulation"
+								className="flex h-12 items-center justify-center rounded-[10px] border border-zinc-800 bg-darkBg text-wheat transition-colors active:border-[#a99bff]/60 active:bg-greyBg touch-manipulation"
 							>
-								▼
+								<FaChevronDown className="h-4 w-4" aria-hidden="true" />
 							</button>
 							<button
 								type="button"
@@ -2815,9 +2828,9 @@ export default function SnakePhaser({
 									event.preventDefault();
 									steerRef.current?.(DIRS.RIGHT);
 								}}
-								className="flex min-h-11 items-center justify-center rounded-xl border border-[#2a3d5a] bg-[#0d192a] text-base font-bold text-slate-100 active:bg-[#1a2e4a] touch-manipulation"
+								className="flex h-12 items-center justify-center rounded-[10px] border border-zinc-800 bg-darkBg text-wheat transition-colors active:border-[#a99bff]/60 active:bg-greyBg touch-manipulation"
 							>
-								▶
+								<FaChevronRight className="h-4 w-4" aria-hidden="true" />
 							</button>
 						</div>
 					</div>
