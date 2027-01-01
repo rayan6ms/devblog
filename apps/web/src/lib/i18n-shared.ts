@@ -97,6 +97,17 @@ export function withLocaleQuery(href: string, locale: Locale) {
 		return href;
 	}
 
+	if (locale === DEFAULT_LOCALE) {
+		if (!href.includes("?")) {
+			return href;
+		}
+		if (!href.includes(`${LOCALE_QUERY_PARAM}=`) && !href.endsWith("?") && !href.includes("?#")) {
+			return href;
+		}
+	} else if (!href.includes("?") && !href.includes("#")) {
+		return `${href}?${LOCALE_QUERY_PARAM}=${encodeURIComponent(locale)}`;
+	}
+
 	const [withoutHash, hash = ""] = href.split("#");
 	const [pathname = "", rawQuery = ""] = withoutHash.split("?");
 	const params = new URLSearchParams(rawQuery);

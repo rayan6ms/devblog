@@ -1,47 +1,41 @@
-import { useMemo } from "react";
+import { memo, useMemo } from "react";
 import { FaEye } from "react-icons/fa6";
-import slugify from "slugify";
 import Image from "@/components/AppImage";
 import Footer from "@/components/Footer";
 import { useI18n } from "@/components/LocaleProvider";
 import LocalizedLink from "@/components/LocalizedLink";
-import { getIntlLocale } from "@/lib/i18n-shared";
-import { getAuthorHref, getPostHref, type IPost } from "@/lib/posts-client";
 import Accordion from "@/trending/Accordion";
+import type { TrendingPostItem, TrendingTopic } from "@/trending/types";
 
-function formatViews(views: number) {
-	return views >= 1000 ? `${(views / 1000).toFixed(1)}k` : `${views}`;
-}
-
-function normalizeTag(tag: string) {
-	return slugify(tag, { lower: true, strict: true });
-}
-
-function RankedPostRow({
+const RankedPostRow = memo(function RankedPostRow({
 	post,
 	index,
-	formattedDate,
 }: {
-	post: IPost;
+	post: TrendingPostItem;
 	index: number;
-	formattedDate: string;
 }) {
-	const postHref = getPostHref(post);
+	const deferBelowFold = index >= 2;
 
 	return (
-		<article className="group grid gap-4 rounded-2xl border border-zinc-800/90 bg-lessDarkBg/90 p-4 [content-visibility:auto] [contain-intrinsic-size:auto_280px] transition-colors hover:border-zinc-600/80 sm:grid-cols-[auto_124px_1fr] sm:items-center sm:[contain-intrinsic-size:auto_132px]">
+		<article
+			className={`group grid gap-4 rounded-2xl border border-zinc-800/90 bg-lessDarkBg/90 p-4 transition-colors hover:border-zinc-600/80 sm:grid-cols-[auto_124px_1fr] sm:items-center ${
+				deferBelowFold
+					? "[content-visibility:auto] [contain-intrinsic-block-size:auto_280px] sm:[contain-intrinsic-block-size:auto_132px]"
+					: ""
+			}`}
+		>
 			<div className="flex items-center justify-between gap-3 sm:block">
 				<span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-purpleContrast/35 bg-purpleContrast/15 text-sm font-semibold tabular-nums text-wheat">
 					{index + 1}
 				</span>
 				<span className="flex items-center gap-1 text-xs text-zinc-400 sm:hidden">
-					<FaEye className="h-3 w-3" />
-					{formatViews(post.views)}
+					<FaEye className="h-3 w-3" aria-hidden="true" />
+					{post.formattedViews}
 				</span>
 			</div>
 
 			<LocalizedLink
-				href={postHref}
+				href={post.postHref}
 				className="relative block aspect-[16/10] overflow-hidden rounded-xl bg-darkBg sm:aspect-[7/5]"
 			>
 				<Image
@@ -55,18 +49,18 @@ function RankedPostRow({
 			<div className="min-w-0">
 				<div className="flex items-center justify-between gap-2 text-xs text-zinc-500">
 					<LocalizedLink
-						href={`/tag?selected=${normalizeTag(post.mainTag)}`}
+						href={`/tag?selected=${post.tagSlug}`}
 						className="font-semibold uppercase tracking-[0.14em] text-zinc-400 transition-colors hover:text-wheat"
 					>
 						{post.mainTag}
 					</LocalizedLink>
 					<span className="hidden items-center gap-1 text-zinc-400 sm:inline-flex">
-						<FaEye className="h-3 w-3" />
-						{formatViews(post.views)}
+						<FaEye className="h-3 w-3" aria-hidden="true" />
+						{post.formattedViews}
 					</span>
 				</div>
 
-				<LocalizedLink href={postHref} className="mt-1.5 block">
+				<LocalizedLink href={post.postHref} className="mt-1.5 block">
 					<h3 className="line-clamp-2 text-base font-semibold leading-snug text-wheat transition-colors group-hover:text-zinc-100">
 						{post.title}
 					</h3>
@@ -75,40 +69,26 @@ function RankedPostRow({
 				<p className="mt-1.5 line-clamp-2 text-sm leading-6 text-zinc-400">{post.description}</p>
 
 				<div className="mt-2.5 flex flex-wrap items-center gap-2 text-xs text-zinc-500">
-					<LocalizedLink href={getAuthorHref(post)} className="transition-colors hover:text-wheat">
+					<LocalizedLink href={post.authorHref} className="transition-colors hover:text-wheat">
 						{post.author}
 					</LocalizedLink>
 					<span className="h-1 w-1 rounded-full bg-zinc-700" />
-					<time dateTime={post.date}>{formattedDate}</time>
+					<time dateTime={post.date}>{post.formattedDate}</time>
 				</div>
 			</div>
 		</article>
 	);
-}
+});
 
-export default function TrendingPageClient({ posts }: { posts: IPost[] }) {
-	const { locale, messages } = useI18n();
+export default function TrendingPageClient({
+	posts,
+	topTopics,
+}: {
+	posts: TrendingPostItem[];
+	topTopics: TrendingTopic[];
+}) {
+	const { messages } = useI18n();
 	const accordionPosts = useMemo(() => posts.slice(0, 5), [posts]);
-	const formattedDates = useMemo(() => {
-		const formatter = new Intl.DateTimeFormat(getIntlLocale(locale), {
-			month: "short",
-			day: "numeric",
-			year: "numeric",
-		});
-		return posts.map((post) => formatter.format(new Date(post.date)));
-	}, [locale, posts]);
-	const topTopics = useMemo(() => {
-		const counts = new Map<string, number>();
-
-		posts.forEach((post) => {
-			counts.set(post.mainTag, (counts.get(post.mainTag) ?? 0) + 1);
-		});
-
-		return [...counts.entries()]
-			.map(([label, count]) => ({ count, label }))
-			.sort((a, b) => b.count - a.count || a.label.localeCompare(b.label))
-			.slice(0, 6);
-	}, [posts]);
 
 	return (
 		<>
@@ -129,7 +109,7 @@ export default function TrendingPageClient({ posts }: { posts: IPost[] }) {
 								{topTopics.map((topic) => (
 									<LocalizedLink
 										key={topic.label}
-										href={`/tag?selected=${normalizeTag(topic.label)}`}
+										href={`/tag?selected=${topic.slug}`}
 										className="capitalize inline-flex items-center gap-1.5 rounded-xl border border-zinc-800 bg-lessDarkBg/90 px-2.5 py-1 text-xs font-medium text-zinc-300 transition-colors hover:border-zinc-600 hover:text-wheat"
 									>
 										<span>{topic.label}</span>
@@ -159,12 +139,7 @@ export default function TrendingPageClient({ posts }: { posts: IPost[] }) {
 						{posts.length > 0 ? (
 							<div className="grid gap-4 lg:grid-cols-2">
 								{posts.map((post, index) => (
-									<RankedPostRow
-										key={post.id}
-										post={post}
-										index={index}
-										formattedDate={formattedDates[index] ?? ""}
-									/>
+									<RankedPostRow key={post.id} post={post} index={index} />
 								))}
 							</div>
 						) : (

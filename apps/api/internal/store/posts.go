@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"golang.org/x/sync/errgroup"
 
 	"github.com/rayan6ms/devblog/apps/api/internal/cache"
 	"github.com/rayan6ms/devblog/apps/api/internal/domain"
@@ -261,14 +262,28 @@ func (s *Store) GetPostCatalog(ctx context.Context, opts PostCatalogOptions) (*P
 		return s.GetRecommendedPostCatalog(ctx, opts)
 	}
 
-	posts, err := s.GetPublishedPostSummaries(ctx, opts.Locale)
-	if err != nil {
-		return nil, err
-	}
-
-	var recentViews map[string]int
+	var (
+		posts       []PostListItem
+		recentViews map[string]int
+	)
 	if opts.Sort == "trending" {
-		recentViews, err = s.GetRecentViewCountMap(ctx)
+		g, gctx := errgroup.WithContext(ctx)
+		g.Go(func() error {
+			var qErr error
+			posts, qErr = s.GetPublishedPostSummaries(gctx, opts.Locale)
+			return qErr
+		})
+		g.Go(func() error {
+			var qErr error
+			recentViews, qErr = s.GetRecentViewCountMap(gctx)
+			return qErr
+		})
+		if err := g.Wait(); err != nil {
+			return nil, err
+		}
+	} else {
+		var err error
+		posts, err = s.GetPublishedPostSummaries(ctx, opts.Locale)
 		if err != nil {
 			return nil, err
 		}

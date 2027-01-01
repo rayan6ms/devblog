@@ -90,7 +90,9 @@ func (s *Server) registerPostRoutes() {
 		Limit      int    `query:"limit" default:"0"`
 	}
 	type ListPostsOutput struct {
-		Body store.PostCatalogResponse
+		CacheControl string `header:"Cache-Control"`
+		Vary         string `header:"Vary"`
+		Body         store.PostCatalogResponse
 	}
 	huma.Register(s.humaAPI, huma.Operation{
 		OperationID: "listPosts",
@@ -128,7 +130,11 @@ func (s *Server) registerPostRoutes() {
 		if err != nil {
 			return nil, s.internalError("Unable to load posts right now.", err)
 		}
-		return &ListPostsOutput{Body: *res}, nil
+		cc := "public, s-maxage=300, stale-while-revalidate=600"
+		if userID != "" {
+			cc = "private, no-store"
+		}
+		return &ListPostsOutput{CacheControl: cc, Vary: "Cookie", Body: *res}, nil
 	})
 
 	// POST /api/post

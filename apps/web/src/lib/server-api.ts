@@ -19,12 +19,22 @@ import type {
 import { apiFetchJson } from "@/api/client";
 import type { AuthSessionState } from "@/lib/auth-client";
 import { loadMessages } from "@/lib/i18n-loader";
-import { DEFAULT_LOCALE, LOCALE_COOKIE, type Locale, resolveLocale } from "@/lib/i18n-shared";
+import {
+	DEFAULT_LOCALE,
+	getIntlLocale,
+	LOCALE_COOKIE,
+	type Locale,
+	resolveLocale,
+} from "@/lib/i18n-shared";
+import { getAuthorHref, getPostHref } from "@/lib/post-catalog";
+import { slugifyPostValue } from "@/lib/post-shared";
 import type { IPost } from "@/lib/posts-client";
 import { renderArticleMarkdownHtml } from "@/lib/render-markdown.server";
+import type { TrendingPageData, TrendingPostItem } from "@/trending/types";
 
-function getServerFetchOptions() {
-	const cookieHeader = getRequestHeader("cookie") || undefined;
+function getServerFetchOptions(options?: { includeCookies?: boolean }) {
+	const includeCookies = options?.includeCookies ?? true;
+	const cookieHeader = includeCookies ? getRequestHeader("cookie") || undefined : undefined;
 	const headers = new Headers();
 	const bypassHeader = getRequestHeader("x-vercel-protection-bypass");
 	if (bypassHeader) {
@@ -151,6 +161,79 @@ export const getPostCatalogServerFn = createServerFn({ method: "GET" })
 			posts: asPosts(res.data?.posts),
 			total: res.data?.total ?? 0,
 		};
+	});
+
+function formatTrendingViews(views: number) {
+	return views >= 1000 ? `${(views / 1000).toFixed(1)}k` : `${views}`;
+}
+
+export const getTrendingPageServerFn = createServerFn({ method: "GET" })
+	.validator((input: { lang: Locale }) => input)
+	.handler(async ({ data }): Promise<TrendingPageData> => {
+		const res = await apiFetchJson<PostCatalogResponse>(
+			`/api/post?lang=${encodeURIComponent(data.lang)}&sort=trending`,
+			getServerFetchOptions({ includeCookies: false }),
+		);
+		const rawPosts = res.data?.posts ?? [];
+		const intlLocale = getIntlLocale(data.lang);
+		const longDateFormatter = new Intl.DateTimeFormat(intlLocale, {
+			month: "short",
+			day: "numeric",
+			year: "numeric",
+			timeZone: "UTC",
+		});
+		const shortDateFormatter = new Intl.DateTimeFormat(intlLocale, {
+			month: "short",
+			day: "numeric",
+			timeZone: "UTC",
+		});
+		const tagSlugCache = new Map<string, string>();
+		const topicCounts = new Map<string, number>();
+
+		const resolveTagSlug = (tag: string) => {
+			const cached = tagSlugCache.get(tag);
+			if (cached !== undefined) {
+				return cached;
+			}
+			const slug = slugifyPostValue(tag);
+			tagSlugCache.set(tag, slug);
+			return slug;
+		};
+
+		const posts: TrendingPostItem[] = rawPosts.map((post, index) => {
+			topicCounts.set(post.mainTag, (topicCounts.get(post.mainTag) ?? 0) + 1);
+			const parsedDate = new Date(post.date);
+			const item: TrendingPostItem = {
+				id: post.id,
+				title: post.title,
+				description: post.description,
+				mainTag: post.mainTag,
+				tagSlug: resolveTagSlug(post.mainTag),
+				author: post.author,
+				date: post.date,
+				image: post.image,
+				imageAlt: post.imageAlt,
+				postHref: getPostHref(post),
+				authorHref: getAuthorHref(post),
+				formattedViews: formatTrendingViews(post.views),
+				formattedDate: longDateFormatter.format(parsedDate),
+			};
+			if (index < 5) {
+				item.shortDate = shortDateFormatter.format(parsedDate);
+			}
+			return item;
+		});
+
+		const topTopics = [...topicCounts.entries()]
+			.map(([label, count]) => ({
+				count,
+				label,
+				slug: resolveTagSlug(label),
+			}))
+			.sort((a, b) => b.count - a.count || a.label.localeCompare(b.label))
+			.slice(0, 6);
+
+		return { posts, topTopics };
 	});
 
 export const getTagCatalogServerFn = createServerFn({ method: "GET" })
