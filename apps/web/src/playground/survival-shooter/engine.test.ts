@@ -148,8 +148,8 @@ describe("Loadout slot limits & weapon evolutions", () => {
 	it("enforces hard 4-weapon and 4-passive slot limits in drafts", () => {
 		expect(MAX_WEAPON_SLOTS).toBe(4);
 		expect(MAX_PASSIVE_SLOTS).toBe(4);
-		expect(WEAPON_IDS.length).toBe(8);
-		expect(PASSIVE_IDS.length).toBe(8);
+		expect(WEAPON_IDS.length).toBe(12);
+		expect(PASSIVE_IDS.length).toBe(12);
 
 		const owned = {
 			arcBolt: 2,
@@ -453,6 +453,87 @@ describe("SurvivalSimEngine gameplay, new abilities & anti-AFK balance", () => {
 		expect(s.novas.some((n) => n.kind === "venomBurst")).toBe(true);
 	});
 
+	it("fires Hunter's Whip, Executioner's Axe, Silver Cross boomerang, and Ember Staff + evolutions", () => {
+		const eng = new SurvivalSimEngine(0, "playing");
+		const s = eng.state;
+		s.player.hp = 200;
+		s.player.maxHp = 200;
+		s.skills = {
+			bloodWhip: 5,
+			ironAxe: 5,
+			silverCross: 5,
+			emberStaff: 5,
+			warBracer: 3,
+			duskSeal: 3,
+			fortuneClover: 3,
+			echoRing: 4, // +2 bonus projectiles!
+		};
+		s.whipTimer = 0;
+		s.axeTimer = 0;
+		s.crossTimer = 0;
+		s.fireballTimer = 0;
+
+		s.enemies.push(
+			makeEnemy(801, 65, 0, { hp: 5000, maxHp: 5000 }),
+			makeEnemy(802, -65, 0, { hp: 5000, maxHp: 5000 }),
+			makeEnemy(803, 95, 10, { hp: 5000, maxHp: 5000 }),
+		);
+
+		eng.step(1 / 60, { moveX: 0, moveY: 0 }, { width: 1024, height: 640 });
+
+		// Whip spawned horizontal slashes on both sides and damaged both flank enemies
+		expect(s.whipSlashes.length).toBeGreaterThanOrEqual(4);
+		expect(s.enemies[0].hp).toBeLessThan(5000);
+		expect(s.enemies[1].hp).toBeLessThan(5000);
+
+		// Executioner's Axe spawned gravity-arcing axes (4 base + 2 Echo Ring = 6)
+		const axes = s.projectiles.filter((pr) => pr.kind === "axe");
+		expect(axes.length).toBe(6);
+		expect(axes[0].ay).toBeGreaterThan(0);
+
+		// Silver Cross spawned boomerangs (3 base + 2 Echo Ring = 5) with opposing return accel
+		const crosses = s.projectiles.filter((pr) => pr.kind === "cross");
+		expect(crosses.length).toBe(5);
+		expect(crosses[0].vx * crosses[0].ax + crosses[0].vy * crosses[0].ay).toBeLessThan(0);
+
+		// Ember Staff spawned fireballs (4 base + 2 Echo Ring = 6) with splash radius
+		const fireballs = s.projectiles.filter((pr) => pr.kind === "fireball");
+		expect(fireballs.length).toBe(6);
+		expect(fireballs[0].splashRadius).toBeGreaterThan(0);
+
+		// Step forward so fireballs detonate & boomerangs reverse!
+		let sawFireBurst = false;
+		let sawReturnedCross = false;
+		for (let i = 0; i < 65; i += 1) {
+			eng.step(1 / 60, { moveX: 0, moveY: 0 }, { width: 1024, height: 640 });
+			if (s.novas.some((n) => n.kind === "fireBurst")) sawFireBurst = true;
+			if (s.projectiles.some((pr) => pr.kind === "cross" && pr.returned)) sawReturnedCross = true;
+		}
+		expect(sawFireBurst).toBe(true);
+		expect(sawReturnedCross).toBe(true);
+
+		// Now evolve all 4 and verify Death Spiral (360°), Heaven Sword, Inferno Meteor, Sanguine Lash
+		s.projectiles.length = 0;
+		s.whipSlashes.length = 0;
+		s.evolved = {
+			bloodWhip: true,
+			ironAxe: true,
+			silverCross: true,
+			emberStaff: true,
+		};
+		s.whipTimer = 0;
+		s.axeTimer = 0;
+		s.crossTimer = 0;
+		s.fireballTimer = 0;
+
+		eng.step(1 / 60, { moveX: 0, moveY: 0 }, { width: 1024, height: 640 });
+
+		expect(s.whipSlashes.some((w) => w.evolved)).toBe(true);
+		expect(s.projectiles.filter((pr) => pr.kind === "deathAxe").length).toBe(10); // 8 + 2 Echo Ring
+		expect(s.projectiles.filter((pr) => pr.kind === "heavenSword").length).toBe(5); // 3 + 2 Echo Ring
+		expect(s.projectiles.filter((pr) => pr.kind === "meteor").length).toBe(6); // 4 + 2 Echo Ring
+	});
+
 	it("merges XP gems past MAX_GEMS and enforces VFX caps cleanly", () => {
 		const eng = new SurvivalSimEngine(0, "playing");
 		const s = eng.state;
@@ -507,6 +588,14 @@ describe("SurvivalSimEngine gameplay, new abilities & anti-AFK balance", () => {
 			chronoHourglass: 5,
 			ritualCenser: 5,
 			soulChalice: 5,
+			bloodWhip: 5,
+			ironAxe: 5,
+			silverCross: 5,
+			emberStaff: 5,
+			warBracer: 5,
+			duskSeal: 5,
+			fortuneClover: 5,
+			echoRing: 5,
 		};
 		const allEvolved: Partial<Record<WeaponId, boolean>> = {};
 		for (const w of WEAPON_IDS) allEvolved[w] = true;

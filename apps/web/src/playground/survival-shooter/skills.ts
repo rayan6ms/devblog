@@ -43,7 +43,7 @@ export function getPlayerMaxHp(level: number, vitalHeartLv: number): number {
 }
 
 export const SKILL_DEFS: Record<SkillId, SkillDef> = {
-	// --- 8 WEAPONS ---
+	// --- 12 WEAPONS ---
 	arcBolt: {
 		id: "arcBolt",
 		name: "Arc Bolt",
@@ -185,8 +185,8 @@ export const SKILL_DEFS: Record<SkillId, SkillDef> = {
 		color: "#a855f7",
 		accent: "#e9d5ff",
 		maxLevel: 5,
-		shortTag: "Purple Poison Trail",
-		summary: "Leaves a seeping trail of purple venom puddles behind you as you move.",
+		shortTag: "Purple Poison Smoke",
+		summary: "Trails a billowing cloud of purple poison smoke behind you as you move.",
 		synergyWith: "astralMagnet",
 		evolution: {
 			name: "Abyssal Mire",
@@ -194,12 +194,88 @@ export const SKILL_DEFS: Record<SkillId, SkillDef> = {
 			color: "#c084fc",
 			accent: "#f5d0fe",
 			summary:
-				"Paints a wide violet mire that slows pursuers and detonates foes who die inside it.",
+				"Billows a dense violet miasma that slows pursuers and detonates foes who die inside it.",
 			passiveId: "astralMagnet",
 		},
 	},
+	bloodWhip: {
+		id: "bloodWhip",
+		name: "Hunter's Whip",
+		category: "weapon",
+		color: "#e6495c",
+		accent: "#ffd1dc",
+		maxLevel: 5,
+		shortTag: "Horizontal Slash",
+		summary: "Cracks a sweeping steel whip horizontally, cleaving packs on your sides.",
+		synergyWith: "warBracer",
+		evolution: {
+			name: "Sanguine Lash",
+			shortTag: "Evolved · Crimson Cleave",
+			color: "#ff5c72",
+			accent: "#ffe49e",
+			summary: "Unleashes twin crimson-gold whip waves with high crits that drain life on strikes.",
+			passiveId: "warBracer",
+		},
+	},
+	ironAxe: {
+		id: "ironAxe",
+		name: "Executioner's Axe",
+		category: "weapon",
+		color: "#b4c3d9",
+		accent: "#f1f5f9",
+		maxLevel: 5,
+		shortTag: "Arcing Cleave",
+		summary: "Hurls heavy spinning war-axes in high arcs that cleave straight through packs.",
+		synergyWith: "duskSeal",
+		evolution: {
+			name: "Death Spiral",
+			shortTag: "Evolved · Reaper Ring",
+			color: "#f2576b",
+			accent: "#fcd36a",
+			summary: "Launches a full 360° ring of giant flaming reaper axes that pierce endlessly.",
+			passiveId: "duskSeal",
+		},
+	},
+	silverCross: {
+		id: "silverCross",
+		name: "Silver Cross",
+		category: "weapon",
+		color: "#7dd3fc",
+		accent: "#fef9c3",
+		maxLevel: 5,
+		shortTag: "Boomerang",
+		summary: "Throws spinning silver crosses that boomerang back through enemies twice.",
+		synergyWith: "fortuneClover",
+		evolution: {
+			name: "Heaven Sword",
+			shortTag: "Evolved · Radiant Blade",
+			color: "#fde047",
+			accent: "#ffffff",
+			summary: "Hurls massive gleaming broadswords that boomerang back with devastating crits.",
+			passiveId: "fortuneClover",
+		},
+	},
+	emberStaff: {
+		id: "emberStaff",
+		name: "Ember Staff",
+		category: "weapon",
+		color: "#f97316",
+		accent: "#fde68a",
+		maxLevel: 5,
+		shortTag: "Explosive Fireball",
+		summary: "Fires heavy fireballs at nearby foes that erupt in a fiery splash blast.",
+		synergyWith: "echoRing",
+		evolution: {
+			name: "Inferno Meteor",
+			shortTag: "Evolved · Piercing Blaze",
+			color: "#ff6b35",
+			accent: "#fff0b8",
+			summary: "Launches colossal hellfire meteors that tear straight through hordes in flame.",
+			passiveId: "echoRing",
+		},
+	},
 
-	// --- 8 PASSIVES ---
+	// --- 12 PASSIVES ---
 	swiftBoots: {
 		id: "swiftBoots",
 		name: "Swift Boots",
@@ -288,6 +364,50 @@ export const SKILL_DEFS: Record<SkillId, SkillDef> = {
 		summary: "Deals bonus damage to Elites & Bosses and restores HP every few kills.",
 		synergyWith: "crimsonAura",
 	},
+	warBracer: {
+		id: "warBracer",
+		name: "War Bracer",
+		category: "passive",
+		color: "#d99b52",
+		accent: "#fce7c2",
+		maxLevel: 5,
+		shortTag: "Speed, Reach & Pierce",
+		summary: "Accelerates projectiles, extends whip reach, and adds extra pierce at high levels.",
+		synergyWith: "bloodWhip",
+	},
+	duskSeal: {
+		id: "duskSeal",
+		name: "Dusk Seal",
+		category: "passive",
+		color: "#a78bfa",
+		accent: "#ede9fe",
+		maxLevel: 5,
+		shortTag: "Duration & Knockback",
+		summary: "Makes smoke trails, plague pools, and chills last longer with stronger knockback.",
+		synergyWith: "ironAxe",
+	},
+	fortuneClover: {
+		id: "fortuneClover",
+		name: "Gilded Clover",
+		category: "passive",
+		color: "#4ade80",
+		accent: "#fef08a",
+		maxLevel: 5,
+		shortTag: "Crit Mastery & Luck",
+		summary: "Boosts critical hit chance, critical damage, and heart/magnet drop luck.",
+		synergyWith: "silverCross",
+	},
+	echoRing: {
+		id: "echoRing",
+		name: "Echo Ring",
+		category: "passive",
+		color: "#60a5fa",
+		accent: "#e0f2fe",
+		maxLevel: 5,
+		shortTag: "Bonus Projectiles",
+		summary: "Adds extra projectiles, blades, or chains to your weapons plus bonus damage.",
+		synergyWith: "emberStaff",
+	},
 };
 
 export const WEAPON_IDS: readonly WeaponId[] = [
@@ -299,6 +419,10 @@ export const WEAPON_IDS: readonly WeaponId[] = [
 	"phantomDaggers",
 	"crimsonAura",
 	"venomTrail",
+	"bloodWhip",
+	"ironAxe",
+	"silverCross",
+	"emberStaff",
 ];
 
 export const PASSIVE_IDS: readonly PassiveId[] = [
@@ -310,6 +434,10 @@ export const PASSIVE_IDS: readonly PassiveId[] = [
 	"chronoHourglass",
 	"ritualCenser",
 	"soulChalice",
+	"warBracer",
+	"duskSeal",
+	"fortuneClover",
+	"echoRing",
 ];
 
 export const ALL_SKILL_IDS: readonly SkillId[] = [...WEAPON_IDS, ...PASSIVE_IDS];
@@ -568,6 +696,110 @@ export function getRitualCenserStats(lv: number) {
 	};
 }
 
+export function getBloodWhipStats(lv: number, evolved = false) {
+	if (evolved) {
+		return {
+			slashes: 2, // dual left + right massive double-tier waves
+			bothSides: true,
+			damage: 64,
+			width: 192,
+			height: 58,
+			cooldown: 0.92,
+			knockback: 72,
+			bonusCrit: 0.28,
+			healOnCritEvery: 3,
+		};
+	}
+	const l = clamp(lv, 1, 5);
+	const bothSides = l >= 2;
+	const slashes = l >= 4 ? 2 : 1; // stacked dual-tier slash at Lv 4-5
+	const damage = [24, 28, 34, 40, 48][l - 1];
+	const width = [128, 138, 148, 160, 174][l - 1];
+	const height = [40, 42, 46, 48, 52][l - 1];
+	const cooldown = [1.32, 1.24, 1.15, 1.08, 0.98][l - 1];
+	return {
+		slashes,
+		bothSides,
+		damage,
+		width,
+		height,
+		cooldown,
+		knockback: 58,
+		bonusCrit: 0.08,
+		healOnCritEvery: 0,
+	};
+}
+
+export function getIronAxeStats(lv: number, evolved = false) {
+	if (evolved) {
+		return {
+			count: 8,
+			damage: 78,
+			cooldown: 1.55,
+			pierce: 99,
+			knockback: 66,
+			speed: 375,
+			gravity: 0, // Death Spiral flies straight outward in a 360° reaper ring!
+		};
+	}
+	const l = clamp(lv, 1, 5);
+	const count = [1, 2, 2, 3, 4][l - 1];
+	const damage = [34, 42, 50, 60, 72][l - 1];
+	const cooldown = [2.05, 1.9, 1.75, 1.62, 1.48][l - 1];
+	const pierce = [3, 4, 5, 6, 7][l - 1];
+	return { count, damage, cooldown, pierce, knockback: 62, speed: 430, gravity: 780 };
+}
+
+export function getSilverCrossStats(lv: number, evolved = false) {
+	if (evolved) {
+		return {
+			count: 3,
+			damage: 72,
+			cooldown: 1.15,
+			pierce: 99,
+			knockback: 58,
+			speed: 480,
+			returnAccel: 620,
+			bonusCrit: 0.35,
+		};
+	}
+	const l = clamp(lv, 1, 5);
+	const count = [1, 1, 2, 2, 3][l - 1];
+	const damage = [24, 30, 36, 44, 54][l - 1];
+	const cooldown = [1.85, 1.68, 1.54, 1.4, 1.25][l - 1];
+	const pierce = 99;
+	return {
+		count,
+		damage,
+		cooldown,
+		pierce,
+		knockback: 50,
+		speed: 390,
+		returnAccel: 540,
+		bonusCrit: 0.1,
+	};
+}
+
+export function getEmberStaffStats(lv: number, evolved = false) {
+	if (evolved) {
+		return {
+			count: 4,
+			damage: 84,
+			splashRadius: 72,
+			cooldown: 1.42,
+			pierce: 12,
+			knockback: 68,
+			speed: 410,
+		};
+	}
+	const l = clamp(lv, 1, 5);
+	const count = [2, 2, 3, 3, 4][l - 1];
+	const damage = [28, 36, 44, 54, 66][l - 1];
+	const splashRadius = [44, 50, 56, 62, 70][l - 1];
+	const cooldown = [2.25, 2.05, 1.88, 1.72, 1.56][l - 1];
+	return { count, damage, splashRadius, cooldown, pierce: 1, knockback: 62, speed: 355 };
+}
+
 export function getSoulChaliceStats(lv: number) {
 	const l = clamp(lv, 0, 5);
 	const eliteBonusPct = [0, 10, 18, 27, 36, 45][l];
@@ -578,6 +810,57 @@ export function getSoulChaliceStats(lv: number) {
 		eliteMult: 1 + eliteBonusPct / 100,
 		killsPerHeal,
 		healAmount,
+	};
+}
+
+export function getWarBracerStats(lv: number) {
+	const l = clamp(lv, 0, 5);
+	const projSpeedPct = [0, 12, 22, 32, 42, 52][l];
+	const reachPct = [0, 8, 14, 20, 26, 32][l];
+	const bonusPierce = l >= 5 ? 2 : l >= 3 ? 1 : 0;
+	return {
+		projSpeedPct,
+		projSpeedMult: 1 + projSpeedPct / 100,
+		reachPct,
+		reachMult: 1 + reachPct / 100,
+		bonusPierce,
+	};
+}
+
+export function getDuskSealStats(lv: number) {
+	const l = clamp(lv, 0, 5);
+	const durationPct = [0, 12, 22, 32, 42, 52][l];
+	const knockbackPct = [0, 12, 22, 32, 40, 48][l];
+	return {
+		durationPct,
+		durationMult: 1 + durationPct / 100,
+		knockbackPct,
+		knockbackMult: 1 + knockbackPct / 100,
+	};
+}
+
+export function getFortuneCloverStats(lv: number) {
+	const l = clamp(lv, 0, 5);
+	const critBonusPct = [0, 7, 13, 19, 25, 32][l];
+	const critMult = [1.8, 1.9, 2.0, 2.12, 2.24, 2.36][l];
+	const luckPct = [0, 20, 40, 60, 80, 100][l];
+	return {
+		critBonusPct,
+		critBonus: critBonusPct / 100,
+		critMult,
+		luckPct,
+		luckMult: 1 + luckPct / 100,
+	};
+}
+
+export function getEchoRingStats(lv: number) {
+	const l = clamp(lv, 0, 5);
+	const bonusAmount = [0, 1, 1, 1, 2, 2][l];
+	const bonusDmgPct = [0, 0, 6, 12, 12, 18][l];
+	return {
+		bonusAmount,
+		bonusDmgPct,
+		dmgMult: 1 + bonusDmgPct / 100,
 	};
 }
 
@@ -658,6 +941,42 @@ export function describeEvolutionStats(id: WeaponId): SkillStatDelta[] {
 				{ label: "Venom", before: `${p.poolDps}/s`, value: `${n.poolDps}/s` },
 				{ label: "Slow", value: "32%" },
 				{ label: "Bonus", value: "Toxic Detonation" },
+			];
+		}
+		case "bloodWhip": {
+			const p = getBloodWhipStats(5, false);
+			const n = getBloodWhipStats(5, true);
+			return [
+				{ label: "Damage", before: `${p.damage}`, value: `${n.damage}` },
+				{ label: "Crit", value: "+28%" },
+				{ label: "Siphon", value: "Crit Life Drain" },
+			];
+		}
+		case "ironAxe": {
+			const p = getIronAxeStats(5, false);
+			const n = getIronAxeStats(5, true);
+			return [
+				{ label: "Axes", before: `${p.count}`, value: `${n.count} (360°)` },
+				{ label: "Damage", before: `${p.damage}`, value: `${n.damage}` },
+				{ label: "Pierce", value: "Infinite" },
+			];
+		}
+		case "silverCross": {
+			const p = getSilverCrossStats(5, false);
+			const n = getSilverCrossStats(5, true);
+			return [
+				{ label: "Damage", before: `${p.damage}`, value: `${n.damage}` },
+				{ label: "Crit", value: "+35%" },
+				{ label: "Cooldown", before: fmtSec(p.cooldown), value: fmtSec(n.cooldown) },
+			];
+		}
+		case "emberStaff": {
+			const p = getEmberStaffStats(5, false);
+			const n = getEmberStaffStats(5, true);
+			return [
+				{ label: "Damage", before: `${p.damage}`, value: `${n.damage}` },
+				{ label: "Pierce", before: "1", value: `${n.pierce}` },
+				{ label: "Bonus", value: "Blazing Trail" },
 			];
 		}
 	}
@@ -960,6 +1279,159 @@ export function describeSkillStats(id: SkillId, nextLevel: number): SkillStatDel
 					value: `+${n.healAmount} HP / ${n.killsPerHeal}k`,
 				},
 			];
+		}
+		case "bloodWhip": {
+			const n = getBloodWhipStats(nextLevel);
+			if (isNew) {
+				return [
+					{ label: "Damage", value: `${n.damage}` },
+					{ label: "Reach", value: `${n.width}` },
+					{ label: "Cooldown", value: fmtSec(n.cooldown) },
+				];
+			}
+			const p = getBloodWhipStats(prev);
+			const out: SkillStatDelta[] = [];
+			if (n.bothSides && !p.bothSides) out.push({ label: "Arc", value: "Both Sides" });
+			if (n.slashes !== p.slashes)
+				out.push({ label: "Waves", before: `${p.slashes}`, value: `${n.slashes}` });
+			if (n.damage !== p.damage)
+				out.push({ label: "Damage", before: `${p.damage}`, value: `${n.damage}` });
+			if (n.cooldown !== p.cooldown)
+				out.push({ label: "Cooldown", before: fmtSec(p.cooldown), value: fmtSec(n.cooldown) });
+			return out;
+		}
+		case "ironAxe": {
+			const n = getIronAxeStats(nextLevel);
+			if (isNew) {
+				return [
+					{ label: "Axes", value: `${n.count}` },
+					{ label: "Damage", value: `${n.damage}` },
+					{ label: "Pierce", value: `${n.pierce}` },
+				];
+			}
+			const p = getIronAxeStats(prev);
+			const out: SkillStatDelta[] = [];
+			if (n.count !== p.count)
+				out.push({ label: "Axes", before: `${p.count}`, value: `${n.count}` });
+			if (n.damage !== p.damage)
+				out.push({ label: "Damage", before: `${p.damage}`, value: `${n.damage}` });
+			if (n.pierce !== p.pierce)
+				out.push({ label: "Pierce", before: `${p.pierce}`, value: `${n.pierce}` });
+			if (n.cooldown !== p.cooldown)
+				out.push({ label: "Cooldown", before: fmtSec(p.cooldown), value: fmtSec(n.cooldown) });
+			return out;
+		}
+		case "silverCross": {
+			const n = getSilverCrossStats(nextLevel);
+			if (isNew) {
+				return [
+					{ label: "Crosses", value: `${n.count}` },
+					{ label: "Damage", value: `${n.damage}` },
+					{ label: "Effect", value: "Boomerang" },
+				];
+			}
+			const p = getSilverCrossStats(prev);
+			const out: SkillStatDelta[] = [];
+			if (n.count !== p.count)
+				out.push({ label: "Crosses", before: `${p.count}`, value: `${n.count}` });
+			if (n.damage !== p.damage)
+				out.push({ label: "Damage", before: `${p.damage}`, value: `${n.damage}` });
+			if (n.cooldown !== p.cooldown)
+				out.push({ label: "Cooldown", before: fmtSec(p.cooldown), value: fmtSec(n.cooldown) });
+			return out;
+		}
+		case "emberStaff": {
+			const n = getEmberStaffStats(nextLevel);
+			if (isNew) {
+				return [
+					{ label: "Fireballs", value: `${n.count}` },
+					{ label: "Damage", value: `${n.damage}` },
+					{ label: "Splash", value: `${n.splashRadius}` },
+				];
+			}
+			const p = getEmberStaffStats(prev);
+			const out: SkillStatDelta[] = [];
+			if (n.count !== p.count)
+				out.push({ label: "Fireballs", before: `${p.count}`, value: `${n.count}` });
+			if (n.damage !== p.damage)
+				out.push({ label: "Damage", before: `${p.damage}`, value: `${n.damage}` });
+			if (n.splashRadius !== p.splashRadius)
+				out.push({ label: "Splash", before: `${p.splashRadius}`, value: `${n.splashRadius}` });
+			if (n.cooldown !== p.cooldown)
+				out.push({ label: "Cooldown", before: fmtSec(p.cooldown), value: fmtSec(n.cooldown) });
+			return out;
+		}
+		case "warBracer": {
+			const n = getWarBracerStats(nextLevel);
+			if (isNew) {
+				return [
+					{ label: "Proj Speed", value: `+${n.projSpeedPct}%` },
+					{ label: "Reach", value: `+${n.reachPct}%` },
+				];
+			}
+			const p = getWarBracerStats(prev);
+			const out: SkillStatDelta[] = [
+				{ label: "Proj Speed", before: `+${p.projSpeedPct}%`, value: `+${n.projSpeedPct}%` },
+				{ label: "Reach", before: `+${p.reachPct}%`, value: `+${n.reachPct}%` },
+			];
+			if (n.bonusPierce !== p.bonusPierce)
+				out.push({ label: "Pierce", before: `+${p.bonusPierce}`, value: `+${n.bonusPierce}` });
+			return out;
+		}
+		case "duskSeal": {
+			const n = getDuskSealStats(nextLevel);
+			if (isNew) {
+				return [
+					{ label: "Duration", value: `+${n.durationPct}%` },
+					{ label: "Knockback", value: `+${n.knockbackPct}%` },
+				];
+			}
+			const p = getDuskSealStats(prev);
+			return [
+				{ label: "Duration", before: `+${p.durationPct}%`, value: `+${n.durationPct}%` },
+				{ label: "Knockback", before: `+${p.knockbackPct}%`, value: `+${n.knockbackPct}%` },
+			];
+		}
+		case "fortuneClover": {
+			const n = getFortuneCloverStats(nextLevel);
+			if (isNew) {
+				return [
+					{ label: "Crit Chance", value: `+${n.critBonusPct}%` },
+					{ label: "Crit Dmg", value: `${n.critMult.toFixed(2)}×` },
+					{ label: "Drop Luck", value: `+${n.luckPct}%` },
+				];
+			}
+			const p = getFortuneCloverStats(prev);
+			return [
+				{ label: "Crit Chance", before: `+${p.critBonusPct}%`, value: `+${n.critBonusPct}%` },
+				{
+					label: "Crit Dmg",
+					before: `${p.critMult.toFixed(2)}×`,
+					value: `${n.critMult.toFixed(2)}×`,
+				},
+				{ label: "Drop Luck", before: `+${p.luckPct}%`, value: `+${n.luckPct}%` },
+			];
+		}
+		case "echoRing": {
+			const n = getEchoRingStats(nextLevel);
+			if (isNew) {
+				return [{ label: "Projectiles", value: `+${n.bonusAmount}` }];
+			}
+			const p = getEchoRingStats(prev);
+			const out: SkillStatDelta[] = [];
+			if (n.bonusAmount !== p.bonusAmount)
+				out.push({
+					label: "Projectiles",
+					before: `+${p.bonusAmount}`,
+					value: `+${n.bonusAmount}`,
+				});
+			if (n.bonusDmgPct !== p.bonusDmgPct)
+				out.push({
+					label: "All Damage",
+					before: `+${p.bonusDmgPct}%`,
+					value: `+${n.bonusDmgPct}%`,
+				});
+			return out;
 		}
 	}
 }

@@ -35,6 +35,14 @@ export type SurvivalAtlas = {
 	flask: HTMLCanvasElement;
 	crucibleFlask: HTMLCanvasElement;
 	frostShard: HTMLCanvasElement;
+	axe: HTMLCanvasElement;
+	deathAxe: HTMLCanvasElement[];
+	cross: HTMLCanvasElement;
+	heavenSword: HTMLCanvasElement;
+	fireball: HTMLCanvasElement[];
+	meteor: HTMLCanvasElement[];
+	whipArc: HTMLCanvasElement[];
+	sanguineArc: HTMLCanvasElement[];
 	blightPool: HTMLCanvasElement[];
 	cruciblePool: HTMLCanvasElement[];
 	venomSmokeOuter: HTMLCanvasElement[];
@@ -752,6 +760,161 @@ const FROST_SHARD_GRID = [
 	".....kkk.....",
 ];
 
+// Executioner's Axe (14x14): heavy dark-steel double-beveled gothic war-axe with gleaming silver edge
+const AXE_GRID = [
+	"....kkkkkk....",
+	"..kkwwSSsskk..",
+	".kwwSSssddgsk.",
+	"kwwSssddkkgssk",
+	"kwwSsdskk.kssk",
+	".kwwSsk.k..kk.",
+	"..kkkk.kdk....",
+	"......kdk.....",
+	".....kdk......",
+	"....kdk.......",
+	"...kdk........",
+	"..kggk........",
+	"..kGgk........",
+	"...kk.........",
+];
+
+// Evolved Death Spiral Reaper Axe (16x16, 2-frame blazing blood-crimson & gold battle-axe)
+const DEATH_AXE_FRAME_1 = [
+	"....kkkkkkkk....",
+	"..kkRRwwGGRRkk..",
+	".kRwwRrrGGrrRRk.",
+	"kRwwRrrkGGkrrRRk",
+	"kRwrRrkGwwGkrrdk",
+	"kRrrrk.kGGk.krdk",
+	".kRrk..kddk..kk.",
+	"..kk...kGdk.....",
+	"......kddk......",
+	".....kddk.......",
+	"....kGdk........",
+	"...kddk.........",
+	"..kGGk..........",
+	".kGwwk..........",
+	".kGGk...........",
+	"..kk............",
+];
+
+const DEATH_AXE_FRAME_2 = [
+	"...kkkkkkkkk....",
+	"..kRGGwwRRGGkk..",
+	".kRwwGrrRRrrRRk.",
+	"kRwwRrrkGGkrrRRk",
+	"kRwrRrkGwwGkrrdk",
+	"kRrrrk.kGGk.krdk",
+	".kRrk..kddk..kk.",
+	"..kk...kGdk.....",
+	"......kddk......",
+	".....kddk.......",
+	"....kGdk........",
+	"...kddk.........",
+	"..kGGk..........",
+	".kGwwk..........",
+	".kGGk...........",
+	"..kk............",
+];
+
+// Silver Cross Boomerang (14x14): ornate spinning gothic silver-celestial cross with gold centerpiece
+const CROSS_GRID = [
+	".....kkkk.....",
+	"....kSwwSk....",
+	"....kSwcSk....",
+	"....kSscSk....",
+	".kkkkSscSkkkk.",
+	"kSSwwsGGswwSSk",
+	"kwwccGwwGccwwk",
+	"kSSssgGGgssSSk",
+	".kkkkSscSkkkk.",
+	"....kSscSk....",
+	"....kSwcSk....",
+	"....kSwwSk....",
+	".....kkkk.....",
+	"..............",
+];
+
+// Evolved Heaven Sword (18x18): colossal gleaming radiant gold-and-white celestial broadsword
+const HEAVEN_SWORD_GRID = [
+	".............kkkk.",
+	"............kGwwwk",
+	"...........kGwGwwk",
+	"..........kGwGwwGk",
+	".........kGwGwwGk.",
+	"........kGwGwwGk..",
+	".......kGwGwwGk...",
+	"..kkk.kGwGwwGk....",
+	".kGwwkGwGwwGk.....",
+	"..kGGgGwwGGk......",
+	"...kggGGggk.......",
+	"....kGGggk........",
+	"...krrkGGgk.......",
+	"..krRrk.kGGk......",
+	".kGggk...kGwwk....",
+	".kGwk.....kkk.....",
+	"..kk..............",
+	"..................",
+];
+
+// Ember Staff Fireball (15x9, 2-frame flickering jagged blazing orb, facing +X)
+const FIREBALL_FRAME_1 = [
+	".....kkkk......",
+	"..kkkdrrdkkk...",
+	".kdrkdrooOrrkk.",
+	"kdrooOOyywwOork",
+	".kdroOyywwwyOrk",
+	"kdrooOOyywwOork",
+	".kdrkdrooOrrkk.",
+	"..kkkdrrdkkk...",
+	".....kkkk......",
+];
+
+const FIREBALL_FRAME_2 = [
+	"......kkk......",
+	"...kkdrrdkkk...",
+	"kdrkkdrooOrrkk.",
+	".kdroOOyywwOork",
+	"kddroOyywwwyOrk",
+	".kdroOOyywwOork",
+	"kdrkkdrooOrrkk.",
+	"...kkdrrdkkk...",
+	"......kkk......",
+];
+
+// Evolved Inferno Meteor (19x13, 2-frame colossal roaring molten hellfire meteor, facing +X)
+const METEOR_FRAME_1 = [
+	"........kkkkk......",
+	".....kkkddrrrkkk...",
+	"..kkkdrrroOOrrddkk.",
+	".kdrkdrroOyyOorrrkk",
+	"kdroorOOyywwwyOOrrk",
+	".kdroOyywwwwwwyOork",
+	"kdroOOywwwwwwwwyOrk",
+	".kdroOyywwwwwwyOork",
+	"kdroorOOyywwwyOOrrk",
+	".kdrkdrroOyyOorrrkk",
+	"..kkkdrrroOOrrddkk.",
+	".....kkkddrrrkkk...",
+	"........kkkkk......",
+];
+
+const METEOR_FRAME_2 = [
+	".........kkkk......",
+	"....kkkkddrrrkkk...",
+	".kdrkdrrroOOrrddkk.",
+	"kdrkkdrroOyyOorrrkk",
+	".kdroOrOyywwwyOOrrk",
+	"kddroOyywwwwwwyOork",
+	"kdroOOywwwwwwwwyOrk",
+	"kddroOyywwwwwwyOork",
+	".kdroOrOyywwwyOOrrk",
+	"kdrkkdrroOyyOorrrkk",
+	".kdrkdrrroOOrrddkk.",
+	"....kkkkddrrrkkk...",
+	".........kkkk......",
+];
+
 // Dread Warden Boss Hellfire Pillar (18x28, 2-frame flickering gothic crimson-gold flame spire)
 // Replaces crude flat rectangles on Boss Abyssal Sigil detonation!
 const HELLFIRE_PILLAR_1 = [
@@ -815,6 +978,106 @@ const HELLFIRE_PILLAR_2 = [
 	"....kkkkkkkkk.....",
 	"..................",
 ];
+
+/**
+ * Generates a crisp 2-frame pixel-art horizontal crescent whip wave sprite facing +X
+ * (Hunter's Whip steel-crimson crack or Evolved Sanguine Lash blazing crimson-gold lash).
+ * Crisp 1px dark outline, gleaming razor leading edge, tapered lash tail, zero smooth vector blur!
+ */
+function buildPixelWhipArcFrames(
+	w: number,
+	h: number,
+	palette: {
+		outline: string;
+		shadow: string;
+		mid: string;
+		bright: string;
+		core: string;
+	},
+): HTMLCanvasElement[] {
+	const frames: HTMLCanvasElement[] = [];
+	const midY = (h - 1) * 0.5;
+
+	for (let f = 0; f < 2; f += 1) {
+		const c = document.createElement("canvas");
+		c.width = w;
+		c.height = h;
+		const ctx = c.getContext("2d");
+		if (!ctx) {
+			frames.push(c);
+			continue;
+		}
+
+		// Mask levels: 0=empty, 1=shadow, 2=mid, 3=bright, 4=core
+		const mask = new Uint8Array(w * h);
+		for (let x = 2; x < w - 2; x += 1) {
+			const t = (x - 2) / Math.max(1, w - 5); // 0 near hunter -> 1 at whip tip
+			// Sweeping curved crescent spine with slight frame crackle offset
+			const curve = Math.sin(t * Math.PI) * (h * 0.24) * (f === 0 ? -1 : -0.78);
+			const wave = Math.sin(t * Math.PI * 3 + f * 1.9) * 0.7;
+			const centerY = midY + curve + wave;
+			// Tapered crescent thickness: thin at handle, bold cleave belly at 55-82%, whip crack point at tip
+			const thickness = Math.pow(Math.sin(t * Math.PI), 0.72) * (h * 0.24) * (0.45 + 0.75 * t);
+
+			for (let y = 1; y < h - 1; y += 1) {
+				const dy = y - centerY;
+				const absDy = Math.abs(dy);
+				if (absDy <= thickness) {
+					const norm = absDy / Math.max(0.5, thickness);
+					// Leading upper/outer edge gleams brightest
+					const leading = dy < 0 ? 0.24 : 0;
+					const score = 1 - norm + leading + (t > 0.72 ? 0.2 : 0);
+					let lvl = 1;
+					if (score > 0.92) lvl = 4;
+					else if (score > 0.66) lvl = 3;
+					else if (score > 0.36) lvl = 2;
+					mask[y * w + x] = lvl;
+				}
+			}
+		}
+
+		// Paint crisp 1px dark outline + stepped color bands
+		for (let y = 0; y < h; y += 1) {
+			for (let x = 0; x < w; x += 1) {
+				const v = mask[y * w + x];
+				if (v === 0) {
+					const adj =
+						(x > 0 && mask[y * w + x - 1] > 0) ||
+						(x < w - 1 && mask[y * w + x + 1] > 0) ||
+						(y > 0 && mask[(y - 1) * w + x] > 0) ||
+						(y < h - 1 && mask[(y + 1) * w + x] > 0);
+					if (adj) {
+						ctx.fillStyle = palette.outline;
+						ctx.fillRect(x, y, 1, 1);
+					}
+					continue;
+				}
+				ctx.fillStyle =
+					v === 4
+						? palette.core
+						: v === 3
+							? palette.bright
+							: v === 2
+								? palette.mid
+								: palette.shadow;
+				ctx.fillRect(x, y, 1, 1);
+			}
+		}
+
+		// Crackling whip-tip pixel sparks
+		const tipX = w - 4;
+		const tipY = Math.round(midY + (f === 0 ? -2 : 1));
+		ctx.fillStyle = palette.core;
+		ctx.fillRect(tipX, tipY, 2, 2);
+		ctx.fillStyle = palette.bright;
+		ctx.fillRect(tipX - 3, tipY - 3, 1, 1);
+		ctx.fillRect(tipX - 2, tipY + 3, 1, 1);
+
+		frames.push(c);
+	}
+
+	return frames;
+}
 
 // 4x4 Bayer ordered-dithering threshold matrix (0..15) for seamless soft-edged pixel smoke clouds
 const BAYER_4X4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5] as const;
@@ -1470,6 +1733,106 @@ export function getSurvivalAtlas(): SurvivalAtlas {
 			c: "#67c6e3",
 			l: "#c2f2ff",
 			w: "#ffffff",
+		}),
+		axe: renderPixelGrid(AXE_GRID, {
+			k: "#0c0d14",
+			d: "#543b24",
+			g: "#c9963e",
+			G: "#f7dc88",
+			s: "#64748b",
+			S: "#cbd5e1",
+			w: "#f8fafc",
+		}),
+		deathAxe: [
+			renderPixelGrid(DEATH_AXE_FRAME_1, {
+				k: "#14060b",
+				d: "#521422",
+				r: "#bd2241",
+				R: "#ff5c72",
+				g: "#c9963e",
+				G: "#fcd36a",
+				w: "#fff9e6",
+			}),
+			renderPixelGrid(DEATH_AXE_FRAME_2, {
+				k: "#14060b",
+				d: "#521422",
+				r: "#bd2241",
+				R: "#ff5c72",
+				g: "#c9963e",
+				G: "#fcd36a",
+				w: "#fff9e6",
+			}),
+		],
+		cross: renderPixelGrid(CROSS_GRID, {
+			k: "#09111d",
+			s: "#6b829e",
+			S: "#c9d9eb",
+			c: "#7dd3fc",
+			g: "#c9963e",
+			G: "#fde047",
+			w: "#ffffff",
+		}),
+		heavenSword: renderPixelGrid(HEAVEN_SWORD_GRID, {
+			k: "#140d07",
+			r: "#8f1d32",
+			R: "#e63956",
+			g: "#b88228",
+			G: "#fde047",
+			w: "#ffffff",
+		}),
+		fireball: [
+			renderPixelGrid(FIREBALL_FRAME_1, {
+				k: "#160708",
+				d: "#7a1919",
+				r: "#d93624",
+				o: "#f97316",
+				O: "#fb923c",
+				y: "#fde047",
+				w: "#fffbeb",
+			}),
+			renderPixelGrid(FIREBALL_FRAME_2, {
+				k: "#160708",
+				d: "#7a1919",
+				r: "#d93624",
+				o: "#f97316",
+				O: "#fb923c",
+				y: "#fde047",
+				w: "#fffbeb",
+			}),
+		],
+		meteor: [
+			renderPixelGrid(METEOR_FRAME_1, {
+				k: "#140607",
+				d: "#631317",
+				r: "#c92626",
+				o: "#f97316",
+				O: "#ffb347",
+				y: "#fef08a",
+				w: "#ffffff",
+			}),
+			renderPixelGrid(METEOR_FRAME_2, {
+				k: "#140607",
+				d: "#631317",
+				r: "#c92626",
+				o: "#f97316",
+				O: "#ffb347",
+				y: "#fef08a",
+				w: "#ffffff",
+			}),
+		],
+		whipArc: buildPixelWhipArcFrames(48, 18, {
+			outline: "#12070c",
+			shadow: "#7c1d32",
+			mid: "#d9465f",
+			bright: "#e2e8f0",
+			core: "#ffffff",
+		}),
+		sanguineArc: buildPixelWhipArcFrames(52, 22, {
+			outline: "#16050a",
+			shadow: "#8c142d",
+			mid: "#f23d5d",
+			bright: "#fcd36a",
+			core: "#fffbeb",
 		}),
 		blightPool: buildPixelPoolFrames({
 			edge: "rgba(14, 34, 20, 0.72)",

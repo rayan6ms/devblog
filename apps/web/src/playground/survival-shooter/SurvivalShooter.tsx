@@ -14,11 +14,14 @@ import {
 	playBossHornSound,
 	playChestSound,
 	playEvolutionSound,
+	playFireballSound,
 	playGemSound,
 	playHurtSound,
 	playLevelUpSound,
 	playLightningSound,
 	playNovaSound,
+	playThrowSound,
+	playWhipSound,
 } from "./audio";
 import { MAX_DT, type SimCallbacks, SurvivalSimEngine } from "./engine";
 import { type TouchStickVisual, renderSurvivalWorld } from "./renderer";
@@ -174,11 +177,14 @@ export default function SurvivalShooter({ className = "" }: { className?: string
 		onBossHornSound: () => playBossHornSound(soundRef.current),
 		onChestSound: () => playChestSound(soundRef.current),
 		onEvolutionSound: () => playEvolutionSound(soundRef.current),
+		onFireballSound: () => playFireballSound(soundRef.current),
 		onGemSound: () => playGemSound(soundRef.current),
 		onHurtSound: () => playHurtSound(soundRef.current),
 		onLevelUpSound: () => playLevelUpSound(soundRef.current),
 		onLightningSound: () => playLightningSound(soundRef.current),
 		onNovaSound: () => playNovaSound(soundRef.current),
+		onThrowSound: () => playThrowSound(soundRef.current),
+		onWhipSound: () => playWhipSound(soundRef.current),
 		onPhaseChange: () => {
 			if (engineRef.current.state.phase === "gameover") {
 				stickRef.current.active = false;
@@ -423,6 +429,7 @@ export default function SurvivalShooter({ className = "" }: { className?: string
 				aura: eng.getAuraVisualInfo(),
 				enemies: s.enemies,
 				projectiles: s.projectiles,
+				whipSlashes: s.whipSlashes,
 				pools: s.pools,
 				hazards: s.hazards,
 				lightnings: s.lightnings,

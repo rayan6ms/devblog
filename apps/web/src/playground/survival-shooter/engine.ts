@@ -8,22 +8,30 @@ import {
 	getArcBoltStats,
 	getAstralMagnetStats,
 	getBlightFlaskStats,
+	getBloodWhipStats,
 	getChronoHourglassStats,
 	getCrimsonAuraStats,
+	getDuskSealStats,
+	getEchoRingStats,
 	getEligibleEvolutions,
+	getEmberStaffStats,
 	getFocusLensStats,
+	getFortuneCloverStats,
 	getFrostNovaStats,
 	getIronAegisStats,
+	getIronAxeStats,
 	getPhantomDaggersStats,
 	getPlayerLevelBonuses,
 	getPlayerMaxHp,
 	getRitualCenserStats,
+	getSilverCrossStats,
 	getSolarBladesStats,
 	getSoulChaliceStats,
 	getStormCoilStats,
 	getSwiftBootsStats,
 	getVenomTrailStats,
 	getVitalHeartStats,
+	getWarBracerStats,
 	xpRequiredForLevel,
 } from "./skills";
 import { EnemySpatialHash } from "./spatialHash";
@@ -46,6 +54,7 @@ import {
 	TAU,
 	type Vec2,
 	type WeaponId,
+	type WhipSlash,
 	type WorldPickup,
 	type XpGem,
 	clamp,
@@ -260,12 +269,15 @@ export type SimCallbacks = {
 	onBossHornSound?: () => void;
 	onChestSound?: () => void;
 	onEvolutionSound?: () => void;
+	onFireballSound?: () => void;
 	onGemSound?: () => void;
 	onHurtSound?: () => void;
 	onLevelUpSound?: () => void;
 	onLightningSound?: () => void;
 	onNovaSound?: () => void;
 	onPhaseChange?: () => void;
+	onThrowSound?: () => void;
+	onWhipSound?: () => void;
 };
 
 export type SimState = {
@@ -281,6 +293,7 @@ export type SimState = {
 	pendingLevelUps: number;
 	enemies: EnemyState[];
 	projectiles: Projectile[];
+	whipSlashes: WhipSlash[];
 	pools: GroundPool[];
 	hazards: HazardZone[];
 	lightnings: LightningBolt[];
@@ -300,6 +313,11 @@ export type SimState = {
 	auraPulseFlash: number;
 	requiemKillAcc: number;
 	bladeAngle: number;
+	whipTimer: number;
+	whipCritHealAcc: number;
+	axeTimer: number;
+	crossTimer: number;
+	fireballTimer: number;
 	// Wave director
 	spawnAcc: number;
 	ringTimer: number;
@@ -363,6 +381,7 @@ export function createInitialSim(
 		pendingLevelUps: 0,
 		enemies: [],
 		projectiles: [],
+		whipSlashes: [],
 		pools: [],
 		hazards: [],
 		lightnings: [],
@@ -381,6 +400,11 @@ export function createInitialSim(
 		auraPulseFlash: 0,
 		requiemKillAcc: 0,
 		bladeAngle: 0,
+		whipTimer: 0.25,
+		whipCritHealAcc: 0,
+		axeTimer: 0.45,
+		crossTimer: 0.55,
+		fireballTimer: 0.65,
 		spawnAcc: 0,
 		ringTimer: 44,
 		eliteTimer: 50,
@@ -454,6 +478,8 @@ export class SurvivalSimEngine {
 	/** Cached per-tick derived stats (avoids allocating stat objects inside hot damage loops). */
 	private focusDmgMult = 1;
 	private focusCritChance = 0.06;
+	private critMult = 1.8;
+	private luckMult = 1;
 	private cooldownMult = 1;
 	private areaMult = 1;
 	private armorFlat = 0;
@@ -462,6 +488,12 @@ export class SurvivalSimEngine {
 	private eliteDmgMult = 1;
 	private chaliceKillsPerHeal = 0;
 	private chaliceHealAmt = 0;
+	private projSpeedMult = 1;
+	private whipReachMult = 1;
+	private bonusPierce = 0;
+	private durationMult = 1;
+	private knockbackMult = 1;
+	private bonusAmount = 0;
 
 	constructor(bestScore = 0, phase: GamePhase = "intro") {
 		this.state = createInitialSim(bestScore, phase);
@@ -472,8 +504,14 @@ export class SurvivalSimEngine {
 		const sk = this.state.skills;
 		const focus = getFocusLensStats(sk.focusLens ?? 0);
 		const levelBonus = getPlayerLevelBonuses(this.state.player.level);
-		this.focusDmgMult = focus.dmgMult * levelBonus.mightMult;
-		this.focusCritChance = focus.critChance;
+		const clover = getFortuneCloverStats(sk.fortuneClover ?? 0);
+		const echo = getEchoRingStats(sk.echoRing ?? 0);
+
+		this.focusDmgMult = focus.dmgMult * levelBonus.mightMult * echo.dmgMult;
+		this.focusCritChance = focus.critChance + clover.critBonus;
+		this.critMult = clover.critMult;
+		this.luckMult = clover.luckMult;
+		this.bonusAmount = echo.bonusAmount;
 
 		this.cooldownMult = getChronoHourglassStats(sk.chronoHourglass ?? 0).cooldownMult;
 		this.areaMult = getRitualCenserStats(sk.ritualCenser ?? 0).areaMult;
@@ -487,6 +525,15 @@ export class SurvivalSimEngine {
 		this.eliteDmgMult = chalice.eliteMult;
 		this.chaliceKillsPerHeal = chalice.killsPerHeal;
 		this.chaliceHealAmt = chalice.healAmount;
+
+		const bracer = getWarBracerStats(sk.warBracer ?? 0);
+		this.projSpeedMult = bracer.projSpeedMult;
+		this.whipReachMult = bracer.reachMult;
+		this.bonusPierce = bracer.bonusPierce;
+
+		const dusk = getDuskSealStats(sk.duskSeal ?? 0);
+		this.durationMult = dusk.durationMult;
+		this.knockbackMult = dusk.knockbackMult;
 	}
 
 	showBanner(text: string, duration = 2.2): void {
@@ -711,7 +758,7 @@ export class SurvivalSimEngine {
 		}
 		const evolved = Boolean(s.evolved.solarBlades);
 		const stats = getSolarBladesStats(lv, evolved);
-		const count = stats.count;
+		const count = stats.count + this.bonusAmount;
 		while (this.blades.length < count) {
 			this.blades.push({ x: 0, y: 0, angle: 0, evolved: false });
 		}
@@ -887,6 +934,10 @@ export class SurvivalSimEngine {
 		poolDuration?: number,
 		poolDps?: number,
 		poolKind?: "blight" | "crucible",
+		ax = 0,
+		ay = 0,
+		splashRadius = 0,
+		bonusCrit = 0,
 	): void {
 		const s = this.state;
 		const proj = this.projectilePool.pop();
@@ -898,6 +949,11 @@ export class SurvivalSimEngine {
 			proj.y = y;
 			proj.vx = vx;
 			proj.vy = vy;
+			proj.ax = ax;
+			proj.ay = ay;
+			proj.splashRadius = splashRadius;
+			proj.bonusCrit = bonusCrit;
+			proj.returned = false;
 			proj.radius = radius;
 			proj.damage = damage;
 			proj.pierce = pierce;
@@ -924,6 +980,11 @@ export class SurvivalSimEngine {
 				y,
 				vx,
 				vy,
+				ax,
+				ay,
+				splashRadius,
+				bonusCrit,
+				returned: false,
 				radius,
 				damage,
 				pierce,
@@ -1132,16 +1193,20 @@ export class SurvivalSimEngine {
 		allowCrit: boolean,
 		callbacks: SimCallbacks,
 		allowDeathBurst = true,
-	): void {
+		bonusCrit = 0,
+	): boolean {
 		const s = this.state;
-		if (enemy.hp <= 0) return;
+		if (enemy.hp <= 0) return false;
 
-		const isCrit = allowCrit && Math.random() < this.focusCritChance;
+		const critRate = Math.min(0.95, this.focusCritChance + bonusCrit);
+		const isCrit = allowCrit && Math.random() < critRate;
 		const curseMult = enemy.curseTimer > 0 ? 1.25 : 1;
 		const bossEliteMult = enemy.elite || enemy.kind === "boss" ? this.eliteDmgMult : 1;
 		const finalDmg = Math.max(
 			1,
-			Math.round(rawDamage * this.focusDmgMult * curseMult * bossEliteMult * (isCrit ? 1.8 : 1)),
+			Math.round(
+				rawDamage * this.focusDmgMult * curseMult * bossEliteMult * (isCrit ? this.critMult : 1),
+			),
 		);
 
 		enemy.hp -= finalDmg;
@@ -1158,8 +1223,8 @@ export class SurvivalSimEngine {
 		} else if (enemy.elite) {
 			kbResist = 0.42;
 		}
-		enemy.kbX += kbX * kbResist;
-		enemy.kbY += kbY * kbResist;
+		enemy.kbX += kbX * kbResist * this.knockbackMult;
+		enemy.kbY += kbY * kbResist * this.knockbackMult;
 
 		this.addText(
 			enemy.x,
@@ -1292,7 +1357,7 @@ export class SurvivalSimEngine {
 					callbacks.onChestSound?.();
 					callbacks.onPhaseChange?.();
 				}
-			} else if (Math.random() < 0.014) {
+			} else if (Math.random() < 0.014 * this.luckMult) {
 				s.pickups.push({
 					id: s.nextId++,
 					x: enemy.x,
@@ -1302,6 +1367,7 @@ export class SurvivalSimEngine {
 				});
 			}
 		}
+		return isCrit;
 	}
 
 	step(dt: number, input: SimInput, vp: SimViewport, callbacks: SimCallbacks = {}): void {
@@ -1417,8 +1483,8 @@ export class SurvivalSimEngine {
 					y: p.y + 8 + backY + (Math.random() - 0.5) * 6,
 					radius: tStats.poolRadius * this.areaMult,
 					dps: tStats.poolDps,
-					life: tStats.poolDuration,
-					maxLife: tStats.poolDuration,
+					life: tStats.poolDuration * this.durationMult,
+					maxLife: tStats.poolDuration * this.durationMult,
 					slowFactor: tStats.slowFactor,
 					seed: Math.random() * 100,
 					burstTimer: 0,
@@ -1535,19 +1601,21 @@ export class SurvivalSimEngine {
 					s.boltTimer = stats.cooldown * cdMult;
 					const baseAng = Math.atan2(nearest.y - p.y, nearest.x - p.x);
 					const boltColor = evolved ? "#9be7ff" : boltLv === 5 ? "#8cd9f0" : "#67c6e3";
-					for (let i = 0; i < stats.count; i += 1) {
-						const spread = (i - (stats.count - 1) * 0.5) * (evolved ? 0.11 : 0.14);
+					const count = stats.count + this.bonusAmount;
+					const spd = stats.speed * this.projSpeedMult;
+					for (let i = 0; i < count; i += 1) {
+						const spread = (i - (count - 1) * 0.5) * (evolved ? 0.11 : 0.14);
 						const a = baseAng + spread;
 						this.allocProjectile(
 							true,
 							evolved ? "astralLance" : "bolt",
 							p.x,
 							p.y,
-							Math.cos(a) * stats.speed,
-							Math.sin(a) * stats.speed,
+							Math.cos(a) * spd,
+							Math.sin(a) * spd,
 							evolved ? 7.5 : 6,
 							stats.damage,
-							stats.pierce,
+							stats.pierce + this.bonusPierce,
 							stats.knockback,
 							boltColor,
 							1.15,
@@ -1624,7 +1692,9 @@ export class SurvivalSimEngine {
 				if (inRangeCount > 0) {
 					s.stormTimer = stats.cooldown * cdMult;
 					const hitSet = this.stormHitSet;
-					for (let arc = 0; arc < stats.arcs; arc += 1) {
+					const totalArcs = stats.arcs + (this.bonusAmount >= 2 ? 1 : 0);
+					const totalJumps = stats.jumps + this.bonusAmount;
+					for (let arc = 0; arc < totalArcs; arc += 1) {
 						hitSet.clear();
 						let cur: EnemyState | null =
 							this.stormScratch[Math.floor(Math.random() * inRangeCount)];
@@ -1640,7 +1710,7 @@ export class SurvivalSimEngine {
 						const pts: Vec2[] = [{ x: p.x, y: p.y }];
 						let lastHit: EnemyState | null = null;
 
-						for (let j = 0; j < stats.jumps && cur !== null; j += 1) {
+						for (let j = 0; j < totalJumps && cur !== null; j += 1) {
 							hitSet.add(cur.id);
 							lastHit = cur;
 							const prevPt = pts[pts.length - 1];
@@ -1731,7 +1801,7 @@ export class SurvivalSimEngine {
 							const hitR = effRadius + e.radius;
 							const d2 = dx * dx + dy * dy;
 							if (d2 <= hitR * hitR) {
-								e.chillTimer = Math.max(e.chillTimer, stats.chillDuration);
+								e.chillTimer = Math.max(e.chillTimer, stats.chillDuration * this.durationMult);
 								const d = Math.sqrt(d2);
 								const inv = d > 1 ? 1 / d : 1;
 								this.damageEnemy(
@@ -1747,21 +1817,23 @@ export class SurvivalSimEngine {
 					}
 				}
 
-				// Glacial Cataclysm fires 8 piercing frost crystal splinters outward
+				// Glacial Cataclysm fires 8+ piercing frost crystal splinters outward
 				if (evolved && stats.shardCount > 0) {
 					const offset = (s.clock * 1.1) % TAU;
-					for (let si = 0; si < stats.shardCount; si += 1) {
-						const a = offset + (si / stats.shardCount) * TAU;
+					const shardTotal = stats.shardCount + this.bonusAmount * 2;
+					const shardSpd = 430 * this.projSpeedMult;
+					for (let si = 0; si < shardTotal; si += 1) {
+						const a = offset + (si / shardTotal) * TAU;
 						this.allocProjectile(
 							true,
 							"frostShard",
 							p.x + Math.cos(a) * 14,
 							p.y + Math.sin(a) * 14,
-							Math.cos(a) * 430,
-							Math.sin(a) * 430,
+							Math.cos(a) * shardSpd,
+							Math.sin(a) * shardSpd,
 							7,
 							stats.shardDamage,
-							4,
+							4 + this.bonusPierce,
 							44,
 							"#a8ecff",
 							0.95,
@@ -1790,7 +1862,8 @@ export class SurvivalSimEngine {
 					s.flaskTimer = stats.cooldown * cdMult;
 					const flightTime = 0.48;
 					const invFlight = 1 / flightTime;
-					for (let i = 0; i < stats.count; i += 1) {
+					const totalFlasks = stats.count + this.bonusAmount;
+					for (let i = 0; i < totalFlasks; i += 1) {
 						const target = this.flaskScratch[Math.floor(Math.random() * nearCount)];
 						this.allocProjectile(
 							true,
@@ -1806,7 +1879,7 @@ export class SurvivalSimEngine {
 							evolved ? "#8df06c" : "#62c96b",
 							flightTime,
 							stats.poolRadius * areaMult,
-							stats.poolDuration,
+							stats.poolDuration * this.durationMult,
 							stats.poolDps,
 							evolved ? "crucible" : "blight",
 						);
@@ -1825,9 +1898,11 @@ export class SurvivalSimEngine {
 				s.daggerTimer = stats.cooldown * cdMult;
 				const kind = evolved ? "wraithDagger" : "dagger";
 				const color = evolved ? "#ff6b81" : "#e05263";
+				const fwdCount = stats.count + this.bonusAmount;
+				const dagSpd = stats.speed * this.projSpeedMult;
 
-				for (let i = 0; i < stats.count; i += 1) {
-					const spread = (i - (stats.count - 1) * 0.5) * 0.14;
+				for (let i = 0; i < fwdCount; i += 1) {
+					const spread = (i - (fwdCount - 1) * 0.5) * 0.14;
 					const a = p.facingAngle + spread;
 					const ca = Math.cos(a);
 					const sa = Math.sin(a);
@@ -1836,11 +1911,11 @@ export class SurvivalSimEngine {
 						kind,
 						p.x + ca * 14,
 						p.y + sa * 14,
-						ca * stats.speed,
-						sa * stats.speed,
+						ca * dagSpd,
+						sa * dagSpd,
 						6,
 						stats.damage,
-						stats.pierce,
+						stats.pierce + this.bonusPierce,
 						stats.knockback,
 						color,
 						0.76,
@@ -1849,8 +1924,9 @@ export class SurvivalSimEngine {
 
 				if (evolved && stats.rearCount > 0) {
 					const rearAngle = p.facingAngle + Math.PI;
-					for (let i = 0; i < stats.rearCount; i += 1) {
-						const spread = (i - (stats.rearCount - 1) * 0.5) * 0.18;
+					const rearTotal = stats.rearCount + Math.min(1, this.bonusAmount);
+					for (let i = 0; i < rearTotal; i += 1) {
+						const spread = (i - (rearTotal - 1) * 0.5) * 0.18;
 						const a = rearAngle + spread;
 						const ca = Math.cos(a);
 						const sa = Math.sin(a);
@@ -1859,11 +1935,11 @@ export class SurvivalSimEngine {
 							kind,
 							p.x + ca * 14,
 							p.y + sa * 14,
-							ca * stats.speed,
-							sa * stats.speed,
+							ca * dagSpd,
+							sa * dagSpd,
 							6,
 							stats.damage,
-							stats.pierce,
+							stats.pierce + this.bonusPierce,
 							stats.knockback,
 							color,
 							0.72,
@@ -1905,7 +1981,7 @@ export class SurvivalSimEngine {
 							if (d2 <= hitR * hitR) {
 								e.auraCooldown = stats.tickInterval * 0.72;
 								if (evolved && stats.curseDuration > 0) {
-									e.curseTimer = Math.max(e.curseTimer, stats.curseDuration);
+									e.curseTimer = Math.max(e.curseTimer, stats.curseDuration * this.durationMult);
 								}
 								const d = Math.sqrt(d2);
 								const inv = d > 1 ? 1 / d : 1;
@@ -1937,6 +2013,260 @@ export class SurvivalSimEngine {
 						maxLife: 0.2,
 						kind: evolved ? "requiem" : "aura",
 					});
+				}
+			}
+		}
+
+		// 3h. Hunter's Whip / Sanguine Lash (Horizontal Crescent Cleave)
+		const whipLv = s.skills.bloodWhip ?? 0;
+		if (whipLv > 0) {
+			s.whipTimer -= dt;
+			if (s.whipTimer <= 0) {
+				const evolved = Boolean(s.evolved.bloodWhip);
+				const stats = getBloodWhipStats(whipLv, evolved);
+				s.whipTimer = stats.cooldown * cdMult;
+
+				const totalSlashes = stats.slashes + (this.bonusAmount >= 2 ? 1 : 0);
+				const effW = stats.width * areaMult * this.whipReachMult;
+				const effH = stats.height * areaMult * (0.55 + 0.45 * this.whipReachMult);
+				const slashLife = evolved ? 0.28 : 0.22;
+				const dirs: ReadonlyArray<1 | -1> = stats.bothSides
+					? [p.facingX, p.facingX === 1 ? -1 : 1]
+					: [p.facingX];
+
+				for (let wIdx = 0; wIdx < totalSlashes; wIdx += 1) {
+					const yOff = totalSlashes === 1 ? 0 : (wIdx - (totalSlashes - 1) * 0.5) * (effH * 0.76);
+					for (let di = 0; di < dirs.length; di += 1) {
+						const dirX = dirs[di];
+						const cx = p.x + dirX * (effW * 0.5 + 8);
+						const cy = p.y - 2 + yOff;
+
+						s.whipSlashes.push({
+							x: cx,
+							y: cy,
+							dirX,
+							width: effW,
+							height: effH,
+							evolved,
+							life: slashLife,
+							maxLife: slashLife,
+						});
+
+						const halfW = effW * 0.5;
+						const halfH = effH * 0.5;
+						const minCX = Math.floor((cx - halfW - maxEnemyR) * invCell);
+						const maxCX = Math.floor((cx + halfW + maxEnemyR) * invCell);
+						const minCY = Math.floor((cy - halfH - maxEnemyR) * invCell);
+						const maxCY = Math.floor((cy + halfH + maxEnemyR) * invCell);
+						for (let cyCell = minCY; cyCell <= maxCY; cyCell += 1) {
+							for (let cxCell = minCX; cxCell <= maxCX; cxCell += 1) {
+								let idx = spatial.bucketHead(cxCell, cyCell);
+								while (idx !== -1) {
+									const e = enemies[idx];
+									idx = nextIdx[idx];
+									if (e.hp <= 0) continue;
+									if (
+										Math.abs(e.x - cx) <= halfW + e.radius &&
+										Math.abs(e.y - cy) <= halfH + e.radius
+									) {
+										const wasCrit = this.damageEnemy(
+											e,
+											stats.damage,
+											dirX * stats.knockback,
+											0,
+											true,
+											callbacks,
+											true,
+											stats.bonusCrit,
+										);
+										this.spawnParticles(e.x, e.y, evolved ? "#ffe49e" : "#e6495c", 3, 90);
+										if (evolved && wasCrit && stats.healOnCritEvery > 0) {
+											s.whipCritHealAcc += 1;
+											if (s.whipCritHealAcc >= stats.healOnCritEvery) {
+												s.whipCritHealAcc = 0;
+												if (p.hp < p.maxHp) {
+													p.hp = Math.min(p.maxHp, p.hp + 2);
+													this.addText(p.x, p.y - 22, "+2 HP", "#ff8fa3", false);
+													this.spawnParticles(p.x, p.y, "#ff5c72", 5, 70);
+												}
+											}
+										}
+									}
+								}
+							}
+						}
+					}
+				}
+				callbacks.onWhipSound?.();
+			}
+		}
+
+		// 3i. Executioner's Axe / Death Spiral (Arcing Heavy Cleave / 360° Reaper Ring)
+		const axeLv = s.skills.ironAxe ?? 0;
+		if (axeLv > 0) {
+			s.axeTimer -= dt;
+			if (s.axeTimer <= 0) {
+				const evolved = Boolean(s.evolved.ironAxe);
+				const stats = getIronAxeStats(axeLv, evolved);
+				s.axeTimer = stats.cooldown * cdMult;
+
+				const totalAxes = stats.count + this.bonusAmount;
+				const spd = stats.speed * this.projSpeedMult;
+
+				if (evolved) {
+					// Death Spiral: 360° ring of giant flaming reaper axes that pierce endlessly!
+					const baseOffset = (s.clock * 0.65) % TAU;
+					for (let i = 0; i < totalAxes; i += 1) {
+						const a = baseOffset + (i / totalAxes) * TAU;
+						const ca = Math.cos(a);
+						const sa = Math.sin(a);
+						this.allocProjectile(
+							true,
+							"deathAxe",
+							p.x + ca * 14,
+							p.y + sa * 14,
+							ca * spd,
+							sa * spd,
+							16,
+							stats.damage,
+							stats.pierce,
+							stats.knockback,
+							"#f2576b",
+							1.95,
+						);
+					}
+				} else {
+					// Base Executioner's Axe: thrown high in dramatic gravity arcs!
+					const grav = stats.gravity * this.projSpeedMult;
+					for (let i = 0; i < totalAxes; i += 1) {
+						const spreadIdx = i - (totalAxes - 1) * 0.5;
+						const vx =
+							(p.facingX * 48 + spreadIdx * 82 + (Math.random() - 0.5) * 26) * this.projSpeedMult;
+						const vy = -spd * (0.94 + (i % 2) * 0.08);
+						this.allocProjectile(
+							true,
+							"axe",
+							p.x,
+							p.y - 8,
+							vx,
+							vy,
+							12,
+							stats.damage,
+							stats.pierce + this.bonusPierce,
+							stats.knockback,
+							"#cbd5e1",
+							1.85,
+							undefined,
+							undefined,
+							undefined,
+							undefined,
+							0,
+							grav,
+						);
+					}
+				}
+				callbacks.onThrowSound?.();
+			}
+		}
+
+		// 3j. Silver Cross / Heaven Sword (Spinning Boomerang)
+		const crossLv = s.skills.silverCross ?? 0;
+		if (crossLv > 0) {
+			s.crossTimer -= dt;
+			if (s.crossTimer <= 0 && enemies.length > 0) {
+				const evolved = Boolean(s.evolved.silverCross);
+				const stats = getSilverCrossStats(crossLv, evolved);
+				const nearest = spatial.findNearest(enemies, p.x, p.y, 480);
+				const baseAng = nearest ? Math.atan2(nearest.y - p.y, nearest.x - p.x) : p.facingAngle;
+				s.crossTimer = stats.cooldown * cdMult;
+
+				const totalCrosses = stats.count + this.bonusAmount;
+				const spd = stats.speed * this.projSpeedMult;
+				const retAccel = stats.returnAccel * this.projSpeedMult;
+				for (let i = 0; i < totalCrosses; i += 1) {
+					const spread = (i - (totalCrosses - 1) * 0.5) * 0.24;
+					const a = baseAng + spread;
+					const ca = Math.cos(a);
+					const sa = Math.sin(a);
+					this.allocProjectile(
+						true,
+						evolved ? "heavenSword" : "cross",
+						p.x + ca * 10,
+						p.y + sa * 10,
+						ca * spd,
+						sa * spd,
+						evolved ? 15 : 11,
+						stats.damage,
+						stats.pierce,
+						stats.knockback,
+						evolved ? "#fde047" : "#7dd3fc",
+						2.15,
+						undefined,
+						undefined,
+						undefined,
+						undefined,
+						-ca * retAccel,
+						-sa * retAccel,
+						0,
+						stats.bonusCrit,
+					);
+				}
+				callbacks.onThrowSound?.();
+			}
+		}
+
+		// 3k. Ember Staff / Inferno Meteor (Explosive Fireball / Piercing Blazing Meteor)
+		const fireLv = s.skills.emberStaff ?? 0;
+		if (fireLv > 0) {
+			s.fireballTimer -= dt;
+			if (s.fireballTimer <= 0 && enemies.length > 0) {
+				const evolved = Boolean(s.evolved.emberStaff);
+				const stats = getEmberStaffStats(fireLv, evolved);
+				const nearCount = spatial.collectWithinRadius(
+					enemies,
+					p.x,
+					p.y,
+					460,
+					this.flaskScratch,
+					false,
+				);
+				if (nearCount > 0) {
+					s.fireballTimer = stats.cooldown * cdMult;
+					const target = this.flaskScratch[Math.floor(Math.random() * nearCount)];
+					const baseAng = Math.atan2(target.y - p.y, target.x - p.x);
+					const totalBalls = stats.count + this.bonusAmount;
+					const spd = stats.speed * this.projSpeedMult;
+					const effSplash = stats.splashRadius * areaMult;
+
+					for (let i = 0; i < totalBalls; i += 1) {
+						const spread = (i - (totalBalls - 1) * 0.5) * (evolved ? 0.16 : 0.14);
+						const a = baseAng + spread;
+						const ca = Math.cos(a);
+						const sa = Math.sin(a);
+						this.allocProjectile(
+							true,
+							evolved ? "meteor" : "fireball",
+							p.x + ca * 12,
+							p.y + sa * 12,
+							ca * spd,
+							sa * spd,
+							evolved ? 14 : 9,
+							stats.damage,
+							stats.pierce + this.bonusPierce,
+							stats.knockback,
+							evolved ? "#ff6b35" : "#f97316",
+							evolved ? 1.75 : 1.35,
+							undefined,
+							undefined,
+							undefined,
+							undefined,
+							0,
+							0,
+							effSplash,
+							0,
+						);
+					}
+					callbacks.onFireballSound?.();
 				}
 			}
 		}
@@ -2052,13 +2382,28 @@ export class SurvivalSimEngine {
 		}
 		s.hazards.length = hazWrite;
 
-		// 5. Update Projectiles (spatial box query per player projectile + pooling + O(N) compaction)
+		// 5. Update Projectiles (acceleration, boomerangs, splash blasts, spatial box query + pooling)
 		let projWrite = 0;
 		for (let i = 0; i < s.projectiles.length; i += 1) {
 			const proj = s.projectiles[i];
+			if (proj.ax !== 0 || proj.ay !== 0) {
+				proj.vx += proj.ax * dt;
+				proj.vy += proj.ay * dt;
+			}
 			proj.x += proj.vx * dt;
 			proj.y += proj.vy * dt;
 			proj.life -= dt;
+
+			// Boomerang reversal (Silver Cross & Heaven Sword): reset hit list once it whips back!
+			if (
+				(proj.kind === "cross" || proj.kind === "heavenSword") &&
+				!proj.returned &&
+				proj.vx * proj.ax + proj.vy * proj.ay > 0
+			) {
+				proj.returned = true;
+				proj.hitCount = 0;
+				if (proj.extraHitIds) proj.extraHitIds.clear();
+			}
 
 			if (proj.kind === "flask" || proj.kind === "crucibleFlask") {
 				if (proj.life <= 0) {
@@ -2116,6 +2461,53 @@ export class SurvivalSimEngine {
 				continue;
 			}
 
+			// Subtle pixel embers & sparkles along heavy fiery / evolved projectiles
+			if (proj.kind === "meteor" && Math.random() < 0.5) {
+				this.pushParticle(
+					proj.x + (Math.random() - 0.5) * 10,
+					proj.y + (Math.random() - 0.5) * 10,
+					-proj.vx * 0.14 + (Math.random() - 0.5) * 35,
+					-proj.vy * 0.14 + (Math.random() - 0.5) * 35,
+					2.4,
+					Math.random() < 0.5 ? "#fde047" : "#f97316",
+					0.24,
+					0.24,
+				);
+			} else if (proj.kind === "fireball" && Math.random() < 0.25) {
+				this.pushParticle(
+					proj.x,
+					proj.y,
+					-proj.vx * 0.12 + (Math.random() - 0.5) * 24,
+					-proj.vy * 0.12 + (Math.random() - 0.5) * 24,
+					1.9,
+					"#fb923c",
+					0.18,
+					0.18,
+				);
+			} else if (proj.kind === "deathAxe" && Math.random() < 0.25) {
+				this.pushParticle(
+					proj.x,
+					proj.y,
+					(Math.random() - 0.5) * 30,
+					(Math.random() - 0.5) * 30,
+					2.0,
+					Math.random() < 0.5 ? "#fcd36a" : "#ff5c72",
+					0.2,
+					0.2,
+				);
+			} else if (proj.kind === "heavenSword" && Math.random() < 0.25) {
+				this.pushParticle(
+					proj.x,
+					proj.y,
+					(Math.random() - 0.5) * 24,
+					(Math.random() - 0.5) * 24,
+					1.9,
+					"#fef9c3",
+					0.18,
+					0.18,
+				);
+			}
+
 			// Player projectile vs Enemies via spatial hash
 			let consumed = false;
 			const queryR = proj.radius + maxEnemyR;
@@ -2137,7 +2529,7 @@ export class SurvivalSimEngine {
 						if (dx * dx + dy * dy <= hitR * hitR) {
 							projectileMarkHit(proj, e.id);
 							if (proj.kind === "frostShard") {
-								e.chillTimer = Math.max(e.chillTimer, 2.0);
+								e.chillTimer = Math.max(e.chillTimer, 2.0 * this.durationMult);
 							}
 							const spd = Math.hypot(proj.vx, proj.vy) || 1;
 							this.damageEnemy(
@@ -2147,8 +2539,54 @@ export class SurvivalSimEngine {
 								(proj.vy / spd) * proj.knockback,
 								true,
 								callbacks,
+								true,
+								proj.bonusCrit,
 							);
 							this.spawnParticles(proj.x, proj.y, proj.color, 4, 80);
+
+							// Explosive splash detonation (Ember Staff fireball / Inferno Meteor)
+							if (proj.splashRadius > 0) {
+								const isMeteor = proj.kind === "meteor";
+								const blastR = proj.splashRadius;
+								s.novas.push({
+									x: proj.x,
+									y: proj.y,
+									radius: 10,
+									maxRadius: blastR,
+									color: isMeteor ? "#ff6b35" : "#f97316",
+									life: 0.24,
+									maxLife: 0.24,
+									kind: "fireBurst",
+								});
+								this.spawnParticles(proj.x, proj.y, "#fde047", isMeteor ? 8 : 6, 130);
+								this.spawnParticles(proj.x, proj.y, "#f97316", isMeteor ? 8 : 6, 105);
+								this.pushScorch(proj.x, proj.y, blastR * 0.42, "#29120e");
+								const nearSplash = spatial.collectWithinRadius(
+									enemies,
+									proj.x,
+									proj.y,
+									blastR,
+									this.burstScratch,
+									false,
+								);
+								const splashDmg = Math.round(proj.damage * (isMeteor ? 0.72 : 0.65));
+								for (let si = 0; si < nearSplash; si += 1) {
+									const target = this.burstScratch[si];
+									if (target.id === e.id || target.hp <= 0) continue;
+									const sdx = target.x - proj.x;
+									const sdy = target.y - proj.y;
+									const sd = Math.hypot(sdx, sdy) || 1;
+									this.damageEnemy(
+										target,
+										splashDmg,
+										(sdx / sd) * proj.knockback * 0.65,
+										(sdy / sd) * proj.knockback * 0.65,
+										true,
+										callbacks,
+									);
+								}
+							}
+
 							proj.pierce -= 1;
 							if (proj.pierce <= 0) {
 								consumed = true;
@@ -2527,7 +2965,15 @@ export class SurvivalSimEngine {
 		}
 		s.pickups.length = pkWrite;
 
-		// 9. Update VFX (Novas, Lightnings, Particles, Scorches, Floating Texts)
+		// 9. Update VFX (Whip Slashes, Novas, Lightnings, Particles, Scorches, Floating Texts)
+		let whipWrite = 0;
+		for (let i = 0; i < s.whipSlashes.length; i += 1) {
+			const w = s.whipSlashes[i];
+			w.life -= dt;
+			if (w.life > 0) s.whipSlashes[whipWrite++] = w;
+		}
+		s.whipSlashes.length = whipWrite;
+
 		let novaWrite = 0;
 		for (let i = 0; i < s.novas.length; i += 1) {
 			const n = s.novas[i];

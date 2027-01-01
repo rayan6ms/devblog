@@ -11,6 +11,7 @@ import {
 	type Projectile,
 	type ScorchMark,
 	TAU,
+	type WhipSlash,
 	type WorldPickup,
 	type XpGem,
 	clamp,
@@ -54,6 +55,7 @@ export type RenderWorldInput = {
 	aura: AuraVisual;
 	enemies: EnemyState[];
 	projectiles: Projectile[];
+	whipSlashes: WhipSlash[];
 	pools: GroundPool[];
 	hazards: HazardZone[];
 	lightnings: LightningBolt[];
@@ -1016,6 +1018,7 @@ export function renderSurvivalWorld(input: RenderWorldInput): void {
 		aura,
 		enemies,
 		projectiles,
+		whipSlashes,
 		pools,
 		hazards,
 		lightnings,
@@ -1384,6 +1387,28 @@ export function renderSurvivalWorld(input: RenderWorldInput): void {
 				2,
 				1,
 			);
+		} else if (nova.kind === "fireBurst") {
+			drawPixelRing(ctx, nova.x, nova.y, nova.radius + 2, 2, "#160708", steps, 0);
+			drawPixelRing(ctx, nova.x, nova.y, nova.radius, 3, nova.color, steps, clock * 1.4);
+			drawPixelRing(
+				ctx,
+				nova.x,
+				nova.y,
+				Math.max(4, nova.radius - 7),
+				2,
+				"#fde047",
+				Math.max(16, Math.round(steps * 0.75)),
+				-clock * 1.6,
+				2,
+				1,
+			);
+			for (let sp = 0; sp < 8; sp += 1) {
+				const ang = (sp / 8) * TAU + clock * 0.9;
+				const sx = Math.round(nova.x + Math.cos(ang) * (nova.radius + 3));
+				const sy = Math.round(nova.y + Math.sin(ang) * (nova.radius + 3));
+				ctx.fillStyle = sp % 2 === 0 ? "#fef08a" : "#fb923c";
+				ctx.fillRect(sx - 2, sy - 2, 4, 4);
+			}
 		} else {
 			// Sanctum Aura / Soul Requiem pulse notch ring
 			ctx.globalAlpha = a * (nova.kind === "requiem" ? 0.9 : 0.72);
@@ -1559,6 +1584,53 @@ export function renderSurvivalWorld(input: RenderWorldInput): void {
 	// 8c. Dread Warden Boss Hellfire Pillars (drawn ABOVE enemies on detonation!)
 	drawBossHellfirePillars(ctx, atlas, hazards, viewX, viewY, viewRight, viewBottom, clock);
 
+	// 8d. Hunter's Whip / Evolved Sanguine Lash Pixel-Art Horizontal Crescent Waves
+	for (let i = 0; i < whipSlashes.length; i += 1) {
+		const slash = whipSlashes[i];
+		const halfW = slash.width * 0.55;
+		const halfH = slash.height * 0.7;
+		if (
+			slash.x + halfW < viewX - 16 ||
+			slash.x - halfW > viewRight + 16 ||
+			slash.y + halfH < viewY - 16 ||
+			slash.y - halfH > viewBottom + 16
+		) {
+			continue;
+		}
+		const prog = 1 - clamp(slash.life / slash.maxLife, 0, 1);
+		// Punchy snap-out sweep followed by clean crisp fade
+		const snap = clamp(prog * 4.4, 0.35, 1);
+		const alpha = prog < 0.25 ? 1 : clamp((1 - prog) / 0.75, 0, 1);
+		const frames = slash.evolved ? atlas.sanguineArc : atlas.whipArc;
+		const frameIdx = prog < 0.45 ? 0 : 1;
+		const sprite = frames[frameIdx];
+
+		const dw = Math.round(slash.width * snap);
+		const dh = Math.round(slash.height * (slash.evolved ? 1.15 : 1.0));
+		// Anchor whip origin near the Hunter so the lash visibly whips outward!
+		const originX = slash.x - slash.dirX * (slash.width * 0.5);
+		const drawCenterX = originX + slash.dirX * (dw * 0.5);
+
+		ctx.save();
+		ctx.imageSmoothingEnabled = false;
+		ctx.globalAlpha = alpha;
+		ctx.translate(Math.round(drawCenterX), Math.round(slash.y));
+		if (slash.dirX < 0) ctx.scale(-1, 1);
+		ctx.drawImage(sprite, Math.round(-dw * 0.5), Math.round(-dh * 0.5), dw, dh);
+
+		// Evolved Sanguine Lash: gleaming crimson-gold crackle sparks along the cleave
+		if (slash.evolved && prog < 0.65) {
+			ctx.fillStyle = "#fffbeb";
+			for (let sp = 0; sp < 4; sp += 1) {
+				const st = 0.25 + sp * 0.22;
+				const sx = Math.round(-dw * 0.5 + dw * st);
+				const sy = Math.round(Math.sin(st * Math.PI * 2 + clock * 18 + sp) * (dh * 0.28));
+				ctx.fillRect(sx - 1, sy - 1, 3, 3);
+			}
+		}
+		ctx.restore();
+	}
+
 	// 9. Orbiting Pixel-Art Solar Scythes / Evolved Crimson Halberds
 	if (blades.length > 0 && blades[0].evolved) {
 		const ringR = Math.hypot(blades[0].x - player.x, blades[0].y - player.y);
@@ -1703,6 +1775,88 @@ export function renderSurvivalWorld(input: RenderWorldInput): void {
 			ctx.fillRect(Math.round(proj.x - ux * 10) - 2, Math.round(proj.y - uy * 10) - 2, 4, 4);
 			ctx.globalAlpha = 1;
 			drawPixelSprite(ctx, atlas.frostShard, proj.x, proj.y, 2.35, false, angle);
+		} else if (proj.kind === "axe") {
+			const spinDir = proj.vx >= 0 ? 1 : -1;
+			drawPixelSprite(
+				ctx,
+				atlas.axe,
+				proj.x,
+				proj.y,
+				2.25,
+				spinDir < 0,
+				clock * 11.5 * spinDir + proj.id,
+			);
+		} else if (proj.kind === "deathAxe") {
+			// Evolved Death Spiral: giant blazing crimson-gold reaper axe + 3-step flame ribbon!
+			const spd = Math.hypot(proj.vx, proj.vy) || 1;
+			const ux = proj.vx / spd;
+			const uy = proj.vy / spd;
+			for (let t = 1; t <= 3; t += 1) {
+				const tx = Math.round(proj.x - ux * t * 11);
+				const ty = Math.round(proj.y - uy * t * 11);
+				const sz = 7 - t;
+				ctx.globalAlpha = 0.72 - t * 0.18;
+				ctx.fillStyle = t === 1 ? "#fcd36a" : "#ff5c72";
+				ctx.fillRect(tx - Math.floor(sz * 0.5), ty - Math.floor(sz * 0.5), sz, sz);
+			}
+			ctx.globalAlpha = 1;
+			const fIdx = (projAnimIdx + (proj.id & 1)) % 2;
+			drawPixelSprite(ctx, atlas.deathAxe[fIdx], proj.x, proj.y, 2.85, false, clock * 13 + proj.id);
+		} else if (proj.kind === "cross") {
+			const spd = Math.hypot(proj.vx, proj.vy) || 1;
+			const ux = proj.vx / spd;
+			const uy = proj.vy / spd;
+			ctx.globalAlpha = 0.58;
+			ctx.fillStyle = "#bae6fd";
+			ctx.fillRect(Math.round(proj.x - ux * 11) - 2, Math.round(proj.y - uy * 11) - 2, 4, 4);
+			ctx.globalAlpha = 1;
+			drawPixelSprite(ctx, atlas.cross, proj.x, proj.y, 2.15, false, clock * 13.5 + proj.id);
+		} else if (proj.kind === "heavenSword") {
+			// Evolved Heaven Sword: colossal radiant golden broadsword + sparkling gold-white trail!
+			const spd = Math.hypot(proj.vx, proj.vy) || 1;
+			const ux = proj.vx / spd;
+			const uy = proj.vy / spd;
+			for (let t = 1; t <= 4; t += 1) {
+				const tx = Math.round(proj.x - ux * t * 10);
+				const ty = Math.round(proj.y - uy * t * 10);
+				const sz = 6 - t;
+				ctx.globalAlpha = 0.8 - t * 0.16;
+				ctx.fillStyle = t <= 2 ? "#ffffff" : "#fde047";
+				ctx.fillRect(tx - Math.floor(sz * 0.5), ty - Math.floor(sz * 0.5), sz, sz);
+			}
+			ctx.globalAlpha = 1;
+			drawPixelSprite(ctx, atlas.heavenSword, proj.x, proj.y, 2.55, false, clock * 15.5 + proj.id);
+		} else if (proj.kind === "fireball") {
+			const spd = Math.hypot(proj.vx, proj.vy) || 1;
+			const ux = proj.vx / spd;
+			const uy = proj.vy / spd;
+			for (let t = 1; t <= 2; t += 1) {
+				const tx = Math.round(proj.x - ux * t * 9);
+				const ty = Math.round(proj.y - uy * t * 9);
+				const sz = 5 - t;
+				ctx.globalAlpha = 0.72 - t * 0.22;
+				ctx.fillStyle = t === 1 ? "#fde047" : "#f97316";
+				ctx.fillRect(tx - Math.floor(sz * 0.5), ty - Math.floor(sz * 0.5), sz, sz);
+			}
+			ctx.globalAlpha = 1;
+			const fIdx = (projAnimIdx + (proj.id & 1)) % 2;
+			drawPixelSprite(ctx, atlas.fireball[fIdx], proj.x, proj.y, 2.15, false, angle);
+		} else if (proj.kind === "meteor") {
+			// Evolved Inferno Meteor: colossal molten fire comet with roaring 5-step flame wake!
+			const spd = Math.hypot(proj.vx, proj.vy) || 1;
+			const ux = proj.vx / spd;
+			const uy = proj.vy / spd;
+			for (let t = 1; t <= 5; t += 1) {
+				const tx = Math.round(proj.x - ux * t * 10);
+				const ty = Math.round(proj.y - uy * t * 10);
+				const sz = 8 - t;
+				ctx.globalAlpha = 0.85 - t * 0.14;
+				ctx.fillStyle = t <= 2 ? "#fef08a" : t <= 4 ? "#f97316" : "#dc2626";
+				ctx.fillRect(tx - Math.floor(sz * 0.5), ty - Math.floor(sz * 0.5), sz, sz);
+			}
+			ctx.globalAlpha = 1;
+			const fIdx = (projAnimIdx + (proj.id & 1)) % 2;
+			drawPixelSprite(ctx, atlas.meteor[fIdx], proj.x, proj.y, 2.75, false, angle);
 		}
 	}
 

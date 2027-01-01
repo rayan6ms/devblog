@@ -11,7 +11,11 @@ export type WeaponId =
 	| "blightFlask"
 	| "phantomDaggers"
 	| "crimsonAura"
-	| "venomTrail";
+	| "venomTrail"
+	| "bloodWhip"
+	| "ironAxe"
+	| "silverCross"
+	| "emberStaff";
 
 export type PassiveId =
 	| "swiftBoots"
@@ -21,7 +25,11 @@ export type PassiveId =
 	| "ironAegis"
 	| "chronoHourglass"
 	| "ritualCenser"
-	| "soulChalice";
+	| "soulChalice"
+	| "warBracer"
+	| "duskSeal"
+	| "fortuneClover"
+	| "echoRing";
 
 export type SkillId = WeaponId | PassiveId;
 
@@ -145,6 +153,12 @@ export type ProjectileKind =
 	| "flask"
 	| "crucibleFlask"
 	| "frostShard"
+	| "axe"
+	| "deathAxe"
+	| "cross"
+	| "heavenSword"
+	| "fireball"
+	| "meteor"
 	| "spitterBolt"
 	| "bossShard";
 
@@ -156,6 +170,15 @@ export type Projectile = {
 	y: number;
 	vx: number;
 	vy: number;
+	/** Optional acceleration (gravity for Executioner's Axe, return pull for Silver Cross boomerang) */
+	ax: number;
+	ay: number;
+	/** Optional splash explosion radius on hit (Ember Staff fireball / Inferno Meteor) */
+	splashRadius: number;
+	/** Optional bonus crit chance on this projectile (e.g., Heaven Sword) */
+	bonusCrit: number;
+	/** Whether a boomerang projectile has reversed direction to slice foes again on return */
+	returned?: boolean;
 	radius: number;
 	damage: number;
 	pierce: number;
@@ -176,6 +199,18 @@ export type Projectile = {
 	poolDuration?: number;
 	poolDps?: number;
 	poolKind?: "blight" | "crucible";
+};
+
+/** Transient horizontal crescent slash from Hunter's Whip / Sanguine Lash */
+export type WhipSlash = {
+	x: number;
+	y: number;
+	dirX: 1 | -1;
+	width: number;
+	height: number;
+	evolved: boolean;
+	life: number;
+	maxLife: number;
 };
 
 export type GroundPoolKind = "blight" | "crucible" | "venom" | "abyssalMire";
@@ -231,7 +266,8 @@ export type NovaWave = {
 		| "venomBurst"
 		| "sigilBlast"
 		| "thunderBlast"
-		| "crucibleBurst";
+		| "crucibleBurst"
+		| "fireBurst";
 };
 
 export type XpGem = {
