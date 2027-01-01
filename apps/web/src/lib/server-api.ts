@@ -106,17 +106,60 @@ export const resolveRequestLocaleServerFn = createServerFn({ method: "GET" })
 	});
 
 const SESSION_COOKIE_NAME = "devblog_session";
+const AUTH_PROVIDERS_CACHE_TTL_MS = 5 * 60_000;
+
+let cachedAuthProviders: { providers: string[]; expiresAt: number } | null = null;
+let inFlightAuthProviders: Promise<string[]> | null = null;
+
+function setCachedAuthProviders(providers: string[]) {
+	cachedAuthProviders = {
+		providers,
+		expiresAt: Date.now() + AUTH_PROVIDERS_CACHE_TTL_MS,
+	};
+}
+
+async function getAnonymousAuthProviders(): Promise<string[]> {
+	const now = Date.now();
+	if (cachedAuthProviders && cachedAuthProviders.expiresAt > now) {
+		return cachedAuthProviders.providers;
+	}
+	if (!inFlightAuthProviders) {
+		const fetchOptions = getServerFetchOptions({ includeCookies: false });
+		inFlightAuthProviders = apiFetchJson<AuthSessionState>("/api/auth/session", fetchOptions)
+			.then((res) => {
+				if (res.ok && res.data) {
+					const providers = res.data.providers ?? [];
+					setCachedAuthProviders(providers);
+					return providers;
+				}
+				return [];
+			})
+			.finally(() => {
+				inFlightAuthProviders = null;
+			});
+	}
+	return inFlightAuthProviders;
+}
 
 export const getSessionServerFn = createServerFn({ method: "GET" })
 	.validator((input: { includeProviders?: boolean } | undefined) => input ?? {})
 	.handler(async ({ data }): Promise<AuthSessionState> => {
 		const hasSessionCookie = Boolean(getCookie(SESSION_COOKIE_NAME));
-		if (!hasSessionCookie && !data.includeProviders) {
+		if (!hasSessionCookie) {
+			if (!data.includeProviders) {
+				return {
+					authenticated: false,
+					user: null,
+					providers: [],
+					providersLoaded: false,
+				};
+			}
+			const providers = await getAnonymousAuthProviders();
 			return {
 				authenticated: false,
 				user: null,
-				providers: [],
-				providersLoaded: false,
+				providers,
+				providersLoaded: true,
 			};
 		}
 
@@ -134,10 +177,12 @@ export const getSessionServerFn = createServerFn({ method: "GET" })
 				providersLoaded: true,
 			};
 		}
+		const providers = res.data.providers ?? [];
+		setCachedAuthProviders(providers);
 		return {
 			authenticated: Boolean(res.data.authenticated),
 			user: res.data.user ?? null,
-			providers: res.data.providers ?? [],
+			providers,
 			providersLoaded: true,
 		};
 	});

@@ -85,13 +85,14 @@ type OAuthProfile struct {
 
 // Manager signs/verifies cookies and handles OAuth2 exchanges.
 type Manager struct {
-	secret        []byte
-	secureCookies bool
-	siteURL       string
-	publicAPIURL  string
-	githubConfig  *oauth2.Config
-	googleConfig  *oauth2.Config
-	httpClient    *http.Client
+	secret           []byte
+	secureCookies    bool
+	siteURL          string
+	publicAPIURL     string
+	githubConfig     *oauth2.Config
+	googleConfig     *oauth2.Config
+	enabledProviders []string
+	httpClient       *http.Client
 }
 
 // NewManager creates an auth Manager from runtime configuration.
@@ -134,11 +135,6 @@ func NewManager(cfg config.Config) *Manager {
 		}
 	}
 
-	return m
-}
-
-// EnabledProviders returns the OAuth providers configured on this server.
-func (m *Manager) EnabledProviders() []string {
 	providers := make([]string, 0, 2)
 	if m.githubConfig != nil {
 		providers = append(providers, "github")
@@ -146,7 +142,14 @@ func (m *Manager) EnabledProviders() []string {
 	if m.googleConfig != nil {
 		providers = append(providers, "google")
 	}
-	return providers
+	m.enabledProviders = providers
+
+	return m
+}
+
+// EnabledProviders returns the OAuth providers configured on this server.
+func (m *Manager) EnabledProviders() []string {
+	return m.enabledProviders
 }
 
 // PasswordVersion derives an opaque short fingerprint for a stored password hash.

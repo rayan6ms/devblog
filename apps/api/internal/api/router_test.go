@@ -64,6 +64,12 @@ func TestOpenAPIAndHealthAndSession(t *testing.T) {
 	if sessionRec.Code != http.StatusOK {
 		t.Fatalf("GET /api/auth/session = %d, want 200", sessionRec.Code)
 	}
+	if cc := sessionRec.Header().Get("Cache-Control"); cc != "private, no-store" {
+		t.Fatalf("GET /api/auth/session Cache-Control = %q, want %q", cc, "private, no-store")
+	}
+	if vary := sessionRec.Header().Get("Vary"); vary != "Cookie" {
+		t.Fatalf("GET /api/auth/session Vary = %q, want %q", vary, "Cookie")
+	}
 	var sessionBody api.SessionResponse
 	if err := json.Unmarshal(sessionRec.Body.Bytes(), &sessionBody); err != nil {
 		t.Fatalf("decode session response: %v", err)

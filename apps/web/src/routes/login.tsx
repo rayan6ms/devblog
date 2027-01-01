@@ -1,11 +1,12 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 import {
 	AUTH_SESSION_QUERY_KEY,
 	type AuthSessionState,
 	authSessionQueryOptions,
+	sanitizeReturnTo,
 } from "@/lib/auth-client";
 import { getLoadedMessages } from "@/lib/i18n-loader";
-import { DEFAULT_LOCALE } from "@/lib/i18n-shared";
+import { DEFAULT_LOCALE, withLocaleQuery } from "@/lib/i18n-shared";
 import { buildPageHead } from "@/lib/seo";
 import { getSessionServerFn } from "@/lib/server-api";
 import LoginClient from "@/login/LoginClient";
@@ -29,6 +30,17 @@ export const Route = createFileRoute("/login")({
 			...(returnTo ? { returnTo } : {}),
 		};
 	},
+	beforeLoad: ({ context, search }) => {
+		const existing = context.queryClient.getQueryData<AuthSessionState>(AUTH_SESSION_QUERY_KEY);
+		if (existing?.authenticated && existing.user?.id) {
+			const locale = context.locale ?? DEFAULT_LOCALE;
+			const target = sanitizeReturnTo(search.returnTo, "/profile/me");
+			throw redirect({
+				href: withLocaleQuery(target, locale),
+				replace: true,
+			});
+		}
+	},
 	loader: async ({ context }) => {
 		const existing = context.queryClient.getQueryData<AuthSessionState>(AUTH_SESSION_QUERY_KEY);
 		if (!existing?.providersLoaded) {
@@ -38,7 +50,10 @@ export const Route = createFileRoute("/login")({
 				});
 				context.queryClient.setQueryData(AUTH_SESSION_QUERY_KEY, session);
 			} else {
-				await context.queryClient.fetchQuery(authSessionQueryOptions());
+				await context.queryClient.fetchQuery({
+					...authSessionQueryOptions(),
+					staleTime: 0,
+				});
 			}
 		}
 		return { locale: context.locale ?? DEFAULT_LOCALE };

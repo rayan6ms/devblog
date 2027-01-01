@@ -1,6 +1,8 @@
+import { memo } from "react";
 import type { IconType } from "react-icons";
-import { useLocaleNavigation } from "@/hooks/useLocaleNavigation";
+import { useI18n } from "@/components/LocaleProvider";
 import { getOAuthStartUrl } from "@/lib/auth-client";
+import { withLocaleQuery } from "@/lib/i18n-shared";
 
 type SocialAuthButtonProps = {
 	provider: "github" | "google";
@@ -10,22 +12,25 @@ type SocialAuthButtonProps = {
 	callbackUrl?: string;
 };
 
-export default function SocialAuthButton({
+const SocialAuthButton = memo(function SocialAuthButton({
 	provider,
 	icon: Icon,
 	bgColor,
 	hoverBgColor,
 	callbackUrl = "/profile/me",
 }: SocialAuthButtonProps) {
-	const { localizeHref } = useLocaleNavigation();
+	const { locale } = useI18n();
+	const localizedCallback = withLocaleQuery(callbackUrl, locale);
 
 	return (
 		<a
-			href={getOAuthStartUrl(provider, localizeHref(callbackUrl))}
+			href={getOAuthStartUrl(provider, localizedCallback)}
 			className={`flex h-12 w-full items-center justify-center rounded-2xl shadow-md ${bgColor} ${hoverBgColor} text-white transition-colors duration-300`}
 			aria-label={`Continue with ${provider}`}
 		>
-			<Icon />
+			<Icon aria-hidden="true" />
 		</a>
 	);
-}
+});
+
+export default SocialAuthButton;

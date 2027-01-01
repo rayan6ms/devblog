@@ -59,7 +59,9 @@ type RegisteredUserResponse struct {
 
 func (s *Server) registerAuthRoutes() {
 	type SessionOutput struct {
-		Body SessionResponse
+		CacheControl string `header:"Cache-Control"`
+		Vary         string `header:"Vary"`
+		Body         SessionResponse
 	}
 	huma.Register(s.humaAPI, huma.Operation{
 		OperationID: "getAuthSession",
@@ -69,11 +71,14 @@ func (s *Server) registerAuthRoutes() {
 		Tags:        []string{"Auth"},
 	}, func(ctx context.Context, _ *struct{}) (*SessionOutput, error) {
 		user := auth.UserFromContext(ctx)
-		out := &SessionOutput{}
-		out.Body = SessionResponse{
-			Authenticated: user != nil,
-			User:          user,
-			Providers:     s.auth.EnabledProviders(),
+		out := &SessionOutput{
+			CacheControl: "private, no-store",
+			Vary:         "Cookie",
+			Body: SessionResponse{
+				Authenticated: user != nil,
+				User:          user,
+				Providers:     s.auth.EnabledProviders(),
+			},
 		}
 		return out, nil
 	})

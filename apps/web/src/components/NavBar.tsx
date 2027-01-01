@@ -67,8 +67,15 @@ function NavLinkItem({
 }
 
 export default function NavBar() {
-	const pathname = normalizeAppPathname(useLocation().pathname);
-	const hideNav = pathname === "/login" || pathname === "/register" || pathname === "/not-found";
+	const rawPathname = useLocation({ select: (location) => location.pathname });
+	const pathname = normalizeAppPathname(rawPathname);
+	if (pathname === "/login" || pathname === "/register" || pathname === "/not-found") {
+		return null;
+	}
+	return <NavBarContent pathname={pathname} />;
+}
+
+function NavBarContent({ pathname }: { pathname: string }) {
 	const inPost = /^\/post\/[^/]+$/.test(pathname);
 	const { activeUser, canWrite, isAuthed, logout, role } = useClientAuth();
 	const { locale, messages } = useI18n();
@@ -114,8 +121,6 @@ export default function NavBar() {
 			window.removeEventListener("resize", updateProgress);
 		};
 	}, [inPost, pathname]);
-
-	if (hideNav) return null;
 
 	const navLinks = NAV_LINKS.map((item) => ({
 		...item,
