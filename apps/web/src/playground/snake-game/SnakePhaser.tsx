@@ -22,7 +22,7 @@ import {
 } from "react-icons/fa6";
 import { useRegisterPlaygroundDismiss } from "../dismissContext";
 import { loadPhaserModule } from "../gameLoader";
-import { createSnakeAutoplayClient } from "./autoplayClient";
+import { createSnakeAutoplayClient, type SnakeAppleSegment } from "./autoplayClient";
 
 type Point = { x: number; y: number };
 type Dir = { x: number; y: number };
@@ -124,6 +124,7 @@ type SnakeEngine = {
 	destroy: () => void;
 	getAppleId: () => number;
 	getDir: () => Dir;
+	getOccupied: () => Uint8Array;
 	getOverlayPathIds: () => readonly number[] | null;
 	getSnakeIds: () => readonly number[];
 	isWaitingForPlan: () => boolean;
@@ -698,6 +699,12 @@ function createRng(seed: number) {
 	}
 
 	return {
+		getState() {
+			return state;
+		},
+		setState(next: number) {
+			state = next >>> 0;
+		},
 		next() {
 			state = (Math.imul(1664525, state) + 1013904223) >>> 0;
 			return state / 0x100000000;
@@ -776,9 +783,33 @@ function mountSnakeGame(
 	let boardLayer = createBoardLayer(boardSize, cellPx, activeBoardTheme);
 	let arrowsLayer = createDirectionHintsLayer(boardSize, cellPx, graph.dirmat, activeBoardTheme);
 	let appleSprite = createAppleSprite(cellPx, activeBoardTheme);
+	let cachedColorTheme: SnakeTheme | null = null;
+	let cachedColorLength = -1;
+	let cachedSegmentColors: string[] = [];
+	const cornerRadii = { tl: 0, tr: 0, br: 0, bl: 0 };
+	let lastSyncedScore = -1;
+	let lastSyncedSteps = -1;
 
 	function refreshThemeAssets(theme: SnakeTheme) {
 		activeTheme = theme;
+		cachedColorTheme = null;
+	}
+
+	function getSegmentColors(snakeLength: number): string[] {
+		if (cachedColorTheme === activeTheme && cachedColorLength === snakeLength) {
+			return cachedSegmentColors;
+		}
+		const lastIndex = Math.max(1, snakeLength - 1);
+		const denom = Math.max(lastIndex, SNAKE_COLOR_INTERVALS);
+		cachedSegmentColors.length = snakeLength;
+		for (let i = 0; i < snakeLength; i++) {
+			const progress = (i / denom) * SNAKE_COLOR_SOFT_END;
+			const segmentColor = mixColor(activeTheme.snakeHead, activeTheme.snakeTail, progress);
+			cachedSegmentColors[i] = colorToCss(segmentColor, i === 0 ? 1 : 0.96);
+		}
+		cachedColorTheme = activeTheme;
+		cachedColorLength = snakeLength;
+		return cachedSegmentColors;
 	}
 
 	function refreshBoardThemeAssets(theme: BoardTheme) {
@@ -823,82 +854,91 @@ function mountSnakeGame(
 
 	function drawSnake(context: CanvasRenderingContext2D) {
 		const snakeIds = engine.getSnakeIds();
+		const len = snakeIds.length;
+		if (len === 0) return;
 		const dir = engine.getDir();
-		const lastIndex = Math.max(1, snakeIds.length - 1);
-		const occupied = new Set(snakeIds);
-		const inBounds = (x: number, y: number) => x >= 0 && y >= 0 && x < boardSize && y < boardSize;
+		const occupied = engine.getOccupied();
+		const colors = getSegmentColors(len);
+		const hasBodyGap = bodyGapRef.current;
+		const inset = hasBodyGap ? Math.max(1, Math.floor(cellPx * 0.06)) : 0;
+		const segmentRadius = hasBodyGap
+			? Math.max(4, Math.floor(cellPx * 0.22))
+			: Math.max(2, Math.floor(cellPx * 0.16));
+		const drawSize = Math.max(1 / renderScale, snapToDevicePixels(cellPx - inset * 2, renderScale));
+		const fullCellDraw = snapToDevicePixels(cellPx, renderScale);
+		const hasNativeRoundRect = typeof context.roundRect === "function";
 
-		for (let i = 0; i < snakeIds.length; i++) {
+		for (let i = 0; i < len; i++) {
 			const id = snakeIds[i];
 			const x = id % boardSize;
 			const y = (id / boardSize) | 0;
-			const progress = (i / Math.max(lastIndex, SNAKE_COLOR_INTERVALS)) * SNAKE_COLOR_SOFT_END;
-			const segmentColor = mixColor(activeTheme.snakeHead, activeTheme.snakeTail, progress);
-			const inset = bodyGapRef.current ? Math.max(1, Math.floor(cellPx * 0.06)) : 0;
 			const isHead = i === 0;
-			const isTail = i === snakeIds.length - 1;
-			const segmentRadius = bodyGapRef.current
-				? Math.max(4, Math.floor(cellPx * 0.22))
-				: Math.max(2, Math.floor(cellPx * 0.16));
+			const isTail = i === len - 1;
 			const drawX = snapToDevicePixels(boardInset + x * cellPx + inset, renderScale);
 			const drawY = snapToDevicePixels(boardInset + y * cellPx + inset, renderScale);
-			const drawSize = Math.max(
-				1 / renderScale,
-				snapToDevicePixels(cellPx - inset * 2, renderScale),
-			);
 
-			context.fillStyle = colorToCss(segmentColor, i === 0 ? 1 : 0.96);
+			context.fillStyle = colors[i];
 
-			if (bodyGapRef.current) {
-				drawRoundedRect(context, drawX, drawY, drawSize, drawSize, segmentRadius);
+			if (hasBodyGap) {
+				if (hasNativeRoundRect) {
+					context.beginPath();
+					context.roundRect(drawX, drawY, drawSize, drawSize, segmentRadius);
+					context.fill();
+				} else {
+					drawRoundedRect(context, drawX, drawY, drawSize, drawSize, segmentRadius);
+				}
 			} else {
-				let cornerRadii = { tl: 0, tr: 0, br: 0, bl: 0 };
+				cornerRadii.tl = 0;
+				cornerRadii.tr = 0;
+				cornerRadii.br = 0;
+				cornerRadii.bl = 0;
 
-				if (snakeIds.length === 1) {
-					cornerRadii = {
-						tl: segmentRadius,
-						tr: segmentRadius,
-						br: segmentRadius,
-						bl: segmentRadius,
-					};
+				if (len === 1) {
+					cornerRadii.tl = segmentRadius;
+					cornerRadii.tr = segmentRadius;
+					cornerRadii.br = segmentRadius;
+					cornerRadii.bl = segmentRadius;
 				} else if (isHead || isTail) {
-					const exposedDir = isHead
-						? dir
-						: (() => {
-								const prev = snakeIds[snakeIds.length - 2] ?? id;
-								const prevX = prev % boardSize;
-								const prevY = (prev / boardSize) | 0;
-								return { x: x - prevX, y: y - prevY };
-							})();
+					let expX = dir.x;
+					let expY = dir.y;
+					if (!isHead) {
+						const prev = snakeIds[len - 2] ?? id;
+						expX = x - (prev % boardSize);
+						expY = y - ((prev / boardSize) | 0);
+					}
 
-					if (exposedDir.x === 1) {
-						cornerRadii = { tl: 0, tr: segmentRadius, br: segmentRadius, bl: 0 };
-					} else if (exposedDir.x === -1) {
-						cornerRadii = { tl: segmentRadius, tr: 0, br: 0, bl: segmentRadius };
-					} else if (exposedDir.y === -1) {
-						cornerRadii = { tl: segmentRadius, tr: segmentRadius, br: 0, bl: 0 };
+					if (expX === 1) {
+						cornerRadii.tr = segmentRadius;
+						cornerRadii.br = segmentRadius;
+					} else if (expX === -1) {
+						cornerRadii.tl = segmentRadius;
+						cornerRadii.bl = segmentRadius;
+					} else if (expY === -1) {
+						cornerRadii.tl = segmentRadius;
+						cornerRadii.tr = segmentRadius;
 					} else {
-						cornerRadii = { tl: 0, tr: 0, br: segmentRadius, bl: segmentRadius };
+						cornerRadii.br = segmentRadius;
+						cornerRadii.bl = segmentRadius;
 					}
 				} else {
 					const prevId = snakeIds[i - 1] ?? id;
 					const nextId = snakeIds[i + 1] ?? id;
-					const prevDir = {
-						x: (prevId % boardSize) - x,
-						y: ((prevId / boardSize) | 0) - y,
-					};
-					const nextDir = {
-						x: (nextId % boardSize) - x,
-						y: ((nextId / boardSize) | 0) - y,
-					};
+					const prevDx = (prevId % boardSize) - x;
+					const prevDy = ((prevId / boardSize) | 0) - y;
+					const nextDx = (nextId % boardSize) - x;
+					const nextDy = ((nextId / boardSize) | 0) - y;
 
-					if (prevDir.x !== nextDir.x && prevDir.y !== nextDir.y) {
-						const exposedX = -(prevDir.x || nextDir.x);
-						const exposedY = -(prevDir.y || nextDir.y);
+					if (prevDx !== nextDx && prevDy !== nextDy) {
+						const exposedX = -(prevDx || nextDx);
+						const exposedY = -(prevDy || nextDy);
 						const diagonalX = x + exposedX;
 						const diagonalY = y + exposedY;
 						const diagonalBlocked =
-							inBounds(diagonalX, diagonalY) && occupied.has(diagonalY * boardSize + diagonalX);
+							diagonalX >= 0 &&
+							diagonalY >= 0 &&
+							diagonalX < boardSize &&
+							diagonalY < boardSize &&
+							occupied[diagonalY * boardSize + diagonalX] !== 0;
 
 						if (!diagonalBlocked) {
 							if (exposedX === -1 && exposedY === -1) {
@@ -923,8 +963,8 @@ function mountSnakeGame(
 					context.fillRect(
 						snapToDevicePixels(boardInset + x * cellPx, renderScale),
 						snapToDevicePixels(boardInset + y * cellPx, renderScale),
-						snapToDevicePixels(cellPx, renderScale),
-						snapToDevicePixels(cellPx, renderScale),
+						fullCellDraw,
+						fullCellDraw,
 					);
 				} else {
 					drawCornerRoundedRect(context, drawX, drawY, drawSize, drawSize, cornerRadii);
@@ -935,27 +975,58 @@ function mountSnakeGame(
 
 			context.fillStyle = activeTheme.snakeEye;
 			const eye = Math.max(2, Math.floor(cellPx * 0.18));
-			const drawEye = (eyeX: number, eyeY: number) => {
+			if (dir.x === 1) {
 				context.fillRect(
-					snapToDevicePixels(boardInset + eyeX, renderScale),
-					snapToDevicePixels(boardInset + eyeY, renderScale),
+					snapToDevicePixels(boardInset + x * cellPx + cellPx * 0.58, renderScale),
+					snapToDevicePixels(boardInset + y * cellPx + cellPx * 0.22, renderScale),
 					eye,
 					eye,
 				);
-			};
-
-			if (dir.x === 1) {
-				drawEye(x * cellPx + cellPx * 0.58, y * cellPx + cellPx * 0.22);
-				drawEye(x * cellPx + cellPx * 0.58, y * cellPx + cellPx * 0.6);
+				context.fillRect(
+					snapToDevicePixels(boardInset + x * cellPx + cellPx * 0.58, renderScale),
+					snapToDevicePixels(boardInset + y * cellPx + cellPx * 0.6, renderScale),
+					eye,
+					eye,
+				);
 			} else if (dir.x === -1) {
-				drawEye(x * cellPx + cellPx * 0.18, y * cellPx + cellPx * 0.22);
-				drawEye(x * cellPx + cellPx * 0.18, y * cellPx + cellPx * 0.6);
+				context.fillRect(
+					snapToDevicePixels(boardInset + x * cellPx + cellPx * 0.18, renderScale),
+					snapToDevicePixels(boardInset + y * cellPx + cellPx * 0.22, renderScale),
+					eye,
+					eye,
+				);
+				context.fillRect(
+					snapToDevicePixels(boardInset + x * cellPx + cellPx * 0.18, renderScale),
+					snapToDevicePixels(boardInset + y * cellPx + cellPx * 0.6, renderScale),
+					eye,
+					eye,
+				);
 			} else if (dir.y === -1) {
-				drawEye(x * cellPx + cellPx * 0.22, y * cellPx + cellPx * 0.18);
-				drawEye(x * cellPx + cellPx * 0.6, y * cellPx + cellPx * 0.18);
+				context.fillRect(
+					snapToDevicePixels(boardInset + x * cellPx + cellPx * 0.22, renderScale),
+					snapToDevicePixels(boardInset + y * cellPx + cellPx * 0.18, renderScale),
+					eye,
+					eye,
+				);
+				context.fillRect(
+					snapToDevicePixels(boardInset + x * cellPx + cellPx * 0.6, renderScale),
+					snapToDevicePixels(boardInset + y * cellPx + cellPx * 0.18, renderScale),
+					eye,
+					eye,
+				);
 			} else {
-				drawEye(x * cellPx + cellPx * 0.22, y * cellPx + cellPx * 0.58);
-				drawEye(x * cellPx + cellPx * 0.6, y * cellPx + cellPx * 0.58);
+				context.fillRect(
+					snapToDevicePixels(boardInset + x * cellPx + cellPx * 0.22, renderScale),
+					snapToDevicePixels(boardInset + y * cellPx + cellPx * 0.58, renderScale),
+					eye,
+					eye,
+				);
+				context.fillRect(
+					snapToDevicePixels(boardInset + x * cellPx + cellPx * 0.6, renderScale),
+					snapToDevicePixels(boardInset + y * cellPx + cellPx * 0.58, renderScale),
+					eye,
+					eye,
+				);
 			}
 		}
 	}
@@ -971,9 +1042,15 @@ function mountSnakeGame(
 
 	function syncUi(now: number) {
 		if (now - lastUiSync.current <= 100) return;
-		setScore(scoreR.current);
-		setSteps(stepsR.current);
 		lastUiSync.current = now;
+		if (scoreR.current !== lastSyncedScore) {
+			lastSyncedScore = scoreR.current;
+			setScore(lastSyncedScore);
+		}
+		if (stepsR.current !== lastSyncedSteps) {
+			lastSyncedSteps = stepsR.current;
+			setSteps(lastSyncedSteps);
+		}
 	}
 
 	function drawFrame() {
@@ -1000,7 +1077,7 @@ function mountSnakeGame(
 		const delta = Math.min(now - lastFrameAt, 100);
 		lastFrameAt = now;
 
-		if (engine.isWaitingForPlan()) {
+		if (pausedRef.current || overRef.current || winRef.current || engine.isWaitingForPlan()) {
 			accumulator = 0;
 		} else {
 			accumulator = Math.min(accumulator + delta, stepMs * 4);
@@ -1017,7 +1094,6 @@ function mountSnakeGame(
 		const context = renderer.gameContext;
 		context.setTransform(renderScale, 0, 0, renderScale, 0, 0);
 		context.imageSmoothingEnabled = false;
-		context.clearRect(0, 0, width, height);
 		context.drawImage(boardLayer, 0, 0);
 
 		if (arrowsRef.current) {
@@ -1188,7 +1264,6 @@ function createSnakeEngine({
 	const size = boardSize * boardSize;
 	const search = createSearchPool(size);
 	const autoplayClient = createSnakeAutoplayClient(boardSize);
-	const isLargeBoard = boardSize > 22;
 	const occupied = new Uint8Array(size);
 	const freeIndex = new Int32Array(size).fill(-1);
 	const freeCells: number[] = [];
@@ -1206,12 +1281,10 @@ function createSnakeEngine({
 	let overlayVersion = -1;
 	let overlayPathIds: number[] | null = null;
 
-	let activePlan: Int32Array | null = null;
-	let activePlanIdx = 0;
-	let activePlanApple = -1;
+	let activeSeg: SnakeAppleSegment | null = null;
+	let activeMoveIdx = 0;
+	let streamActive = false;
 	let waitingForPlan = false;
-	let replanInFlight = false;
-	let planFailedForApple = -1;
 
 	const setPausedValue = (value: boolean) => {
 		pausedRef.current = value;
@@ -1727,16 +1800,28 @@ function createSnakeEngine({
 		return safeMoves[0]?.dir ?? preferredDir;
 	}
 
-	function clearActivePlan() {
-		activePlan = null;
-		activePlanIdx = 0;
-		activePlanApple = -1;
+	function stopAutoStream() {
+		activeSeg = null;
+		activeMoveIdx = 0;
+		streamActive = false;
 		waitingForPlan = false;
-		replanInFlight = false;
-		planFailedForApple = -1;
+		autoplayClient.stopStream();
 	}
 
-	function scheduleInitialPlan() {
+	function pullNextSegment(): boolean {
+		const next = autoplayClient.takeNextSegment();
+		if (next && next.appleId === appleId && next.moves.length > 0) {
+			activeSeg = next;
+			activeMoveIdx = 0;
+			waitingForPlan = false;
+			return true;
+		}
+		activeSeg = null;
+		activeMoveIdx = 0;
+		return false;
+	}
+
+	function startAutoStream() {
 		if (
 			!autoRef.current ||
 			overRef.current ||
@@ -1748,115 +1833,52 @@ function createSnakeEngine({
 		) {
 			return;
 		}
-		activePlan = null;
-		activePlanIdx = 0;
-		activePlanApple = -1;
-		replanInFlight = false;
+		activeSeg = null;
+		activeMoveIdx = 0;
+		streamActive = true;
 		waitingForPlan = true;
-		planFailedForApple = -1;
 
-		autoplayClient.requestPlan(
-			snakeIds,
-			occupied,
-			freeCells,
-			appleId,
-			dir,
-			stepsR.current,
-			true,
-			0,
-			(result) => {
-				waitingForPlan = false;
-				if (
-					!autoRef.current ||
-					overRef.current ||
-					winRef.current ||
-					result.appleId !== appleId ||
-					snakeIds[0] !== result.fromHead
-				) {
-					return;
-				}
-				if (result.plan && result.plan.length > 0) {
-					activePlan = result.plan;
-					activePlanIdx = 0;
-					activePlanApple = result.appleId;
-					planFailedForApple = -1;
-					markChanged();
-				} else {
-					planFailedForApple = appleId;
+		autoplayClient.startStream(
+			{
+				boardSize,
+				snakeIds,
+				freeCells,
+				appleId,
+				currentDir: dir,
+				stepCount: stepsR.current,
+				rngState: rng.getState(),
+			},
+			() => {
+				if (!streamActive || !autoRef.current || overRef.current || winRef.current) return;
+				if (!activeSeg && autoplayClient.hasBufferedSegment()) {
+					if (pullNextSegment()) {
+						markChanged();
+					}
+				} else if (autoplayClient.hasStreamFailed()) {
+					waitingForPlan = false;
 				}
 			},
 		);
-	}
 
-	function scheduleBackgroundReplan() {
-		if (
-			replanInFlight ||
-			waitingForPlan ||
-			!activePlan ||
-			activePlanApple !== appleId ||
-			activePlanIdx >= activePlan.length
-		) {
-			return;
+		// In synchronous fallback mode (no Web Worker), a segment is immediately available
+		if (!autoplayClient.isWorkerMode()) {
+			pullNextSegment();
 		}
-		const rem = activePlan.length - activePlanIdx;
-		const shouldReplan = isLargeBoard
-			? rem > 10 && activePlanIdx % 4 === 0
-			: rem > 6 && activePlanIdx % 3 === 0;
-		if (!shouldReplan) return;
-
-		replanInFlight = true;
-		autoplayClient.requestPlan(
-			snakeIds,
-			occupied,
-			freeCells,
-			appleId,
-			dir,
-			stepsR.current,
-			false,
-			activePlanIdx,
-			(result) => {
-				replanInFlight = false;
-				if (
-					!autoRef.current ||
-					overRef.current ||
-					winRef.current ||
-					result.appleId !== appleId ||
-					!result.plan ||
-					result.plan.length === 0
-				) {
-					return;
-				}
-				const headId = snakeIds[0];
-				if (headId === result.fromHead) {
-					activePlan = result.plan;
-					activePlanIdx = 0;
-					activePlanApple = result.appleId;
-					autoplayClient.acceptReplan(result.replanToken);
-					markChanged();
-				} else if (result.plan.length >= 2 && headId === result.plan[0]) {
-					activePlan = result.plan;
-					activePlanIdx = 1;
-					activePlanApple = result.appleId;
-					autoplayClient.acceptReplan(result.replanToken);
-					markChanged();
-				}
-			},
-		);
 	}
 
 	function getPlannedOverlayPath(): number[] | null {
 		if (
-			!activePlan ||
-			activePlanApple !== appleId ||
-			activePlanIdx >= activePlan.length ||
+			!activeSeg ||
+			activeSeg.appleId !== appleId ||
+			activeMoveIdx >= activeSeg.moves.length ||
 			snakeIds.length === 0
 		) {
 			return null;
 		}
-		const rem = activePlan.length - activePlanIdx;
+		const rem = activeSeg.moves.length - activeMoveIdx;
 		const out: number[] = [snakeIds[0]];
 		for (let i = 0; i < rem; i++) {
-			out.push(activePlan[activePlanIdx + i]);
+			out.push(activeSeg.moves[activeMoveIdx + i]);
 		}
 		return out;
 	}
@@ -1963,8 +1985,7 @@ function createSnakeEngine({
 		snakeIds = [headId];
 		occupy(headId);
 		queued = null;
-		clearActivePlan();
-		autoplayClient.reset(boardSize);
+		stopAutoStream();
 		lastCellId = -1;
 		insideStreak = 0;
 		overlayVersion = -1;
@@ -1983,7 +2004,7 @@ function createSnakeEngine({
 		justReset.current = true;
 		lastCellId = cellId(headId);
 		if (autoRef.current) {
-			scheduleInitialPlan();
+			startAutoStream();
 		}
 	}
 
@@ -1996,13 +2017,25 @@ function createSnakeEngine({
 
 		if (pausedRef.current || overRef.current) return;
 
+		let consumedSeg: SnakeAppleSegment | null = null;
+
 		if (autoRef.current) {
 			const headId = snakeIds[0];
 			const allowReverseOnce = justReset.current;
 
-			// Validate committed plan against current head/apple/occupancy (protects against manual edits)
-			if (activePlan && activePlanApple === appleId && activePlanIdx < activePlan.length) {
-				const candidateId = activePlan[activePlanIdx];
+			if (!streamActive && (boardSize & 1) === 0) {
+				startAutoStream();
+			}
+
+			if (!activeSeg || activeSeg.appleId !== appleId || activeMoveIdx >= activeSeg.moves.length) {
+				if (streamActive) {
+					pullNextSegment();
+				}
+			}
+
+			// Validate buffered move against current head/occupancy before committing
+			if (activeSeg && activeSeg.appleId === appleId && activeMoveIdx < activeSeg.moves.length) {
+				const candidateId = activeSeg.moves[activeMoveIdx];
 				const dx = Math.abs((candidateId % boardSize) - (headId % boardSize));
 				const dy = Math.abs(((candidateId / boardSize) | 0) - ((headId / boardSize) | 0));
 				const candDir = dirFromIds(headId, candidateId);
@@ -2013,31 +2046,23 @@ function createSnakeEngine({
 					(!allowReverseOnce && isOpposite(candDir, dir)) ||
 					(occupied[candidateId] !== 0 && (grow || candidateId !== tailId))
 				) {
-					clearActivePlan();
-					autoplayClient.invalidate();
+					stopAutoStream();
+					startAutoStream();
 				}
 			}
 
 			let nextDir: Dir | null = null;
-			if (activePlan && activePlanApple === appleId && activePlanIdx < activePlan.length) {
-				scheduleBackgroundReplan();
-				const nextId = activePlan[activePlanIdx++];
+			if (activeSeg && activeSeg.appleId === appleId && activeMoveIdx < activeSeg.moves.length) {
+				const nextId = activeSeg.moves[activeMoveIdx++];
 				nextDir = dirFromIds(headId, nextId);
-			} else if (waitingForPlan) {
-				return;
-			} else if (planFailedForApple !== appleId && (boardSize & 1) === 0) {
-				scheduleInitialPlan();
-				if (activePlan && activePlanApple === appleId && activePlanIdx < activePlan.length) {
-					const nextId = activePlan[activePlanIdx++];
-					nextDir = dirFromIds(headId, nextId);
-				} else if (waitingForPlan) {
-					return;
-				} else {
-					planFailedForApple = -1;
-					nextDir = autoDirFallback();
+				if (activeMoveIdx === activeSeg.moves.length && nextId === appleId) {
+					consumedSeg = activeSeg;
 				}
+			} else if (streamActive && !autoplayClient.hasStreamFailed()) {
+				waitingForPlan = true;
+				return;
 			} else {
-				planFailedForApple = -1;
+				waitingForPlan = false;
 				nextDir = autoDirFallback();
 			}
 
@@ -2046,9 +2071,8 @@ function createSnakeEngine({
 				justReset.current = false;
 			}
 		} else {
-			if (activePlan !== null || waitingForPlan || replanInFlight) {
-				clearActivePlan();
-				autoplayClient.invalidate();
+			if (streamActive || activeSeg !== null || waitingForPlan) {
+				stopAutoStream();
 			}
 			if (queued && !isOpposite(queued, dir)) {
 				dir = queued;
@@ -2093,7 +2117,7 @@ function createSnakeEngine({
 
 			if (snakeIds.length === size) {
 				appleId = -1;
-				clearActivePlan();
+				stopAutoStream();
 				setScore(scoreR.current);
 				setSteps(stepsR.current);
 				setWinValue(true);
@@ -2103,10 +2127,20 @@ function createSnakeEngine({
 				return;
 			}
 
-			placeApple();
-			// Immediately pipeline the next apple's plan in the Web Worker before the next tick arrives
-			if (autoRef.current) {
-				scheduleInitialPlan();
+			if (consumedSeg && consumedSeg.nextAppleId >= 0 && occupied[consumedSeg.nextAppleId] === 0) {
+				// Zero-wait transition directly into the next pre-buffered apple segment
+				appleId = consumedSeg.nextAppleId;
+				rng.setState(consumedSeg.nextRngState);
+				activeSeg = null;
+				activeMoveIdx = 0;
+				pullNextSegment();
+				markChanged();
+			} else {
+				placeApple();
+				if (autoRef.current && (boardSize & 1) === 0) {
+					stopAutoStream();
+					startAutoStream();
+				}
 			}
 		} else {
 			markChanged();
@@ -2115,11 +2149,12 @@ function createSnakeEngine({
 
 	return {
 		destroy: () => {
-			clearActivePlan();
+			stopAutoStream();
 			autoplayClient.destroy();
 		},
 		getAppleId: () => appleId,
 		getDir: () => dir,
+		getOccupied: () => occupied,
 		getOverlayPathIds: () => {
 			if (overlayVersion !== stateVersion) {
 				overlayPathIds =
@@ -2131,8 +2166,11 @@ function createSnakeEngine({
 			return overlayPathIds;
 		},
 		getSnakeIds: () => snakeIds,
-		isWaitingForPlan: () => waitingForPlan,
+		isWaitingForPlan: () => autoRef.current && waitingForPlan,
 		queueDir: (nextDir: Dir) => {
+			if (!autoRef.current && (streamActive || activeSeg !== null || waitingForPlan)) {
+				stopAutoStream();
+			}
 			queued = nextDir;
 		},
 		reset,

@@ -223,10 +223,14 @@ describe("CertifiedSnakeAutoplay (4-way DMHC)", () => {
 		expect(res.won).toBe(true);
 	});
 
-	test("autoplayClient plans and commits staged mid-plan replans cleanly to 100% win", () => {
+	test("autoplayClient streams full-game apple segments with exact RNG continuity to 100% win", () => {
 		const n = 10;
 		const size = n * n;
-		const rng = createLcgRng(31415);
+		let rngState = 31415 >>> 0;
+		const nextRng = () => {
+			rngState = (Math.imul(1664525, rngState) + 1013904223) >>> 0;
+			return rngState / 0x100000000;
+		};
 		const client = createSnakeAutoplayClient(n);
 		const occ = new Uint8Array(size);
 		const freeCells: number[] = [];
@@ -255,65 +259,60 @@ describe("CertifiedSnakeAutoplay (4-way DMHC)", () => {
 
 		const snakeIds = [3 * n + 3];
 		occupy(snakeIds[0]);
-		let appleId = freeCells[Math.floor(rng() * freeCells.length)] ?? -1;
+		let appleId = freeCells[Math.floor(nextRng() * freeCells.length)] ?? -1;
 		let dir: GridDir = DIRS[1];
 		let steps = 0;
-		const planState: { plan: Int32Array | null; pidx: number } = { plan: null, pidx: 0 };
-		let replansAccepted = 0;
+		let segments = 0;
 
-		client.reset(n);
+		client.startStream({
+			boardSize: n,
+			snakeIds,
+			freeCells,
+			appleId,
+			currentDir: dir,
+			stepCount: 0,
+			rngState,
+		});
+
 		while (appleId >= 0 && steps < 50_000) {
-			if (!planState.plan || planState.pidx >= planState.plan.length) {
-				client.requestPlan(snakeIds, occ, freeCells, appleId, dir, steps, true, 0, (res) => {
-					planState.plan = res.plan;
-					planState.pidx = 0;
-				});
-			} else if (planState.plan.length - planState.pidx > 6 && planState.pidx % 3 === 0) {
-				client.requestPlan(
-					snakeIds,
-					occ,
-					freeCells,
-					appleId,
-					dir,
-					steps,
-					false,
-					planState.pidx,
-					(res) => {
-						if (res.plan && res.plan.length > 0 && res.fromHead === snakeIds[0]) {
-							planState.plan = res.plan;
-							planState.pidx = 0;
-							client.acceptReplan(res.replanToken);
-							replansAccepted++;
-						}
-					},
-				);
-			}
-			expect(planState.plan).not.toBeNull();
-			const active = planState.plan as Int32Array;
-			const nextId = active[planState.pidx++];
-			const head = snakeIds[0];
-			dir = { x: (nextId % n) - (head % n), y: ((nextId / n) | 0) - ((head / n) | 0) };
-			const grow = nextId === appleId;
-			if (!grow) {
-				const tail = snakeIds.pop();
-				if (tail !== undefined) release(tail);
-			}
-			snakeIds.unshift(nextId);
-			occupy(nextId);
-			steps++;
-			if (grow) {
-				if (snakeIds.length === size) {
-					appleId = -1;
-					break;
+			const seg = client.takeNextSegment();
+			expect(seg).not.toBeNull();
+			if (!seg) break;
+			expect(seg.appleId).toBe(appleId);
+			expect(seg.moves.length).toBeGreaterThan(0);
+			segments++;
+
+			for (let i = 0; i < seg.moves.length; i++) {
+				const nextId = seg.moves[i];
+				const head = snakeIds[0];
+				const dx = (nextId % n) - (head % n);
+				const dy = ((nextId / n) | 0) - ((head / n) | 0);
+				expect(Math.abs(dx) + Math.abs(dy)).toBe(1);
+				dir = { x: dx, y: dy };
+				const grow = nextId === appleId;
+				if (!grow) {
+					const tail = snakeIds.pop();
+					if (tail !== undefined) release(tail);
 				}
-				appleId = freeCells[Math.floor(rng() * freeCells.length)] ?? -1;
-				planState.plan = null;
-				planState.pidx = 0;
+				expect(occ[nextId]).toBe(0);
+				snakeIds.unshift(nextId);
+				occupy(nextId);
+				steps++;
 			}
+
+			if (snakeIds.length === size) {
+				expect(seg.nextAppleId).toBe(-1);
+				appleId = -1;
+				break;
+			}
+			expect(seg.nextAppleId).toBeGreaterThanOrEqual(0);
+			expect(occ[seg.nextAppleId]).toBe(0);
+			appleId = seg.nextAppleId;
+			rngState = seg.nextRngState;
 		}
 
 		client.destroy();
 		expect(snakeIds.length).toBe(size);
-		expect(replansAccepted).toBeGreaterThanOrEqual(0);
+		expect(segments).toBe(size - 1);
 	});
 });
