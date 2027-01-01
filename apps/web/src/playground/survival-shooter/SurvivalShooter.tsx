@@ -49,7 +49,7 @@ import {
 	getLevelDraftMilestone,
 	getPlayerLevelBonuses,
 } from "./skills";
-import { getCategoryIconCanvas, getSkillIconCanvas } from "./skillIcons";
+import { getSkillIconCanvas } from "./skillIcons";
 import { getSurvivalAtlas } from "./sprites";
 import {
 	BEST_SCORE_KEY,
@@ -757,33 +757,45 @@ function HeroEmblem() {
 	);
 }
 
-function CategoryPixelIcon({
+function CategoryIcon({
 	category,
-	className = "h-4 w-4",
+	className = "h-3.5 w-3.5",
 }: {
 	category: "weapon" | "passive";
 	className?: string;
 }) {
-	const ref = useRef<HTMLCanvasElement | null>(null);
-	useLayoutEffect(() => {
-		const c = ref.current;
-		if (!c) return;
-		const ctx = c.getContext("2d");
-		if (!ctx) return;
-		const src = getCategoryIconCanvas(category);
-		ctx.clearRect(0, 0, c.width, c.height);
-		if (!src) return;
-		ctx.imageSmoothingEnabled = false;
-		ctx.drawImage(src, 0, 0, c.width, c.height);
-	}, [category]);
+	if (category === "weapon") {
+		return (
+			<svg
+				viewBox="0 0 24 24"
+				fill="none"
+				stroke="currentColor"
+				strokeWidth="2"
+				strokeLinecap="round"
+				strokeLinejoin="round"
+				aria-hidden="true"
+				className={`shrink-0 ${className}`}
+			>
+				<path d="M9.5 17.5 21 6V3h-3L6.5 14.5" />
+				<path d="M11 19 5 13" />
+				<path d="m8 16-4 4" />
+				<path d="m3 19 2 2" />
+			</svg>
+		);
+	}
 	return (
-		<canvas
-			ref={ref}
-			width={16}
-			height={16}
+		<svg
+			viewBox="0 0 24 24"
+			fill="none"
+			stroke="currentColor"
+			strokeWidth="2"
+			strokeLinecap="round"
+			strokeLinejoin="round"
 			aria-hidden="true"
-			className={`shrink-0 [image-rendering:pixelated] ${className}`}
-		/>
+			className={`shrink-0 ${className}`}
+		>
+			<path d="M12 21s7-3.5 7-9V5.5L12 3 5 5.5V12c0 5.5 7 9 7 9Z" />
+		</svg>
 	);
 }
 
@@ -1534,15 +1546,15 @@ export default function SurvivalShooter({ className = "" }: { className?: string
 								</span>
 							</div>
 
-							{/* Single-Row Loadout Bar (Pixel Sword & Shield Icons + 4 Weapon & 4 Passive Slots) */}
+							{/* Single-Row Loadout Bar (Minimal Sword & Shield Category Glyphs + 4 Weapon & 4 Passive Slots) */}
 							<div className="flex items-center justify-between gap-2 border-y border-white/[0.06] py-2 [@media(max-height:460px)]:hidden">
 								{/* Weapons 4-slot strip */}
 								<div className="flex items-center gap-1.5 @[520px]:gap-2">
 									<span
 										title={`Weapons (${ownedWeapons.length}/${MAX_WEAPON_SLOTS})`}
-										className="inline-flex items-center gap-1 font-mono text-[10px] font-semibold tabular-nums text-amber-300/90"
+										className="inline-flex items-center gap-1 font-mono text-[10px] font-semibold tabular-nums text-amber-300/75"
 									>
-										<CategoryPixelIcon category="weapon" className="h-4 w-4" />
+										<CategoryIcon category="weapon" className="h-3.5 w-3.5" />
 										<span className="text-zinc-400">
 											{ownedWeapons.length}/{MAX_WEAPON_SLOTS}
 										</span>
@@ -1620,9 +1632,9 @@ export default function SurvivalShooter({ className = "" }: { className?: string
 								<div className="flex items-center gap-1.5 @[520px]:gap-2">
 									<span
 										title={`Passives (${ownedPassives.length}/${MAX_PASSIVE_SLOTS})`}
-										className="inline-flex items-center gap-1 font-mono text-[10px] font-semibold tabular-nums text-sky-300/90"
+										className="inline-flex items-center gap-1 font-mono text-[10px] font-semibold tabular-nums text-sky-300/75"
 									>
-										<CategoryPixelIcon category="passive" className="h-4 w-4" />
+										<CategoryIcon category="passive" className="h-3.5 w-3.5" />
 										<span className="text-zinc-400">
 											{ownedPassives.length}/{MAX_PASSIVE_SLOTS}
 										</span>
