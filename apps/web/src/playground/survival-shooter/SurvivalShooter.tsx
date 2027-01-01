@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
+	FaArrowsRotate,
+	FaBan,
 	FaCrown,
+	FaForwardStep,
 	FaHeart,
 	FaPause,
 	FaPlay,
@@ -10,6 +13,7 @@ import {
 	FaVolumeXmark,
 } from "react-icons/fa6";
 import {
+	playBanishSound,
 	playBoltSound,
 	playBossHornSound,
 	playChestSound,
@@ -20,6 +24,8 @@ import {
 	playLevelUpSound,
 	playLightningSound,
 	playNovaSound,
+	playRerollSound,
+	playSkipSound,
 	playThrowSound,
 	playWhipSound,
 } from "./audio";
@@ -164,6 +170,7 @@ export default function SurvivalShooter({ className = "" }: { className?: string
 
 	const [soundOn, setSoundOn] = useState(true);
 	const [hoveredChoiceId, setHoveredChoiceId] = useState<SkillId | null>(null);
+	const [banishMode, setBanishMode] = useState(false);
 	const [hud, setHud] = useState<HudSnapshot>(() => engineRef.current.snapshotHud());
 
 	const syncHud = useCallback(() => {
@@ -172,6 +179,7 @@ export default function SurvivalShooter({ className = "" }: { className?: string
 
 	const callbacksRef = useRef<SimCallbacks>({});
 	callbacksRef.current = {
+		onBanishSound: () => playBanishSound(soundRef.current),
 		onBestScore: saveBestScore,
 		onBoltSound: () => playBoltSound(soundRef.current),
 		onBossHornSound: () => playBossHornSound(soundRef.current),
@@ -183,11 +191,16 @@ export default function SurvivalShooter({ className = "" }: { className?: string
 		onLevelUpSound: () => playLevelUpSound(soundRef.current),
 		onLightningSound: () => playLightningSound(soundRef.current),
 		onNovaSound: () => playNovaSound(soundRef.current),
+		onRerollSound: () => playRerollSound(soundRef.current),
+		onSkipSound: () => playSkipSound(soundRef.current),
 		onThrowSound: () => playThrowSound(soundRef.current),
 		onWhipSound: () => playWhipSound(soundRef.current),
 		onPhaseChange: () => {
 			if (engineRef.current.state.phase === "gameover") {
 				stickRef.current.active = false;
+			}
+			if (engineRef.current.state.phase !== "levelUp") {
+				setBanishMode(false);
 			}
 			syncHud();
 		},
@@ -195,10 +208,32 @@ export default function SurvivalShooter({ className = "" }: { className?: string
 
 	const selectDraftChoice = useCallback((choice: DraftChoice) => {
 		setHoveredChoiceId(null);
+		setBanishMode(false);
 		engineRef.current.selectDraftChoice(choice, callbacksRef.current);
 	}, []);
 
+	const banishDraftChoice = useCallback((choice: DraftChoice) => {
+		if (choice.isEvolution) return;
+		setHoveredChoiceId(null);
+		setBanishMode(false);
+		engineRef.current.banishDraftChoice(choice, callbacksRef.current);
+	}, []);
+
+	const rerollDraft = useCallback(() => {
+		setHoveredChoiceId(null);
+		setBanishMode(false);
+		engineRef.current.rerollDraft(callbacksRef.current);
+	}, []);
+
+	const skipDraft = useCallback(() => {
+		setHoveredChoiceId(null);
+		setBanishMode(false);
+		engineRef.current.skipDraft(callbacksRef.current);
+	}, []);
+
 	const startNewRun = useCallback(() => {
+		setBanishMode(false);
+		setHoveredChoiceId(null);
 		engineRef.current.startNewRun(viewportRef.current);
 		stickRef.current.active = false;
 		stickRef.current.pointerId = -1;
@@ -309,12 +344,32 @@ export default function SurvivalShooter({ className = "" }: { className?: string
 
 			const s = engineRef.current.state;
 			if (s.phase === "levelUp") {
-				if (key === "1" && s.draftChoices[0]) {
-					selectDraftChoice(s.draftChoices[0]);
-				} else if (key === "2" && s.draftChoices[1]) {
-					selectDraftChoice(s.draftChoices[1]);
-				} else if (key === "3" && s.draftChoices[2]) {
-					selectDraftChoice(s.draftChoices[2]);
+				if (code === "Escape" && banishMode) {
+					setBanishMode(false);
+					return;
+				}
+				if (key === "r") {
+					rerollDraft();
+					return;
+				}
+				if (key === "s") {
+					skipDraft();
+					return;
+				}
+				if (key === "b") {
+					const hasBanishable = s.draftChoices.some((c) => !c.isEvolution);
+					if (s.banishes > 0 && hasBanishable) {
+						setBanishMode((prev) => !prev);
+					}
+					return;
+				}
+				const idx = key === "1" ? 0 : key === "2" ? 1 : key === "3" ? 2 : -1;
+				if (idx >= 0 && s.draftChoices[idx]) {
+					if (banishMode) {
+						banishDraftChoice(s.draftChoices[idx]);
+					} else {
+						selectDraftChoice(s.draftChoices[idx]);
+					}
 				}
 				return;
 			}
@@ -349,7 +404,15 @@ export default function SurvivalShooter({ className = "" }: { className?: string
 			window.removeEventListener("keyup", onKeyUp);
 			window.removeEventListener("blur", onBlur);
 		};
-	}, [resumeOrStart, selectDraftChoice, togglePause]);
+	}, [
+		banishDraftChoice,
+		banishMode,
+		rerollDraft,
+		resumeOrStart,
+		selectDraftChoice,
+		skipDraft,
+		togglePause,
+	]);
 
 	// Main 60fps Vampire-Survivors simulation & render loop
 	useEffect(() => {
@@ -518,6 +581,8 @@ export default function SurvivalShooter({ className = "" }: { className?: string
 		? (hud.draftChoices.find((c) => c.id === hoveredChoiceId) ?? null)
 		: null;
 	const hoveredCategory = hoveredChoice ? SKILL_DEFS[hoveredChoice.id].category : null;
+	const hasBanishableChoice = hud.draftChoices.some((c) => !c.isEvolution);
+	const canBanish = hud.banishes > 0 && hasBanishableChoice;
 	const isRunActive = hud.phase !== "intro";
 	const showModal =
 		hud.phase === "intro" ||
@@ -742,14 +807,22 @@ export default function SurvivalShooter({ className = "" }: { className?: string
 						<div className="flex max-h-full w-full max-w-[35rem] flex-col overflow-y-auto rounded-2xl bg-[#12131b]/96 px-3 py-3 shadow-[0_24px_70px_rgba(0,0,0,0.85)] ring-1 ring-inset ring-white/[0.07] @[560px]:px-5 @[560px]:py-4 [@media(max-height:460px)]:px-2.5 [@media(max-height:460px)]:py-2">
 							{/* Header */}
 							<div className="flex items-baseline justify-between gap-2 pb-2 [@media(max-height:460px)]:pb-1">
-								<div className="flex items-baseline gap-2.5">
-									<h3 className="font-somerton text-lg uppercase tracking-[0.07em] text-[#f5e7c4] @[560px]:text-xl [@media(max-height:460px)]:text-base">
-										Level Up
+								<div className="flex min-w-0 items-baseline gap-2.5">
+									<h3
+										className={`font-somerton text-lg uppercase tracking-[0.07em] @[560px]:text-xl [@media(max-height:460px)]:text-base ${
+											banishMode ? "text-rose-300" : "text-[#f5e7c4]"
+										}`}
+									>
+										{banishMode ? "Banish Skill" : "Level Up"}
 									</h3>
 									<span className="font-mono text-xs font-bold tabular-nums text-amber-300">
 										Lv {hud.level}
 									</span>
-									{hud.level > 1 ? (
+									{banishMode ? (
+										<span className="truncate text-[11px] text-rose-300/90">
+											Pick a card to remove for this run
+										</span>
+									) : hud.level > 1 ? (
 										<span
 											title={`Innate Level Bonus: +${getPlayerLevelBonuses(hud.level).bonusMaxHp} Max HP, +${getPlayerLevelBonuses(hud.level).mightBonusPct}% Might`}
 											className="hidden font-mono text-[11px] text-emerald-300/80 @[460px]:inline"
@@ -758,7 +831,9 @@ export default function SurvivalShooter({ className = "" }: { className?: string
 										</span>
 									) : null}
 								</div>
-								<span className="hidden text-[11px] text-zinc-500 @[560px]:inline">Keys 1–3</span>
+								<span className="hidden shrink-0 text-[11px] text-zinc-500 @[560px]:inline">
+									{banishMode ? "1–3 banish · Esc cancel" : "1–3 pick · R / B / S"}
+								</span>
 							</div>
 
 							{/* Single-Row Loadout Bar (4 Weapon Slots + 4 Passive Slots — no nested borders) */}
@@ -905,13 +980,17 @@ export default function SurvivalShooter({ className = "" }: { className?: string
 									const synergyDef = SKILL_DEFS[choice.synergyId];
 									const isWeapon = def.category === "weapon";
 									const isEvo = choice.isEvolution;
-									const levelText = isEvo
-										? "EVOLVE"
-										: choice.isNew
-											? "NEW"
-											: choice.isMax
-												? `${choice.currentLevel} → MAX`
-												: `Lv ${choice.currentLevel} → ${choice.nextLevel}`;
+									const isBanishTarget = banishMode && !isEvo;
+									const isBanishBlocked = banishMode && isEvo;
+									const levelText = isBanishTarget
+										? "BANISH"
+										: isEvo
+											? "EVOLVE"
+											: choice.isNew
+												? "NEW"
+												: choice.isMax
+													? `${choice.currentLevel} → MAX`
+													: `Lv ${choice.currentLevel} → ${choice.nextLevel}`;
 									const glowColor = isEvo && def.evolution ? def.evolution.color : def.color;
 
 									return (
@@ -919,7 +998,10 @@ export default function SurvivalShooter({ className = "" }: { className?: string
 											key={`${choice.id}-${isEvo ? "evo" : choice.nextLevel}`}
 											type="button"
 											data-draft-card="true"
-											onClick={() => selectDraftChoice(choice)}
+											disabled={isBanishBlocked}
+											onClick={() =>
+												banishMode ? banishDraftChoice(choice) : selectDraftChoice(choice)
+											}
 											onPointerEnter={(e) => {
 												if (e.pointerType !== "touch") {
 													setHoveredChoiceId(choice.id);
@@ -932,12 +1014,16 @@ export default function SurvivalShooter({ className = "" }: { className?: string
 											}}
 											onFocus={() => setHoveredChoiceId(choice.id)}
 											onBlur={() => setHoveredChoiceId((cur) => (cur === choice.id ? null : cur))}
-											className={`group relative flex w-full cursor-pointer items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-colors active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a99bff] @[560px]:gap-3.5 @[560px]:px-3.5 @[560px]:py-3 [@media(max-height:460px)]:gap-2.5 [@media(max-height:460px)]:py-2 ${
-												isEvo
-													? "bg-[#26121c] ring-1 ring-inset ring-rose-400/55 hover:bg-[#321725] hover:ring-amber-300/80"
-													: isWeapon
-														? "bg-[#1d1812] ring-1 ring-inset ring-amber-400/18 hover:bg-[#272017] hover:ring-amber-400/45"
-														: "bg-[#121926] ring-1 ring-inset ring-sky-400/20 hover:bg-[#172235] hover:ring-sky-400/48"
+											className={`group relative flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a99bff] @[560px]:gap-3.5 @[560px]:px-3.5 @[560px]:py-3 [@media(max-height:460px)]:gap-2.5 [@media(max-height:460px)]:py-2 ${
+												isBanishBlocked
+													? "cursor-not-allowed bg-[#1b1218] opacity-45 ring-1 ring-inset ring-white/[0.06]"
+													: isBanishTarget
+														? "cursor-pointer bg-[#271119] ring-1 ring-inset ring-rose-400/55 hover:bg-[#351621] hover:ring-rose-300/80 active:scale-[0.99]"
+														: isEvo
+															? "cursor-pointer bg-[#26121c] ring-1 ring-inset ring-rose-400/55 hover:bg-[#321725] hover:ring-amber-300/80 active:scale-[0.99]"
+															: isWeapon
+																? "cursor-pointer bg-[#1d1812] ring-1 ring-inset ring-amber-400/18 hover:bg-[#272017] hover:ring-amber-400/45 active:scale-[0.99]"
+																: "cursor-pointer bg-[#121926] ring-1 ring-inset ring-sky-400/20 hover:bg-[#172235] hover:ring-sky-400/48 active:scale-[0.99]"
 											}`}
 										>
 											{/* Soft Recessed Pixel Icon Tile (Warm Gold for Weapons, Cool Blue for Passives) */}
@@ -993,13 +1079,15 @@ export default function SurvivalShooter({ className = "" }: { className?: string
 													<div className="flex shrink-0 items-center gap-2">
 														<span
 															className={`whitespace-nowrap font-mono text-[11px] font-bold leading-none ${
-																isEvo
-																	? "text-amber-200"
-																	: choice.isNew
-																		? "text-amber-300"
-																		: choice.isMax
-																			? "text-amber-200"
-																			: "text-[#c8c0ff]"
+																isBanishTarget
+																	? "text-rose-300"
+																	: isEvo
+																		? "text-amber-200"
+																		: choice.isNew
+																			? "text-amber-300"
+																			: choice.isMax
+																				? "text-amber-200"
+																				: "text-[#c8c0ff]"
 															}`}
 														>
 															{levelText}
@@ -1092,6 +1180,86 @@ export default function SurvivalShooter({ className = "" }: { className?: string
 										</button>
 									);
 								})}
+							</div>
+
+							{/* Compact Draft Control Strip (Reroll · Banish · Skip) */}
+							<div className="mt-2.5 grid grid-cols-3 gap-2 border-t border-white/[0.06] pt-2.5 @[560px]:mt-3 @[560px]:pt-3 [@media(max-height:460px)]:mt-1.5 [@media(max-height:460px)]:pt-1.5">
+								<button
+									type="button"
+									disabled={!hud.canReroll}
+									onClick={(e) => {
+										e.currentTarget.blur();
+										rerollDraft();
+									}}
+									title={
+										hud.rerolls <= 0
+											? "No rerolls left (defeat a Boss for +1)"
+											: !hud.canReroll
+												? "No other upgrades available to reroll"
+												: "Draw fresh choices (R)"
+									}
+									className="inline-flex h-9 cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-white/[0.045] px-2.5 text-xs font-medium text-zinc-200 transition-colors hover:bg-amber-400/[0.14] hover:text-amber-200 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-white/[0.045] disabled:hover:text-zinc-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a99bff] [@media(max-height:460px)]:h-7.5"
+								>
+									<FaArrowsRotate
+										className="h-3 w-3 shrink-0 text-amber-300/90"
+										aria-hidden="true"
+									/>
+									<span>Reroll</span>
+									<span className="font-mono text-[11px] font-bold tabular-nums text-amber-300">
+										{hud.rerolls}
+									</span>
+								</button>
+
+								<button
+									type="button"
+									disabled={!canBanish && !banishMode}
+									aria-pressed={banishMode}
+									onClick={(e) => {
+										e.currentTarget.blur();
+										setBanishMode((prev) => !prev);
+									}}
+									title={
+										banishMode
+											? "Cancel banish mode (Esc)"
+											: hud.banishes <= 0
+												? "No banishes left"
+												: !hasBanishableChoice
+													? "Evolutions cannot be banished"
+													: "Permanently remove a skill from this run (B)"
+									}
+									className={`inline-flex h-9 cursor-pointer items-center justify-center gap-1.5 rounded-lg px-2.5 text-xs font-medium transition-colors active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-35 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a99bff] [@media(max-height:460px)]:h-7.5 ${
+										banishMode
+											? "bg-rose-500/24 text-rose-200 ring-1 ring-inset ring-rose-400/60 hover:bg-rose-500/32"
+											: "bg-white/[0.045] text-zinc-200 hover:bg-rose-500/[0.15] hover:text-rose-200 disabled:hover:bg-white/[0.045] disabled:hover:text-zinc-200"
+									}`}
+								>
+									<FaBan className="h-3 w-3 shrink-0 text-rose-400" aria-hidden="true" />
+									<span>{banishMode ? "Cancel" : "Banish"}</span>
+									<span className="font-mono text-[11px] font-bold tabular-nums text-rose-300">
+										{hud.banishes}
+									</span>
+								</button>
+
+								<button
+									type="button"
+									disabled={hud.skips <= 0}
+									onClick={(e) => {
+										e.currentTarget.blur();
+										skipDraft();
+									}}
+									title={
+										hud.skips <= 0
+											? "No skips left"
+											: "Skip this draft for +20% next-level XP & +12 HP (S)"
+									}
+									className="inline-flex h-9 cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-white/[0.045] px-2.5 text-xs font-medium text-zinc-200 transition-colors hover:bg-sky-400/[0.14] hover:text-sky-200 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-white/[0.045] disabled:hover:text-zinc-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a99bff] [@media(max-height:460px)]:h-7.5"
+								>
+									<FaForwardStep className="h-3 w-3 shrink-0 text-sky-300/90" aria-hidden="true" />
+									<span>Skip</span>
+									<span className="font-mono text-[11px] font-bold tabular-nums text-sky-300">
+										{hud.skips}
+									</span>
+								</button>
 							</div>
 						</div>
 					</div>

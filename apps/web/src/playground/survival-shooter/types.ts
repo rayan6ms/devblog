@@ -352,6 +352,11 @@ export type HudSnapshot = {
 	bossName: string | null;
 	skills: Partial<Record<SkillId, number>>;
 	evolved: Partial<Record<WeaponId, boolean>>;
+	banned: Partial<Record<SkillId, boolean>>;
+	rerolls: number;
+	skips: number;
+	banishes: number;
+	canReroll: boolean;
 	draftChoices: DraftChoice[];
 	banner: string | null;
 	endless: boolean;

@@ -18,9 +18,13 @@ import {
 	MAX_WEAPON_SLOTS,
 	PASSIVE_IDS,
 	SKILL_DEFS,
+	STARTING_BANISHES,
+	STARTING_REROLLS,
+	STARTING_SKIPS,
 	WEAPON_IDS,
 	buildDraftChoices,
 	canEvolveWeapon,
+	canRerollDraft,
 	getPlayerLevelBonuses,
 	getPlayerMaxHp,
 	xpRequiredForLevel,
@@ -251,6 +255,93 @@ describe("Loadout slot limits & weapon evolutions", () => {
 		// Starting with Nightshade Trail seeds an immediate purple smoke puff
 		eng.startNewRun({ width: 800, height: 600 }, "venomTrail");
 		expect(eng.state.pools.some((p) => p.kind === "venom")).toBe(true);
+	});
+
+	it("supports Reroll (fresh-hand + no-waste guard), Skip (+XP/+HP), Banish (permanent + evo-safe), and Boss +1 Reroll", () => {
+		const eng = new SurvivalSimEngine(0, "intro");
+		eng.startNewRun({ width: 800, height: 600 }, "arcBolt");
+		expect(eng.state.rerolls).toBe(STARTING_REROLLS);
+		expect(eng.state.skips).toBe(STARTING_SKIPS);
+		expect(eng.state.banishes).toBe(STARTING_BANISHES);
+
+		// Open a level-up draft
+		eng.state.pendingLevelUps = 1;
+		eng.openNextDraftOrResume();
+		expect(eng.state.phase).toBe("levelUp");
+		const firstHand = eng.state.draftChoices.map((c) => c.id);
+		expect(firstHand.length).toBe(3);
+		expect(eng.snapshotHud().canReroll).toBe(true);
+
+		// 1. Reroll draws 3 completely unseen skills and spends 1 charge
+		expect(eng.rerollDraft()).toBe(true);
+		expect(eng.state.rerolls).toBe(STARTING_REROLLS - 1);
+		const secondHand = eng.state.draftChoices.map((c) => c.id);
+		for (const id of secondHand) {
+			expect(firstHand).not.toContain(id);
+		}
+
+		// 2. Banish permanently excludes a chosen skill and closes the draft
+		const toBan = eng.state.draftChoices[0];
+		expect(eng.banishDraftChoice(toBan)).toBe(true);
+		expect(eng.state.banishes).toBe(STARTING_BANISHES - 1);
+		expect(eng.state.banned[toBan.id]).toBe(true);
+		expect(eng.state.phase).toBe("playing");
+
+		// Banished skill never appears in subsequent drafts
+		for (let trial = 0; trial < 25; trial += 1) {
+			const next = buildDraftChoices(eng.state.skills, 5, eng.state.evolved, eng.state.banned);
+			expect(next.some((c) => c.id === toBan.id)).toBe(false);
+		}
+
+		// 3. Skip closes draft without modifying skills and grants consolation XP + HP (capped below level-up)
+		eng.state.player.hp = 60;
+		eng.state.player.xp = 0;
+		eng.state.pendingLevelUps = 1;
+		eng.openNextDraftOrResume();
+		const skillsBeforeSkip = { ...eng.state.skills };
+		expect(eng.skipDraft()).toBe(true);
+		expect(eng.state.skips).toBe(STARTING_SKIPS - 1);
+		expect(eng.state.phase).toBe("playing");
+		expect(eng.state.skills).toEqual(skillsBeforeSkip);
+		expect(eng.state.player.hp).toBe(72);
+		expect(eng.state.player.xp).toBeGreaterThan(0);
+		expect(eng.state.player.xp).toBeLessThan(eng.state.player.xpToNext);
+
+		// 4. Evolutions cannot be banished, and Reroll refuses to waste a charge when <= 3 valid options remain
+		eng.state.skills = {
+			arcBolt: 5,
+			solarBlades: 5,
+			stormCoil: 5,
+			frostNova: 5,
+			chronoHourglass: 5,
+			ironAegis: 5,
+			focusLens: 5,
+			ritualCenser: 4,
+		};
+		eng.state.evolved = { solarBlades: true, stormCoil: true, frostNova: true };
+		eng.state.pendingLevelUps = 1;
+		eng.openNextDraftOrResume();
+		expect(eng.state.draftChoices.length).toBe(2); // arcBolt evolution + ritualCenser Lv 5
+		expect(
+			canRerollDraft(eng.state.skills, eng.state.evolved, eng.state.banned, eng.state.draftChoices),
+		).toBe(false);
+		expect(eng.rerollDraft()).toBe(false);
+
+		const evoChoice = eng.state.draftChoices.find((c) => c.isEvolution);
+		expect(evoChoice).toBeDefined();
+		if (evoChoice) {
+			expect(eng.banishDraftChoice(evoChoice)).toBe(false);
+		}
+		eng.selectDraftChoice(eng.state.draftChoices[0]);
+
+		// 5. Defeating a Dread Warden Boss awards +1 Reroll
+		const rerollsBeforeBoss = eng.state.rerolls;
+		eng.state.phase = "playing";
+		eng.state.skills = { frostNova: 5 };
+		eng.state.novaTimer = 0;
+		eng.state.enemies = [makeEnemy(777, 30, 0, { kind: "boss", hp: 10, maxHp: 500 })];
+		eng.step(1 / 60, { moveX: 0, moveY: 0 }, { width: 800, height: 600 });
+		expect(eng.state.rerolls).toBe(rerollsBeforeBoss + 1);
 	});
 });
 

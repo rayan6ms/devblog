@@ -262,3 +262,64 @@ export function playFireballSound(enabled: boolean) {
 	osc.start(now);
 	osc.stop(now + 0.15);
 }
+
+export function playRerollSound(enabled: boolean) {
+	if (!enabled) return;
+	const ctx = getCtx();
+	if (!ctx) return;
+
+	const now = ctx.currentTime;
+	[440, 622.25, 783.99].forEach((freq, i) => {
+		const osc = ctx.createOscillator();
+		const gain = ctx.createGain();
+		osc.type = "triangle";
+		const t = now + i * 0.04;
+		osc.frequency.setValueAtTime(freq, t);
+		gain.gain.setValueAtTime(0.055, t);
+		gain.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
+		osc.connect(gain);
+		gain.connect(ctx.destination);
+		osc.start(t);
+		osc.stop(t + 0.13);
+	});
+}
+
+export function playBanishSound(enabled: boolean) {
+	if (!enabled) return;
+	const ctx = getCtx();
+	if (!ctx) return;
+
+	const now = ctx.currentTime;
+	const osc = ctx.createOscillator();
+	const gain = ctx.createGain();
+	osc.type = "sawtooth";
+	osc.frequency.setValueAtTime(210, now);
+	osc.frequency.exponentialRampToValueAtTime(72, now + 0.18);
+	gain.gain.setValueAtTime(0.065, now);
+	gain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+	osc.connect(gain);
+	gain.connect(ctx.destination);
+	osc.start(now);
+	osc.stop(now + 0.21);
+}
+
+export function playSkipSound(enabled: boolean) {
+	if (!enabled) return;
+	const ctx = getCtx();
+	if (!ctx) return;
+
+	const now = ctx.currentTime;
+	[587.33, 440].forEach((freq, i) => {
+		const osc = ctx.createOscillator();
+		const gain = ctx.createGain();
+		osc.type = "sine";
+		const t = now + i * 0.055;
+		osc.frequency.setValueAtTime(freq, t);
+		gain.gain.setValueAtTime(0.05, t);
+		gain.gain.exponentialRampToValueAtTime(0.001, t + 0.14);
+		osc.connect(gain);
+		gain.connect(ctx.destination);
+		osc.start(t);
+		osc.stop(t + 0.15);
+	});
+}

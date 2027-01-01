@@ -19,6 +19,11 @@ export const MIGHT_PCT_PER_LEVEL = 2;
 export const MAX_WEAPON_SLOTS = 4;
 export const MAX_PASSIVE_SLOTS = 4;
 
+/** Starting Vampire-Survivors-style draft control charges per run. */
+export const STARTING_REROLLS = 3;
+export const STARTING_SKIPS = 3;
+export const STARTING_BANISHES = 3;
+
 /** Innate per-level progression so every level grants tangible resilience & damage. */
 export function getPlayerLevelBonuses(level: number) {
 	const lv = Math.max(1, Math.floor(level));
@@ -1459,6 +1464,8 @@ export function buildDraftChoices(
 	owned: Partial<Record<SkillId, number>>,
 	playerLevel: number,
 	evolved: Partial<Record<WeaponId, boolean>> = {},
+	banned: Partial<Record<SkillId, boolean>> = {},
+	excludeIds?: ReadonlySet<SkillId>,
 ): DraftChoice[] {
 	type Candidate = {
 		id: SkillId;
@@ -1477,7 +1484,7 @@ export function buildDraftChoices(
 		const def = SKILL_DEFS[id];
 		const cur = owned[id] ?? 0;
 
-		// Check if weapon is eligible to evolve!
+		// Check if weapon is eligible to evolve! (Never blocked by banishing)
 		if (def.category === "weapon" && canEvolveWeapon(id as WeaponId, owned, evolved)) {
 			available.push({
 				id,
@@ -1487,6 +1494,9 @@ export function buildDraftChoices(
 			});
 			continue;
 		}
+
+		// Permanently banished skills never appear in drafts again for this run
+		if (banned[id]) continue;
 
 		if (cur >= def.maxLevel) continue;
 
@@ -1523,9 +1533,7 @@ export function buildDraftChoices(
 		available.push({ id, nextLevel: cur + 1, weight, isEvolution: false });
 	}
 
-	const picked: DraftChoice[] = [];
-	const pool = [...available];
-	while (picked.length < 3 && pool.length > 0) {
+	const drawWeighted = (pool: Candidate[]): Candidate => {
 		const totalWeight = pool.reduce((s, item) => s + item.weight, 0);
 		let roll = Math.random() * totalWeight;
 		let chosenIdx = 0;
@@ -1536,7 +1544,20 @@ export function buildDraftChoices(
 				break;
 			}
 		}
-		const chosen = pool.splice(chosenIdx, 1)[0];
+		return pool.splice(chosenIdx, 1)[0];
+	};
+
+	// When rerolling, prioritize unseen candidates first so a Reroll always surfaces fresh options
+	const freshPool =
+		excludeIds && excludeIds.size > 0
+			? available.filter((c) => !excludeIds.has(c.id))
+			: [...available];
+	const fallbackPool =
+		excludeIds && excludeIds.size > 0 ? available.filter((c) => excludeIds.has(c.id)) : [];
+
+	const picked: DraftChoice[] = [];
+	while (picked.length < 3 && (freshPool.length > 0 || fallbackPool.length > 0)) {
+		const chosen = freshPool.length > 0 ? drawWeighted(freshPool) : drawWeighted(fallbackPool);
 		const def = SKILL_DEFS[chosen.id];
 		const currentLevel = owned[chosen.id] ?? 0;
 		const synergyOwned = (owned[def.synergyWith] ?? 0) > 0;
@@ -1583,4 +1604,36 @@ export function buildDraftChoices(
 	}
 
 	return picked;
+}
+
+/** Returns true only when at least one eligible non-banned option exists outside the current draft hand. */
+export function canRerollDraft(
+	owned: Partial<Record<SkillId, number>>,
+	evolved: Partial<Record<WeaponId, boolean>>,
+	banned: Partial<Record<SkillId, boolean>>,
+	currentChoices: readonly DraftChoice[],
+): boolean {
+	if (currentChoices.length === 0) return false;
+	const shown = new Set<SkillId>(currentChoices.map((c) => c.id));
+	const ownedWeapons = WEAPON_IDS.filter((id) => (owned[id] ?? 0) > 0).length;
+	const ownedPassives = PASSIVE_IDS.filter((id) => (owned[id] ?? 0) > 0).length;
+	const weaponSlotsFull = ownedWeapons >= MAX_WEAPON_SLOTS;
+	const passiveSlotsFull = ownedPassives >= MAX_PASSIVE_SLOTS;
+
+	for (const id of ALL_SKILL_IDS) {
+		if (shown.has(id)) continue;
+		const def = SKILL_DEFS[id];
+		if (def.category === "weapon" && canEvolveWeapon(id as WeaponId, owned, evolved)) {
+			return true;
+		}
+		if (banned[id]) continue;
+		const cur = owned[id] ?? 0;
+		if (cur >= def.maxLevel) continue;
+		if (cur === 0) {
+			if (def.category === "weapon" && weaponSlotsFull) continue;
+			if (def.category === "passive" && passiveSlotsFull) continue;
+		}
+		return true;
+	}
+	return false;
 }

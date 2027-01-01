@@ -3,8 +3,12 @@ import {
 	BASE_MAX_HP,
 	HP_PER_LEVEL,
 	SKILL_DEFS,
+	STARTING_BANISHES,
+	STARTING_REROLLS,
+	STARTING_SKIPS,
 	WEAPON_IDS,
 	buildDraftChoices,
+	canRerollDraft,
 	getArcBoltStats,
 	getAstralMagnetStats,
 	getBlightFlaskStats,
@@ -358,6 +362,7 @@ export type SimViewport = {
 };
 
 export type SimCallbacks = {
+	onBanishSound?: () => void;
 	onBestScore?: (score: number) => void;
 	onBoltSound?: () => void;
 	onBossHornSound?: () => void;
@@ -370,6 +375,8 @@ export type SimCallbacks = {
 	onLightningSound?: () => void;
 	onNovaSound?: () => void;
 	onPhaseChange?: () => void;
+	onRerollSound?: () => void;
+	onSkipSound?: () => void;
 	onThrowSound?: () => void;
 	onWhipSound?: () => void;
 };
@@ -383,6 +390,10 @@ export type SimState = {
 	player: PlayerState;
 	skills: Partial<Record<SkillId, number>>;
 	evolved: Partial<Record<WeaponId, boolean>>;
+	banned: Partial<Record<SkillId, boolean>>;
+	rerolls: number;
+	skips: number;
+	banishes: number;
 	draftChoices: DraftChoice[];
 	pendingLevelUps: number;
 	enemies: EnemyState[];
@@ -471,6 +482,10 @@ export function createInitialSim(
 		},
 		skills: { [startingWeapon]: 1 },
 		evolved: {},
+		banned: {},
+		rerolls: STARTING_REROLLS,
+		skips: STARTING_SKIPS,
+		banishes: STARTING_BANISHES,
 		draftChoices: [],
 		pendingLevelUps: 0,
 		enemies: [],
@@ -679,6 +694,11 @@ export class SurvivalSimEngine {
 			bossName: activeBoss ? "Dread Warden" : null,
 			skills: { ...s.skills },
 			evolved: { ...s.evolved },
+			banned: { ...s.banned },
+			rerolls: s.rerolls,
+			skips: s.skips,
+			banishes: s.banishes,
+			canReroll: s.rerolls > 0 && canRerollDraft(s.skills, s.evolved, s.banned, s.draftChoices),
 			draftChoices: s.draftChoices,
 			banner: s.banner,
 			endless: s.endless,
@@ -780,7 +800,7 @@ export class SurvivalSimEngine {
 	openNextDraftOrResume(callbacks: SimCallbacks = {}): void {
 		const s = this.state;
 		if (s.pendingLevelUps > 0) {
-			const choices = buildDraftChoices(s.skills, s.player.level, s.evolved);
+			const choices = buildDraftChoices(s.skills, s.player.level, s.evolved, s.banned);
 			if (choices.length > 0) {
 				s.pendingLevelUps -= 1;
 				s.draftChoices = choices;
@@ -798,6 +818,61 @@ export class SurvivalSimEngine {
 		s.draftChoices = [];
 		s.phase = "playing";
 		callbacks.onPhaseChange?.();
+	}
+
+	/** Spends 1 Reroll charge to draw a fresh hand of choices (prefers unseen skills). */
+	rerollDraft(callbacks: SimCallbacks = {}): boolean {
+		const s = this.state;
+		if (s.phase !== "levelUp" || s.rerolls <= 0) return false;
+		if (!canRerollDraft(s.skills, s.evolved, s.banned, s.draftChoices)) return false;
+
+		const exclude = new Set<SkillId>(s.draftChoices.map((c) => c.id));
+		const nextChoices = buildDraftChoices(s.skills, s.player.level, s.evolved, s.banned, exclude);
+		if (nextChoices.length === 0) return false;
+
+		s.rerolls -= 1;
+		s.draftChoices = nextChoices;
+		callbacks.onRerollSound?.();
+		callbacks.onPhaseChange?.();
+		return true;
+	}
+
+	/** Spends 1 Skip charge to pass on this draft for +20% next-level XP & +12 HP. */
+	skipDraft(callbacks: SimCallbacks = {}): boolean {
+		const s = this.state;
+		if (s.phase !== "levelUp" || s.skips <= 0) return false;
+
+		s.skips -= 1;
+		const p = s.player;
+		const maxSafeXp = Math.max(0, Math.floor(p.xpToNext - p.xp - 1));
+		const xpGain = Math.min(Math.max(1, Math.round(p.xpToNext * 0.2)), maxSafeXp);
+		if (xpGain > 0) p.xp += xpGain;
+
+		const hpBefore = p.hp;
+		p.hp = Math.min(p.maxHp, p.hp + 12);
+		const healed = Math.round(p.hp - hpBefore);
+
+		callbacks.onSkipSound?.();
+		this.showBanner(
+			healed > 0 ? `Skipped · +${xpGain} XP & +${healed} HP` : `Skipped · +${xpGain} XP`,
+			1.8,
+		);
+		this.openNextDraftOrResume(callbacks);
+		return true;
+	}
+
+	/** Spends 1 Banish charge to permanently remove a non-evolution skill from this run's pool. */
+	banishDraftChoice(choice: DraftChoice, callbacks: SimCallbacks = {}): boolean {
+		const s = this.state;
+		if (s.phase !== "levelUp" || s.banishes <= 0 || choice.isEvolution) return false;
+		if (!s.draftChoices.some((c) => c.id === choice.id && !c.isEvolution)) return false;
+
+		s.banned[choice.id] = true;
+		s.banishes -= 1;
+		callbacks.onBanishSound?.();
+		this.showBanner(`Banished · ${SKILL_DEFS[choice.id].name}`, 2.0);
+		this.openNextDraftOrResume(callbacks);
+		return true;
 	}
 
 	selectDraftChoice(choice: DraftChoice, callbacks: SimCallbacks = {}): void {
@@ -1471,7 +1546,7 @@ export class SurvivalSimEngine {
 
 			this.dropXpGem(enemy.x, enemy.y, enemy.xpValue);
 
-			// Guaranteed Golden Chest from Bosses & Elites!
+			// Guaranteed Golden Chest from Bosses & Elites! Bosses also award +1 Reroll!
 			if (enemy.kind === "boss" || enemy.elite) {
 				s.pickups.push({
 					id: s.nextId++,
@@ -1480,6 +1555,10 @@ export class SurvivalSimEngine {
 					kind: "chest",
 					age: 0,
 				});
+				if (enemy.kind === "boss") {
+					s.rerolls += 1;
+					this.addText(enemy.x, enemy.y - 24, "+1 Reroll", "#fcd36a", true);
+				}
 				this.addShake(enemy.kind === "boss" ? 9 : 4, 0.22);
 
 				// Defeating the 5:00 Overlord triggers Victory (with Endless option!)
