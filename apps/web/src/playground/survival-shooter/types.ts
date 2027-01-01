@@ -79,7 +79,17 @@ export type DraftChoice = {
 	stats: SkillStatDelta[];
 };
 
-export type EnemyKind = "swarmer" | "ghoul" | "charger" | "spitter" | "golem" | "boss";
+export type EnemyKind =
+	| "swarmer"
+	| "ghoul"
+	| "wraith"
+	| "charger"
+	| "spitter"
+	| "bloater"
+	| "knight"
+	| "necromancer"
+	| "golem"
+	| "boss";
 
 export type PlayerState = {
 	x: number;
@@ -160,6 +170,7 @@ export type ProjectileKind =
 	| "fireball"
 	| "meteor"
 	| "spitterBolt"
+	| "hexBolt"
 	| "bossShard";
 
 export type Projectile = {
@@ -229,14 +240,17 @@ export type GroundPool = {
 	burstTimer: number;
 };
 
-/** Telegraphed hellfire rune sigil summoned by Dread Warden bosses. */
+/** Telegraphed ground hazard: Dread Warden hellfire rune sigil or Cinder Husk death blast. */
 export type HazardZone = {
+	kind: "bossSigil" | "cinderBlast";
 	x: number;
 	y: number;
 	casterX: number;
 	casterY: number;
 	radius: number;
 	damage: number;
+	/** Optional friendly-fire splash damage dealt to nearby monsters on cinderBlast detonation */
+	enemySplashDamage?: number;
 	timer: number;
 	maxTimer: number;
 	detonated: boolean;

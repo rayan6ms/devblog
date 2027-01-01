@@ -77,9 +77,17 @@ export type WaveProfile = {
 	spawnRate: number;
 	maxEnemies: number;
 	eliteInterval: number;
-	/** Cumulative probability weights: [swarmer, ghoul, charger, spitter, golem=1] */
-	weights: readonly [number, number, number, number];
+	/** Cumulative probability table for regular spawns: [kind, cumulativeWeight <= 1] */
+	spawnTable: ReadonlyArray<readonly [EnemyKind, number]>;
 };
+
+export function pickWaveEnemyKind(wave: WaveProfile, roll: number): EnemyKind {
+	const table = wave.spawnTable;
+	for (let i = 0; i < table.length; i += 1) {
+		if (roll < table[i][1]) return table[i][0];
+	}
+	return table[table.length - 1]?.[0] ?? "ghoul";
+}
 
 export function getWaveProfile(elapsed: number): WaveProfile {
 	const t = Math.max(0, elapsed);
@@ -91,7 +99,17 @@ export function getWaveProfile(elapsed: number): WaveProfile {
 			spawnRate: 1.45 + p * 0.85,
 			maxEnemies: 85,
 			eliteInterval: 50,
-			weights: [0.55, 1.0, 1.0, 1.0],
+			spawnTable:
+				t >= 25
+					? [
+							["swarmer", 0.48],
+							["ghoul", 0.86],
+							["wraith", 1.0],
+						]
+					: [
+							["swarmer", 0.56],
+							["ghoul", 1.0],
+						],
 		};
 	}
 	if (t < 105) {
@@ -103,7 +121,20 @@ export function getWaveProfile(elapsed: number): WaveProfile {
 			spawnRate: 2.3 + p * 1.4,
 			maxEnemies: 110,
 			eliteInterval: 38,
-			weights: allowSpitter ? [0.36, 0.72, 0.9, 1.0] : [0.42, 0.8, 1.0, 1.0],
+			spawnTable: allowSpitter
+				? [
+						["swarmer", 0.28],
+						["ghoul", 0.56],
+						["wraith", 0.74],
+						["charger", 0.88],
+						["spitter", 1.0],
+					]
+				: [
+						["swarmer", 0.34],
+						["ghoul", 0.68],
+						["wraith", 0.86],
+						["charger", 1.0],
+					],
 		};
 	}
 	if (t < 180) {
@@ -114,7 +145,16 @@ export function getWaveProfile(elapsed: number): WaveProfile {
 			spawnRate: 3.7 + p * 1.5,
 			maxEnemies: 130,
 			eliteInterval: 34,
-			weights: [0.24, 0.5, 0.72, 0.9],
+			spawnTable: [
+				["swarmer", 0.16],
+				["ghoul", 0.34],
+				["wraith", 0.5],
+				["charger", 0.64],
+				["spitter", 0.74],
+				["bloater", 0.84],
+				["knight", 0.94],
+				["golem", 1.0],
+			],
 		};
 	}
 	if (t < 255) {
@@ -125,7 +165,17 @@ export function getWaveProfile(elapsed: number): WaveProfile {
 			spawnRate: 5.2 + p * 1.5,
 			maxEnemies: 145,
 			eliteInterval: 30,
-			weights: [0.18, 0.38, 0.62, 0.83],
+			spawnTable: [
+				["swarmer", 0.12],
+				["ghoul", 0.25],
+				["wraith", 0.39],
+				["charger", 0.52],
+				["spitter", 0.62],
+				["bloater", 0.73],
+				["knight", 0.84],
+				["necromancer", 0.92],
+				["golem", 1.0],
+			],
 		};
 	}
 	if (t < 300) {
@@ -136,7 +186,17 @@ export function getWaveProfile(elapsed: number): WaveProfile {
 			spawnRate: 6.7 + p * 1.2,
 			maxEnemies: MAX_LATE_ENEMIES,
 			eliteInterval: 28,
-			weights: [0.16, 0.34, 0.59, 0.8],
+			spawnTable: [
+				["swarmer", 0.1],
+				["ghoul", 0.21],
+				["wraith", 0.34],
+				["charger", 0.47],
+				["spitter", 0.57],
+				["bloater", 0.69],
+				["knight", 0.81],
+				["necromancer", 0.9],
+				["golem", 1.0],
+			],
 		};
 	}
 	const endlessMin = (t - 300) / 60;
@@ -146,7 +206,17 @@ export function getWaveProfile(elapsed: number): WaveProfile {
 		spawnRate: clamp(7.9 + endlessMin * 0.9, 7.9, 11.0),
 		maxEnemies: MAX_LATE_ENEMIES,
 		eliteInterval: 26,
-		weights: [0.14, 0.3, 0.56, 0.78],
+		spawnTable: [
+			["swarmer", 0.08],
+			["ghoul", 0.18],
+			["wraith", 0.31],
+			["charger", 0.44],
+			["spitter", 0.54],
+			["bloater", 0.67],
+			["knight", 0.8],
+			["necromancer", 0.9],
+			["golem", 1.0],
+		],
 	};
 }
 
@@ -206,6 +276,12 @@ export function computeEnemyStats(
 		radius = 14;
 		baseDamage = 10;
 		xpValue = t >= 225 ? 4 : t >= 95 ? 3 : 2;
+	} else if (kind === "wraith") {
+		baseHp = 18;
+		baseSpeed = 88;
+		radius = 13;
+		baseDamage = 9;
+		xpValue = t >= 225 ? 4 : t >= 105 ? 3 : 2;
 	} else if (kind === "charger") {
 		baseHp = 38;
 		baseSpeed = 84;
@@ -218,6 +294,24 @@ export function computeEnemyStats(
 		radius = 14;
 		baseDamage = 11;
 		xpValue = t >= 180 ? 7 : 5;
+	} else if (kind === "bloater") {
+		baseHp = 42;
+		baseSpeed = 60;
+		radius = 16;
+		baseDamage = 13;
+		xpValue = t >= 225 ? 8 : 6;
+	} else if (kind === "knight") {
+		baseHp = 58;
+		baseSpeed = 62;
+		radius = 16;
+		baseDamage = 14;
+		xpValue = t >= 225 ? 8 : 6;
+	} else if (kind === "necromancer") {
+		baseHp = 36;
+		baseSpeed = 58;
+		radius = 15;
+		baseDamage = 12;
+		xpValue = t >= 255 ? 10 : 8;
 	} else if (kind === "golem") {
 		baseHp = 96;
 		baseSpeed = 52;
@@ -1212,7 +1306,7 @@ export class SurvivalSimEngine {
 		enemy.hp -= finalDmg;
 		enemy.hitFlash = 0.1;
 
-		// Dashing chargers, golems, elites, and bosses resist knockback so standing still can't trivially bounce them
+		// Dashing chargers, golems, knights, elites, and bosses resist knockback so standing still can't trivially bounce them
 		let kbResist = 1;
 		if (enemy.kind === "boss") {
 			kbResist = 0.05;
@@ -1220,8 +1314,12 @@ export class SurvivalSimEngine {
 			kbResist = 0.12;
 		} else if (enemy.kind === "golem") {
 			kbResist = 0.2;
+		} else if (enemy.kind === "knight") {
+			kbResist = 0.26;
 		} else if (enemy.elite) {
 			kbResist = 0.42;
+		} else if (enemy.kind === "bloater") {
+			kbResist = 0.55;
 		}
 		enemy.kbX += kbX * kbResist * this.knockbackMult;
 		enemy.kbY += kbY * kbResist * this.knockbackMult;
@@ -1299,8 +1397,34 @@ export class SurvivalSimEngine {
 				}
 			}
 
+			// Cinder Husk (bloater) leaves a telegraphed volatile molten core that erupts after 0.72s!
+			if (enemy.kind === "bloater") {
+				s.hazards.push({
+					kind: "cinderBlast",
+					x: enemy.x,
+					y: enemy.y,
+					casterX: enemy.x,
+					casterY: enemy.y,
+					radius: enemy.elite ? 58 : 48,
+					damage: Math.round(enemy.damage * 1.25),
+					enemySplashDamage: Math.round(enemy.maxHp * 0.45),
+					timer: 0.72,
+					maxTimer: 0.72,
+					detonated: false,
+					linger: 0,
+				});
+			}
+
 			const pts =
-				enemy.kind === "boss" ? 800 : enemy.elite ? 140 : enemy.kind === "golem" ? 60 : 20;
+				enemy.kind === "boss"
+					? 800
+					: enemy.elite
+						? 140
+						: enemy.kind === "golem"
+							? 60
+							: enemy.kind === "knight" || enemy.kind === "necromancer" || enemy.kind === "bloater"
+								? 40
+								: 20;
 			s.player.score += pts;
 			if (s.player.score > s.bestScore) {
 				s.bestScore = s.player.score;
@@ -1312,15 +1436,23 @@ export class SurvivalSimEngine {
 					? "#d9485b"
 					: enemy.poisonTimer > 0
 						? "#a855f7"
-						: enemy.kind === "spitter"
-							? "#62c96b"
-							: enemy.kind === "charger"
-								? "#d97a38"
-								: enemy.kind === "golem"
-									? "#e5b85c"
-									: enemy.kind === "ghoul"
-										? "#d8d1c2"
-										: "#b83649";
+						: enemy.kind === "wraith"
+							? "#8cd9f0"
+							: enemy.kind === "bloater"
+								? "#f97316"
+								: enemy.kind === "knight"
+									? "#cbd5e1"
+									: enemy.kind === "necromancer"
+										? "#c084fc"
+										: enemy.kind === "spitter"
+											? "#62c96b"
+											: enemy.kind === "charger"
+												? "#d97a38"
+												: enemy.kind === "golem"
+													? "#e5b85c"
+													: enemy.kind === "ghoul"
+														? "#d8d1c2"
+														: "#b83649";
 			this.spawnParticles(
 				enemy.x,
 				enemy.y,
@@ -1516,18 +1648,7 @@ export class SurvivalSimEngine {
 		s.spawnAcc += dt * wave.spawnRate;
 		while (s.spawnAcc >= 1) {
 			s.spawnAcc -= 1;
-			const roll = Math.random();
-			const [wSwarm, wGhoul, wCharger, wSpitter] = wave.weights;
-			const kind: EnemyKind =
-				roll < wSwarm
-					? "swarmer"
-					: roll < wGhoul
-						? "ghoul"
-						: roll < wCharger
-							? "charger"
-							: roll < wSpitter
-								? "spitter"
-								: "golem";
+			const kind = pickWaveEnemyKind(wave, Math.random());
 			this.spawnOutsideViewport(kind, vp, false);
 		}
 
@@ -1537,16 +1658,16 @@ export class SurvivalSimEngine {
 			s.eliteTimer = wave.eliteInterval;
 			const elitePool: EnemyKind[] =
 				s.elapsed < 105
-					? ["ghoul", "charger"]
+					? ["ghoul", "wraith", "charger"]
 					: s.elapsed < 180
-						? ["charger", "spitter", "golem"]
-						: ["charger", "spitter", "golem"];
+						? ["charger", "spitter", "bloater", "knight"]
+						: ["charger", "spitter", "bloater", "knight", "necromancer", "golem"];
 			const eliteKind = elitePool[Math.floor(Math.random() * elitePool.length)];
 			this.spawnOutsideViewport(eliteKind, vp, true);
 			this.showBanner("Gilded Elite Spotted!", 1.8);
 		}
 
-		// Periodic encircling Swarm Ring
+		// Periodic encircling Swarm Ring (varied gothic formations by wave!)
 		s.ringTimer -= dt;
 		if (s.ringTimer <= 0) {
 			s.ringTimer = clamp(38 - s.elapsed * 0.045, 20, 38);
@@ -1554,10 +1675,30 @@ export class SurvivalSimEngine {
 			const ringR = Math.max(vp.width, vp.height) * 0.62 + 45;
 			for (let i = 0; i < count; i += 1) {
 				const a = (i / count) * TAU;
-				const ringKind: EnemyKind = s.elapsed > 180 && i % 4 === 0 ? "charger" : "swarmer";
+				const ringKind: EnemyKind =
+					s.elapsed >= 210
+						? i % 4 === 0
+							? "knight"
+							: i % 4 === 2
+								? "bloater"
+								: "wraith"
+						: s.elapsed >= 115
+							? i % 3 === 0
+								? "wraith"
+								: "swarmer"
+							: i % 4 === 0
+								? "ghoul"
+								: "swarmer";
 				this.spawnEnemyAt(ringKind, p.x + Math.cos(a) * ringR, p.y + Math.sin(a) * ringR);
 			}
-			this.showBanner("Swarm Closing In!", 1.8);
+			this.showBanner(
+				s.elapsed >= 210
+					? "Iron & Cinder Vanguard!"
+					: s.elapsed >= 115
+						? "Phantom Ring Closing In!"
+						: "Swarm Closing In!",
+				1.8,
+			);
 		}
 
 		// Timed Boss Spawns (1:15, 2:30, 3:45, 5:00, then every 55s in Endless)
@@ -2343,7 +2484,7 @@ export class SurvivalSimEngine {
 		}
 		s.pools.length = poolWrite;
 
-		// 4b. Update Boss Ground Hazard Sigils (telegraphed anti-AFK gothic rune detonations)
+		// 4b. Update Ground Hazards (Dread Warden Boss Hellfire Sigils & Cinder Husk Death Blasts)
 		let hazWrite = 0;
 		for (let i = 0; i < s.hazards.length; i += 1) {
 			const h = s.hazards[i];
@@ -2351,20 +2492,63 @@ export class SurvivalSimEngine {
 				h.timer -= dt;
 				if (h.timer <= 0) {
 					h.detonated = true;
-					h.linger = 0.28;
-					this.spawnParticles(h.x, h.y, "#e63956", 14, 145);
-					this.spawnParticles(h.x, h.y, "#f5b85b", 6, 90);
-					this.pushScorch(h.x, h.y, h.radius * 0.55, "#260d18");
-					s.novas.push({
-						x: h.x,
-						y: h.y,
-						radius: 8,
-						maxRadius: h.radius,
-						color: "#e63956",
-						life: 0.25,
-						maxLife: 0.25,
-						kind: "sigilBlast",
-					});
+					h.linger = h.kind === "cinderBlast" ? 0.14 : 0.28;
+					if (h.kind === "cinderBlast") {
+						this.spawnParticles(h.x, h.y, "#f97316", 14, 155);
+						this.spawnParticles(h.x, h.y, "#fde047", 8, 110);
+						this.pushScorch(h.x, h.y, h.radius * 0.55, "#2b140d");
+						s.novas.push({
+							x: h.x,
+							y: h.y,
+							radius: 10,
+							maxRadius: h.radius,
+							color: "#f97316",
+							life: 0.26,
+							maxLife: 0.26,
+							kind: "fireBurst",
+						});
+						// Cinder Husk explosion also blasts nearby monsters (satisfying tactical chain pop!)
+						if (h.enemySplashDamage && h.enemySplashDamage > 0) {
+							const near = spatial.collectWithinRadius(
+								enemies,
+								h.x,
+								h.y,
+								h.radius,
+								this.burstScratch,
+								false,
+							);
+							for (let bi = 0; bi < near; bi += 1) {
+								const other = this.burstScratch[bi];
+								if (other.hp <= 0) continue;
+								const sdx = other.x - h.x;
+								const sdy = other.y - h.y;
+								const sd = Math.hypot(sdx, sdy) || 1;
+								this.damageEnemy(
+									other,
+									h.enemySplashDamage,
+									(sdx / sd) * 85,
+									(sdy / sd) * 85,
+									false,
+									callbacks,
+									false,
+								);
+							}
+						}
+					} else {
+						this.spawnParticles(h.x, h.y, "#e63956", 14, 145);
+						this.spawnParticles(h.x, h.y, "#f5b85b", 6, 90);
+						this.pushScorch(h.x, h.y, h.radius * 0.55, "#260d18");
+						s.novas.push({
+							x: h.x,
+							y: h.y,
+							radius: 8,
+							maxRadius: h.radius,
+							color: "#e63956",
+							life: 0.25,
+							maxLife: 0.25,
+							kind: "sigilBlast",
+						});
+					}
 					const dx = p.x - h.x;
 					const dy = p.y - h.y;
 					const hitR = h.radius + p.radius * 0.45;
@@ -2443,15 +2627,15 @@ export class SurvivalSimEngine {
 					this.projectilePool.push(proj);
 					this.hurtPlayer(proj.damage, 0.48, callbacks);
 				} else {
-					// Subtle trailing ember/spores on boss & spitter projectiles
-					if (proj.kind === "bossShard" && Math.random() < 0.25) {
+					// Subtle trailing ember/spores on boss & necromancer projectiles
+					if ((proj.kind === "bossShard" || proj.kind === "hexBolt") && Math.random() < 0.25) {
 						this.pushParticle(
 							proj.x - proj.vx * 0.02,
 							proj.y - proj.vy * 0.02,
 							(Math.random() - 0.5) * 20,
 							(Math.random() - 0.5) * 20,
 							1.7,
-							"#a81d39",
+							proj.kind === "hexBolt" ? "#a855f7" : "#a81d39",
 							0.18,
 							0.18,
 						);
@@ -2623,10 +2807,10 @@ export class SurvivalSimEngine {
 		sepXBuf.fill(0, 0, enemyLen);
 		sepYBuf.fill(0, 0, enemyLen);
 
-		// 6a. Symmetric pairwise separation pass
+		// 6a. Symmetric pairwise separation pass (Spectral Wraiths phase smoothly through mobs!)
 		for (let i = 0; i < enemyLen; i += 1) {
 			const e = enemies[i];
-			if (e.hp <= 0) continue;
+			if (e.hp <= 0 || e.kind === "wraith") continue;
 			const ex = e.x;
 			const ey = e.y;
 			const eRadius = e.radius;
@@ -2647,7 +2831,7 @@ export class SurvivalSimEngine {
 						nIdx = nextIdx[nIdx];
 						if (j <= i) continue;
 						const other = enemies[j];
-						if (other.hp <= 0) continue;
+						if (other.hp <= 0 || other.kind === "wraith") continue;
 						const dx = ex - other.x;
 						const dy = ey - other.y;
 						const minD = eRadius + other.radius + 1;
@@ -2752,6 +2936,46 @@ export class SurvivalSimEngine {
 					}
 				} else if (e.kind === "spitter" && e.actionTimer <= 0 && dToP < 345) {
 					e.telegraphTimer = 0.42;
+				} else if (e.kind === "necromancer" && e.telegraphTimer > 0) {
+					e.telegraphTimer -= dt;
+					e.vx = 0;
+					e.vy = 0;
+					if (e.telegraphTimer <= 0) {
+						if (enemies.length < wave.maxEnemies) {
+							const summonCount = e.elite ? 3 : 2;
+							this.spawnParticles(e.x, e.y - 6, "#c084fc", 10, 110);
+							for (let sc = 0; sc < summonCount; sc += 1) {
+								const ang = (sc / summonCount) * TAU + s.clock;
+								this.spawnEnemyAt("swarmer", e.x + Math.cos(ang) * 26, e.y + Math.sin(ang) * 26);
+							}
+							e.actionTimer = e.elite ? 4.4 : 5.4;
+						} else {
+							// At enemy cap: cast amethyst hex bolt(s) instead of over-spawning!
+							const hexSpeed = 195 + Math.min(45, s.elapsed * 0.12);
+							const baseA = Math.atan2(dirY, dirX);
+							const hexCount = e.elite ? 3 : 1;
+							for (let k = 0; k < hexCount; k += 1) {
+								const a = baseA + (k - (hexCount - 1) * 0.5) * 0.26;
+								this.allocProjectile(
+									false,
+									"hexBolt",
+									e.x,
+									e.y,
+									Math.cos(a) * hexSpeed,
+									Math.sin(a) * hexSpeed,
+									6.5,
+									e.damage,
+									1,
+									0,
+									"#a855f7",
+									2.7,
+								);
+							}
+							e.actionTimer = 3.2;
+						}
+					}
+				} else if (e.kind === "necromancer" && e.actionTimer <= 0 && dToP < 395) {
+					e.telegraphTimer = 0.75;
 				} else if (e.kind === "boss" && e.actionTimer <= 0 && dToP < 480) {
 					// Dread Warden 3-Attack Rotation (punishes AFK standing still, clearly dodgeable!)
 					const bossProjDmg = Math.round(e.damage * 0.65);
@@ -2798,6 +3022,7 @@ export class SurvivalSimEngine {
 								hy = py + Math.sin(ang) * dist;
 							}
 							s.hazards.push({
+								kind: "bossSigil",
 								x: hx,
 								y: hy,
 								casterX: e.x,
@@ -2838,11 +3063,24 @@ export class SurvivalSimEngine {
 					}
 				}
 
-				// Desired pursuit velocity (Spitters hold mid-range)
-				const holdRange = e.kind === "spitter" && dToP < 185;
-				const moveFactor = holdRange ? -0.25 : 1;
-				e.vx = dirX * e.speed * speedMult * moveFactor;
-				e.vy = dirY * e.speed * speedMult * moveFactor;
+				// Desired pursuit velocity (Spitters & Necromancers hold range; Wraiths weave spectrally!)
+				if (e.kind === "wraith") {
+					const weave = Math.sin(s.clock * 3.4 + e.animPhase) * 0.44;
+					e.vx = (dirX - dirY * weave) * e.speed * speedMult;
+					e.vy = (dirY + dirX * weave) * e.speed * speedMult;
+				} else if (
+					(e.kind === "spitter" && e.telegraphTimer > 0) ||
+					(e.kind === "necromancer" && e.telegraphTimer > 0)
+				) {
+					e.vx = 0;
+					e.vy = 0;
+				} else {
+					const holdRange =
+						(e.kind === "spitter" && dToP < 185) || (e.kind === "necromancer" && dToP < 240);
+					const moveFactor = holdRange ? -0.28 : 1;
+					e.vx = dirX * e.speed * speedMult * moveFactor;
+					e.vy = dirY * e.speed * speedMult * moveFactor;
+				}
 			}
 
 			// Integrate velocity + symmetric separation + decaying knockback

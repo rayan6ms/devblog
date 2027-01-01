@@ -14,8 +14,12 @@ export type SurvivalAtlas = {
 	hero: SpriteFrameSet;
 	swarmer: SpriteFrameSet;
 	ghoul: SpriteFrameSet;
+	wraith: SpriteFrameSet;
 	charger: SpriteFrameSet;
 	spitter: SpriteFrameSet;
+	bloater: SpriteFrameSet;
+	knight: SpriteFrameSet;
+	necromancer: SpriteFrameSet;
 	golem: SpriteFrameSet;
 	boss: SpriteFrameSet;
 	gem1: HTMLCanvasElement;
@@ -28,6 +32,7 @@ export type SurvivalAtlas = {
 	evolvedScythe: HTMLCanvasElement;
 	bossShard: HTMLCanvasElement[];
 	spitterBolt: HTMLCanvasElement[];
+	hexBolt: HTMLCanvasElement[];
 	arcBolt: HTMLCanvasElement[];
 	astralLance: HTMLCanvasElement[];
 	dagger: HTMLCanvasElement;
@@ -453,6 +458,225 @@ const GOLEM_FRAME_2 = [
 	"....................",
 ];
 
+// --- 6b. WRAITH: Spectral Banshee Phantom (16x18, 2-frame eerie ghostly float) ---
+// Tattered pale cyan-violet shroud, glowing hollow eyes, wispy drifting tail — reads unmistakably as a ghost!
+const WRAITH_PALETTE: Record<string, string> = {
+	k: "#09101c", // deep phantom outline
+	d: "#1d3a54", // deep shroud shadow
+	m: "#3b7699", // mid etheric shroud
+	l: "#8cd9f0", // bright ghostly cyan rim
+	p: "#7c67b8", // subtle spectral violet underside
+	w: "#ecfeff", // glowing eyes & icy highlight
+};
+
+const WRAITH_FRAME_1 = [
+	".....kkkkkk.....",
+	"....kllllllk....",
+	"...klmmmmmmlk...",
+	"..klmkkkkkkmlk..",
+	"..kdkwdkkdwkdk..",
+	"..kdkkkkkkkkdk..",
+	"..kdmllllllmdk..",
+	".kdmmllllllmmdk.",
+	".kdm.kmmmmk.mdk.",
+	".kpk.kmmmmk.kpk.",
+	"..k..kdmmmk..k..",
+	"....kddmmmdk....",
+	"....kpdmmddk....",
+	"...kppkddkppk...",
+	"...kpk.kdk.kk...",
+	"....k..kpk......",
+	"........k.......",
+	"................",
+];
+
+const WRAITH_FRAME_2 = [
+	"................",
+	".....kkkkkk.....",
+	"....kllllllk....",
+	"...klmmmmmmlk...",
+	"..klmkkkkkkmlk..",
+	"..kdkwdkkdwkdk..",
+	"..kdkkkkkkkkdk..",
+	"..kdmllllllmdk..",
+	".kdmmllllllmmdk.",
+	".kpk.kmmmmk.kpk.",
+	"..k..kmmmmk..k..",
+	"....kddmmmdk....",
+	"...kppdmmddk....",
+	"...kpk.kddkpk...",
+	"....k..kpk.kk...",
+	"......kpk.......",
+	".......k........",
+	"................",
+];
+
+// --- 6c. BLOATER: Cinder Husk / Volatile Fiend (18x18, 2-frame heavy lurch) ---
+// Charred obsidian-ash hulk with glowing cracked molten amber-orange belly — telegraphs explosiveness at a glance!
+const BLOATER_PALETTE: Record<string, string> = {
+	k: "#0e0708", // soot outline
+	d: "#291c22", // charred ash hide dark
+	m: "#4a3238", // ashen skin mid
+	l: "#735054", // highlight ridge
+	r: "#b82820", // ember crack outer
+	o: "#f26b21", // glowing molten belly
+	y: "#fde047", // incandescent core
+	w: "#fff9d6", // white-hot glint
+};
+
+const BLOATER_FRAME_1 = [
+	".....kkkkkkkk.....",
+	"....kllmmmmllk....",
+	"...klmdykkydmlk...",
+	"...kmddddddddmk...",
+	"..kkmmddrrddmmkk..",
+	".kllmmroooormmllk.",
+	"kllmmrooyyoorrmllk",
+	"kmmdmrooywyoorrmdk",
+	"kmmdmrooyyyoorrmdk",
+	"kdddkmroooormkdddk",
+	".kddkmmrrrrmmkddk.",
+	"..kk.kmmddmmk.kk..",
+	".....kmdrrddk.....",
+	"....kmmk..kmmk....",
+	"....kddk..kddk....",
+	"...kdddk..kdddk...",
+	"...kkkk....kkkk...",
+	"..................",
+];
+
+const BLOATER_FRAME_2 = [
+	"..................",
+	".....kkkkkkkk.....",
+	"....kllmmmmllk....",
+	"...klmdykkydmlk...",
+	"...kmddddddddmk...",
+	"..kkmmddrrddmmkk..",
+	".kllmmroooormmllk.",
+	"kllmmrooyyyoorrmlk",
+	"kmmdmrooywyoorrmdk",
+	"kmmdmrooyyyoorrmdk",
+	"kdddkmroooormkdddk",
+	".kddkmmrrrrmmkddk.",
+	"..kk.kmmddmmk.kk..",
+	".....kmdrrddk.....",
+	".....kmmkkmmk.....",
+	"....kddk..kddk....",
+	"....kkkk..kkkk....",
+	"..................",
+];
+
+// --- 6d. KNIGHT: Fallen Iron Templar (18x18, 2-frame disciplined armored march) ---
+// Tall crimson helmet plume, dark riveted steel plate, glowing amber visor, antique-gold cross heater shield!
+const KNIGHT_PALETTE: Record<string, string> = {
+	k: "#0a0a12", // steel outline
+	r: "#961e32", // crimson plume dark
+	R: "#e63956", // crimson plume bright
+	d: "#2e3545", // plate shadow
+	s: "#5c6880", // steel plate mid
+	S: "#a8b6cc", // polished steel rim
+	w: "#eef2f7", // blade/steel glint
+	g: "#c9963e", // antique gold cross trim
+	G: "#fde08d", // visor / gold highlight
+};
+
+const KNIGHT_FRAME_1 = [
+	".......kkkk.......",
+	"......kRRrrk......",
+	".....kRrrkkk......",
+	".....kkkSSSkk.....",
+	"....kSSssssSSk....",
+	"....kSskGGksSk....",
+	"....kSSssssSSk.k..",
+	"..kkkkddssddkkkwk.",
+	".kggggkssssskkwSk.",
+	".kgSSgkssddskkwSk.",
+	".kgGggkssssskkssk.",
+	".kgSSgkddddddkgk..",
+	"..kggk.kssssk.k...",
+	"...kk..kssddk.....",
+	"......kssk.kddk...",
+	"......kddk..kddk..",
+	"......kkkk...kkk..",
+	"..................",
+];
+
+const KNIGHT_FRAME_2 = [
+	".......kkkk.......",
+	"......kRRrrk......",
+	".....kRrrkkk......",
+	".....kkkSSSkk.....",
+	"....kSSssssSSk....",
+	"....kSskGGksSk....",
+	"....kSSssssSSk....",
+	"..kkkkddssddkk.k..",
+	".kggggkssssskkkwk.",
+	".kgSSgkssddskkwSk.",
+	".kgGggkssssskkwSk.",
+	".kgSSgkddddddkssk.",
+	"..kggk.kssssk.kgk.",
+	"...kk..kssddk..k..",
+	".....kddk.kssk....",
+	"....kddk..kddk....",
+	"....kkk...kkkk....",
+	"..................",
+];
+
+// --- 6e. NECROMANCER: Crypt Necromancer (16x18, 2-frame arcane channeling sway) ---
+// Horned royal-violet cowl, gold mantle clasps, glowing amethyst skull-staff that raises Crypt Bats!
+const NECROMANCER_PALETTE: Record<string, string> = {
+	k: "#0c0714", // deep outline
+	d: "#271440", // dark robe shadow
+	v: "#542785", // royal violet robe
+	V: "#8b4ce0", // violet rim highlight
+	p: "#d896ff", // glowing amethyst orb/eyes
+	w: "#ffffff", // orb core
+	g: "#c9963e", // antique gold collar/staff
+	b: "#d6cec2", // tiny bone skull topper
+};
+
+const NECROMANCER_FRAME_1 = [
+	"....kk....kk....",
+	"....kVkkkkVk....",
+	"....kVvvvvVk.kk.",
+	"...kVvvkkvvVkppk",
+	"...kvkpkpkvkkpwk",
+	"...kvkkkkkvkkppk",
+	"..kddvvggvvdkbk.",
+	".kddvVVvvVVdkgk.",
+	".kdv.kvvvvk.kgk.",
+	"..k..kdvvdk.kgk.",
+	"....kddvvddkkgk.",
+	"...kddvVVvddkgk.",
+	"...kddvvvvddkgk.",
+	"..kddvVVvvvddkk.",
+	"..kddddddddddk..",
+	"...kkkkkkkkkk...",
+	"................",
+	"................",
+];
+
+const NECROMANCER_FRAME_2 = [
+	"....kk....kk....",
+	"....kVkkkkVk.kk.",
+	"....kVvvvvVkpppk",
+	"...kVvvkkvvVkpwk",
+	"...kvkpkpkvkkppk",
+	"...kvkkkkkvk.kbk",
+	"..kddvvggvvdkgk.",
+	".kddvVVvvVVdkgk.",
+	".kdv.kvvvvk.kgk.",
+	"..k..kdvvdk.kgk.",
+	"....kddvvddkkgk.",
+	"...kddvVVvddkgk.",
+	"...kddvvvvddk.k.",
+	"..kddvVVvvvddk..",
+	"...kddddddddk...",
+	"....kkkkkkkk....",
+	"................",
+	"................",
+];
+
 // --- 7. BOSS: Dread Warden Reaper (24x22, 2-frame ominous float) ---
 const BOSS_PALETTE: Record<string, string> = {
 	k: "#09060c",
@@ -646,6 +870,31 @@ const SPITTER_BOLT_FRAME_2 = [
 	"kddgggGGdkk..",
 	"..kkddkkk....",
 	"....kk.......",
+];
+
+// Crypt Necromancer Hex Bolt (13x9): jagged dark-violet amethyst arcane bolt, facing +X
+const HEX_BOLT_FRAME_1 = [
+	".....kk......",
+	"..kkdddkkk...",
+	".kddvvVVvdkk.",
+	"kddvvVwwVVvdk",
+	".kdvVwwwwVVvk",
+	"kddvvVwwVVvdk",
+	".kddvvVVvdkk.",
+	"..kkdddkkk...",
+	".....kk......",
+];
+
+const HEX_BOLT_FRAME_2 = [
+	"......kk.....",
+	"...kkdddkk...",
+	"kddvvvVVvdkk.",
+	".kddvVwwVVvdk",
+	"kddvVwwwwVVvk",
+	".kddvVwwVVvdk",
+	"kddvvvVVvdkk.",
+	"...kkdddkk...",
+	"......kk.....",
 ];
 
 // Arc Bolt (13x7): razor arcane arrow-lance with glowing cyan core & violet spark tail
@@ -1561,8 +1810,12 @@ export function getSurvivalAtlas(): SurvivalAtlas {
 		),
 		swarmer: buildFrameSet([BAT_FRAME_1, BAT_FRAME_2], BAT_PALETTE),
 		ghoul: buildFrameSet([SKELETON_FRAME_1, SKELETON_FRAME_2], SKELETON_PALETTE),
+		wraith: buildFrameSet([WRAITH_FRAME_1, WRAITH_FRAME_2], WRAITH_PALETTE),
 		charger: buildFrameSet([HOUND_FRAME_1, HOUND_FRAME_2], HOUND_PALETTE),
 		spitter: buildFrameSet([CULTIST_FRAME_1, CULTIST_FRAME_2], CULTIST_PALETTE),
+		bloater: buildFrameSet([BLOATER_FRAME_1, BLOATER_FRAME_2], BLOATER_PALETTE),
+		knight: buildFrameSet([KNIGHT_FRAME_1, KNIGHT_FRAME_2], KNIGHT_PALETTE),
+		necromancer: buildFrameSet([NECROMANCER_FRAME_1, NECROMANCER_FRAME_2], NECROMANCER_PALETTE),
 		golem: buildFrameSet([GOLEM_FRAME_1, GOLEM_FRAME_2], GOLEM_PALETTE),
 		boss: buildFrameSet([BOSS_FRAME_1, BOSS_FRAME_2], BOSS_PALETTE),
 		gem1: renderPixelGrid(GEM_GRID, {
@@ -1654,6 +1907,22 @@ export function getSurvivalAtlas(): SurvivalAtlas {
 				g: "#4bbf5c",
 				G: "#9cf272",
 				w: "#ecffe0",
+			}),
+		],
+		hexBolt: [
+			renderPixelGrid(HEX_BOLT_FRAME_1, {
+				k: "#0d0618",
+				d: "#3b1766",
+				v: "#7c3aed",
+				V: "#c4b5fd",
+				w: "#f5f3ff",
+			}),
+			renderPixelGrid(HEX_BOLT_FRAME_2, {
+				k: "#0d0618",
+				d: "#3b1766",
+				v: "#7c3aed",
+				V: "#c4b5fd",
+				w: "#f5f3ff",
 			}),
 		],
 		arcBolt: [

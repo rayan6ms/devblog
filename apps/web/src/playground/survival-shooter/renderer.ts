@@ -622,8 +622,71 @@ function drawBossHazardTelegraphs(
 
 		ctx.save();
 		const prog = 1 - clamp(h.timer / h.maxTimer, 0, 1);
-		const urgent = prog > 0.72;
+		const urgent = prog > 0.68;
 		const flicker = urgent && Math.floor(clock * 22) % 2 === 0;
+
+		if (h.kind === "cinderBlast") {
+			// Cinder Husk volatile molten core telegraph (distinct fiery orange-amber look, no boss tether)
+			ctx.fillStyle = flicker
+				? "rgba(249, 115, 22, 0.24)"
+				: `rgba(180, 62, 16, ${(0.09 + prog * 0.14).toFixed(3)})`;
+			ctx.beginPath();
+			for (let k = 0; k < 8; k += 1) {
+				const a = (k / 8) * TAU + Math.PI / 8;
+				const vx = Math.round(h.x + Math.cos(a) * h.radius);
+				const vy = Math.round(h.y + Math.sin(a) * h.radius);
+				if (k === 0) ctx.moveTo(vx, vy);
+				else ctx.lineTo(vx, vy);
+			}
+			ctx.closePath();
+			ctx.fill();
+
+			drawPixelRing(ctx, h.x, h.y, h.radius + 2, 2, "#140806", 42, 0);
+			drawPixelRing(
+				ctx,
+				h.x,
+				h.y,
+				h.radius,
+				2,
+				flicker ? "#fef08a" : "#f97316",
+				42,
+				clock * 1.1,
+				2,
+				1,
+			);
+
+			const chargeR = Math.max(4, h.radius * prog);
+			drawPixelRing(
+				ctx,
+				h.x,
+				h.y,
+				chargeR,
+				2,
+				urgent ? "#fffbeb" : "#fde047",
+				Math.max(12, Math.round(chargeR * 0.8)),
+				-clock * 1.3,
+			);
+
+			// Swelling molten cinder core right in the center
+			const coreSz = Math.round(6 + prog * 6);
+			const halfCore = Math.floor(coreSz * 0.5);
+			const cx = Math.round(h.x);
+			const cy = Math.round(h.y);
+			ctx.fillStyle = "#160708";
+			ctx.fillRect(cx - halfCore - 1, cy - halfCore - 1, coreSz + 2, coreSz + 2);
+			ctx.fillStyle = flicker ? "#ffffff" : "#f97316";
+			ctx.fillRect(cx - halfCore, cy - halfCore, coreSz, coreSz);
+			ctx.fillStyle = "#fef08a";
+			ctx.fillRect(
+				cx - Math.max(1, halfCore - 2),
+				cy - Math.max(1, halfCore - 2),
+				Math.max(2, coreSz - 4),
+				Math.max(2, coreSz - 4),
+			);
+
+			ctx.restore();
+			continue;
+		}
 
 		// Brief crimson ritual tether from the Dread Warden -> ground seal (first 0.38s) so origin is unmistakable!
 		if (prog < 0.42) {
@@ -733,7 +796,7 @@ function drawBossHellfirePillars(
 ): void {
 	for (let i = 0; i < hazards.length; i += 1) {
 		const h = hazards[i];
-		if (!h.detonated) continue;
+		if (!h.detonated || h.kind !== "bossSigil") continue;
 		if (
 			h.x + h.radius < viewX - 32 ||
 			h.x - h.radius > viewRight + 32 ||
@@ -867,6 +930,12 @@ function drawEnemyEntity(
 		drawPixelRing(ctx, x, y, r * 1.22, 2, "rgba(141, 240, 108, 0.85)", 16, clock * 4, 2, 1);
 	}
 
+	// Crypt Necromancer summoning ritual telegraph (rotating amethyst rune ring!)
+	if (kind === "necromancer" && enemy.telegraphTimer > 0) {
+		drawPixelRing(ctx, x, y + 4, r * 1.55, 2, "rgba(192, 132, 252, 0.9)", 22, clock * 3.5, 2, 1);
+		drawPixelRing(ctx, x, y + 4, r * 1.15, 2, "rgba(250, 224, 140, 0.75)", 16, -clock * 4, 3, 1);
+	}
+
 	let set: SpriteFrameSet;
 	let scale: number;
 	let bobY = 0;
@@ -879,6 +948,10 @@ function drawEnemyEntity(
 		set = atlas.ghoul;
 		scale = 2.25 * eliteScale;
 		bobY = Math.abs(Math.sin(clock * 7 + enemy.animPhase)) * -2;
+	} else if (kind === "wraith") {
+		set = atlas.wraith;
+		scale = 2.3 * eliteScale;
+		bobY = Math.sin(clock * 4.5 + enemy.animPhase) * 3.5 - 5;
 	} else if (kind === "charger") {
 		set = atlas.charger;
 		scale = 2.45 * eliteScale;
@@ -887,6 +960,18 @@ function drawEnemyEntity(
 		set = atlas.spitter;
 		scale = 2.3 * eliteScale;
 		bobY = Math.sin(clock * 5 + enemy.animPhase) * 2 - 2;
+	} else if (kind === "bloater") {
+		set = atlas.bloater;
+		scale = 2.45 * eliteScale;
+		bobY = Math.abs(Math.sin(clock * 5.2 + enemy.animPhase)) * -1.8;
+	} else if (kind === "knight") {
+		set = atlas.knight;
+		scale = 2.45 * eliteScale;
+		bobY = Math.abs(Math.sin(clock * 6 + enemy.animPhase)) * -1.6;
+	} else if (kind === "necromancer") {
+		set = atlas.necromancer;
+		scale = 2.35 * eliteScale;
+		bobY = Math.sin(clock * 4.6 + enemy.animPhase) * 2 - 2;
 	} else if (kind === "golem") {
 		set = atlas.golem;
 		scale = 2.65 * eliteScale;
@@ -898,7 +983,23 @@ function drawEnemyEntity(
 	}
 
 	const sprite = pickFrame(set, frameIdx, flash, chilled);
-	drawPixelSprite(ctx, sprite, x, y + bobY, scale, flipX);
+	if (kind === "wraith" && !flash) {
+		ctx.save();
+		ctx.globalAlpha = 0.86;
+		drawPixelSprite(ctx, sprite, x, y + bobY, scale, flipX);
+		ctx.restore();
+	} else {
+		drawPixelSprite(ctx, sprite, x, y + bobY, scale, flipX);
+	}
+
+	// Rising molten ember flecks off Cinder Husks so their explosiveness is obvious on sight
+	if (kind === "bloater") {
+		const ph = (clock * 1.4 + enemy.id * 0.27) % 1;
+		const ex = Math.round(x + Math.sin(clock * 6 + enemy.id) * 6);
+		const ey = Math.round(y - 2 - ph * 16);
+		ctx.fillStyle = ph < 0.5 ? "#fde047" : "#f97316";
+		ctx.fillRect(ex, ey, 2, 2);
+	}
 
 	// Subtle purple nightshade venom spores rising from poisoned enemies
 	if (enemy.poisonTimer > 0) {
@@ -1730,6 +1831,9 @@ export function renderSurvivalWorld(input: RenderWorldInput): void {
 		} else if (proj.kind === "spitterBolt") {
 			const fIdx = (projAnimIdx + (proj.id & 1)) % 2;
 			drawPixelSprite(ctx, atlas.spitterBolt[fIdx], proj.x, proj.y, 1.95, false, angle);
+		} else if (proj.kind === "hexBolt") {
+			const fIdx = (projAnimIdx + (proj.id & 1)) % 2;
+			drawPixelSprite(ctx, atlas.hexBolt[fIdx], proj.x, proj.y, 1.95, false, angle);
 		} else if (proj.kind === "astralLance") {
 			// Evolved Astral Barrage: oversized gilded starlight spear + 4-step gold/cyan comet ribbon!
 			const spd = Math.hypot(proj.vx, proj.vy) || 1;

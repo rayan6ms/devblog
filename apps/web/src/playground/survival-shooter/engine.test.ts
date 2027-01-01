@@ -8,6 +8,7 @@ import {
 	SurvivalSimEngine,
 	computeEnemyStats,
 	getWaveProfile,
+	pickWaveEnemyKind,
 } from "./engine";
 import {
 	BASE_MAX_HP,
@@ -293,6 +294,10 @@ describe("Vampire-Survivors-style balance curves & pacing", () => {
 
 			const swarmer = computeEnemyStats("swarmer", t, false, t > 300);
 			const ghoul = computeEnemyStats("ghoul", t, false, t > 300);
+			const wraith = computeEnemyStats("wraith", t, false, t > 300);
+			const bloater = computeEnemyStats("bloater", t, false, t > 300);
+			const knight = computeEnemyStats("knight", t, false, t > 300);
+			const necromancer = computeEnemyStats("necromancer", t, false, t > 300);
 			const elite = computeEnemyStats("charger", t, true, t > 300);
 			const boss = computeEnemyStats("boss", t, false, t > 300);
 
@@ -305,6 +310,10 @@ describe("Vampire-Survivors-style balance curves & pacing", () => {
 			// Non-dashing mobs always stay slower than player base move speed across the 5-min run
 			if (t <= 300) {
 				expect(swarmer.speed).toBeLessThan(BASE_MOVE_SPEED);
+				expect(wraith.speed).toBeLessThan(BASE_MOVE_SPEED);
+				expect(bloater.speed).toBeLessThan(BASE_MOVE_SPEED);
+				expect(knight.speed).toBeLessThan(BASE_MOVE_SPEED);
+				expect(necromancer.speed).toBeLessThan(BASE_MOVE_SPEED);
 				expect(elite.speed).toBeLessThan(BASE_MOVE_SPEED);
 				expect(boss.speed).toBeLessThan(BASE_MOVE_SPEED);
 			}
@@ -532,6 +541,83 @@ describe("SurvivalSimEngine gameplay, new abilities & anti-AFK balance", () => {
 		expect(s.projectiles.filter((pr) => pr.kind === "deathAxe").length).toBe(10); // 8 + 2 Echo Ring
 		expect(s.projectiles.filter((pr) => pr.kind === "heavenSword").length).toBe(5); // 3 + 2 Echo Ring
 		expect(s.projectiles.filter((pr) => pr.kind === "meteor").length).toBe(6); // 4 + 2 Echo Ring
+	});
+
+	it("exercises Wraith phasing, Bloater cinderBlast chain pop, Knight armor KB resist, and Necromancer summoning", () => {
+		// Wave 4 spawn table surfaces all 9 regular enemy kinds
+		const w4 = getWaveProfile(200);
+		const kindsInWave4 = new Set(w4.spawnTable.map(([k]) => k));
+		for (const k of [
+			"swarmer",
+			"ghoul",
+			"wraith",
+			"charger",
+			"spitter",
+			"bloater",
+			"knight",
+			"necromancer",
+			"golem",
+		] as const) {
+			expect(kindsInWave4.has(k)).toBe(true);
+		}
+		expect(pickWaveEnemyKind(w4, 0.999)).toBe("golem");
+
+		// 1. Cinder Husk (bloater) spawns a telegraphed cinderBlast on death that damages nearby foes & stationary player
+		const eng = new SurvivalSimEngine(0, "playing");
+		const s = eng.state;
+		s.player.hp = 200;
+		s.player.maxHp = 200;
+		s.skills = { frostNova: 3 };
+		s.novaTimer = 0;
+
+		s.enemies.push(
+			makeEnemy(901, 20, 0, { kind: "bloater", hp: 10, maxHp: 120, damage: 18 }),
+			makeEnemy(902, 42, 0, { kind: "knight", hp: 500, maxHp: 500 }),
+		);
+
+		const vp = { width: 1024, height: 640 };
+		eng.step(1 / 60, { moveX: 0, moveY: 0 }, vp);
+
+		// Bloater died -> spawned a cinderBlast hazard!
+		const cinder = s.hazards.find((h) => h.kind === "cinderBlast");
+		expect(cinder).toBeDefined();
+		const knightHpBeforeBlast = s.enemies[0].hp;
+		const playerHpBeforeBlast = s.player.hp;
+
+		// Step ~0.8s without moving so cinderBlast detonates
+		for (let i = 0; i < 50; i += 1) {
+			eng.step(1 / 60, { moveX: 0, moveY: 0 }, vp);
+		}
+		expect(s.enemies[0].hp).toBeLessThan(knightHpBeforeBlast);
+		expect(s.player.hp).toBeLessThan(playerHpBeforeBlast);
+
+		// 2. Crypt Necromancer telegraphs and summons 2 Crypt Bats (swarmer), or fires hexBolt at cap
+		const eng2 = new SurvivalSimEngine(0, "playing");
+		const s2 = eng2.state;
+		s2.skills = {};
+		s2.enemies.push(
+			makeEnemy(950, 260, 0, {
+				kind: "necromancer",
+				hp: 300,
+				maxHp: 300,
+				actionTimer: 0,
+			}),
+		);
+		for (let i = 0; i < 55; i += 1) {
+			eng2.step(1 / 60, { moveX: 0, moveY: 0 }, vp);
+		}
+		expect(s2.enemies.filter((e) => e.kind === "swarmer").length).toBeGreaterThanOrEqual(2);
+
+		// At enemy cap, Necromancer casts hexBolt instead of over-spawning
+		for (let k = 0; k < 90; k += 1) {
+			s2.enemies.push(makeEnemy(2000 + k, 400 + k, 400, { kind: "ghoul", hp: 200, maxHp: 200 }));
+		}
+		s2.enemies[0].actionTimer = 0;
+		s2.enemies[0].telegraphTimer = 0;
+		for (let i = 0; i < 55; i += 1) {
+			eng2.step(1 / 60, { moveX: 0, moveY: 0 }, vp);
+		}
+		expect(s2.projectiles.some((pr) => !pr.fromPlayer && pr.kind === "hexBolt")).toBe(true);
 	});
 
 	it("merges XP gems past MAX_GEMS and enforces VFX caps cleanly", () => {
