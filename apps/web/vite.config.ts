@@ -56,6 +56,11 @@ export default defineConfig({
 						"Cache-Control": "private, no-cache",
 					},
 				},
+				"/new_post": {
+					headers: {
+						"Cache-Control": "private, no-cache",
+					},
+				},
 				"/profile/me": {
 					headers: {
 						"Cache-Control": "private, no-cache",

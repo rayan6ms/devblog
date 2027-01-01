@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { lazy, Suspense, useMemo } from "react";
 import Footer from "@/components/Footer";
 import { useI18n } from "@/components/LocaleProvider";
 import LocalizedLink from "@/components/LocalizedLink";
@@ -8,7 +9,8 @@ import { DEFAULT_LOCALE } from "@/lib/i18n-shared";
 import { canWriteRole } from "@/lib/post-shared";
 import { buildPageHead } from "@/lib/seo";
 import { getPostMainTagsServerFn } from "@/lib/server-api";
-import Form from "@/new_post/Form";
+
+const Form = lazy(() => import("@/new_post/Form"));
 
 export const Route = createFileRoute("/new_post")({
 	loader: async ({ context }) => {
@@ -26,6 +28,9 @@ export const Route = createFileRoute("/new_post")({
 			mainTags,
 		};
 	},
+	headers: () => ({
+		"Cache-Control": "private, no-cache",
+	}),
 	head: ({ loaderData }) => {
 		const locale = loaderData?.locale ?? DEFAULT_LOCALE;
 		const messages = getLoadedMessages(locale);
@@ -44,6 +49,13 @@ function NewPostPage() {
 	const { locale, role, canWrite, isAuthed, authorName, mainTags } = Route.useLoaderData();
 	const { messages } = useI18n();
 	const resolvedAuthor = authorName || messages.newPost.defaultAuthor;
+	const initialValues = useMemo(
+		() => ({
+			locale,
+			authorName: resolvedAuthor,
+		}),
+		[locale, resolvedAuthor],
+	);
 
 	if (!canWrite) {
 		return (
@@ -115,13 +127,9 @@ function NewPostPage() {
 					</section>
 
 					<section className="rounded-[30px] border border-zinc-700/50 bg-lessDarkBg/90 px-4 py-5 shadow-xl shadow-zinc-950/20 sm:px-6 sm:py-6">
-						<Form
-							mainTagsOptions={mainTags}
-							initialValues={{
-								locale,
-								authorName: resolvedAuthor,
-							}}
-						/>
+						<Suspense fallback={<div className="min-h-[640px]" aria-hidden="true" />}>
+							<Form mainTagsOptions={mainTags} initialValues={initialValues} />
+						</Suspense>
 					</section>
 				</div>
 			</main>

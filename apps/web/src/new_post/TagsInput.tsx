@@ -1,5 +1,5 @@
 import type React from "react";
-import { useState } from "react";
+import { memo, useState } from "react";
 import { useI18n } from "@/components/LocaleProvider";
 
 type TagsInputProps = {
@@ -8,7 +8,7 @@ type TagsInputProps = {
 	maxTags?: number;
 };
 
-export default function TagsInput({ value, onChange, maxTags = 6 }: TagsInputProps) {
+const TagsInput = memo(function TagsInput({ value, onChange, maxTags = 6 }: TagsInputProps) {
 	const { messages } = useI18n();
 	const [input, setInput] = useState("");
 
@@ -123,4 +123,6 @@ export default function TagsInput({ value, onChange, maxTags = 6 }: TagsInputPro
 			</p>
 		</div>
 	);
-}
+});
+
+export default TagsInput;

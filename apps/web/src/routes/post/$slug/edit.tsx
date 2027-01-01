@@ -1,12 +1,14 @@
 import { createFileRoute, notFound } from "@tanstack/react-router";
+import { lazy, Suspense, useMemo } from "react";
 import Footer from "@/components/Footer";
 import { useI18n } from "@/components/LocaleProvider";
 import { getLoadedMessages } from "@/lib/i18n-loader";
 import { DEFAULT_LOCALE, type Locale, resolveLocale } from "@/lib/i18n-shared";
 import { buildPageHead } from "@/lib/seo";
 import { getPostEditBundleServerFn } from "@/lib/server-api";
-import Form from "@/new_post/Form";
-import PostTranslationForm from "@/post/[slug]/PostTranslationForm";
+
+const Form = lazy(() => import("@/new_post/Form"));
+const PostTranslationForm = lazy(() => import("@/post/[slug]/PostTranslationForm"));
 
 export const Route = createFileRoute("/post/$slug/edit")({
 	loader: async ({ context, params }) => {
@@ -24,6 +26,9 @@ export const Route = createFileRoute("/post/$slug/edit")({
 			bundle: res.bundle,
 		};
 	},
+	headers: () => ({
+		"Cache-Control": "private, no-cache",
+	}),
 	head: ({ loaderData, params }) => {
 		const locale = loaderData?.locale ?? DEFAULT_LOCALE;
 		const messages = getLoadedMessages(locale);
@@ -42,7 +47,53 @@ function EditPostPage() {
 	const { slug, denied, bundle } = Route.useLoaderData();
 	const { messages } = useI18n();
 
-	if (denied || !bundle) {
+	const editorData = useMemo(() => {
+		if (denied || !bundle) {
+			return null;
+		}
+		const { post, translations, mainTags } = bundle;
+		const originalLocale = resolveLocale(post.locale) || DEFAULT_LOCALE;
+		const mappedTranslations = (translations ?? []).flatMap((tr) => {
+			const trLocale = resolveLocale(tr.locale);
+			if (!trLocale) return [];
+			return [
+				{
+					locale: trLocale as Locale,
+					title: tr.title,
+					content: tr.content,
+					description: tr.description || "",
+					thumbnailAlt: tr.thumbnailAlt || "",
+					updatedAt: tr.updatedAt,
+				},
+			];
+		});
+		return {
+			mainTags: mainTags ?? [],
+			originalLocale,
+			mappedTranslations,
+			initialValues: {
+				locale: originalLocale,
+				title: post.title,
+				slug: post.slug,
+				content: post.content,
+				thumbnail: post.thumbnail || "",
+				thumbnailAlt: post.thumbnailAlt || "",
+				description: post.description || "",
+				tags: post.tags ?? [],
+				mainTag: post.mainTag,
+				status: post.status as "draft" | "pending_review" | "published",
+				authorName: post.author.name || messages.newPost.defaultAuthor,
+			},
+			originalPost: {
+				title: post.title,
+				content: post.content,
+				description: post.description || "",
+				thumbnailAlt: post.thumbnailAlt || post.title,
+			},
+		};
+	}, [bundle, denied, messages.newPost.defaultAuthor]);
+
+	if (!editorData) {
 		return (
 			<>
 				<main id="main-content" className="min-h-screen bg-darkBg px-4 pb-12 pt-6 sm:px-6 lg:px-8">
@@ -65,23 +116,6 @@ function EditPostPage() {
 		);
 	}
 
-	const { post, translations, mainTags } = bundle;
-	const originalLocale = resolveLocale(post.locale) || DEFAULT_LOCALE;
-	const mappedTranslations = (translations ?? []).flatMap((tr) => {
-		const trLocale = resolveLocale(tr.locale);
-		if (!trLocale) return [];
-		return [
-			{
-				locale: trLocale as Locale,
-				title: tr.title,
-				content: tr.content,
-				description: tr.description || "",
-				thumbnailAlt: tr.thumbnailAlt || "",
-				updatedAt: tr.updatedAt,
-			},
-		];
-	});
-
 	return (
 		<>
 			<main
@@ -102,37 +136,26 @@ function EditPostPage() {
 					</section>
 
 					<section className="rounded-[30px] border border-zinc-700/50 bg-lessDarkBg/90 px-4 py-5 shadow-xl shadow-zinc-950/20 sm:px-6 sm:py-6">
-						<Form
-							mainTagsOptions={mainTags ?? []}
-							mode="edit"
-							existingSlug={slug}
-							initialValues={{
-								locale: originalLocale,
-								title: post.title,
-								slug: post.slug,
-								content: post.content,
-								thumbnail: post.thumbnail || "",
-								thumbnailAlt: post.thumbnailAlt || "",
-								description: post.description || "",
-								tags: post.tags ?? [],
-								mainTag: post.mainTag,
-								status: post.status as "draft" | "pending_review" | "published",
-								authorName: post.author.name || messages.newPost.defaultAuthor,
-							}}
-						/>
+						<Suspense fallback={<div className="min-h-[640px]" aria-hidden="true" />}>
+							<Form
+								mainTagsOptions={editorData.mainTags}
+								mode="edit"
+								existingSlug={slug}
+								initialValues={editorData.initialValues}
+							/>
+						</Suspense>
 					</section>
 
-					<PostTranslationForm
-						postSlug={slug}
-						originalLocale={originalLocale}
-						originalPost={{
-							title: post.title,
-							content: post.content,
-							description: post.description || "",
-							thumbnailAlt: post.thumbnailAlt || post.title,
-						}}
-						translations={mappedTranslations}
-					/>
+					<div className="[content-visibility:auto] [contain-intrinsic-size:auto_760px]">
+						<Suspense fallback={<div className="min-h-[420px]" aria-hidden="true" />}>
+							<PostTranslationForm
+								postSlug={slug}
+								originalLocale={editorData.originalLocale}
+								originalPost={editorData.originalPost}
+								translations={editorData.mappedTranslations}
+							/>
+						</Suspense>
+					</div>
 				</div>
 			</main>
 			<Footer />

@@ -1,6 +1,5 @@
-import { useForm, useStore } from "@tanstack/react-form";
 import type React from "react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import {
 	FaArrowsRotate,
 	FaCircleCheck,
@@ -12,7 +11,6 @@ import {
 	FaPenNib,
 	FaTags,
 } from "react-icons/fa6";
-import type { z } from "zod";
 import { apiFetchJson } from "@/api/client";
 import { useI18n } from "@/components/LocaleProvider";
 import { useLocaleNavigation } from "@/hooks/useLocaleNavigation";
@@ -23,29 +21,31 @@ import {
 	deleteUploadedImageUrls,
 	validateImageFile,
 } from "@/lib/image-upload";
-import { generatePostDescription, slugifyPostValue, stripMarkdown } from "@/lib/post-shared";
+import { countMarkdownWords, generatePostDescription, slugifyPostValue } from "@/lib/post-shared";
+import CircleProgress from "./CircleProgress";
+import { type DraftStore, useDraftField, useDraftSelector, useDraftStore } from "./draft-store";
+import MainTagInput from "./MainTagInput";
+import MarkdownEditor from "./MarkdownEditor";
+import TagsInput from "./TagsInput";
 import {
-	buildPostSchema,
 	MAX_POST_CONTENT,
 	MAX_POST_DESCRIPTION,
 	MAX_POST_SLUG,
 	MAX_POST_THUMBNAIL_ALT,
 	MAX_POST_TITLE,
-} from "@/lib/validation/content";
-import CircleProgress from "./CircleProgress";
-import MainTagInput from "./MainTagInput";
-import MarkdownEditor from "./MarkdownEditor";
-import TagsInput from "./TagsInput";
+	type PostFieldErrors,
+	type PostFieldKey,
+	type PostFormValues,
+	type PostStatus,
+	validatePostDraft,
+} from "./validation";
 
-type PostFormData = z.input<ReturnType<typeof buildPostSchema>>;
-type PostFieldKey = keyof PostFormData;
-type PostStatus = "draft" | "pending_review" | "published";
 type Mode = "create" | "edit";
 
 type FormProps = {
 	mainTagsOptions: string[];
 	mode?: Mode;
-	initialValues?: Partial<PostFormData> & {
+	initialValues?: Partial<PostFormValues> & {
 		authorName?: string;
 	};
 	existingSlug?: string;
@@ -61,6 +61,620 @@ type SubmitState = {
 	message: string;
 };
 
+type ReadinessSnapshot = {
+	hasTitle: boolean;
+	hasThumbnail: boolean;
+	hasMainTag: boolean;
+	hasTags: boolean;
+	hasDescription: boolean;
+	hasBody: boolean;
+	tagCount: number;
+	postLocale: PostFormValues["locale"];
+	status: PostStatus;
+};
+
+function readinessSnapshotsEqual(a: ReadinessSnapshot, b: ReadinessSnapshot) {
+	return (
+		a.hasTitle === b.hasTitle &&
+		a.hasThumbnail === b.hasThumbnail &&
+		a.hasMainTag === b.hasMainTag &&
+		a.hasTags === b.hasTags &&
+		a.hasDescription === b.hasDescription &&
+		a.hasBody === b.hasBody &&
+		a.tagCount === b.tagCount &&
+		a.postLocale === b.postLocale &&
+		a.status === b.status
+	);
+}
+
+const LocaleField = memo(function LocaleField({
+	store,
+	error,
+}: {
+	store: DraftStore<PostFormValues>;
+	error?: string;
+}) {
+	const { messages } = useI18n();
+	const value = useDraftField(store, "locale");
+
+	return (
+		<label className="block">
+			<div className="flex items-center gap-2 text-sm font-semibold uppercase tracking-[0.12em] text-zinc-300">
+				<FaLink className="text-xs text-zinc-500" />
+				<span>{messages.newPost.language}</span>
+			</div>
+			<select
+				name="locale"
+				value={value}
+				onChange={(e) => store.setField("locale", e.target.value as PostFormValues["locale"])}
+				className="mt-2 h-12 w-full rounded-2xl border border-zinc-700/50 bg-darkBg/55 px-4 text-zinc-100 outline-none transition-colors focus:border-purpleContrast/45"
+			>
+				{localeOptions.map((option) => (
+					<option key={option.value} value={option.value} className="bg-greyBg text-zinc-100">
+						{option.label}
+					</option>
+				))}
+			</select>
+			<p className="mt-2 text-sm text-zinc-500">{messages.newPost.languageHelp}</p>
+			{error ? (
+				<p role="alert" className="mt-1 text-sm text-red-400">
+					{error}
+				</p>
+			) : null}
+		</label>
+	);
+});
+
+const TitleField = memo(function TitleField({
+	store,
+	slugTouchedRef,
+	error,
+}: {
+	store: DraftStore<PostFormValues>;
+	slugTouchedRef: React.RefObject<boolean>;
+	error?: string;
+}) {
+	const { messages } = useI18n();
+	const value = useDraftField(store, "title");
+	const len = value.length;
+
+	return (
+		<label className="block">
+			<div className="flex items-center gap-2 text-sm font-semibold uppercase tracking-[0.12em] text-zinc-300">
+				<FaPenNib className="text-xs text-zinc-500" />
+				<span>{messages.newPost.title}</span>
+			</div>
+			<input
+				type="text"
+				name="title"
+				value={value}
+				onChange={(e) => {
+					const nextTitle = e.target.value;
+					if (slugTouchedRef.current) {
+						store.setField("title", nextTitle);
+					} else {
+						store.setFields({
+							title: nextTitle,
+							slug: slugifyPostValue(nextTitle).slice(0, MAX_POST_SLUG),
+						});
+					}
+				}}
+				maxLength={MAX_POST_TITLE}
+				className="mt-2 h-12 w-full rounded-2xl border border-zinc-700/50 bg-darkBg/55 px-4 text-zinc-100 outline-none transition-colors placeholder:text-zinc-500 focus:border-purpleContrast/45"
+				placeholder={messages.newPost.titlePlaceholder}
+			/>
+			<div className="mt-2 flex items-center justify-between">
+				<p className="text-sm text-red-400">{error}</p>
+				<CircleProgress
+					size={26}
+					progress={(MAX_POST_TITLE - len) / MAX_POST_TITLE}
+					remaining={MAX_POST_TITLE - len}
+				/>
+			</div>
+		</label>
+	);
+});
+
+const SlugField = memo(function SlugField({
+	store,
+	slugTouchedRef,
+	error,
+}: {
+	store: DraftStore<PostFormValues>;
+	slugTouchedRef: React.RefObject<boolean>;
+	error?: string;
+}) {
+	const { messages } = useI18n();
+	const value = useDraftField(store, "slug");
+
+	return (
+		<label className="block">
+			<div className="flex items-center justify-between">
+				<div className="flex items-center gap-2 text-sm font-semibold uppercase tracking-[0.12em] text-zinc-300">
+					<FaLink className="text-xs text-zinc-500" />
+					<span>{messages.newPost.slug}</span>
+				</div>
+				<button
+					type="button"
+					onClick={() => {
+						slugTouchedRef.current = false;
+						store.setField(
+							"slug",
+							slugifyPostValue(store.getField("title")).slice(0, MAX_POST_SLUG),
+						);
+					}}
+					className="inline-flex items-center gap-2 text-sm text-zinc-500 transition-colors hover:text-wheat"
+				>
+					<FaArrowsRotate className="text-xs" />
+					{messages.newPost.regenerate}
+				</button>
+			</div>
+			<input
+				type="text"
+				name="slug"
+				value={value}
+				onChange={(e) => {
+					slugTouchedRef.current = true;
+					store.setField("slug", e.target.value);
+				}}
+				maxLength={MAX_POST_SLUG}
+				className="mt-2 h-12 w-full rounded-2xl border border-zinc-700/50 bg-darkBg/55 px-4 text-zinc-100 outline-none transition-colors placeholder:text-zinc-500 focus:border-purpleContrast/45"
+				placeholder={messages.newPost.slugPlaceholder}
+			/>
+			<p className="mt-2 text-sm text-zinc-500">
+				{messages.newPost.finalUrl(value || messages.newPost.slugPlaceholder)}
+			</p>
+			{error ? (
+				<p role="alert" className="mt-1 text-sm text-red-400">
+					{error}
+				</p>
+			) : null}
+		</label>
+	);
+});
+
+const DescriptionField = memo(function DescriptionField({
+	store,
+	error,
+}: {
+	store: DraftStore<PostFormValues>;
+	error?: string;
+}) {
+	const { messages } = useI18n();
+	const value = useDraftField(store, "description");
+
+	return (
+		<label className="block">
+			<div className="flex items-center justify-between">
+				<div className="flex items-center gap-2 text-sm font-semibold uppercase tracking-[0.12em] text-zinc-300">
+					<FaFileLines className="text-xs text-zinc-500" />
+					<span>{messages.newPost.description}</span>
+				</div>
+				<button
+					type="button"
+					onClick={() => {
+						const generated = generatePostDescription(
+							store.getField("content"),
+							MAX_POST_DESCRIPTION,
+						);
+						store.setField("description", generated);
+					}}
+					className="inline-flex items-center gap-2 text-sm text-zinc-500 transition-colors hover:text-wheat"
+				>
+					<FaArrowsRotate className="text-xs" />
+					{messages.newPost.generateFromContent}
+				</button>
+			</div>
+			<textarea
+				name="description"
+				value={value}
+				onChange={(e) => store.setField("description", e.target.value)}
+				maxLength={MAX_POST_DESCRIPTION}
+				rows={3}
+				className="mt-2 w-full rounded-[24px] border border-zinc-700/50 bg-darkBg/55 px-4 py-3 text-zinc-100 outline-none transition-colors placeholder:text-zinc-500 focus:border-purpleContrast/45"
+				placeholder={messages.newPost.descriptionPlaceholder}
+			/>
+			<div className="mt-2 flex items-center justify-between">
+				<p className="text-sm text-red-400">{error}</p>
+				<span className="text-sm text-zinc-500">
+					{value.length}/{MAX_POST_DESCRIPTION}
+				</span>
+			</div>
+		</label>
+	);
+});
+
+const ThumbnailPreviewField = memo(function ThumbnailPreviewField({
+	store,
+	pendingPreviewUrl,
+	onThumbnailSelected,
+	error,
+}: {
+	store: DraftStore<PostFormValues>;
+	pendingPreviewUrl?: string;
+	onThumbnailSelected: (event: React.ChangeEvent<HTMLInputElement>) => void;
+	error?: string;
+}) {
+	const { messages } = useI18n();
+	const thumbnail = useDraftField(store, "thumbnail");
+	const thumbnailAlt = useDraftField(store, "thumbnailAlt");
+	const thumbnailPreview = pendingPreviewUrl || thumbnail;
+
+	return (
+		<div>
+			<div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+				<div className="min-w-0">
+					<p className="flex items-center gap-2 text-sm font-semibold uppercase tracking-[0.12em] text-zinc-300">
+						<FaImage className="text-xs text-zinc-500" />
+						<span>{messages.newPost.thumbnail}</span>
+					</p>
+					<p className="mt-2 text-sm leading-6 text-zinc-500">
+						{messages.newPost.thumbnailDescription}
+					</p>
+				</div>
+
+				<label className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-full border border-purpleContrast/35 bg-purpleContrast/18 px-4 py-2 text-sm font-semibold text-wheat transition-colors hover:bg-purpleContrast/26 focus-within:ring-2 focus-within:ring-purpleContrast sm:shrink-0">
+					<input
+						type="file"
+						accept={ACCEPTED_IMAGE_TYPES.join(",")}
+						className="sr-only"
+						onChange={onThumbnailSelected}
+					/>
+					<FaImage className="text-sm" />
+					{messages.newPost.upload}
+				</label>
+			</div>
+
+			{thumbnailPreview ? (
+				<div className="mt-4 overflow-hidden rounded-[24px] border border-zinc-700/50 bg-darkBg/45">
+					<img
+						src={thumbnailPreview}
+						alt={thumbnailAlt || messages.newPost.thumbnailPreviewAlt}
+						width={800}
+						height={500}
+						decoding="async"
+						className="aspect-[16/10] w-full object-cover"
+					/>
+				</div>
+			) : (
+				<div className="mt-4 flex aspect-[16/10] items-center justify-center rounded-[24px] border border-dashed border-zinc-700/60 bg-darkBg/30 text-center text-zinc-500">
+					{messages.newPost.thumbnailEmpty}
+				</div>
+			)}
+			{error ? (
+				<p role="alert" className="mt-3 text-sm text-red-400">
+					{error}
+				</p>
+			) : null}
+		</div>
+	);
+});
+
+const ThumbnailAltField = memo(function ThumbnailAltField({
+	store,
+	error,
+}: {
+	store: DraftStore<PostFormValues>;
+	error?: string;
+}) {
+	const { messages } = useI18n();
+	const value = useDraftField(store, "thumbnailAlt");
+
+	return (
+		<label className="block">
+			<div className="flex items-center gap-2 text-sm font-semibold uppercase tracking-[0.12em] text-zinc-300">
+				<FaLink className="text-xs text-zinc-500" />
+				<span>{messages.newPost.thumbnailAlt}</span>
+			</div>
+			<textarea
+				name="thumbnailAlt"
+				value={value}
+				onChange={(e) => store.setField("thumbnailAlt", e.target.value)}
+				maxLength={MAX_POST_THUMBNAIL_ALT}
+				rows={5}
+				className="mt-2 w-full rounded-[24px] border border-zinc-700/50 bg-darkBg/55 px-4 py-3 text-zinc-100 outline-none transition-colors placeholder:text-zinc-500 focus:border-purpleContrast/45"
+				placeholder={messages.newPost.thumbnailAltPlaceholder}
+			/>
+			<div className="mt-2 flex items-center justify-between">
+				<p className="text-sm text-red-400">{error}</p>
+				<span className="text-sm text-zinc-500">
+					{value.length}/{MAX_POST_THUMBNAIL_ALT}
+				</span>
+			</div>
+		</label>
+	);
+});
+
+const ReadTimeBadge = memo(function ReadTimeBadge({
+	store,
+}: {
+	store: DraftStore<PostFormValues>;
+}) {
+	const { messages } = useI18n();
+	const content = useDraftField(store, "content");
+	const deferredContent = useDeferredValue(content);
+	const readingTime = useMemo(
+		() => Math.max(1, Math.round(countMarkdownWords(deferredContent) / 220)),
+		[deferredContent],
+	);
+
+	return (
+		<div className="rounded-[22px] border border-zinc-700/60 bg-darkBg/45 px-4 py-3 text-right sm:shrink-0">
+			<p className="text-xs uppercase tracking-[0.16em] text-zinc-500">
+				<FaClock className="mr-2 inline text-xs" />
+				{messages.newPost.readTime}
+			</p>
+			<p className="mt-1 text-lg font-semibold text-zinc-100">
+				{messages.newPost.editorReadTime(readingTime)}
+			</p>
+		</div>
+	);
+});
+
+const DeferredWordCount = memo(function DeferredWordCount({
+	store,
+}: {
+	store: DraftStore<PostFormValues>;
+}) {
+	const { messages } = useI18n();
+	const content = useDraftField(store, "content");
+	const deferredContent = useDeferredValue(content);
+	const wordCount = useMemo(() => countMarkdownWords(deferredContent), [deferredContent]);
+
+	return <p>{messages.newPost.wordCount(wordCount)}</p>;
+});
+
+const ContentEditorField = memo(function ContentEditorField({
+	store,
+	disabled,
+	onInsertImages,
+	resolveImageSrc,
+	pruneRemovedImages,
+	toolbarPortal,
+	error,
+}: {
+	store: DraftStore<PostFormValues>;
+	disabled: boolean;
+	onInsertImages: (files: File[]) => Array<{ name: string; url: string }>;
+	resolveImageSrc: (src: string) => string;
+	pruneRemovedImages: (nextContent: string) => void;
+	toolbarPortal: HTMLDivElement | null;
+	error?: string;
+}) {
+	const content = useDraftField(store, "content");
+	const handleChange = useCallback(
+		(next: string) => {
+			store.setField("content", next);
+			pruneRemovedImages(next);
+		},
+		[pruneRemovedImages, store],
+	);
+
+	return (
+		<>
+			<MarkdownEditor
+				value={content}
+				onChange={handleChange}
+				maxLength={MAX_POST_CONTENT}
+				disabled={disabled}
+				onInsertImages={onInsertImages}
+				resolveImageSrc={resolveImageSrc}
+				toolbarPortal={toolbarPortal}
+			/>
+			<div className="mt-3 flex items-center justify-between">
+				<p className="text-sm text-red-400">{error}</p>
+				<CircleProgress
+					size={26}
+					progress={(MAX_POST_CONTENT - Math.max(0, content.length)) / MAX_POST_CONTENT}
+					remaining={MAX_POST_CONTENT - content.length}
+				/>
+			</div>
+		</>
+	);
+});
+
+const MainTagField = memo(function MainTagField({
+	store,
+	suggestions,
+	error,
+}: {
+	store: DraftStore<PostFormValues>;
+	suggestions: string[];
+	error?: string;
+}) {
+	const { messages } = useI18n();
+	const value = useDraftField(store, "mainTag");
+	const handleChange = useCallback((next: string) => store.setField("mainTag", next), [store]);
+
+	return (
+		<div>
+			<span className="text-sm font-semibold uppercase tracking-[0.12em] text-zinc-300">
+				{messages.newPost.mainTag}
+			</span>
+			<div className="mt-2">
+				<MainTagInput suggestions={suggestions} value={value} onChange={handleChange} />
+			</div>
+			{error ? (
+				<p role="alert" className="mt-2 text-sm text-red-400">
+					{error}
+				</p>
+			) : null}
+		</div>
+	);
+});
+
+const TagsField = memo(function TagsField({
+	store,
+	error,
+}: {
+	store: DraftStore<PostFormValues>;
+	error?: string;
+}) {
+	const { messages } = useI18n();
+	const value = useDraftField(store, "tags");
+	const handleChange = useCallback((next: string[]) => store.setField("tags", next), [store]);
+
+	return (
+		<div>
+			<span className="text-sm font-semibold uppercase tracking-[0.12em] text-zinc-300">
+				{messages.newPost.tags}
+			</span>
+			<div className="mt-2">
+				<TagsInput value={value} onChange={handleChange} />
+			</div>
+			{error ? (
+				<p role="alert" className="mt-2 text-sm text-red-400">
+					{error}
+				</p>
+			) : null}
+		</div>
+	);
+});
+
+const ReadinessSidebarCard = memo(function ReadinessSidebarCard({
+	store,
+	hasPendingThumbnail,
+	statusDetails,
+}: {
+	store: DraftStore<PostFormValues>;
+	hasPendingThumbnail: boolean;
+	statusDetails: Record<PostStatus, { label: string; description: string }>;
+}) {
+	const { messages } = useI18n();
+	const selectReadiness = useCallback(
+		(vals: PostFormValues): ReadinessSnapshot => ({
+			hasTitle: vals.title.trim().length >= 3,
+			hasThumbnail: Boolean(vals.thumbnail),
+			hasMainTag: Boolean(vals.mainTag.trim()),
+			hasTags: vals.tags.length > 0,
+			hasDescription: vals.description.trim().length >= 20,
+			hasBody: vals.content.trim().length >= 120,
+			tagCount: vals.tags.length,
+			postLocale: vals.locale,
+			status: vals.status || "draft",
+		}),
+		[],
+	);
+	const readiness = useDraftSelector(store, selectReadiness, readinessSnapshotsEqual);
+
+	const checklist = [
+		{
+			label: messages.newPost.checklistTitleSet,
+			done: readiness.hasTitle,
+		},
+		{
+			label: messages.newPost.checklistThumbnailUploaded,
+			done: hasPendingThumbnail || readiness.hasThumbnail,
+		},
+		{
+			label: messages.newPost.checklistMainTagChosen,
+			done: readiness.hasMainTag,
+		},
+		{
+			label: messages.newPost.checklistSupportingTagsAdded,
+			done: readiness.hasTags,
+		},
+		{
+			label: messages.newPost.checklistDescriptionReady,
+			done: readiness.hasDescription,
+		},
+		{
+			label: messages.newPost.checklistBodyHasSubstance,
+			done: readiness.hasBody,
+		},
+	];
+
+	return (
+		<section className="rounded-[28px] border border-zinc-700/50 bg-greyBg/80 p-6 shadow-lg shadow-zinc-950/10">
+			<div className="flex items-center gap-3">
+				<div className="flex h-11 w-11 items-center justify-center rounded-2xl border border-zinc-700/60 bg-darkBg/45 text-wheat">
+					<FaCircleCheck />
+				</div>
+				<div>
+					<p className="text-xs uppercase tracking-[0.2em] text-zinc-500">
+						{messages.newPost.readinessEyebrow}
+					</p>
+					<h3 className="mt-1 text-lg font-semibold text-zinc-100">
+						{messages.newPost.readinessTitle}
+					</h3>
+				</div>
+			</div>
+			<div className="mt-5 grid gap-3">
+				{checklist.map((item) => (
+					<div
+						key={item.label}
+						className="flex items-center justify-between rounded-[18px] border border-zinc-700/50 bg-darkBg/45 px-4 py-3 text-sm"
+					>
+						<span className="text-zinc-300">{item.label}</span>
+						<span className={item.done ? "text-emerald-400" : "text-zinc-500"}>
+							{item.done ? messages.newPost.ready : messages.newPost.missing}
+						</span>
+					</div>
+				))}
+			</div>
+
+			<div className="mt-5 rounded-[22px] border border-zinc-700/50 bg-darkBg/45 p-4 text-sm text-zinc-400">
+				<DeferredWordCount store={store} />
+				<p className="mt-2">{messages.newPost.tagCount(readiness.tagCount)}</p>
+				<p className="mt-2 capitalize">
+					{messages.newPost.currentTarget(statusDetails[readiness.status].label)}
+				</p>
+				<p className="mt-2">
+					{messages.newPost.currentLanguage(
+						localeOptions.find((option) => option.value === readiness.postLocale)?.label ||
+							readiness.postLocale ||
+							"en",
+					)}
+				</p>
+			</div>
+		</section>
+	);
+});
+
+const PublishStatusButtons = memo(function PublishStatusButtons({
+	store,
+	statusDetails,
+	isSubmitting,
+	isResolvingUploads,
+	onSubmitStatus,
+}: {
+	store: DraftStore<PostFormValues>;
+	statusDetails: Record<PostStatus, { label: string; description: string }>;
+	isSubmitting: boolean;
+	isResolvingUploads: boolean;
+	onSubmitStatus: (nextStatus: PostStatus) => void;
+}) {
+	const { messages } = useI18n();
+	const status = useDraftField(store, "status");
+
+	return (
+		<div className="mt-5 grid gap-3">
+			{(
+				Object.entries(statusDetails) as Array<[PostStatus, (typeof statusDetails)[PostStatus]]>
+			).map(([nextStatus, details]) => (
+				<button
+					key={nextStatus}
+					type="button"
+					onClick={() => onSubmitStatus(nextStatus)}
+					disabled={isSubmitting || isResolvingUploads}
+					className={`rounded-[22px] border px-4 py-4 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
+						status === nextStatus
+							? "border-purpleContrast/40 bg-purpleContrast/16"
+							: "border-zinc-700/50 bg-darkBg/45 hover:border-zinc-500/60"
+					}`}
+				>
+					<p className="text-sm font-semibold text-zinc-100">
+						{(isSubmitting && status === nextStatus) || isResolvingUploads
+							? messages.newPost.saving
+							: details.label}
+					</p>
+					<p className="mt-1 text-sm leading-6 text-zinc-400">{details.description}</p>
+				</button>
+			))}
+		</div>
+	);
+});
+
 export default function Form({
 	mainTagsOptions,
 	mode = "create",
@@ -69,26 +683,29 @@ export default function Form({
 }: FormProps) {
 	const { locale, messages } = useI18n();
 	const { push } = useLocaleNavigation();
-	const schema = useMemo(() => buildPostSchema(messages.postValidation), [messages]);
 	const [submitState, setSubmitState] = useState<SubmitState>({
 		tone: null,
 		message: "",
 	});
-	const [fieldErrors, setFieldErrors] = useState<Partial<Record<PostFieldKey, string>>>({});
+	const [fieldErrors, setFieldErrors] = useState<PostFieldErrors>({});
 	const [isSubmitting, setIsSubmitting] = useState(false);
 	const [isResolvingUploads, setIsResolvingUploads] = useState(false);
-	const [slugTouched, setSlugTouched] = useState(Boolean(initialValues?.slug?.trim()));
+	const slugTouchedRef = useRef(Boolean(initialValues?.slug?.trim()));
 	const [pendingThumbnail, setPendingThumbnail] = useState<PendingThumbnailImage | null>(null);
 	const unsavedThumbnailUrlRef = useRef<string | null>(null);
 	const previousPendingThumbnailRef = useRef<PendingThumbnailImage | null>(null);
 	const submitInFlightRef = useRef(false);
 	const [markdownToolbarPortal, setMarkdownToolbarPortal] = useState<HTMLDivElement | null>(null);
 
-	const defaultValues = useMemo<PostFormData>(
-		() => ({
+	const defaultValues = useMemo<PostFormValues>(() => {
+		const initialTitle = initialValues?.title ?? "";
+		const initialSlug = initialValues?.slug ?? "";
+		const resolvedSlug =
+			initialSlug || (initialTitle ? slugifyPostValue(initialTitle).slice(0, MAX_POST_SLUG) : "");
+		return {
 			locale: initialValues?.locale ?? locale,
-			title: initialValues?.title ?? "",
-			slug: initialValues?.slug ?? "",
+			title: initialTitle,
+			slug: resolvedSlug,
 			content: initialValues?.content ?? "",
 			thumbnail: initialValues?.thumbnail ?? "",
 			thumbnailAlt: initialValues?.thumbnailAlt ?? "",
@@ -96,17 +713,10 @@ export default function Form({
 			mainTag: initialValues?.mainTag ?? "",
 			tags: initialValues?.tags ?? [],
 			status: initialValues?.status ?? "draft",
-		}),
-		[initialValues, locale],
-	);
+		};
+	}, [initialValues, locale]);
 
-	const form = useForm({
-		defaultValues,
-	});
-
-	const title = useStore(form.store, (s) => s.values.title || "");
-	const content = useStore(form.store, (s) => s.values.content || "");
-	const status = useStore(form.store, (s) => (s.values.status || "draft") as PostStatus);
+	const store = useDraftStore<PostFormValues>(defaultValues);
 
 	const translateError = useCallback(
 		(message: string) => translatePostFieldError(message, messages),
@@ -118,41 +728,38 @@ export default function Form({
 		queueInlineImages,
 		resolveEditorImageSrc,
 		resolvePendingContentUploads,
+		pruneRemovedImages,
 		markUploadsSaved,
 		resetPendingUploads,
 	} = usePendingContentImages({
-		content,
 		translateError,
 		fallbackUploadError: messages.newPost.imageUploadError,
 	});
 
-	const wordCount = useMemo(
-		() => stripMarkdown(content).split(" ").filter(Boolean).length,
-		[content],
+	const statusDetails = useMemo<Record<PostStatus, { label: string; description: string }>>(
+		() => ({
+			draft: {
+				label: messages.newPost.statusDraftLabel,
+				description: messages.newPost.statusDraftDescription,
+			},
+			pending_review: {
+				label: messages.newPost.statusPendingReviewLabel,
+				description: messages.newPost.statusPendingReviewDescription,
+			},
+			published: {
+				label: messages.newPost.statusPublishedLabel,
+				description: messages.newPost.statusPublishedDescription,
+			},
+		}),
+		[
+			messages.newPost.statusDraftDescription,
+			messages.newPost.statusDraftLabel,
+			messages.newPost.statusPendingReviewDescription,
+			messages.newPost.statusPendingReviewLabel,
+			messages.newPost.statusPublishedDescription,
+			messages.newPost.statusPublishedLabel,
+		],
 	);
-	const readingTime = useMemo(() => Math.max(1, Math.round(wordCount / 220)), [wordCount]);
-
-	const statusDetails: Record<PostStatus, { label: string; description: string }> = {
-		draft: {
-			label: messages.newPost.statusDraftLabel,
-			description: messages.newPost.statusDraftDescription,
-		},
-		pending_review: {
-			label: messages.newPost.statusPendingReviewLabel,
-			description: messages.newPost.statusPendingReviewDescription,
-		},
-		published: {
-			label: messages.newPost.statusPublishedLabel,
-			description: messages.newPost.statusPublishedDescription,
-		},
-	};
-
-	useEffect(() => {
-		if (slugTouched) {
-			return;
-		}
-		form.setFieldValue("slug", slugifyPostValue(title).slice(0, MAX_POST_SLUG));
-	}, [form, slugTouched, title]);
 
 	useEffect(() => {
 		const previous = previousPendingThumbnailRef.current;
@@ -174,159 +781,176 @@ export default function Form({
 		[],
 	);
 
-	async function handleThumbnailSelected(event: React.ChangeEvent<HTMLInputElement>) {
-		const file = event.target.files?.[0];
-		if (!file) {
-			return;
-		}
-
-		try {
-			const validationError = validateImageFile(file);
-			if (validationError) {
-				throw new Error(validationError);
+	const handleThumbnailSelected = useCallback(
+		(event: React.ChangeEvent<HTMLInputElement>) => {
+			const file = event.target.files?.[0];
+			if (!file) {
+				return;
 			}
-
-			form.setFieldValue("thumbnail", "");
-			if (unsavedThumbnailUrlRef.current) {
-				void deleteUploadedImageUrls([unsavedThumbnailUrlRef.current]);
-				unsavedThumbnailUrlRef.current = null;
-			}
-			setFieldErrors((prev) => ({ ...prev, thumbnail: undefined }));
-			setPendingThumbnail({
-				file,
-				previewUrl: URL.createObjectURL(file),
-			});
-			if (!(form.state.values.thumbnailAlt || "").trim()) {
-				form.setFieldValue(
-					"thumbnailAlt",
-					file.name.replace(/\.[^.]+$/, "").replace(/[-_]+/g, " "),
-				);
-			}
-		} catch (error) {
-			setFieldErrors((prev) => ({
-				...prev,
-				thumbnail:
-					error instanceof Error
-						? translatePostFieldError(error.message, messages)
-						: messages.newPost.thumbnailUploadError,
-			}));
-		}
-
-		event.target.value = "";
-	}
-
-	async function submitPost(nextStatus: PostStatus) {
-		if (submitInFlightRef.current) {
-			return;
-		}
-
-		submitInFlightRef.current = true;
-		setIsSubmitting(true);
-		setSubmitState({ tone: null, message: "" });
-		setFieldErrors({});
-		form.setFieldValue("status", nextStatus);
-
-		try {
-			let nextThumbnail = form.state.values.thumbnail || "";
-			let nextContent = form.state.values.content || "";
 
 			try {
-				setIsResolvingUploads(true);
-				if (pendingThumbnail) {
-					const upload = await uploadImage(pendingThumbnail.file);
-					unsavedThumbnailUrlRef.current = upload.url;
-					nextThumbnail = upload.url;
-					form.setFieldValue("thumbnail", upload.url);
-					setPendingThumbnail(null);
+				const validationError = validateImageFile(file);
+				if (validationError) {
+					throw new Error(validationError);
 				}
-				const resolvedContent = await resolvePendingContentUploads(nextContent);
-				if (resolvedContent !== nextContent) {
-					nextContent = resolvedContent;
-					form.setFieldValue("content", resolvedContent);
+
+				if (unsavedThumbnailUrlRef.current) {
+					void deleteUploadedImageUrls([unsavedThumbnailUrlRef.current]);
+					unsavedThumbnailUrlRef.current = null;
+				}
+				setFieldErrors((prev) => ({ ...prev, thumbnail: undefined }));
+				setPendingThumbnail({
+					file,
+					previewUrl: URL.createObjectURL(file),
+				});
+				if (!store.getField("thumbnailAlt").trim()) {
+					store.setFields({
+						thumbnail: "",
+						thumbnailAlt: file.name.replace(/\.[^.]+$/, "").replace(/[-_]+/g, " "),
+					});
+				} else {
+					store.setField("thumbnail", "");
 				}
 			} catch (error) {
-				setSubmitState({
-					tone: "error",
-					message: error instanceof Error ? error.message : messages.newPost.imageUploadError,
-				});
-				return;
-			} finally {
-				setIsResolvingUploads(false);
+				setFieldErrors((prev) => ({
+					...prev,
+					thumbnail:
+						error instanceof Error
+							? translatePostFieldError(error.message, messages)
+							: messages.newPost.thumbnailUploadError,
+				}));
 			}
 
-			const payloadToValidate: PostFormData = {
-				...form.state.values,
-				status: nextStatus,
-				content: nextContent,
-				thumbnail: nextThumbnail,
-			};
-			const parsed = schema.safeParse(payloadToValidate);
-			if (!parsed.success) {
-				const errs: Partial<Record<PostFieldKey, string>> = {};
-				for (const issue of parsed.error.issues) {
-					const key = issue.path[0] as PostFieldKey | undefined;
-					if (key && !errs[key]) {
-						errs[key] = issue.message;
+			event.target.value = "";
+		},
+		[messages, store],
+	);
+
+	const submitPost = useCallback(
+		async (nextStatus: PostStatus) => {
+			if (submitInFlightRef.current) {
+				return;
+			}
+
+			submitInFlightRef.current = true;
+			setIsSubmitting(true);
+			setSubmitState({ tone: null, message: "" });
+			setFieldErrors({});
+			store.setField("status", nextStatus);
+
+			try {
+				let nextThumbnail = store.getField("thumbnail");
+				let nextContent = store.getField("content");
+
+				try {
+					setIsResolvingUploads(true);
+					if (pendingThumbnail) {
+						const upload = await uploadImage(pendingThumbnail.file);
+						unsavedThumbnailUrlRef.current = upload.url;
+						nextThumbnail = upload.url;
+						store.setField("thumbnail", upload.url);
+						setPendingThumbnail(null);
 					}
+					const resolvedContent = await resolvePendingContentUploads(nextContent);
+					if (resolvedContent !== nextContent) {
+						nextContent = resolvedContent;
+						store.setField("content", resolvedContent);
+					}
+				} catch (error) {
+					setSubmitState({
+						tone: "error",
+						message: error instanceof Error ? error.message : messages.newPost.imageUploadError,
+					});
+					return;
+				} finally {
+					setIsResolvingUploads(false);
 				}
-				setFieldErrors(errs);
-				return;
-			}
 
-			const endpoint =
-				mode === "edit" && existingSlug
-					? `/api/post/${encodeURIComponent(existingSlug)}`
-					: "/api/post";
-
-			const res = await apiFetchJson<{
-				slug?: string;
-				status?: PostStatus;
-				fields?: Partial<Record<PostFieldKey, string[] | undefined>>;
-			}>(endpoint, {
-				method: mode === "edit" ? "PATCH" : "POST",
-				body: JSON.stringify({
-					...parsed.data,
+				const payloadToValidate: PostFormValues = {
+					...store.getValues(),
 					status: nextStatus,
-				}),
-			});
+					content: nextContent,
+					thumbnail: nextThumbnail,
+				};
+				const parsed = validatePostDraft(payloadToValidate, messages.postValidation);
+				if (!parsed.ok) {
+					setFieldErrors(parsed.errors);
+					return;
+				}
 
-			if (!res.ok) {
+				const endpoint =
+					mode === "edit" && existingSlug
+						? `/api/post/${encodeURIComponent(existingSlug)}`
+						: "/api/post";
+
+				const res = await apiFetchJson<{
+					slug?: string;
+					status?: PostStatus;
+					fields?: Partial<Record<PostFieldKey, string[] | undefined>>;
+				}>(endpoint, {
+					method: mode === "edit" ? "PATCH" : "POST",
+					body: JSON.stringify({
+						...parsed.data,
+						status: nextStatus,
+					}),
+				});
+
+				if (!res.ok) {
+					setSubmitState({
+						tone: "error",
+						message: translatePostFieldError(res.error || messages.newPost.submitError, messages),
+					});
+					return;
+				}
+
+				setSubmitState({
+					tone: "success",
+					message:
+						nextStatus === "published"
+							? messages.newPost.submitSuccessPublished
+							: nextStatus === "pending_review"
+								? messages.newPost.submitSuccessReview
+								: messages.newPost.submitSuccessDraft,
+				});
+
+				if (res.data?.slug) {
+					markUploadsSaved();
+					unsavedThumbnailUrlRef.current = null;
+					push(
+						res.data.status === "published"
+							? `/post/${res.data.slug}`
+							: `/post/${res.data.slug}/edit`,
+					);
+				}
+			} catch {
 				setSubmitState({
 					tone: "error",
-					message: translatePostFieldError(res.error || messages.newPost.submitError, messages),
+					message: messages.newPost.submitError,
 				});
-				return;
+			} finally {
+				setIsSubmitting(false);
+				submitInFlightRef.current = false;
 			}
+		},
+		[
+			existingSlug,
+			markUploadsSaved,
+			messages,
+			mode,
+			pendingThumbnail,
+			push,
+			resolvePendingContentUploads,
+			store,
+			uploadImage,
+		],
+	);
 
-			setSubmitState({
-				tone: "success",
-				message:
-					nextStatus === "published"
-						? messages.newPost.submitSuccessPublished
-						: nextStatus === "pending_review"
-							? messages.newPost.submitSuccessReview
-							: messages.newPost.submitSuccessDraft,
-			});
-
-			if (res.data?.slug) {
-				markUploadsSaved();
-				unsavedThumbnailUrlRef.current = null;
-				push(
-					res.data.status === "published"
-						? `/post/${res.data.slug}`
-						: `/post/${res.data.slug}/edit`,
-				);
-			}
-		} catch {
-			setSubmitState({
-				tone: "error",
-				message: messages.newPost.submitError,
-			});
-		} finally {
-			setIsSubmitting(false);
-			submitInFlightRef.current = false;
-		}
-	}
+	const handleSubmitStatus = useCallback(
+		(nextStatus: PostStatus) => {
+			void submitPost(nextStatus);
+		},
+		[submitPost],
+	);
 
 	function renderSubmitFeedback() {
 		if (!submitState.message) {
@@ -390,7 +1014,7 @@ export default function Form({
 						</div>
 					</section>
 
-					<section className="rounded-[28px] border border-zinc-700/50 bg-greyBg/80 p-6 shadow-lg shadow-zinc-950/10 sm:p-7">
+					<section className="rounded-[28px] border border-zinc-700/50 bg-greyBg/80 p-6 shadow-lg shadow-zinc-950/10 [contain:layout_style] sm:p-7">
 						<div className="mb-5 flex items-center gap-3">
 							<div className="flex h-11 w-11 items-center justify-center rounded-2xl border border-zinc-700/60 bg-darkBg/45 text-wheat">
 								<FaFileLines />
@@ -405,170 +1029,14 @@ export default function Form({
 							</div>
 						</div>
 						<div className="grid gap-5">
-							<form.Field name="locale">
-								{(field) => (
-									<label className="block">
-										<div className="flex items-center gap-2 text-sm font-semibold uppercase tracking-[0.12em] text-zinc-300">
-											<FaLink className="text-xs text-zinc-500" />
-											<span>{messages.newPost.language}</span>
-										</div>
-										<select
-											name={field.name}
-											value={field.state.value}
-											onBlur={field.handleBlur}
-											onChange={(e) => field.handleChange(e.target.value as PostFormData["locale"])}
-											className="mt-2 h-12 w-full rounded-2xl border border-zinc-700/50 bg-darkBg/55 px-4 text-zinc-100 outline-none transition-colors focus:border-purpleContrast/45"
-										>
-											{localeOptions.map((option) => (
-												<option
-													key={option.value}
-													value={option.value}
-													className="bg-greyBg text-zinc-100"
-												>
-													{option.label}
-												</option>
-											))}
-										</select>
-										<p className="mt-2 text-sm text-zinc-500">{messages.newPost.languageHelp}</p>
-										{fieldErrors.locale ? (
-											<p role="alert" className="mt-1 text-sm text-red-400">
-												{fieldErrors.locale}
-											</p>
-										) : null}
-									</label>
-								)}
-							</form.Field>
-
-							<form.Field name="title">
-								{(field) => {
-									const len = (field.state.value || "").length;
-									return (
-										<label className="block">
-											<div className="flex items-center gap-2 text-sm font-semibold uppercase tracking-[0.12em] text-zinc-300">
-												<FaPenNib className="text-xs text-zinc-500" />
-												<span>{messages.newPost.title}</span>
-											</div>
-											<input
-												type="text"
-												name={field.name}
-												value={field.state.value || ""}
-												onBlur={field.handleBlur}
-												onChange={(e) => field.handleChange(e.target.value)}
-												maxLength={MAX_POST_TITLE}
-												className="mt-2 h-12 w-full rounded-2xl border border-zinc-700/50 bg-darkBg/55 px-4 text-zinc-100 outline-none transition-colors placeholder:text-zinc-500 focus:border-purpleContrast/45"
-												placeholder={messages.newPost.titlePlaceholder}
-											/>
-											<div className="mt-2 flex items-center justify-between">
-												<p className="text-sm text-red-400">{fieldErrors.title}</p>
-												<CircleProgress
-													size={26}
-													progress={(MAX_POST_TITLE - len) / MAX_POST_TITLE}
-													remaining={MAX_POST_TITLE - len}
-												/>
-											</div>
-										</label>
-									);
-								}}
-							</form.Field>
-
-							<form.Field name="slug">
-								{(field) => (
-									<label className="block">
-										<div className="flex items-center justify-between">
-											<div className="flex items-center gap-2 text-sm font-semibold uppercase tracking-[0.12em] text-zinc-300">
-												<FaLink className="text-xs text-zinc-500" />
-												<span>{messages.newPost.slug}</span>
-											</div>
-											<button
-												type="button"
-												onClick={() => {
-													setSlugTouched(false);
-													field.handleChange(
-														slugifyPostValue(form.state.values.title || "").slice(0, MAX_POST_SLUG),
-													);
-												}}
-												className="inline-flex items-center gap-2 text-sm text-zinc-500 transition-colors hover:text-wheat"
-											>
-												<FaArrowsRotate className="text-xs" />
-												{messages.newPost.regenerate}
-											</button>
-										</div>
-										<input
-											type="text"
-											name={field.name}
-											value={field.state.value || ""}
-											onBlur={field.handleBlur}
-											onChange={(e) => {
-												setSlugTouched(true);
-												field.handleChange(e.target.value);
-											}}
-											maxLength={MAX_POST_SLUG}
-											className="mt-2 h-12 w-full rounded-2xl border border-zinc-700/50 bg-darkBg/55 px-4 text-zinc-100 outline-none transition-colors placeholder:text-zinc-500 focus:border-purpleContrast/45"
-											placeholder={messages.newPost.slugPlaceholder}
-										/>
-										<p className="mt-2 text-sm text-zinc-500">
-											{messages.newPost.finalUrl(
-												field.state.value || messages.newPost.slugPlaceholder,
-											)}
-										</p>
-										{fieldErrors.slug ? (
-											<p role="alert" className="mt-1 text-sm text-red-400">
-												{fieldErrors.slug}
-											</p>
-										) : null}
-									</label>
-								)}
-							</form.Field>
-
-							<form.Field name="description">
-								{(field) => {
-									const val = field.state.value || "";
-									return (
-										<label className="block">
-											<div className="flex items-center justify-between">
-												<div className="flex items-center gap-2 text-sm font-semibold uppercase tracking-[0.12em] text-zinc-300">
-													<FaFileLines className="text-xs text-zinc-500" />
-													<span>{messages.newPost.description}</span>
-												</div>
-												<button
-													type="button"
-													onClick={() => {
-														const generated = generatePostDescription(
-															form.state.values.content || "",
-															MAX_POST_DESCRIPTION,
-														);
-														field.handleChange(generated);
-													}}
-													className="inline-flex items-center gap-2 text-sm text-zinc-500 transition-colors hover:text-wheat"
-												>
-													<FaArrowsRotate className="text-xs" />
-													{messages.newPost.generateFromContent}
-												</button>
-											</div>
-											<textarea
-												name={field.name}
-												value={val}
-												onBlur={field.handleBlur}
-												onChange={(e) => field.handleChange(e.target.value)}
-												maxLength={MAX_POST_DESCRIPTION}
-												rows={3}
-												className="mt-2 w-full rounded-[24px] border border-zinc-700/50 bg-darkBg/55 px-4 py-3 text-zinc-100 outline-none transition-colors placeholder:text-zinc-500 focus:border-purpleContrast/45"
-												placeholder={messages.newPost.descriptionPlaceholder}
-											/>
-											<div className="mt-2 flex items-center justify-between">
-												<p className="text-sm text-red-400">{fieldErrors.description}</p>
-												<span className="text-sm text-zinc-500">
-													{val.length}/{MAX_POST_DESCRIPTION}
-												</span>
-											</div>
-										</label>
-									);
-								}}
-							</form.Field>
+							<LocaleField store={store} error={fieldErrors.locale} />
+							<TitleField store={store} slugTouchedRef={slugTouchedRef} error={fieldErrors.title} />
+							<SlugField store={store} slugTouchedRef={slugTouchedRef} error={fieldErrors.slug} />
+							<DescriptionField store={store} error={fieldErrors.description} />
 						</div>
 					</section>
 
-					<section className="min-w-0 rounded-[28px] border border-zinc-700/50 bg-greyBg/80 p-5 shadow-lg shadow-zinc-950/10 sm:p-7">
+					<section className="min-w-0 rounded-[28px] border border-zinc-700/50 bg-greyBg/80 p-5 shadow-lg shadow-zinc-950/10 [contain:layout_style] sm:p-7">
 						<div className="mb-5 flex items-center gap-3">
 							<div className="flex h-11 w-11 items-center justify-center rounded-2xl border border-zinc-700/60 bg-darkBg/45 text-wheat">
 								<FaImage />
@@ -583,95 +1051,17 @@ export default function Form({
 							</div>
 						</div>
 						<div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,0.9fr)]">
-							<form.Subscribe
-								selector={(s) => ({
-									thumbnail: s.values.thumbnail || "",
-									thumbnailAlt: s.values.thumbnailAlt || "",
-								})}
-							>
-								{({ thumbnail, thumbnailAlt }) => {
-									const thumbnailPreview = pendingThumbnail?.previewUrl || thumbnail;
-									return (
-										<div>
-											<div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-												<div className="min-w-0">
-													<p className="flex items-center gap-2 text-sm font-semibold uppercase tracking-[0.12em] text-zinc-300">
-														<FaImage className="text-xs text-zinc-500" />
-														<span>{messages.newPost.thumbnail}</span>
-													</p>
-													<p className="mt-2 text-sm leading-6 text-zinc-500">
-														{messages.newPost.thumbnailDescription}
-													</p>
-												</div>
-
-												<label className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-full border border-purpleContrast/35 bg-purpleContrast/18 px-4 py-2 text-sm font-semibold text-wheat transition-colors hover:bg-purpleContrast/26 focus-within:ring-2 focus-within:ring-purpleContrast sm:shrink-0">
-													<input
-														type="file"
-														accept={ACCEPTED_IMAGE_TYPES.join(",")}
-														className="sr-only"
-														onChange={handleThumbnailSelected}
-													/>
-													<FaImage className="text-sm" />
-													{messages.newPost.upload}
-												</label>
-											</div>
-
-											{thumbnailPreview ? (
-												<div className="mt-4 overflow-hidden rounded-[24px] border border-zinc-700/50 bg-darkBg/45">
-													<img
-														src={thumbnailPreview}
-														alt={thumbnailAlt || messages.newPost.thumbnailPreviewAlt}
-														className="aspect-[16/10] w-full object-cover"
-													/>
-												</div>
-											) : (
-												<div className="mt-4 flex aspect-[16/10] items-center justify-center rounded-[24px] border border-dashed border-zinc-700/60 bg-darkBg/30 text-center text-zinc-500">
-													{messages.newPost.thumbnailEmpty}
-												</div>
-											)}
-											{fieldErrors.thumbnail ? (
-												<p role="alert" className="mt-3 text-sm text-red-400">
-													{fieldErrors.thumbnail}
-												</p>
-											) : null}
-										</div>
-									);
-								}}
-							</form.Subscribe>
-
-							<form.Field name="thumbnailAlt">
-								{(field) => {
-									const val = field.state.value || "";
-									return (
-										<label className="block">
-											<div className="flex items-center gap-2 text-sm font-semibold uppercase tracking-[0.12em] text-zinc-300">
-												<FaLink className="text-xs text-zinc-500" />
-												<span>{messages.newPost.thumbnailAlt}</span>
-											</div>
-											<textarea
-												name={field.name}
-												value={val}
-												onBlur={field.handleBlur}
-												onChange={(e) => field.handleChange(e.target.value)}
-												maxLength={MAX_POST_THUMBNAIL_ALT}
-												rows={5}
-												className="mt-2 w-full rounded-[24px] border border-zinc-700/50 bg-darkBg/55 px-4 py-3 text-zinc-100 outline-none transition-colors placeholder:text-zinc-500 focus:border-purpleContrast/45"
-												placeholder={messages.newPost.thumbnailAltPlaceholder}
-											/>
-											<div className="mt-2 flex items-center justify-between">
-												<p className="text-sm text-red-400">{fieldErrors.thumbnailAlt}</p>
-												<span className="text-sm text-zinc-500">
-													{val.length}/{MAX_POST_THUMBNAIL_ALT}
-												</span>
-											</div>
-										</label>
-									);
-								}}
-							</form.Field>
+							<ThumbnailPreviewField
+								store={store}
+								pendingPreviewUrl={pendingThumbnail?.previewUrl}
+								onThumbnailSelected={handleThumbnailSelected}
+								error={fieldErrors.thumbnail}
+							/>
+							<ThumbnailAltField store={store} error={fieldErrors.thumbnailAlt} />
 						</div>
 					</section>
 
-					<section className="min-w-0 rounded-[28px] border border-zinc-700/50 bg-greyBg/80 p-5 shadow-lg shadow-zinc-950/10 sm:p-7">
+					<section className="min-w-0 rounded-[28px] border border-zinc-700/50 bg-greyBg/80 p-5 shadow-lg shadow-zinc-950/10 [contain:layout_style] sm:p-7">
 						<div className="mb-5 flex flex-wrap items-center justify-between gap-4">
 							<div className="min-w-0">
 								<div className="flex items-center gap-3">
@@ -691,38 +1081,18 @@ export default function Form({
 									{messages.newPost.bodyDescription}
 								</p>
 							</div>
-							<div className="rounded-[22px] border border-zinc-700/60 bg-darkBg/45 px-4 py-3 text-right sm:shrink-0">
-								<p className="text-xs uppercase tracking-[0.16em] text-zinc-500">
-									<FaClock className="mr-2 inline text-xs" />
-									{messages.newPost.readTime}
-								</p>
-								<p className="mt-1 text-lg font-semibold text-zinc-100">
-									{messages.newPost.editorReadTime(readingTime)}
-								</p>
-							</div>
+							<ReadTimeBadge store={store} />
 						</div>
 
-						<form.Field name="content">
-							{(field) => (
-								<MarkdownEditor
-									value={field.state.value || ""}
-									onChange={(next) => field.handleChange(next)}
-									maxLength={MAX_POST_CONTENT}
-									disabled={isSubmitting || isResolvingUploads}
-									onInsertImages={queueInlineImages}
-									resolveImageSrc={resolveEditorImageSrc}
-									toolbarPortal={markdownToolbarPortal}
-								/>
-							)}
-						</form.Field>
-						<div className="mt-3 flex items-center justify-between">
-							<p className="text-sm text-red-400">{fieldErrors.content}</p>
-							<CircleProgress
-								size={26}
-								progress={(MAX_POST_CONTENT - Math.max(0, content.length)) / MAX_POST_CONTENT}
-								remaining={MAX_POST_CONTENT - content.length}
-							/>
-						</div>
+						<ContentEditorField
+							store={store}
+							disabled={isSubmitting || isResolvingUploads}
+							onInsertImages={queueInlineImages}
+							resolveImageSrc={resolveEditorImageSrc}
+							pruneRemovedImages={pruneRemovedImages}
+							toolbarPortal={markdownToolbarPortal}
+							error={fieldErrors.content}
+						/>
 						{submitState.message ? <div className="mt-4">{renderSubmitFeedback()}</div> : null}
 					</section>
 				</div>
@@ -744,137 +1114,20 @@ export default function Form({
 						</div>
 
 						<div className="mt-5 grid gap-5">
-							<div>
-								<span className="text-sm font-semibold uppercase tracking-[0.12em] text-zinc-300">
-									{messages.newPost.mainTag}
-								</span>
-								<form.Field name="mainTag">
-									{(field) => (
-										<div className="mt-2">
-											<MainTagInput
-												suggestions={mainTagsOptions}
-												value={field.state.value || ""}
-												onChange={(next) => field.handleChange(next)}
-											/>
-										</div>
-									)}
-								</form.Field>
-								{fieldErrors.mainTag ? (
-									<p role="alert" className="mt-2 text-sm text-red-400">
-										{fieldErrors.mainTag}
-									</p>
-								) : null}
-							</div>
-
-							<div>
-								<span className="text-sm font-semibold uppercase tracking-[0.12em] text-zinc-300">
-									{messages.newPost.tags}
-								</span>
-								<form.Field name="tags">
-									{(field) => (
-										<div className="mt-2">
-											<TagsInput
-												value={field.state.value || []}
-												onChange={(next) => field.handleChange(next)}
-											/>
-										</div>
-									)}
-								</form.Field>
-								{fieldErrors.tags ? (
-									<p role="alert" className="mt-2 text-sm text-red-400">
-										{fieldErrors.tags}
-									</p>
-								) : null}
-							</div>
+							<MainTagField
+								store={store}
+								suggestions={mainTagsOptions}
+								error={fieldErrors.mainTag}
+							/>
+							<TagsField store={store} error={fieldErrors.tags} />
 						</div>
 					</section>
 
-					<form.Subscribe
-						selector={(s) => ({
-							title: s.values.title || "",
-							thumbnail: s.values.thumbnail || "",
-							mainTag: s.values.mainTag || "",
-							tags: s.values.tags || [],
-							description: s.values.description || "",
-							content: s.values.content || "",
-							postLocale: s.values.locale,
-							status: (s.values.status || "draft") as PostStatus,
-						})}
-					>
-						{(vals) => {
-							const checklist = [
-								{
-									label: messages.newPost.checklistTitleSet,
-									done: vals.title.trim().length >= 3,
-								},
-								{
-									label: messages.newPost.checklistThumbnailUploaded,
-									done: Boolean(pendingThumbnail?.previewUrl || vals.thumbnail),
-								},
-								{
-									label: messages.newPost.checklistMainTagChosen,
-									done: Boolean(vals.mainTag.trim()),
-								},
-								{
-									label: messages.newPost.checklistSupportingTagsAdded,
-									done: vals.tags.length > 0,
-								},
-								{
-									label: messages.newPost.checklistDescriptionReady,
-									done: vals.description.trim().length >= 20,
-								},
-								{
-									label: messages.newPost.checklistBodyHasSubstance,
-									done: vals.content.trim().length >= 120,
-								},
-							];
-							return (
-								<section className="rounded-[28px] border border-zinc-700/50 bg-greyBg/80 p-6 shadow-lg shadow-zinc-950/10">
-									<div className="flex items-center gap-3">
-										<div className="flex h-11 w-11 items-center justify-center rounded-2xl border border-zinc-700/60 bg-darkBg/45 text-wheat">
-											<FaCircleCheck />
-										</div>
-										<div>
-											<p className="text-xs uppercase tracking-[0.2em] text-zinc-500">
-												{messages.newPost.readinessEyebrow}
-											</p>
-											<h3 className="mt-1 text-lg font-semibold text-zinc-100">
-												{messages.newPost.readinessTitle}
-											</h3>
-										</div>
-									</div>
-									<div className="mt-5 grid gap-3">
-										{checklist.map((item) => (
-											<div
-												key={item.label}
-												className="flex items-center justify-between rounded-[18px] border border-zinc-700/50 bg-darkBg/45 px-4 py-3 text-sm"
-											>
-												<span className="text-zinc-300">{item.label}</span>
-												<span className={item.done ? "text-emerald-400" : "text-zinc-500"}>
-													{item.done ? messages.newPost.ready : messages.newPost.missing}
-												</span>
-											</div>
-										))}
-									</div>
-
-									<div className="mt-5 rounded-[22px] border border-zinc-700/50 bg-darkBg/45 p-4 text-sm text-zinc-400">
-										<p>{messages.newPost.wordCount(wordCount)}</p>
-										<p className="mt-2">{messages.newPost.tagCount(vals.tags.length)}</p>
-										<p className="mt-2 capitalize">
-											{messages.newPost.currentTarget(statusDetails[vals.status].label)}
-										</p>
-										<p className="mt-2">
-											{messages.newPost.currentLanguage(
-												localeOptions.find((option) => option.value === vals.postLocale)?.label ||
-													vals.postLocale ||
-													"en",
-											)}
-										</p>
-									</div>
-								</section>
-							);
-						}}
-					</form.Subscribe>
+					<ReadinessSidebarCard
+						store={store}
+						hasPendingThumbnail={Boolean(pendingThumbnail?.previewUrl)}
+						statusDetails={statusDetails}
+					/>
 
 					<section className="rounded-[28px] border border-zinc-700/50 bg-greyBg/80 p-6 shadow-lg shadow-zinc-950/10">
 						<div className="mb-5 flex items-center gap-3">
@@ -907,41 +1160,22 @@ export default function Form({
 								</h3>
 							</div>
 						</div>
-						<div className="mt-5 grid gap-3">
-							{(
-								Object.entries(statusDetails) as Array<
-									[PostStatus, (typeof statusDetails)[PostStatus]]
-								>
-							).map(([nextStatus, details]) => (
-								<button
-									key={nextStatus}
-									type="button"
-									onClick={() => void submitPost(nextStatus)}
-									disabled={isSubmitting || isResolvingUploads}
-									className={`rounded-[22px] border px-4 py-4 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
-										status === nextStatus
-											? "border-purpleContrast/40 bg-purpleContrast/16"
-											: "border-zinc-700/50 bg-darkBg/45 hover:border-zinc-500/60"
-									}`}
-								>
-									<p className="text-sm font-semibold text-zinc-100">
-										{(isSubmitting && status === nextStatus) || isResolvingUploads
-											? messages.newPost.saving
-											: details.label}
-									</p>
-									<p className="mt-1 text-sm leading-6 text-zinc-400">{details.description}</p>
-								</button>
-							))}
-						</div>
+						<PublishStatusButtons
+							store={store}
+							statusDetails={statusDetails}
+							isSubmitting={isSubmitting}
+							isResolvingUploads={isResolvingUploads}
+							onSubmitStatus={handleSubmitStatus}
+						/>
 						{submitState.message ? <div className="mt-4">{renderSubmitFeedback()}</div> : null}
 
 						{mode === "create" ? (
 							<button
 								type="button"
 								onClick={() => {
-									form.reset(defaultValues);
+									store.reset(defaultValues);
 									setFieldErrors({});
-									setSlugTouched(false);
+									slugTouchedRef.current = false;
 									setSubmitState({ tone: null, message: "" });
 									resetPendingUploads();
 									if (unsavedThumbnailUrlRef.current) {

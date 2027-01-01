@@ -17,7 +17,7 @@ export type PendingContentImage = {
 };
 
 type UsePendingContentImagesOptions = {
-	content: string;
+	content?: string;
 	translateError: (message: string) => string;
 	fallbackUploadError: string;
 };
@@ -31,6 +31,7 @@ export function usePendingContentImages({
 		Record<string, PendingContentImage>
 	>({});
 	const pendingRef = useRef<Record<string, PendingContentImage>>({});
+	const pendingCountRef = useRef(0);
 	const previousPendingRef = useRef<Record<string, PendingContentImage>>({});
 	const unsavedUrlsRef = useRef<Set<string>>(new Set());
 
@@ -41,7 +42,11 @@ export function usePendingContentImages({
 			) => Record<string, PendingContentImage>,
 		) => {
 			const next = updater(pendingRef.current);
+			if (next === pendingRef.current) {
+				return;
+			}
 			pendingRef.current = next;
+			pendingCountRef.current = Object.keys(next).length;
 			setPendingContentImages(next);
 		},
 		[],
@@ -72,31 +77,49 @@ export function usePendingContentImages({
 	);
 
 	// Drop pending entries and delete uploaded images that were deleted from markdown text
-	useEffect(() => {
-		updatePending((current) => {
-			let changed = false;
-			const next = { ...current };
-			for (const placeholderUrl of Object.keys(current)) {
-				if (!content.includes(placeholderUrl)) {
-					delete next[placeholderUrl];
-					changed = true;
+	const pruneRemovedImages = useCallback(
+		(nextContent: string) => {
+			if (pendingCountRef.current === 0 && unsavedUrlsRef.current.size === 0) {
+				return;
+			}
+
+			if (pendingCountRef.current > 0) {
+				updatePending((current) => {
+					let changed = false;
+					const next = { ...current };
+					for (const placeholderUrl of Object.keys(current)) {
+						if (!nextContent.includes(placeholderUrl)) {
+							delete next[placeholderUrl];
+							changed = true;
+						}
+					}
+					return changed ? next : current;
+				});
+			}
+
+			if (unsavedUrlsRef.current.size > 0) {
+				const unusedUploadedUrls = Array.from(unsavedUrlsRef.current).filter(
+					(url) =>
+						!nextContent.includes(url) &&
+						!Object.values(pendingRef.current).some((upload) => upload.uploadedUrl === url),
+				);
+				if (unusedUploadedUrls.length > 0) {
+					for (const url of unusedUploadedUrls) {
+						unsavedUrlsRef.current.delete(url);
+					}
+					void deleteUploadedImageUrls(unusedUploadedUrls);
 				}
 			}
-			return changed ? next : current;
-		});
+		},
+		[updatePending],
+	);
 
-		const unusedUploadedUrls = Array.from(unsavedUrlsRef.current).filter(
-			(url) =>
-				!content.includes(url) &&
-				!Object.values(pendingRef.current).some((upload) => upload.uploadedUrl === url),
-		);
-		if (unusedUploadedUrls.length > 0) {
-			for (const url of unusedUploadedUrls) {
-				unsavedUrlsRef.current.delete(url);
-			}
-			void deleteUploadedImageUrls(unusedUploadedUrls);
+	useEffect(() => {
+		if (content === undefined) {
+			return;
 		}
-	}, [content, updatePending]);
+		pruneRemovedImages(content);
+	}, [content, pruneRemovedImages]);
 
 	const uploadImage = useCallback(
 		async (file: File): Promise<ImageUploadResponse> => {
@@ -216,6 +239,7 @@ export function usePendingContentImages({
 			unsavedUrlsRef.current.clear();
 		}
 		pendingRef.current = {};
+		pendingCountRef.current = 0;
 		setPendingContentImages({});
 	}, []);
 
@@ -224,6 +248,7 @@ export function usePendingContentImages({
 		queueInlineImages,
 		resolveEditorImageSrc,
 		resolvePendingContentUploads,
+		pruneRemovedImages,
 		markUploadsSaved,
 		resetPendingUploads,
 	};

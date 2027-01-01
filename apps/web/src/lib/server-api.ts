@@ -13,6 +13,7 @@ import type {
 	PostEditBundle,
 	PostListItem,
 	PostPageBundle,
+	PostPageData as ApiPostPageData,
 	PostTagCatalogResponse,
 	ProfileUser,
 } from "@/api/generated/types.gen";
@@ -690,13 +691,100 @@ export const getPostMainTagsServerFn = createServerFn({ method: "GET" }).handler
 	async (): Promise<string[]> => {
 		const res = await apiFetchJson<{ mainTags: string[] | null }>(
 			"/api/post/main-tags",
-			getServerFetchOptions(),
+			getServerFetchOptions({ includeCookies: false }),
 		);
 		return res.ok && res.data?.mainTags ? res.data.mainTags : [];
 	},
 );
 
 export type { RenderedPostPageBundle } from "@/post/[slug]/types";
+
+export type RenderedPostPreviewBundle = {
+	post: PostPageViewData;
+	renderedHtml: string;
+};
+
+function toPostPageViewData(
+	rawPost: ApiPostPageData,
+	lang: Locale,
+	resolveTagSlug: (tag: string) => string,
+): PostPageViewData {
+	const tags = rawPost.tags ?? [];
+	const formattedDate = formatPostShortDate(rawPost.postedAt, lang);
+	const formattedEditedDate =
+		rawPost.edited && rawPost.lastEditedAt ? formatPostShortDate(rawPost.lastEditedAt, lang) : null;
+	const showEditedDate = Boolean(formattedEditedDate) && formattedEditedDate !== formattedDate;
+
+	return {
+		id: rawPost.id,
+		title: rawPost.title,
+		slug: rawPost.slug,
+		locale: rawPost.locale as Locale,
+		originalLocale: rawPost.originalLocale as Locale,
+		isTranslated: rawPost.isTranslated,
+		thumbnail: rawPost.thumbnail ?? null,
+		thumbnailAlt: rawPost.thumbnailAlt,
+		mainTag: rawPost.mainTag,
+		mainTagSlug: resolveTagSlug(rawPost.mainTag),
+		tags,
+		tagItems: tags.map((label) => ({
+			label,
+			slug: resolveTagSlug(label),
+		})),
+		description: rawPost.description,
+		views: rawPost.views,
+		bookmarks: rawPost.bookmarks,
+		edited: rawPost.edited,
+		postedAt: rawPost.postedAt,
+		lastEditedAt: rawPost.lastEditedAt ?? null,
+		updatedAt: rawPost.updatedAt,
+		status: rawPost.status as PostPageViewData["status"],
+		authorId: rawPost.authorId,
+		author: rawPost.author,
+		authorInitials: getNameInitials(rawPost.author.name),
+		readTimeMinutes: getReadingTimeMinutes(rawPost.content),
+		formattedDate,
+		formattedEditedDate,
+		showEditedDate,
+	};
+}
+
+export const getPostPreviewServerFn = createServerFn({ method: "GET" })
+	.validator((input: { slug: string; lang: Locale }) => input)
+	.handler(async ({ data }): Promise<RenderedPostPreviewBundle | null> => {
+		const hasSessionCookie = Boolean(getCookie(SESSION_COOKIE_NAME));
+		const [res, messages] = await Promise.all([
+			apiFetchJson<ApiPostPageData>(
+				`/api/post/${encodeURIComponent(data.slug)}?lang=${encodeURIComponent(data.lang)}`,
+				getServerFetchOptions({ includeCookies: hasSessionCookie }),
+			),
+			loadMessages(data.lang),
+		]);
+		if (!res.ok || !res.data) {
+			return null;
+		}
+		const rawPost = res.data;
+		const renderedHtml = await renderArticleMarkdownHtml(
+			rawPost.content,
+			messages.post.galleryOpenImage,
+			messages.common.copyCode,
+		);
+		const tagSlugCache = new Map<string, string>();
+		const resolveTagSlug = (tag: string) => {
+			const cached = tagSlugCache.get(tag);
+			if (cached !== undefined) {
+				return cached;
+			}
+			const slug = slugifyPostValue(tag);
+			tagSlugCache.set(tag, slug);
+			return slug;
+		};
+
+		return {
+			post: toPostPageViewData(rawPost, data.lang, resolveTagSlug),
+			renderedHtml,
+		};
+	});
 
 export const getPostBundleServerFn = createServerFn({ method: "GET" })
 	.validator((input: { slug: string; lang: Locale }) => input)
@@ -730,46 +818,7 @@ export const getPostBundleServerFn = createServerFn({ method: "GET" })
 			return slug;
 		};
 
-		const tags = rawPost.tags ?? [];
-		const formattedDate = formatPostShortDate(rawPost.postedAt, data.lang);
-		const formattedEditedDate =
-			rawPost.edited && rawPost.lastEditedAt
-				? formatPostShortDate(rawPost.lastEditedAt, data.lang)
-				: null;
-		const showEditedDate = Boolean(formattedEditedDate) && formattedEditedDate !== formattedDate;
-
-		const post: PostPageViewData = {
-			id: rawPost.id,
-			title: rawPost.title,
-			slug: rawPost.slug,
-			locale: rawPost.locale as Locale,
-			originalLocale: rawPost.originalLocale as Locale,
-			isTranslated: rawPost.isTranslated,
-			thumbnail: rawPost.thumbnail ?? null,
-			thumbnailAlt: rawPost.thumbnailAlt,
-			mainTag: rawPost.mainTag,
-			mainTagSlug: resolveTagSlug(rawPost.mainTag),
-			tags,
-			tagItems: tags.map((label) => ({
-				label,
-				slug: resolveTagSlug(label),
-			})),
-			description: rawPost.description,
-			views: rawPost.views,
-			bookmarks: rawPost.bookmarks,
-			edited: rawPost.edited,
-			postedAt: rawPost.postedAt,
-			lastEditedAt: rawPost.lastEditedAt ?? null,
-			updatedAt: rawPost.updatedAt,
-			status: rawPost.status as PostPageViewData["status"],
-			authorId: rawPost.authorId,
-			author: rawPost.author,
-			authorInitials: getNameInitials(rawPost.author.name),
-			readTimeMinutes: getReadingTimeMinutes(rawPost.content),
-			formattedDate,
-			formattedEditedDate,
-			showEditedDate,
-		};
+		const post = toPostPageViewData(rawPost, data.lang, resolveTagSlug);
 
 		const relatedPosts: RelatedPostItem[] = (rawRelated ?? []).map((item) => ({
 			id: item.id,
@@ -795,6 +844,9 @@ export const getPostBundleServerFn = createServerFn({ method: "GET" })
 export const getPostEditBundleServerFn = createServerFn({ method: "GET" })
 	.validator((input: { slug: string }) => input)
 	.handler(async ({ data }): Promise<{ status: number; bundle: PostEditBundle | null }> => {
+		if (!getCookie(SESSION_COOKIE_NAME)) {
+			return { status: 401, bundle: null };
+		}
 		const res = await apiFetchJson<PostEditBundle>(
 			`/api/post/${encodeURIComponent(data.slug)}/edit-bundle`,
 			getServerFetchOptions(),

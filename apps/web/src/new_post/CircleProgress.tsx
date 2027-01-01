@@ -1,3 +1,4 @@
+import { memo } from "react";
 import { useI18n } from "@/components/LocaleProvider";
 
 interface CircleProgressProps {
@@ -6,7 +7,11 @@ interface CircleProgressProps {
 	remaining: number;
 }
 
-const CircleProgress: React.FC<CircleProgressProps> = ({ size, progress, remaining }) => {
+const CircleProgress = memo(function CircleProgress({
+	size,
+	progress,
+	remaining,
+}: CircleProgressProps) {
 	const { messages } = useI18n();
 	const strokeWidth = 4;
 	const radius = (size - strokeWidth) / 2;
@@ -53,6 +58,6 @@ const CircleProgress: React.FC<CircleProgressProps> = ({ size, progress, remaini
 			)}
 		</svg>
 	);
-};
+});
 
 export default CircleProgress;

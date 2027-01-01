@@ -1,23 +1,21 @@
-import { useForm, useStore } from "@tanstack/react-form";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useMemo, useRef, useState } from "react";
 import { FaArrowLeft, FaFileLines, FaGlobe, FaLanguage } from "react-icons/fa6";
-import type { z } from "zod";
 import { apiFetchJson } from "@/api/client";
 import { useI18n } from "@/components/LocaleProvider";
 import LocalizedLink from "@/components/LocalizedLink";
 import { usePendingContentImages } from "@/hooks/usePendingContentImages";
 import { getLocaleLabel, type Locale, localeOptions } from "@/lib/i18n-shared";
+import { type DraftStore, useDraftField, useDraftStore } from "@/new_post/draft-store";
+import MarkdownEditor from "@/new_post/MarkdownEditor";
 import {
-	buildPostTranslationSchema,
 	MAX_POST_CONTENT,
 	MAX_POST_DESCRIPTION,
 	MAX_POST_THUMBNAIL_ALT,
 	MAX_POST_TITLE,
-} from "@/lib/validation/content";
-import MarkdownEditor from "@/new_post/MarkdownEditor";
-
-type TranslationFormData = z.input<ReturnType<typeof buildPostTranslationSchema>>;
-type TranslationFieldKey = keyof TranslationFormData;
+	type TranslationFieldErrors,
+	type TranslationFormValues,
+	validatePostTranslation,
+} from "@/new_post/validation";
 
 type TranslationRecord = {
 	locale: Locale;
@@ -49,6 +47,159 @@ function getLocaleOptions(originalLocale: Locale) {
 	return localeOptions.filter((option) => option.value !== originalLocale);
 }
 
+const TranslationTitleField = memo(function TranslationTitleField({
+	store,
+	error,
+}: {
+	store: DraftStore<TranslationFormValues>;
+	error?: string;
+}) {
+	const { messages } = useI18n();
+	const value = useDraftField(store, "title");
+
+	return (
+		<label className="block">
+			<div className="flex items-center gap-2 text-sm font-semibold uppercase tracking-[0.12em] text-zinc-300">
+				<FaFileLines className="text-xs text-zinc-500" />
+				<span>{messages.newPost.title}</span>
+			</div>
+			<input
+				type="text"
+				name="title"
+				value={value}
+				onChange={(e) => store.setField("title", e.target.value)}
+				maxLength={MAX_POST_TITLE}
+				className="mt-2 h-12 w-full rounded-2xl border border-zinc-700/50 bg-darkBg/55 px-4 text-zinc-100 outline-none transition-colors placeholder:text-zinc-500 focus:border-purpleContrast/45"
+				placeholder={messages.newPost.titlePlaceholder}
+			/>
+			{error ? (
+				<p role="alert" className="mt-2 text-sm text-red-400">
+					{error}
+				</p>
+			) : null}
+		</label>
+	);
+});
+
+const TranslationDescriptionField = memo(function TranslationDescriptionField({
+	store,
+	error,
+}: {
+	store: DraftStore<TranslationFormValues>;
+	error?: string;
+}) {
+	const { messages } = useI18n();
+	const value = useDraftField(store, "description");
+
+	return (
+		<label className="block">
+			<span className="text-sm font-semibold uppercase tracking-[0.12em] text-zinc-300">
+				{messages.newPost.description}
+			</span>
+			<textarea
+				name="description"
+				value={value}
+				onChange={(e) => store.setField("description", e.target.value)}
+				maxLength={MAX_POST_DESCRIPTION}
+				rows={3}
+				className="mt-2 w-full rounded-[24px] border border-zinc-700/50 bg-darkBg/55 px-4 py-3 text-zinc-100 outline-none transition-colors placeholder:text-zinc-500 focus:border-purpleContrast/45"
+				placeholder={messages.newPost.descriptionPlaceholder}
+			/>
+			{error ? (
+				<p role="alert" className="mt-2 text-sm text-red-400">
+					{error}
+				</p>
+			) : null}
+		</label>
+	);
+});
+
+const TranslationThumbnailAltField = memo(function TranslationThumbnailAltField({
+	store,
+	error,
+}: {
+	store: DraftStore<TranslationFormValues>;
+	error?: string;
+}) {
+	const { messages } = useI18n();
+	const value = useDraftField(store, "thumbnailAlt");
+
+	return (
+		<label className="block">
+			<span className="text-sm font-semibold uppercase tracking-[0.12em] text-zinc-300">
+				{messages.newPost.thumbnailAlt}
+			</span>
+			<textarea
+				name="thumbnailAlt"
+				value={value}
+				onChange={(e) => store.setField("thumbnailAlt", e.target.value)}
+				maxLength={MAX_POST_THUMBNAIL_ALT}
+				rows={3}
+				className="mt-2 w-full rounded-[24px] border border-zinc-700/50 bg-darkBg/55 px-4 py-3 text-zinc-100 outline-none transition-colors placeholder:text-zinc-500 focus:border-purpleContrast/45"
+				placeholder={messages.newPost.thumbnailAltPlaceholder}
+			/>
+			{error ? (
+				<p role="alert" className="mt-2 text-sm text-red-400">
+					{error}
+				</p>
+			) : null}
+		</label>
+	);
+});
+
+const TranslationContentField = memo(function TranslationContentField({
+	store,
+	disabled,
+	onInsertImages,
+	resolveImageSrc,
+	pruneRemovedImages,
+	error,
+}: {
+	store: DraftStore<TranslationFormValues>;
+	disabled: boolean;
+	onInsertImages: (files: File[]) => Array<{ name: string; url: string }>;
+	resolveImageSrc: (src: string) => string;
+	pruneRemovedImages: (nextContent: string) => void;
+	error?: string;
+}) {
+	const { messages } = useI18n();
+	const value = useDraftField(store, "content");
+	const handleChange = useCallback(
+		(next: string) => {
+			store.setField("content", next);
+			pruneRemovedImages(next);
+		},
+		[pruneRemovedImages, store],
+	);
+
+	return (
+		<div>
+			<div className="flex items-center gap-2 text-sm font-semibold uppercase tracking-[0.12em] text-zinc-300">
+				<FaFileLines className="text-xs text-zinc-500" />
+				<span>{messages.newPost.bodyTitle}</span>
+			</div>
+			<p className="mt-2 text-sm leading-6 text-zinc-500">
+				{messages.newPost.translationBodyDescription}
+			</p>
+			<div className="mt-4">
+				<MarkdownEditor
+					value={value}
+					onChange={handleChange}
+					maxLength={MAX_POST_CONTENT}
+					disabled={disabled}
+					onInsertImages={onInsertImages}
+					resolveImageSrc={resolveImageSrc}
+				/>
+			</div>
+			{error ? (
+				<p role="alert" className="mt-2 text-sm text-red-400">
+					{error}
+				</p>
+			) : null}
+		</div>
+	);
+});
+
 export default function PostTranslationForm({
 	postSlug,
 	originalLocale,
@@ -56,36 +207,38 @@ export default function PostTranslationForm({
 	translations,
 }: Props) {
 	const { messages } = useI18n();
-	const schema = useMemo(() => buildPostTranslationSchema(messages.postValidation), [messages]);
 	const availableLocales = useMemo(() => getLocaleOptions(originalLocale), [originalLocale]);
 	const [localTranslations, setLocalTranslations] = useState<TranslationRecord[]>(translations);
 	const initialLocale = (translations[0]?.locale || availableLocales[0]?.value || "en") as Locale;
 	const [selectedLocale, setSelectedLocale] = useState<Locale>(initialLocale);
-	const previousSelectedLocaleRef = useRef<Locale>(initialLocale);
 	const [submitState, setSubmitState] = useState<SubmitState>({
 		tone: null,
 		message: "",
 	});
-	const [fieldErrors, setFieldErrors] = useState<Partial<Record<TranslationFieldKey, string>>>({});
+	const [fieldErrors, setFieldErrors] = useState<TranslationFieldErrors>({});
 	const [isSubmitting, setIsSubmitting] = useState(false);
 	const [isResolvingUploads, setIsResolvingUploads] = useState(false);
 	const submitInFlightRef = useRef(false);
-
-	const form = useForm({
-		defaultValues: {
-			title: "",
-			description: "",
-			thumbnailAlt: "",
-			content: "",
-		} as TranslationFormData,
-	});
 
 	const translationsByLocale = useMemo(
 		() => new Map(localTranslations.map((translation) => [translation.locale, translation])),
 		[localTranslations],
 	);
 	const activeTranslation = translationsByLocale.get(selectedLocale);
-	const content = useStore(form.store, (s) => s.values.content || "");
+
+	const initialValues = useMemo<TranslationFormValues>(
+		() => ({
+			title: activeTranslation?.title || "",
+			description: activeTranslation?.description || "",
+			thumbnailAlt: activeTranslation?.thumbnailAlt || "",
+			content: activeTranslation?.content || "",
+		}),
+		// Only used for initial store creation; subsequent locale switches reset explicitly.
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+		[],
+	);
+
+	const store = useDraftStore<TranslationFormValues>(initialValues);
 
 	const translateError = useCallback(
 		(message: string) => translateTranslationFieldError(message, messages),
@@ -96,38 +249,42 @@ export default function PostTranslationForm({
 		queueInlineImages,
 		resolveEditorImageSrc,
 		resolvePendingContentUploads,
+		pruneRemovedImages,
 		markUploadsSaved,
 	} = usePendingContentImages({
-		content,
 		translateError,
 		fallbackUploadError: messages.newPost.imageUploadError,
 	});
 
-	useEffect(() => {
-		if (previousSelectedLocaleRef.current === selectedLocale) {
-			return;
-		}
-		previousSelectedLocaleRef.current = selectedLocale;
-		setSubmitState({ tone: null, message: "" });
-	}, [selectedLocale]);
-
-	useEffect(() => {
-		form.reset({
-			title: activeTranslation?.title || "",
-			description: activeTranslation?.description || "",
-			thumbnailAlt: activeTranslation?.thumbnailAlt || "",
-			content: activeTranslation?.content || "",
-		});
-		setFieldErrors({});
-	}, [activeTranslation, form, selectedLocale]);
+	const handleSelectLocale = useCallback(
+		(nextLocale: Locale) => {
+			if (nextLocale === selectedLocale) {
+				return;
+			}
+			const nextRecord = translationsByLocale.get(nextLocale);
+			const nextContent = nextRecord?.content || "";
+			setSelectedLocale(nextLocale);
+			setSubmitState({ tone: null, message: "" });
+			setFieldErrors({});
+			store.reset({
+				title: nextRecord?.title || "",
+				description: nextRecord?.description || "",
+				thumbnailAlt: nextRecord?.thumbnailAlt || "",
+				content: nextContent,
+			});
+			pruneRemovedImages(nextContent);
+		},
+		[pruneRemovedImages, selectedLocale, store, translationsByLocale],
+	);
 
 	function fillFromOriginal() {
-		form.reset({
+		store.reset({
 			title: originalPost.title,
 			description: originalPost.description,
 			thumbnailAlt: originalPost.thumbnailAlt,
 			content: originalPost.content,
 		});
+		pruneRemovedImages(originalPost.content);
 		setFieldErrors({});
 		setSubmitState({
 			tone: "success",
@@ -146,13 +303,13 @@ export default function PostTranslationForm({
 		setFieldErrors({});
 
 		try {
-			let nextContent = form.state.values.content || "";
+			let nextContent = store.getField("content");
 			try {
 				setIsResolvingUploads(true);
 				const resolvedContent = await resolvePendingContentUploads(nextContent);
 				if (resolvedContent !== nextContent) {
 					nextContent = resolvedContent;
-					form.setFieldValue("content", resolvedContent);
+					store.setField("content", resolvedContent);
 				}
 			} catch (error) {
 				setSubmitState({
@@ -164,20 +321,13 @@ export default function PostTranslationForm({
 				setIsResolvingUploads(false);
 			}
 
-			const payloadToValidate: TranslationFormData = {
-				...form.state.values,
+			const payloadToValidate: TranslationFormValues = {
+				...store.getValues(),
 				content: nextContent,
 			};
-			const parsed = schema.safeParse(payloadToValidate);
-			if (!parsed.success) {
-				const errs: Partial<Record<TranslationFieldKey, string>> = {};
-				for (const issue of parsed.error.issues) {
-					const key = issue.path[0] as TranslationFieldKey | undefined;
-					if (key && !errs[key]) {
-						errs[key] = issue.message;
-					}
-				}
-				setFieldErrors(errs);
+			const parsed = validatePostTranslation(payloadToValidate, messages.postValidation);
+			if (!parsed.ok) {
+				setFieldErrors(parsed.errors);
 				return;
 			}
 
@@ -215,10 +365,10 @@ export default function PostTranslationForm({
 					...next,
 					{
 						locale: selectedLocale,
-						title: parsed.data.title.trim(),
-						description: parsed.data.description?.trim() || "",
-						thumbnailAlt: parsed.data.thumbnailAlt?.trim() || "",
-						content: parsed.data.content.trim(),
+						title: parsed.data.title,
+						description: parsed.data.description,
+						thumbnailAlt: parsed.data.thumbnailAlt,
+						content: parsed.data.content,
 						updatedAt: new Date().toISOString(),
 					},
 				].sort((left, right) => left.locale.localeCompare(right.locale));
@@ -281,7 +431,7 @@ export default function PostTranslationForm({
 								</span>
 								<select
 									value={selectedLocale}
-									onChange={(event) => setSelectedLocale(event.target.value as Locale)}
+									onChange={(event) => handleSelectLocale(event.target.value as Locale)}
 									className="mt-2 h-12 w-full rounded-2xl border border-zinc-700/50 bg-darkBg/55 px-4 text-zinc-100 outline-none transition-colors focus:border-purpleContrast/45"
 								>
 									{availableLocales.map((option) => (
@@ -311,7 +461,7 @@ export default function PostTranslationForm({
 										<button
 											key={translation.locale}
 											type="button"
-											onClick={() => setSelectedLocale(translation.locale)}
+											onClick={() => handleSelectLocale(translation.locale)}
 											className={`rounded-full border px-3 py-1.5 text-xs font-semibold uppercase tracking-[0.14em] transition-colors ${
 												selectedLocale === translation.locale
 													? "border-purpleContrast/40 bg-purpleContrast/16 text-wheat"
@@ -329,7 +479,7 @@ export default function PostTranslationForm({
 					</aside>
 
 					<div className="grid min-w-0 grid-cols-1 gap-5">
-						<div className="min-w-0 rounded-[24px] border border-zinc-700/50 bg-darkBg/45 p-5">
+						<div className="min-w-0 rounded-[24px] border border-zinc-700/50 bg-darkBg/45 p-5 [contain:layout_style]">
 							<div className="flex flex-wrap items-start justify-between gap-4">
 								<div>
 									<p className="text-xs uppercase tracking-[0.16em] text-zinc-500">
@@ -352,110 +502,17 @@ export default function PostTranslationForm({
 							</div>
 
 							<div className="mt-5 grid min-w-0 grid-cols-1 gap-5">
-								<form.Field name="title">
-									{(field) => (
-										<label className="block">
-											<div className="flex items-center gap-2 text-sm font-semibold uppercase tracking-[0.12em] text-zinc-300">
-												<FaFileLines className="text-xs text-zinc-500" />
-												<span>{messages.newPost.title}</span>
-											</div>
-											<input
-												type="text"
-												name={field.name}
-												value={field.state.value || ""}
-												onBlur={field.handleBlur}
-												onChange={(e) => field.handleChange(e.target.value)}
-												maxLength={MAX_POST_TITLE}
-												className="mt-2 h-12 w-full rounded-2xl border border-zinc-700/50 bg-darkBg/55 px-4 text-zinc-100 outline-none transition-colors placeholder:text-zinc-500 focus:border-purpleContrast/45"
-												placeholder={messages.newPost.titlePlaceholder}
-											/>
-											{fieldErrors.title ? (
-												<p role="alert" className="mt-2 text-sm text-red-400">
-													{fieldErrors.title}
-												</p>
-											) : null}
-										</label>
-									)}
-								</form.Field>
-
-								<form.Field name="description">
-									{(field) => (
-										<label className="block">
-											<span className="text-sm font-semibold uppercase tracking-[0.12em] text-zinc-300">
-												{messages.newPost.description}
-											</span>
-											<textarea
-												name={field.name}
-												value={field.state.value || ""}
-												onBlur={field.handleBlur}
-												onChange={(e) => field.handleChange(e.target.value)}
-												maxLength={MAX_POST_DESCRIPTION}
-												rows={3}
-												className="mt-2 w-full rounded-[24px] border border-zinc-700/50 bg-darkBg/55 px-4 py-3 text-zinc-100 outline-none transition-colors placeholder:text-zinc-500 focus:border-purpleContrast/45"
-												placeholder={messages.newPost.descriptionPlaceholder}
-											/>
-											{fieldErrors.description ? (
-												<p role="alert" className="mt-2 text-sm text-red-400">
-													{fieldErrors.description}
-												</p>
-											) : null}
-										</label>
-									)}
-								</form.Field>
-
-								<form.Field name="thumbnailAlt">
-									{(field) => (
-										<label className="block">
-											<span className="text-sm font-semibold uppercase tracking-[0.12em] text-zinc-300">
-												{messages.newPost.thumbnailAlt}
-											</span>
-											<textarea
-												name={field.name}
-												value={field.state.value || ""}
-												onBlur={field.handleBlur}
-												onChange={(e) => field.handleChange(e.target.value)}
-												maxLength={MAX_POST_THUMBNAIL_ALT}
-												rows={3}
-												className="mt-2 w-full rounded-[24px] border border-zinc-700/50 bg-darkBg/55 px-4 py-3 text-zinc-100 outline-none transition-colors placeholder:text-zinc-500 focus:border-purpleContrast/45"
-												placeholder={messages.newPost.thumbnailAltPlaceholder}
-											/>
-											{fieldErrors.thumbnailAlt ? (
-												<p role="alert" className="mt-2 text-sm text-red-400">
-													{fieldErrors.thumbnailAlt}
-												</p>
-											) : null}
-										</label>
-									)}
-								</form.Field>
-
-								<div>
-									<div className="flex items-center gap-2 text-sm font-semibold uppercase tracking-[0.12em] text-zinc-300">
-										<FaFileLines className="text-xs text-zinc-500" />
-										<span>{messages.newPost.bodyTitle}</span>
-									</div>
-									<p className="mt-2 text-sm leading-6 text-zinc-500">
-										{messages.newPost.translationBodyDescription}
-									</p>
-									<div className="mt-4">
-										<form.Field name="content">
-											{(field) => (
-												<MarkdownEditor
-													value={field.state.value || ""}
-													onChange={(next) => field.handleChange(next)}
-													maxLength={MAX_POST_CONTENT}
-													disabled={isSubmitting || isResolvingUploads}
-													onInsertImages={queueInlineImages}
-													resolveImageSrc={resolveEditorImageSrc}
-												/>
-											)}
-										</form.Field>
-									</div>
-									{fieldErrors.content ? (
-										<p role="alert" className="mt-2 text-sm text-red-400">
-											{fieldErrors.content}
-										</p>
-									) : null}
-								</div>
+								<TranslationTitleField store={store} error={fieldErrors.title} />
+								<TranslationDescriptionField store={store} error={fieldErrors.description} />
+								<TranslationThumbnailAltField store={store} error={fieldErrors.thumbnailAlt} />
+								<TranslationContentField
+									store={store}
+									disabled={isSubmitting || isResolvingUploads}
+									onInsertImages={queueInlineImages}
+									resolveImageSrc={resolveEditorImageSrc}
+									pruneRemovedImages={pruneRemovedImages}
+									error={fieldErrors.content}
+								/>
 							</div>
 						</div>
 

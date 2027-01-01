@@ -125,6 +125,47 @@ export function stripMarkdown(markdown: string) {
 		.trim();
 }
 
+export function countMarkdownWords(markdown: string): number {
+	if (!markdown) {
+		return 0;
+	}
+	const stripped = markdown.includes("](")
+		? markdown.replace(/!\[([^\]]*)\]\([^)]+\)/g, " $1 ").replace(/\[([^\]]+)\]\([^)]+\)/g, " $1 ")
+		: markdown;
+
+	let count = 0;
+	let inWord = false;
+	for (let i = 0; i < stripped.length; i += 1) {
+		const code = stripped.charCodeAt(i);
+		const isSeparator =
+			code === 32 ||
+			(code >= 9 && code <= 13) ||
+			code === 96 || // `
+			code === 35 || // #
+			code === 62 || // >
+			code === 42 || // *
+			code === 95 || // _
+			code === 126 || // ~
+			code === 45 || // -
+			code === 160 ||
+			code === 0x1680 ||
+			(code >= 0x2000 && code <= 0x200a) ||
+			code === 0x2028 ||
+			code === 0x2029 ||
+			code === 0x202f ||
+			code === 0x205f ||
+			code === 0x3000 ||
+			code === 0xfeff;
+		if (isSeparator) {
+			inWord = false;
+		} else if (!inWord) {
+			inWord = true;
+			count += 1;
+		}
+	}
+	return count;
+}
+
 function normalizeDescriptionInput(markdown: string) {
 	return markdown
 		.replace(/\r/g, "")
@@ -360,7 +401,5 @@ export function buildPostDescription(content: string, description?: string | nul
 }
 
 export function getReadingTimeMinutes(markdown: string) {
-	const wordCount = stripMarkdown(markdown).split(" ").filter(Boolean).length;
-
-	return Math.max(1, Math.round(wordCount / 220));
+	return Math.max(1, Math.round(countMarkdownWords(markdown) / 220));
 }
