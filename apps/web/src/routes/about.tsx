@@ -5,12 +5,13 @@ import { DEFAULT_LOCALE } from "@/lib/i18n-shared";
 import { buildPageHead, SITE_DESCRIPTION } from "@/lib/seo";
 
 export const Route = createFileRoute("/about")({
-	loader: ({ context }) => ({
-		locale: context.locale ?? DEFAULT_LOCALE,
+	staleTime: Number.POSITIVE_INFINITY,
+	preloadStaleTime: Number.POSITIVE_INFINITY,
+	loader: () => ({
 		seed: Math.floor(Math.random() * 0x1_0000_0000),
 	}),
-	head: ({ loaderData }) => {
-		const locale = loaderData?.locale ?? DEFAULT_LOCALE;
+	head: ({ match }) => {
+		const locale = match.context.locale ?? DEFAULT_LOCALE;
 		const messages = getLoadedMessages(locale);
 		return buildPageHead({
 			title: messages?.common.about ?? "About",

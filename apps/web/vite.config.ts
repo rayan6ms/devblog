@@ -46,6 +46,11 @@ export default defineConfig({
 						"Cache-Control": "public, max-age=31536000, immutable",
 					},
 				},
+				"/about": {
+					headers: {
+						"Cache-Control": "private, no-cache",
+					},
+				},
 				"/login": {
 					headers: {
 						"Cache-Control": "private, no-cache",
