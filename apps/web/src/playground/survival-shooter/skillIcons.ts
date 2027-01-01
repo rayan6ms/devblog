@@ -757,14 +757,14 @@ const ICON_SPECS: Record<SkillId, IconSpec> = {
 
 // Mythic 16x16 icons for Evolved Weapons (gleaming gold/crimson/spectral upgrades)
 const EVOLVED_ICON_SPECS: Record<WeaponId, IconSpec> = {
-	// Astral Barrage — Twin gilded-starlight lances streaking in parallel
+	// Astral Barrage — Twin blazing solar-gold & violet starlight lances streaking in parallel
 	arcBolt: {
 		palette: {
-			k: "#090f1c",
-			c: "#4fc3e8",
-			b: "#b8f2ff",
-			g: "#e5b85c",
-			G: "#fff2a8",
+			k: "#140c06",
+			c: "#c084fc",
+			b: "#fff4b8",
+			g: "#c97a16",
+			G: "#fde047",
 			w: "#ffffff",
 		},
 		grid: [
@@ -908,16 +908,16 @@ const EVOLVED_ICON_SPECS: Record<WeaponId, IconSpec> = {
 		],
 	},
 
-	// Wraith Volley — Crossed spectral crimson-violet twin phantom daggers
+	// Wraith Volley — Crossed ghostly spectral teal-cyan twin phantom daggers
 	phantomDaggers: {
 		palette: {
-			k: "#140712",
-			v: "#9f4ee8",
-			V: "#e0b3ff",
+			k: "#061416",
+			v: "#0891b2",
+			V: "#99f6e4",
 			w: "#ffffff",
-			r: "#c92a47",
-			R: "#ff6b81",
-			g: "#f0c25b",
+			r: "#0f766e",
+			R: "#2dd4bf",
+			g: "#fde047",
 		},
 		grid: [
 			".kkk........kkk.",
@@ -939,16 +939,16 @@ const EVOLVED_ICON_SPECS: Record<WeaponId, IconSpec> = {
 		],
 	},
 
-	// Soul Requiem — Blazing blood-gold cathedral seal radiating crimson soul-wisps
+	// Soul Requiem — Haunted spectral violet-gold cathedral hexagram radiating soul-wisps
 	crimsonAura: {
 		palette: {
-			k: "#16060b",
-			d: "#7a1126",
-			r: "#d92b49",
-			R: "#ff6b7f",
-			g: "#e5b85c",
-			G: "#fff2b8",
-			w: "#ffffff",
+			k: "#10061c",
+			d: "#4c1d95",
+			r: "#9333ea",
+			R: "#e879f9",
+			g: "#d9a441",
+			G: "#fef08a",
+			w: "#e0f2fe",
 		},
 		grid: [
 			"......kkkk......",
@@ -970,14 +970,14 @@ const EVOLVED_ICON_SPECS: Record<WeaponId, IconSpec> = {
 		],
 	},
 
-	// Abyssal Mire — Royal void-violet skull-mire bursting with magenta & lavender fumes
+	// Abyssal Mire — Hot void-magenta & crimson rift miasma crackling with gold sparks
 	venomTrail: {
 		palette: {
-			k: "#12061c",
-			d: "#3b1066",
-			p: "#8b3fd9",
-			P: "#d88aff",
-			m: "#ff9ef5",
+			k: "#160512",
+			d: "#5c0b3a",
+			p: "#be185d",
+			P: "#f43f8e",
+			m: "#fde047",
 			w: "#ffffff",
 		},
 		grid: [

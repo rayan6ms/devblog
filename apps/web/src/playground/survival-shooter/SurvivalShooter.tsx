@@ -16,7 +16,9 @@ import {
 	playBanishSound,
 	playBoltSound,
 	playBossHornSound,
+	playChestJackpotSound,
 	playChestSound,
+	playChestSpinTick,
 	playEvolutionSound,
 	playFireballSound,
 	playGemSound,
@@ -32,6 +34,7 @@ import {
 import { MAX_DT, type SimCallbacks, SurvivalSimEngine } from "./engine";
 import { type TouchStickVisual, renderSurvivalWorld } from "./renderer";
 import {
+	ALL_SKILL_IDS,
 	HP_PER_LEVEL,
 	MAX_PASSIVE_SLOTS,
 	MAX_WEAPON_SLOTS,
@@ -39,6 +42,7 @@ import {
 	PASSIVE_IDS,
 	SKILL_DEFS,
 	WEAPON_IDS,
+	canEvolveWeapon,
 	getAstralMagnetStats,
 	getPlayerLevelBonuses,
 } from "./skills";
@@ -46,6 +50,7 @@ import { getSkillIconCanvas } from "./skillIcons";
 import { getSurvivalAtlas } from "./sprites";
 import {
 	BEST_SCORE_KEY,
+	type ChestReveal,
 	type DraftChoice,
 	type HudSnapshot,
 	type SkillId,
@@ -79,6 +84,330 @@ function formatTimer(seconds: number): string {
 	const m = Math.floor(total / 60);
 	const s = total % 60;
 	return `${m}:${s.toString().padStart(2, "0")}`;
+}
+
+function ChestPixelSprite({
+	shaking = false,
+	className = "h-10 w-12",
+}: {
+	shaking?: boolean;
+	className?: string;
+}) {
+	const ref = useRef<HTMLCanvasElement | null>(null);
+	useLayoutEffect(() => {
+		const c = ref.current;
+		if (!c) return;
+		const ctx = c.getContext("2d");
+		if (!ctx) return;
+		const sprite = getSurvivalAtlas().chest;
+		ctx.clearRect(0, 0, c.width, c.height);
+		ctx.imageSmoothingEnabled = false;
+		ctx.drawImage(sprite, 0, 0, c.width, c.height);
+	}, []);
+	return (
+		<canvas
+			ref={ref}
+			width={28}
+			height={18}
+			aria-hidden="true"
+			className={`shrink-0 [image-rendering:pixelated] transition-transform ${
+				shaking ? "animate-bounce" : ""
+			} ${className}`}
+		/>
+	);
+}
+
+function GoldGemPixelSprite({ className = "h-7 w-7" }: { className?: string }) {
+	const ref = useRef<HTMLCanvasElement | null>(null);
+	useLayoutEffect(() => {
+		const c = ref.current;
+		if (!c) return;
+		const ctx = c.getContext("2d");
+		if (!ctx) return;
+		const sprite = getSurvivalAtlas().gem3;
+		ctx.clearRect(0, 0, c.width, c.height);
+		ctx.imageSmoothingEnabled = false;
+		ctx.drawImage(sprite, 0, 0, c.width, c.height);
+	}, []);
+	return (
+		<canvas
+			ref={ref}
+			width={16}
+			height={16}
+			aria-hidden="true"
+			className={`shrink-0 [image-rendering:pixelated] ${className}`}
+		/>
+	);
+}
+
+function ChestGambleModal({
+	reveal,
+	ownedPool,
+	soundEnabled,
+	onCollect,
+}: {
+	reveal: ChestReveal;
+	ownedPool: readonly SkillId[];
+	soundEnabled: boolean;
+	onCollect: () => void;
+}) {
+	const totalItems = reveal.items.length;
+	const [spinTick, setSpinTick] = useState(0);
+	const [lockedCount, setLockedCount] = useState(0);
+	const finished = lockedCount >= totalItems;
+	const fanfarePlayedRef = useRef(false);
+
+	// Roulette pool cycles through owned build skills (plus fallback weapons) for authentic VS slot tension
+	const spinPool = ownedPool.length >= 3 ? ownedPool : ALL_SKILL_IDS;
+
+	const skipOrCollect = useCallback(() => {
+		if (!finished) {
+			setLockedCount(totalItems);
+			if (!fanfarePlayedRef.current) {
+				fanfarePlayedRef.current = true;
+				playChestJackpotSound(soundEnabled, reveal.tier, reveal.hasEvolution);
+			}
+		} else {
+			onCollect();
+		}
+	}, [finished, onCollect, reveal.hasEvolution, reveal.tier, soundEnabled, totalItems]);
+
+	// Decelerating slot-machine spin that locks rewards in sequentially (1 / 3 / 5-item cadence)
+	useEffect(() => {
+		if (finished) return;
+		let cancelled = false;
+		let tick = 0;
+		const ticksPerLock = totalItems === 1 ? 14 : totalItems === 3 ? 7 : 5;
+		const totalTicks = ticksPerLock * totalItems;
+		let timerId = 0;
+
+		const stepSpin = () => {
+			if (cancelled) return;
+			tick += 1;
+			setSpinTick(tick);
+			playChestSpinTick(soundEnabled, tick);
+
+			const newlyLocked = Math.floor(tick / ticksPerLock);
+			if (newlyLocked > 0) {
+				setLockedCount((prev) => Math.max(prev, Math.min(totalItems, newlyLocked)));
+			}
+
+			if (tick >= totalTicks) {
+				setLockedCount(totalItems);
+				if (!fanfarePlayedRef.current) {
+					fanfarePlayedRef.current = true;
+					playChestJackpotSound(soundEnabled, reveal.tier, reveal.hasEvolution);
+				}
+				return;
+			}
+
+			// Smoothly decelerate from 52ms -> 155ms as the reel approaches the final lock
+			const progress = tick / totalTicks;
+			const delay = Math.round(52 + progress * progress * 105);
+			timerId = window.setTimeout(stepSpin, delay);
+		};
+
+		timerId = window.setTimeout(stepSpin, 60);
+		return () => {
+			cancelled = true;
+			window.clearTimeout(timerId);
+		};
+	}, [finished, reveal.hasEvolution, reveal.tier, soundEnabled, totalItems]);
+
+	// Keyboard Space / Enter skips the spin immediately, then collects on second press
+	useEffect(() => {
+		const onKeyDown = (event: KeyboardEvent) => {
+			if (event.code === "Space" || event.code === "Enter") {
+				event.preventDefault();
+				skipOrCollect();
+			}
+		};
+		window.addEventListener("keydown", onKeyDown, { passive: false });
+		return () => window.removeEventListener("keydown", onKeyDown);
+	}, [skipOrCollect]);
+
+	const heading = !finished
+		? "Opening Treasure..."
+		: reveal.hasEvolution
+			? reveal.tier === 5
+				? "Mythic Evolution Jackpot!"
+				: "Weapon Evolved!"
+			: reveal.tier === 5
+				? "Grand Jackpot!"
+				: reveal.tier === 3
+					? "Triple Treasure!"
+					: "Treasure Chest";
+
+	const isFive = totalItems >= 5;
+
+	return (
+		<div className="absolute inset-0 z-30 flex items-center justify-center bg-black/78 p-2.5 backdrop-blur-[3px] @[560px]:p-4">
+			<div
+				className={`flex max-h-full w-full flex-col overflow-y-auto rounded-2xl bg-[#13121c]/96 px-4 py-3.5 text-center shadow-[0_24px_75px_rgba(0,0,0,0.88)] ring-1 ring-inset ${
+					reveal.hasEvolution && finished
+						? "ring-amber-300/55"
+						: reveal.tier === 5 && finished
+							? "ring-amber-400/50"
+							: "ring-amber-400/24"
+				} ${isFive ? "max-w-[30rem]" : "max-w-[25rem]"} @[560px]:px-5 @[560px]:py-4 [@media(max-height:460px)]:py-2.5`}
+			>
+				{/* Animated Golden Chest Emblem & Title */}
+				<div className="flex flex-col items-center">
+					<div
+						className="relative mb-2 flex h-12 w-16 items-center justify-center rounded-xl bg-amber-500/[0.08] [@media(max-height:460px)]:mb-1 [@media(max-height:460px)]:h-9 [@media(max-height:460px)]:w-12"
+						style={{
+							backgroundImage:
+								reveal.hasEvolution && finished
+									? "radial-gradient(circle, rgba(232,121,249,0.34) 0%, rgba(250,204,21,0.16) 45%, transparent 74%)"
+									: "radial-gradient(circle, rgba(250,204,21,0.32) 0%, transparent 72%)",
+						}}
+					>
+						<ChestPixelSprite
+							shaking={!finished}
+							className="h-7 w-10 [@media(max-height:460px)]:h-6 [@media(max-height:460px)]:w-8"
+						/>
+					</div>
+
+					<h3
+						className={`font-somerton text-lg uppercase tracking-[0.07em] @[560px]:text-xl [@media(max-height:460px)]:text-base ${
+							reveal.hasEvolution && finished ? "text-amber-200" : "text-[#f5e7c4]"
+						}`}
+					>
+						{heading}
+					</h3>
+
+					<div className="mt-1 flex items-center justify-center gap-2 font-mono text-[11px]">
+						<span className="tracking-widest text-amber-300">
+							{"★".repeat(finished ? reveal.tier : Math.max(1, lockedCount))}
+							<span className="text-zinc-700">
+								{"★".repeat(
+									Math.max(0, reveal.tier - (finished ? reveal.tier : Math.max(1, lockedCount))),
+								)}
+							</span>
+						</span>
+						{finished ? (
+							<span className="text-zinc-400">
+								{reveal.healed > 0 ? `+${reveal.healed} HP · ` : ""}+{reveal.bonusScore} Score
+							</span>
+						) : (
+							<span className="text-zinc-500">
+								Rolling {reveal.tier}× reward{reveal.tier > 1 ? "s" : ""}
+							</span>
+						)}
+					</div>
+				</div>
+
+				{/* Roulette / Locked Reward Slots */}
+				<div
+					className={`mt-3 ${
+						isFive ? "grid grid-cols-2 gap-2" : "flex flex-col gap-2"
+					} [@media(max-height:460px)]:mt-2 [@media(max-height:460px)]:gap-1.5`}
+				>
+					{reveal.items.map((item, idx) => {
+						const isLocked = idx < lockedCount;
+						const spinId = spinPool[(spinTick + idx * 5) % spinPool.length];
+						const isEvo = isLocked && item.kind === "evolution";
+						const isGold = isLocked && item.kind === "gold";
+						const spanFull = isFive && idx === 0;
+
+						return (
+							<div
+								key={`chest-slot-${idx}`}
+								className={`flex items-center gap-3 rounded-xl px-3 py-2 text-left transition-all ${
+									spanFull ? "col-span-2" : ""
+								} ${
+									!isLocked
+										? "bg-white/[0.04] ring-1 ring-inset ring-white/[0.06]"
+										: isEvo
+											? "bg-[#261224] ring-1 ring-inset ring-amber-300/65"
+											: isGold
+												? "bg-[#211b10] ring-1 ring-inset ring-amber-400/35"
+												: "bg-[#191d2b] ring-1 ring-inset ring-amber-400/22"
+								}`}
+							>
+								<div
+									className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg ${
+										!isLocked
+											? "bg-black/35"
+											: isEvo
+												? "bg-[#180a1a] ring-1 ring-inset ring-amber-300/45"
+												: "bg-black/35 ring-1 ring-inset ring-white/[0.07]"
+									}`}
+									style={
+										isLocked
+											? {
+													backgroundImage: `radial-gradient(circle, ${item.accent}36 0%, transparent 72%)`,
+												}
+											: undefined
+									}
+								>
+									{!isLocked ? (
+										<SkillPixelIcon id={spinId} className="h-7 w-7 opacity-85" />
+									) : isGold || !item.skillId ? (
+										<GoldGemPixelSprite className="h-7 w-7" />
+									) : (
+										<SkillPixelIcon
+											id={item.skillId}
+											evolved={Boolean(item.isEvolved)}
+											className="h-7 w-7"
+										/>
+									)}
+								</div>
+
+								<div className="min-w-0 flex-1">
+									<div className="flex items-center justify-between gap-2">
+										<span
+											className={`truncate text-sm font-bold leading-tight ${
+												!isLocked ? "text-zinc-500" : isEvo ? "text-amber-200" : "text-[#f5efe2]"
+											}`}
+										>
+											{isLocked ? item.title : SKILL_DEFS[spinId].name}
+										</span>
+										{isEvo ? (
+											<span className="shrink-0 font-mono text-[10px] font-bold uppercase tracking-[0.06em] text-fuchsia-300">
+												EVOLVED
+											</span>
+										) : null}
+									</div>
+									<p
+										className={`mt-0.5 truncate font-mono text-[11px] leading-tight ${
+											!isLocked
+												? "text-zinc-600"
+												: isEvo
+													? "text-amber-300/90"
+													: isGold
+														? "text-amber-300"
+														: "text-emerald-300"
+										}`}
+									>
+										{isLocked ? item.subtitle : "Spinning..."}
+									</p>
+								</div>
+							</div>
+						);
+					})}
+				</div>
+
+				{/* Skip / Collect Action Button */}
+				<div className="mt-3.5 [@media(max-height:460px)]:mt-2">
+					<button
+						type="button"
+						onClick={(e) => {
+							e.currentTarget.blur();
+							skipOrCollect();
+						}}
+						className={`inline-flex h-10 w-full cursor-pointer items-center justify-center gap-2 rounded-[10px] px-5 text-sm font-semibold leading-none transition-colors active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a99bff] [@media(max-height:460px)]:h-9 ${
+							finished
+								? "bg-amber-400 text-[#16100a] hover:bg-amber-300"
+								: "bg-white/[0.06] text-zinc-200 hover:bg-white/[0.12]"
+						}`}
+					>
+						<span>{finished ? "Collect" : "Skip Animation"}</span>
+					</button>
+				</div>
+			</div>
+		</div>
+	);
 }
 
 function HeroEmblem() {
@@ -229,6 +558,10 @@ export default function SurvivalShooter({ className = "" }: { className?: string
 		setHoveredChoiceId(null);
 		setBanishMode(false);
 		engineRef.current.skipDraft(callbacksRef.current);
+	}, []);
+
+	const collectChestReveal = useCallback(() => {
+		engineRef.current.collectChestReveal(callbacksRef.current);
 	}, []);
 
 	const startNewRun = useCallback(() => {
@@ -723,7 +1056,9 @@ export default function SurvivalShooter({ className = "" }: { className?: string
 										e.currentTarget.blur();
 										togglePause();
 									}}
-									disabled={hud.phase === "gameover" || hud.phase === "levelUp"}
+									disabled={
+										hud.phase === "gameover" || hud.phase === "levelUp" || hud.phase === "chest"
+									}
 									aria-label={hud.phase === "paused" ? "Resume game" : "Pause game"}
 									className={`${hudBtnClass} disabled:opacity-40`}
 								>
@@ -763,11 +1098,11 @@ export default function SurvivalShooter({ className = "" }: { className?: string
 					className="block h-full w-full cursor-default touch-none"
 				/>
 
-				{/* Dedicated Boss HP Bar */}
+				{/* Dedicated Slim Boss HP Bar (leaves clear lane below for Boss-bar-aware chest indicators) */}
 				{hud.bossName && hud.bossMaxHp > 0 && hud.phase === "playing" ? (
-					<div className="pointer-events-none absolute inset-x-4 top-3 flex justify-center">
-						<div className="w-full max-w-sm rounded-xl bg-[#13141c]/92 px-3.5 py-2 shadow-xl ring-1 ring-inset ring-rose-500/30 backdrop-blur">
-							<div className="mb-1.5 flex items-center justify-between text-xs font-semibold text-wheat">
+					<div className="pointer-events-none absolute inset-x-4 top-2.5 flex justify-center">
+						<div className="w-full max-w-sm rounded-xl bg-[#13141c]/92 px-3 py-1.5 shadow-xl ring-1 ring-inset ring-rose-500/30 backdrop-blur">
+							<div className="mb-1 flex items-center justify-between text-xs font-semibold text-wheat">
 								<span className="inline-flex items-center gap-1.5">
 									<FaCrown className="h-3 w-3 text-rose-400" aria-hidden="true" />
 									<span>{hud.bossName}</span>
@@ -852,6 +1187,8 @@ export default function SurvivalShooter({ className = "" }: { className?: string
 											const skillId = ownedWeapons[slotIdx];
 											const lv = skillId ? (hud.skills[skillId] ?? 0) : 0;
 											const isEvolved = skillId ? Boolean(hud.evolved[skillId]) : false;
+											const readyToEvolve =
+												skillId != null && canEvolveWeapon(skillId, hud.skills, hud.evolved);
 											const isMatchedOwned = skillId != null && hoveredChoice?.id === skillId;
 											const isSynergyMatch =
 												skillId != null && hoveredChoice?.synergyId === skillId;
@@ -867,7 +1204,9 @@ export default function SurvivalShooter({ className = "" }: { className?: string
 														skillId
 															? isEvolved && SKILL_DEFS[skillId].evolution
 																? `${SKILL_DEFS[skillId].evolution.name} (Evolved)`
-																: `${SKILL_DEFS[skillId].name} Lv ${lv}`
+																: readyToEvolve
+																	? `${SKILL_DEFS[skillId].name} Lv ${lv} · Open a Treasure Chest to Evolve!`
+																	: `${SKILL_DEFS[skillId].name} Lv ${lv}`
 															: "Empty weapon slot"
 													}
 													className={`relative flex h-6.5 w-6.5 items-center justify-center rounded-md transition-all @[560px]:h-7.5 @[560px]:w-7.5 ${
@@ -878,7 +1217,9 @@ export default function SurvivalShooter({ className = "" }: { className?: string
 																	? "bg-emerald-400/18 ring-1 ring-emerald-300/75"
 																	: isEvolved
 																		? "bg-rose-500/20 ring-1 ring-rose-400/55"
-																		: "bg-amber-500/[0.11]"
+																		: readyToEvolve
+																			? "bg-amber-400/18 ring-1 ring-amber-300/70"
+																			: "bg-amber-500/[0.11]"
 															: isNextOpenSlot
 																? "bg-amber-500/12 ring-1 ring-dashed ring-amber-400/60"
 																: "bg-white/[0.035]"
@@ -1263,6 +1604,16 @@ export default function SurvivalShooter({ className = "" }: { className?: string
 							</div>
 						</div>
 					</div>
+				) : null}
+
+				{/* Vampire Survivors–Style Treasure Chest Gamble / Evolution Reveal Modal */}
+				{hud.phase === "chest" && hud.chestReveal ? (
+					<ChestGambleModal
+						reveal={hud.chestReveal}
+						ownedPool={ownedSkillEntries.map(([id]) => id)}
+						soundEnabled={soundOn}
+						onCollect={collectChestReveal}
+					/>
 				) : null}
 
 				{/* Start / Pause / Victory / Game Over Modal */}

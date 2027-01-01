@@ -323,3 +323,52 @@ export function playSkipSound(enabled: boolean) {
 		osc.stop(t + 0.15);
 	});
 }
+
+/** Crisp slot-reel click during the Vampire Survivors–style chest gamble animation. */
+export function playChestSpinTick(enabled: boolean, pitchStep = 0) {
+	if (!enabled) return;
+	const ctx = getCtx();
+	if (!ctx) return;
+
+	const now = ctx.currentTime;
+	const osc = ctx.createOscillator();
+	const gain = ctx.createGain();
+	osc.type = "triangle";
+	const freq = 360 * Math.pow(1.045, pitchStep % 14);
+	osc.frequency.setValueAtTime(freq, now);
+	osc.frequency.exponentialRampToValueAtTime(freq * 1.15, now + 0.032);
+	gain.gain.setValueAtTime(0.042, now);
+	gain.gain.exponentialRampToValueAtTime(0.001, now + 0.038);
+	osc.connect(gain);
+	gain.connect(ctx.destination);
+	osc.start(now);
+	osc.stop(now + 0.042);
+}
+
+/** Celebratory tiered fanfare when a Treasure Chest locks in its rewards (1 / 3 / 5-item jackpot). */
+export function playChestJackpotSound(enabled: boolean, tier: 1 | 3 | 5, hasEvolution: boolean) {
+	if (!enabled) return;
+	const ctx = getCtx();
+	if (!ctx) return;
+
+	const now = ctx.currentTime;
+	const notes =
+		tier === 5 || hasEvolution
+			? [392.0, 493.88, 587.33, 783.99, 987.77, 1174.66]
+			: tier === 3
+				? [440, 554.37, 659.25, 880, 1108.73]
+				: [440, 554.37, 659.25, 880];
+	notes.forEach((freq, i) => {
+		const osc = ctx.createOscillator();
+		const gain = ctx.createGain();
+		osc.type = i % 2 === 0 ? "triangle" : "sine";
+		const t = now + i * 0.06;
+		osc.frequency.setValueAtTime(freq, t);
+		gain.gain.setValueAtTime(tier === 5 ? 0.095 : 0.075, t);
+		gain.gain.exponentialRampToValueAtTime(0.001, t + 0.34);
+		osc.connect(gain);
+		gain.connect(ctx.destination);
+		osc.start(t);
+		osc.stop(t + 0.36);
+	});
+}

@@ -333,7 +333,33 @@ export type FloatingText = {
 	maxLife: number;
 };
 
-export type GamePhase = "intro" | "playing" | "levelUp" | "paused" | "victory" | "gameover";
+export type GamePhase =
+	| "intro"
+	| "playing"
+	| "levelUp"
+	| "chest"
+	| "paused"
+	| "victory"
+	| "gameover";
+
+export type ChestRewardItem = {
+	kind: "evolution" | "upgrade" | "gold";
+	skillId?: SkillId;
+	title: string;
+	subtitle: string;
+	accent: string;
+	fromLevel?: number;
+	toLevel?: number;
+	isEvolved?: boolean;
+};
+
+export type ChestReveal = {
+	tier: 1 | 3 | 5;
+	items: ChestRewardItem[];
+	healed: number;
+	bonusScore: number;
+	hasEvolution: boolean;
+};
 
 export type HudSnapshot = {
 	phase: GamePhase;
@@ -358,6 +384,7 @@ export type HudSnapshot = {
 	banishes: number;
 	canReroll: boolean;
 	draftChoices: DraftChoice[];
+	chestReveal: ChestReveal | null;
 	banner: string | null;
 	endless: boolean;
 };

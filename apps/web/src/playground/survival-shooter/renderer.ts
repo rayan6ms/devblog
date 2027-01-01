@@ -490,15 +490,14 @@ function drawSanctumAura(
 
 	ctx.save();
 
-	// Subtle dark-crimson gothic wash embedded on the stone floor (never obscures enemies)
+	// Distinct floor wash: base Sanctum Aura = crimson-red; Evolved Soul Requiem = haunted spectral violet-indigo!
 	ctx.fillStyle = evolved
-		? `rgba(185, 28, 60, ${(0.11 + pulse * 0.08).toFixed(3)})`
+		? `rgba(126, 34, 206, ${(0.14 + pulse * 0.1).toFixed(3)})`
 		: `rgba(150, 26, 48, ${(0.08 + pulse * 0.06).toFixed(3)})`;
 	ctx.beginPath();
-	// 16-sided stepped gothic polygon instead of a sterile smooth circle
-	const sides = 16;
+	const sides = evolved ? 12 : 16;
 	for (let i = 0; i < sides; i += 1) {
-		const a = (i / sides) * TAU + clock * 0.2;
+		const a = (i / sides) * TAU + clock * (evolved ? -0.22 : 0.2);
 		const px = Math.round(cx + Math.cos(a) * r);
 		const py = Math.round(cy + Math.sin(a) * r);
 		if (i === 0) ctx.moveTo(px, py);
@@ -507,93 +506,131 @@ function drawSanctumAura(
 	ctx.closePath();
 	ctx.fill();
 
-	// Crisp pixel-stepped dark outer ward + inner crimson/gold runic band
 	const steps = clamp(Math.round(r * 0.72), 40, 120);
-	drawPixelRing(ctx, cx, cy, r + 2, 2, "rgba(14, 6, 12, 0.72)", steps, clock * 0.25);
-	drawPixelRing(
-		ctx,
-		cx,
-		cy,
-		r,
-		evolved ? 3 : 2,
-		evolved
-			? `rgba(255, 92, 118, ${(0.72 + pulse * 0.28).toFixed(3)})`
-			: `rgba(217, 72, 91, ${(0.46 + pulse * 0.32).toFixed(3)})`,
-		steps,
-		clock * 0.25,
-	);
-	drawPixelRing(
-		ctx,
-		cx,
-		cy,
-		r * 0.84,
-		2,
-		evolved
-			? `rgba(250, 224, 140, ${(0.62 + pulse * 0.34).toFixed(3)})`
-			: `rgba(229, 184, 92, ${(0.24 + pulse * 0.22).toFixed(3)})`,
-		Math.max(24, Math.round(steps * 0.75)),
-		-clock * 0.35,
-		4,
-		2,
-	);
 
-	// Evolved Soul Requiem: grand gothic cathedral inner seal, 4 golden cross-sigils & orbiting soul wisps!
 	if (evolved) {
+		// EVOLVED SOUL REQUIEM: Haunted Spectral Violet & Blazing Gold Cathedral Hexagram!
+		// Counter-rotating inscribed 6-pointed arcane hexagram star inside the ward
+		ctx.strokeStyle = `rgba(254, 240, 138, ${(0.22 + pulse * 0.22).toFixed(3)})`;
+		ctx.lineWidth = 1.5;
+		const starRot = clock * 0.35;
+		for (let tri = 0; tri < 2; tri += 1) {
+			ctx.beginPath();
+			const baseA = starRot + tri * (Math.PI / 3);
+			for (let v = 0; v < 3; v += 1) {
+				const a = baseA + v * (TAU / 3);
+				const vx = Math.round(cx + Math.cos(a) * (r * 0.88));
+				const vy = Math.round(cy + Math.sin(a) * (r * 0.88));
+				if (v === 0) ctx.moveTo(vx, vy);
+				else ctx.lineTo(vx, vy);
+			}
+			ctx.closePath();
+			ctx.stroke();
+		}
+
+		// Bold outer dark-violet border + electric fuchsia-violet & blazing solar-gold rings
+		drawPixelRing(ctx, cx, cy, r + 3, 2, "rgba(16, 6, 28, 0.82)", steps, clock * 0.35);
 		drawPixelRing(
 			ctx,
 			cx,
 			cy,
-			r * 0.56,
+			r,
+			3,
+			`rgba(232, 121, 249, ${(0.76 + pulse * 0.24).toFixed(3)})`,
+			steps,
+			clock * 0.35,
+		);
+		drawPixelRing(
+			ctx,
+			cx,
+			cy,
+			r * 0.86,
 			2,
-			`rgba(255, 118, 140, ${(0.34 + pulse * 0.3).toFixed(3)})`,
+			`rgba(254, 240, 138, ${(0.74 + pulse * 0.26).toFixed(3)})`,
+			Math.max(24, Math.round(steps * 0.8)),
+			-clock * 0.45,
+			3,
+			2,
+		);
+		drawPixelRing(
+			ctx,
+			cx,
+			cy,
+			r * 0.52,
+			2,
+			`rgba(168, 85, 247, ${(0.42 + pulse * 0.32).toFixed(3)})`,
 			Math.max(20, Math.round(steps * 0.5)),
-			clock * 0.65,
+			clock * 0.7,
 			3,
 			1,
 		);
 
-		// 4 large ornate golden-crimson cardinal cathedral crosses on perimeter
-		for (let c = 0; c < 4; c += 1) {
-			const ca = clock * 0.5 + c * (Math.PI * 0.5);
+		// 6 ornate spectral violet-gold sigil anchors on the hexagram vertices
+		for (let c = 0; c < 6; c += 1) {
+			const ca = starRot + c * (TAU / 6);
 			const gx = Math.round(cx + Math.cos(ca) * r);
 			const gy = Math.round(cy + Math.sin(ca) * r);
-			ctx.fillStyle = "#0e050a";
+			ctx.fillStyle = "#10061c";
 			ctx.fillRect(gx - 5, gy - 2, 10, 4);
 			ctx.fillRect(gx - 2, gy - 5, 4, 10);
-			ctx.fillStyle = "#e63956";
+			ctx.fillStyle = c % 2 === 0 ? "#c084fc" : "#fde047";
 			ctx.fillRect(gx - 4, gy - 1, 8, 2);
 			ctx.fillRect(gx - 1, gy - 4, 2, 8);
-			ctx.fillStyle = "#fff1b8";
+			ctx.fillStyle = "#e0f2fe";
 			ctx.fillRect(gx - 1, gy - 1, 2, 2);
 		}
 
-		// Swirling spectral crimson-gold soul wisps drifting inside the ward
+		// 6 ghostly pale cyan-white & radiant violet orbiting soul-spirits with trailing tails!
 		for (let w = 0; w < 6; w += 1) {
-			const wa = clock * 1.45 + w * (TAU / 6);
-			const wr = r * (0.42 + 0.32 * Math.sin(clock * 2.1 + w * 1.7));
-			const wx = Math.round(cx + Math.cos(wa) * wr);
-			const wy = Math.round(cy + Math.sin(wa) * wr);
-			ctx.fillStyle = "#0d060c";
-			ctx.fillRect(wx - 2, wy - 2, 5, 5);
-			ctx.fillStyle = w % 2 === 0 ? "#fae08c" : "#ff6b81";
-			ctx.fillRect(wx - 1, wy - 1, 3, 3);
+			const wa = clock * 1.65 + w * (TAU / 6);
+			const wr = r * (0.44 + 0.32 * Math.sin(clock * 2.3 + w * 1.7));
+			for (let tail = 2; tail >= 0; tail -= 1) {
+				const ta = wa - tail * 0.14;
+				const wx = Math.round(cx + Math.cos(ta) * wr);
+				const wy = Math.round(cy + Math.sin(ta) * wr);
+				const sz = tail === 0 ? 4 : tail === 1 ? 3 : 2;
+				ctx.globalAlpha = tail === 0 ? 1 : tail === 1 ? 0.65 : 0.35;
+				if (tail === 0) {
+					ctx.fillStyle = "#10061c";
+					ctx.fillRect(wx - 3, wy - 3, 6, 6);
+				}
+				ctx.fillStyle = tail === 0 ? "#e0f2fe" : w % 2 === 0 ? "#e879f9" : "#fef08a";
+				ctx.fillRect(wx - Math.floor(sz * 0.5), wy - Math.floor(sz * 0.5), sz, sz);
+			}
 		}
-	}
-
-	// Rotating gothic pixel rune notches around the perimeter
-	const glyphCount = evolved ? 8 : 8;
-	for (let i = 0; i < glyphCount; i += 1) {
-		const a =
-			clock * (evolved ? 0.55 : 0.35) + (i / glyphCount) * TAU + (evolved ? Math.PI / 8 : 0);
-		const gx = cx + Math.cos(a) * r;
-		const gy = cy + Math.sin(a) * r;
-		drawPixelRuneGlyph(
+		ctx.globalAlpha = 1;
+	} else {
+		// BASE SANCTUM AURA: Classic dark gothic crimson ward ring
+		drawPixelRing(ctx, cx, cy, r + 2, 2, "rgba(14, 6, 12, 0.72)", steps, clock * 0.25);
+		drawPixelRing(
 			ctx,
-			gx,
-			gy,
-			evolved ? "#e63956" : "#a82436",
-			evolved || pulse > 0.25 ? "#fae08c" : "#ff8fa3",
+			cx,
+			cy,
+			r,
+			2,
+			`rgba(217, 72, 91, ${(0.46 + pulse * 0.32).toFixed(3)})`,
+			steps,
+			clock * 0.25,
 		);
+		drawPixelRing(
+			ctx,
+			cx,
+			cy,
+			r * 0.84,
+			2,
+			`rgba(229, 184, 92, ${(0.24 + pulse * 0.22).toFixed(3)})`,
+			Math.max(24, Math.round(steps * 0.75)),
+			-clock * 0.35,
+			4,
+			2,
+		);
+
+		for (let i = 0; i < 8; i += 1) {
+			const a = clock * 0.35 + (i / 8) * TAU;
+			const gx = cx + Math.cos(a) * r;
+			const gy = cy + Math.sin(a) * r;
+			drawPixelRuneGlyph(ctx, gx, gy, "#a82436", pulse > 0.25 ? "#fae08c" : "#ff8fa3");
+		}
 	}
 
 	ctx.restore();
@@ -1011,9 +1048,9 @@ function drawEnemyEntity(
 		ctx.fillRect(spX, spY, 2, 2);
 	}
 
-	// Subtle Soul Requiem curse glyph floating above cursed enemies
+	// Subtle Soul Requiem spectral violet-gold curse glyph floating above cursed enemies
 	if (enemy.curseTimer > 0) {
-		drawPixelRuneGlyph(ctx, x, y - set.height * scale * 0.5 - 12, "#e63956", "#fae08c");
+		drawPixelRuneGlyph(ctx, x, y - set.height * scale * 0.5 - 12, "#c084fc", "#fef08a");
 	}
 
 	// Crisp pixel-bordered mini HP bar above wounded non-boss enemies
@@ -1341,14 +1378,21 @@ export function renderSurvivalWorld(input: RenderWorldInput): void {
 				(Math.floor(pool.seed * 2) & 1) === 1,
 			);
 
-			// Delicate rising toxic vapor motes (plus bright magenta-white embers on evolved Abyssal Mire!)
+			// Delicate rising toxic vapor motes (plus hot-magenta & solar-gold rift sparks on evolved Abyssal Mire!)
 			if (i % 2 === 0) {
 				const ph = (clock * 0.75 + pool.seed) % 1;
 				const mx = Math.round(pool.x + Math.sin(clock * 2.2 + pool.seed) * (pool.radius * 0.4));
 				const my = Math.round(pool.y - 4 - ph * 18);
-				ctx.globalAlpha = alpha * (1 - ph) * (isEvolved ? 0.95 : 0.7);
-				ctx.fillStyle = isEvolved ? "#fae8ff" : "#d8b4fe";
-				ctx.fillRect(mx, my, isEvolved ? 3 : 2, isEvolved ? 3 : 2);
+				ctx.globalAlpha = alpha * (1 - ph) * (isEvolved ? 0.96 : 0.7);
+				if (isEvolved) {
+					ctx.fillStyle = "#160512";
+					ctx.fillRect(mx - 1, my - 1, 5, 5);
+					ctx.fillStyle = i % 4 === 0 ? "#fde047" : "#ff77b7";
+					ctx.fillRect(mx, my, 3, 3);
+				} else {
+					ctx.fillStyle = "#d8b4fe";
+					ctx.fillRect(mx, my, 2, 2);
+				}
 			}
 		}
 		ctx.restore();
@@ -1382,7 +1426,16 @@ export function renderSurvivalWorld(input: RenderWorldInput): void {
 
 		if (isFrost) {
 			const isCataclysm = nova.kind === "cataclysm";
-			drawPixelRing(ctx, nova.x, nova.y, nova.radius + 2, 2, "#0b1a2b", steps, clock * 0.4);
+			drawPixelRing(
+				ctx,
+				nova.x,
+				nova.y,
+				nova.radius + 2,
+				2,
+				isCataclysm ? "#1e1b4b" : "#0b1a2b",
+				steps,
+				clock * 0.4,
+			);
 			drawPixelRing(
 				ctx,
 				nova.x,
@@ -1399,7 +1452,7 @@ export function renderSurvivalWorld(input: RenderWorldInput): void {
 				nova.y,
 				Math.max(4, nova.radius - (isCataclysm ? 10 : 6)),
 				isCataclysm ? 3 : 2,
-				isCataclysm ? "#5cc8f2" : nova.color,
+				isCataclysm ? "#818cf8" : nova.color,
 				Math.max(20, Math.round(steps * 0.85)),
 				-clock * 0.45,
 				2,
@@ -1412,7 +1465,7 @@ export function renderSurvivalWorld(input: RenderWorldInput): void {
 					nova.y,
 					Math.max(6, nova.radius * 0.65),
 					2,
-					"#a8ecff",
+					"#38bdf8",
 					Math.max(18, Math.round(steps * 0.6)),
 					clock * 0.8,
 					3,
@@ -1428,18 +1481,18 @@ export function renderSurvivalWorld(input: RenderWorldInput): void {
 				const sz = isCataclysm ? 6 : 4;
 				ctx.fillStyle = "#081726";
 				ctx.fillRect(sx - sz * 0.5 - 1, sy - sz * 0.5 - 1, sz + 2, sz + 2);
-				ctx.fillStyle = isCataclysm && sp % 2 === 0 ? "#7dd3fc" : "#ffffff";
+				ctx.fillStyle = isCataclysm && sp % 2 === 0 ? "#c4b5fd" : "#ffffff";
 				ctx.fillRect(sx - sz * 0.5, sy - sz * 0.5, sz, sz);
 			}
 		} else if (nova.kind === "venomBurst") {
-			drawPixelRing(ctx, nova.x, nova.y, nova.radius, 3, "#f0abfc", steps, clock * 1.1);
+			drawPixelRing(ctx, nova.x, nova.y, nova.radius, 3, "#fde047", steps, clock * 1.1);
 			drawPixelRing(
 				ctx,
 				nova.x,
 				nova.y,
 				Math.max(4, nova.radius - 7),
 				3,
-				"#9333ea",
+				"#f43f8e",
 				steps,
 				-clock,
 				2,
@@ -1511,20 +1564,34 @@ export function renderSurvivalWorld(input: RenderWorldInput): void {
 				ctx.fillRect(sx - 2, sy - 2, 4, 4);
 			}
 		} else {
-			// Sanctum Aura / Soul Requiem pulse notch ring
-			ctx.globalAlpha = a * (nova.kind === "requiem" ? 0.9 : 0.72);
+			// Sanctum Aura (crimson) vs Soul Requiem (spectral violet-gold!) pulse notch ring
+			ctx.globalAlpha = a * (nova.kind === "requiem" ? 0.94 : 0.72);
 			drawPixelRing(
 				ctx,
 				nova.x,
 				nova.y + 4,
 				nova.radius,
 				nova.kind === "requiem" ? 3 : 2,
-				nova.kind === "requiem" ? "#fae08c" : "#ff6b7f",
+				nova.kind === "requiem" ? "#e879f9" : "#ff6b7f",
 				steps,
 				clock * 0.5,
 				2,
 				1,
 			);
+			if (nova.kind === "requiem") {
+				drawPixelRing(
+					ctx,
+					nova.x,
+					nova.y + 4,
+					Math.max(8, nova.radius - 7),
+					2,
+					"#fef08a",
+					Math.max(20, Math.round(steps * 0.8)),
+					-clock * 0.7,
+					3,
+					1,
+				);
+			}
 		}
 		ctx.restore();
 	}
@@ -1835,7 +1902,7 @@ export function renderSurvivalWorld(input: RenderWorldInput): void {
 			const fIdx = (projAnimIdx + (proj.id & 1)) % 2;
 			drawPixelSprite(ctx, atlas.hexBolt[fIdx], proj.x, proj.y, 1.95, false, angle);
 		} else if (proj.kind === "astralLance") {
-			// Evolved Astral Barrage: oversized gilded starlight spear + 4-step gold/cyan comet ribbon!
+			// Evolved Astral Barrage: oversized solar-gold starlight spear + 4-step gold/violet comet ribbon!
 			const spd = Math.hypot(proj.vx, proj.vy) || 1;
 			const ux = proj.vx / spd;
 			const uy = proj.vy / spd;
@@ -1843,18 +1910,18 @@ export function renderSurvivalWorld(input: RenderWorldInput): void {
 				const tx = Math.round(proj.x - ux * t * 9);
 				const ty = Math.round(proj.y - uy * t * 9);
 				const sz = 6 - t;
-				ctx.globalAlpha = 0.78 - t * 0.16;
-				ctx.fillStyle = t <= 2 ? "#fff4c2" : "#67d4f5";
+				ctx.globalAlpha = 0.84 - t * 0.16;
+				ctx.fillStyle = t <= 2 ? "#fde047" : "#c084fc";
 				ctx.fillRect(tx - Math.floor(sz * 0.5), ty - Math.floor(sz * 0.5), sz, sz);
 			}
 			ctx.globalAlpha = 1;
 			const fIdx = (projAnimIdx + (proj.id & 1)) % 2;
-			drawPixelSprite(ctx, atlas.astralLance[fIdx], proj.x, proj.y, 2.45, false, angle);
+			drawPixelSprite(ctx, atlas.astralLance[fIdx], proj.x, proj.y, 2.5, false, angle);
 		} else if (proj.kind === "bolt") {
 			const fIdx = (projAnimIdx + (proj.id & 1)) % 2;
 			drawPixelSprite(ctx, atlas.arcBolt[fIdx], proj.x, proj.y, 1.85, false, angle);
 		} else if (proj.kind === "wraithDagger") {
-			// Evolved Wraith Volley: larger spectral violet-crimson blade + ghostly afterimage streak!
+			// Evolved Wraith Volley: ghostly spectral teal-cyan blade + ectoplasm afterimage streak!
 			const spd = Math.hypot(proj.vx, proj.vy) || 1;
 			const ux = proj.vx / spd;
 			const uy = proj.vy / spd;
@@ -1862,8 +1929,8 @@ export function renderSurvivalWorld(input: RenderWorldInput): void {
 				const tx = Math.round(proj.x - ux * t * 8);
 				const ty = Math.round(proj.y - uy * t * 8);
 				const sz = 5 - t;
-				ctx.globalAlpha = 0.7 - t * 0.18;
-				ctx.fillStyle = t === 1 ? "#ff6b81" : "#c084fc";
+				ctx.globalAlpha = 0.78 - t * 0.18;
+				ctx.fillStyle = t === 1 ? "#99f6e4" : "#2dd4bf";
 				ctx.fillRect(tx - Math.floor(sz * 0.5), ty - Math.floor(sz * 0.5), sz, sz);
 			}
 			ctx.globalAlpha = 1;
@@ -1946,7 +2013,7 @@ export function renderSurvivalWorld(input: RenderWorldInput): void {
 			const fIdx = (projAnimIdx + (proj.id & 1)) % 2;
 			drawPixelSprite(ctx, atlas.fireball[fIdx], proj.x, proj.y, 2.15, false, angle);
 		} else if (proj.kind === "meteor") {
-			// Evolved Inferno Meteor: colossal molten fire comet with roaring 5-step flame wake!
+			// Evolved Inferno Meteor: white-hot crimson-gold hellfire comet with roaring 5-step plasma wake!
 			const spd = Math.hypot(proj.vx, proj.vy) || 1;
 			const ux = proj.vx / spd;
 			const uy = proj.vy / spd;
@@ -1954,13 +2021,13 @@ export function renderSurvivalWorld(input: RenderWorldInput): void {
 				const tx = Math.round(proj.x - ux * t * 10);
 				const ty = Math.round(proj.y - uy * t * 10);
 				const sz = 8 - t;
-				ctx.globalAlpha = 0.85 - t * 0.14;
-				ctx.fillStyle = t <= 2 ? "#fef08a" : t <= 4 ? "#f97316" : "#dc2626";
+				ctx.globalAlpha = 0.88 - t * 0.14;
+				ctx.fillStyle = t <= 2 ? "#ffffff" : t === 3 ? "#fde047" : "#e11d48";
 				ctx.fillRect(tx - Math.floor(sz * 0.5), ty - Math.floor(sz * 0.5), sz, sz);
 			}
 			ctx.globalAlpha = 1;
 			const fIdx = (projAnimIdx + (proj.id & 1)) % 2;
-			drawPixelSprite(ctx, atlas.meteor[fIdx], proj.x, proj.y, 2.75, false, angle);
+			drawPixelSprite(ctx, atlas.meteor[fIdx], proj.x, proj.y, 2.8, false, angle);
 		}
 	}
 
@@ -1973,8 +2040,8 @@ export function renderSurvivalWorld(input: RenderWorldInput): void {
 		ctx.lineJoin = "miter";
 
 		if (bolt.evolved) {
-			// Outer royal-violet storm halo
-			ctx.strokeStyle = `rgba(168, 85, 247, ${(a * 0.65).toFixed(3)})`;
+			// Outer electric cyan-gold storm corona (stark contrast vs base violet Storm Coil!)
+			ctx.strokeStyle = `rgba(56, 189, 248, ${(a * 0.65).toFixed(3)})`;
 			ctx.lineWidth = 10 * a;
 			ctx.beginPath();
 			ctx.moveTo(Math.round(bolt.points[0].x), Math.round(bolt.points[0].y));
@@ -1983,8 +2050,8 @@ export function renderSurvivalWorld(input: RenderWorldInput): void {
 			}
 			ctx.stroke();
 
-			// Mid antique-gold thunder core
-			ctx.strokeStyle = `rgba(253, 224, 71, ${(a * 0.92).toFixed(3)})`;
+			// Mid blazing solar-gold thunder core
+			ctx.strokeStyle = `rgba(253, 224, 71, ${(a * 0.96).toFixed(3)})`;
 			ctx.lineWidth = 5 * a;
 			ctx.stroke();
 
@@ -2125,11 +2192,15 @@ export function renderSurvivalWorld(input: RenderWorldInput): void {
 		ctx.fillRect(0, 0, width, height);
 	}
 
-	// 16. Vampire Survivors–style Offscreen Chest (mini chest + directional arrow) & Boss Edge Indicators
+	// 16. Vampire Survivors–style Offscreen & Boss-Bar-Aware Chest / Boss Edge Indicators
 	offscreenTargets.length = 0;
+	let hasActiveBoss = false;
 	for (let i = 0; i < enemies.length; i += 1) {
 		const e = enemies[i];
-		if (e.kind === "boss") offscreenTargets.push({ kind: "boss", x: e.x, y: e.y });
+		if (e.kind === "boss" && e.hp > 0) {
+			hasActiveBoss = true;
+			offscreenTargets.push({ kind: "boss", x: e.x, y: e.y });
+		}
 	}
 	for (let i = 0; i < pickups.length; i += 1) {
 		const pk = pickups[i];
@@ -2139,29 +2210,54 @@ export function renderSurvivalWorld(input: RenderWorldInput): void {
 		const halfW = width * 0.5;
 		const halfH = height * 0.5;
 		const padX = 34;
-		const padTop = 58;
+		const padTop = 38;
 		const padBottom = 38;
+		// When the Boss HP bar is mounted at top-center, route top-center chest indicators cleanly below it!
+		const bossBarHalfW = Math.min(halfW - 12, 206);
+		const bossBarClearY = 82;
 
 		for (let i = 0; i < offscreenTargets.length; i += 1) {
 			const t = offscreenTargets[i];
 			const sx = t.x - viewX;
 			const sy = t.y - viewY;
-			if (sx >= 24 && sx <= width - 24 && sy >= 24 && sy <= height - 24) continue;
+			const occludedByBossBar =
+				hasActiveBoss &&
+				t.kind === "chest" &&
+				sx >= halfW - bossBarHalfW &&
+				sx <= halfW + bossBarHalfW &&
+				sy >= -12 &&
+				sy <= 68;
+			const isOnscreenClear =
+				!occludedByBossBar && sx >= 24 && sx <= width - 24 && sy >= 24 && sy <= height - 24;
+			if (isOnscreenClear) continue;
 
 			const dx = sx - halfW;
 			const dy = sy - halfH;
 			const ang = Math.atan2(dy, dx);
 
-			// Exact ray-to-viewport-box intersection so indicators sit cleanly along the edge
-			const maxRx = Math.max(24, halfW - padX);
-			const maxRyTop = Math.max(24, halfH - padTop);
-			const maxRyBot = Math.max(24, halfH - padBottom);
-			const scaleX = Math.abs(dx) > 0.001 ? maxRx / Math.abs(dx) : Infinity;
-			const scaleY =
-				Math.abs(dy) > 0.001 ? (dy < 0 ? maxRyTop : maxRyBot) / Math.abs(dy) : Infinity;
-			const edgeScale = Math.min(scaleX, scaleY);
-			const ex = clamp(halfW + dx * edgeScale, padX, width - padX);
-			const ey = clamp(halfH + dy * edgeScale, padTop, height - padBottom);
+			let ex: number;
+			let ey: number;
+			if (occludedByBossBar) {
+				// Chest is physically behind the Boss HP bar: anchor pointer directly below the bar aligned with chest X!
+				ex = clamp(sx, padX, width - padX);
+				ey = bossBarClearY;
+			} else {
+				// Exact ray-to-viewport-box intersection so indicators sit cleanly along the edge
+				const maxRx = Math.max(24, halfW - padX);
+				const maxRyTop = Math.max(24, halfH - padTop);
+				const maxRyBot = Math.max(24, halfH - padBottom);
+				const scaleX = Math.abs(dx) > 0.001 ? maxRx / Math.abs(dx) : Infinity;
+				const scaleY =
+					Math.abs(dy) > 0.001 ? (dy < 0 ? maxRyTop : maxRyBot) / Math.abs(dy) : Infinity;
+				const edgeScale = Math.min(scaleX, scaleY);
+				ex = clamp(halfW + dx * edgeScale, padX, width - padX);
+				ey = clamp(halfH + dy * edgeScale, padTop, height - padBottom);
+
+				// Notch around the Boss HP bar whenever an offscreen indicator lands in its horizontal span
+				if (hasActiveBoss && Math.abs(ex - halfW) <= bossBarHalfW + 24 && ey < bossBarClearY) {
+					ey = bossBarClearY;
+				}
+			}
 
 			if (t.kind === "chest") {
 				const pulse = 0.85 + 0.15 * Math.sin(clock * 6.5 + i);

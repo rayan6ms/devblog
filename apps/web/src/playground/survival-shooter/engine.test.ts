@@ -178,7 +178,7 @@ describe("Loadout slot limits & weapon evolutions", () => {
 		}
 	});
 
-	it("unlocks evolutions at Lv 5 + paired passive via both drafts and Treasure Chests", () => {
+	it("unlocks evolutions exclusively through Treasure Chests (never level-up drafts) with 1/3/5-item gamble reveals", () => {
 		// Every weapon has a unique 1-to-1 evolution paired passive
 		const seenPassives = new Set<string>();
 		for (const w of WEAPON_IDS) {
@@ -199,7 +199,7 @@ describe("Loadout slot limits & weapon evolutions", () => {
 			canEvolveWeapon("crimsonAura", { crimsonAura: 5, soulChalice: 1 }, { crimsonAura: true }),
 		).toBe(false);
 
-		// Draft offers evolution when maxed slots have an eligible evolution
+		// Level-up drafts NEVER offer evolutions — only Golden Chests evolve weapons!
 		const choices = buildDraftChoices(
 			{
 				crimsonAura: 5,
@@ -214,12 +214,9 @@ describe("Loadout slot limits & weapon evolutions", () => {
 			22,
 			{ venomTrail: true, arcBolt: true, frostNova: true },
 		);
-		expect(choices.length).toBe(1);
-		expect(choices[0].id).toBe("crimsonAura");
-		expect(choices[0].isEvolution).toBe(true);
-		expect(choices[0].title).toBe("Soul Requiem");
+		expect(choices.length).toBe(0);
 
-		// Golden Chest immediately evolves an eligible weapon!
+		// Picking up a Golden Chest enters the "chest" gamble phase and evolves eligible weapons!
 		const eng = new SurvivalSimEngine(0, "playing");
 		eng.state.skills = { venomTrail: 5, astralMagnet: 1 };
 		eng.state.pickups.push({ id: 99, x: 0, y: 0, kind: "chest", age: 0 });
@@ -234,8 +231,26 @@ describe("Loadout slot limits & weapon evolutions", () => {
 				},
 			},
 		);
+		expect(eng.state.phase).toBe("chest");
+		expect(eng.state.chestReveal).not.toBeNull();
+		expect(eng.state.chestReveal?.hasEvolution).toBe(true);
+		expect(eng.state.chestReveal?.items[0].kind).toBe("evolution");
+		expect(eng.state.chestReveal?.items[0].title).toBe("Abyssal Mire");
 		expect(eng.state.evolved.venomTrail).toBe(true);
 		expect(evolvedSoundPlayed).toBe(true);
+
+		// Collecting closes the chest modal and resumes play cleanly
+		eng.collectChestReveal();
+		expect(eng.state.phase).toBe("playing");
+		expect(eng.state.chestReveal).toBeNull();
+
+		// 5-item Jackpot chest upgrades owned skills and fills overflow with Sovereign Gold
+		eng.state.skills = { arcBolt: 3, chronoHourglass: 4 };
+		const reveal5 = eng.openTreasureChest({}, 5);
+		expect(reveal5.tier).toBe(5);
+		expect(reveal5.items.length).toBe(5);
+		expect(reveal5.items.some((i) => i.kind === "upgrade")).toBe(true);
+		expect(reveal5.items.some((i) => i.kind === "gold")).toBe(true);
 	});
 
 	it("starts each new run with a random Lv 1 weapon instead of always locking to Arc Bolt", () => {
@@ -307,7 +322,8 @@ describe("Loadout slot limits & weapon evolutions", () => {
 		expect(eng.state.player.xp).toBeGreaterThan(0);
 		expect(eng.state.player.xp).toBeLessThan(eng.state.player.xpToNext);
 
-		// 4. Evolutions cannot be banished, and Reroll refuses to waste a charge when <= 3 valid options remain
+		// 4. Reroll refuses to waste a charge when <= 3 valid options remain (evolutions are Chest-only!)
+		eng.state.banned = {};
 		eng.state.skills = {
 			arcBolt: 5,
 			solarBlades: 5,
@@ -321,17 +337,12 @@ describe("Loadout slot limits & weapon evolutions", () => {
 		eng.state.evolved = { solarBlades: true, stormCoil: true, frostNova: true };
 		eng.state.pendingLevelUps = 1;
 		eng.openNextDraftOrResume();
-		expect(eng.state.draftChoices.length).toBe(2); // arcBolt evolution + ritualCenser Lv 5
+		expect(eng.state.draftChoices.length).toBe(1); // Only ritualCenser Lv 5 (arcBolt evolution is Chest-only!)
+		expect(eng.state.draftChoices[0].id).toBe("ritualCenser");
 		expect(
 			canRerollDraft(eng.state.skills, eng.state.evolved, eng.state.banned, eng.state.draftChoices),
 		).toBe(false);
 		expect(eng.rerollDraft()).toBe(false);
-
-		const evoChoice = eng.state.draftChoices.find((c) => c.isEvolution);
-		expect(evoChoice).toBeDefined();
-		if (evoChoice) {
-			expect(eng.banishDraftChoice(evoChoice)).toBe(false);
-		}
 		eng.selectDraftChoice(eng.state.draftChoices[0]);
 
 		// 5. Defeating a Dread Warden Boss awards +1 Reroll

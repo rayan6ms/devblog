@@ -1,5 +1,6 @@
 import { type BladePos } from "./renderer";
 import {
+	ALL_SKILL_IDS,
 	BASE_MAX_HP,
 	HP_PER_LEVEL,
 	SKILL_DEFS,
@@ -40,6 +41,8 @@ import {
 } from "./skills";
 import { EnemySpatialHash } from "./spatialHash";
 import {
+	type ChestReveal,
+	type ChestRewardItem,
 	type DraftChoice,
 	type EnemyKind,
 	type EnemyState,
@@ -396,6 +399,8 @@ export type SimState = {
 	banishes: number;
 	draftChoices: DraftChoice[];
 	pendingLevelUps: number;
+	chestReveal: ChestReveal | null;
+	pendingChests: number;
 	enemies: EnemyState[];
 	projectiles: Projectile[];
 	whipSlashes: WhipSlash[];
@@ -488,6 +493,8 @@ export function createInitialSim(
 		banishes: STARTING_BANISHES,
 		draftChoices: [],
 		pendingLevelUps: 0,
+		chestReveal: null,
+		pendingChests: 0,
 		enemies: [],
 		projectiles: [],
 		whipSlashes: [],
@@ -700,6 +707,7 @@ export class SurvivalSimEngine {
 			banishes: s.banishes,
 			canReroll: s.rerolls > 0 && canRerollDraft(s.skills, s.evolved, s.banned, s.draftChoices),
 			draftChoices: s.draftChoices,
+			chestReveal: s.chestReveal,
 			banner: s.banner,
 			endless: s.endless,
 		};
@@ -795,6 +803,127 @@ export class SurvivalSimEngine {
 		this.addShake(5, 0.2);
 		callbacks.onEvolutionSound?.();
 		this.showBanner(`EVOLVED · ${def.evolution.name}!`, 2.8);
+	}
+
+	/**
+	 * Opens a Vampire Survivors–style Treasure Chest gamble (1, 3, or 5 rewards scaled by Luck).
+	 * Weapon Evolutions are exclusively unlocked here and always take priority in the first slot(s).
+	 */
+	openTreasureChest(callbacks: SimCallbacks = {}, forcedTier?: 1 | 3 | 5): ChestReveal {
+		const s = this.state;
+		const p = s.player;
+
+		const roll = Math.random();
+		const p5 = Math.min(0.2, 0.06 * this.luckMult);
+		const p3 = Math.min(0.42, 0.22 * this.luckMult);
+		const tier: 1 | 3 | 5 = forcedTier ?? (roll < p5 ? 5 : roll < p5 + p3 ? 3 : 1);
+
+		const items: ChestRewardItem[] = [];
+		let hasEvolution = false;
+		let bonusScore = tier * 150;
+		let extraHeal = 0;
+
+		// 1. Prioritize eligible Weapon Evolutions first!
+		const eligibleEvos = getEligibleEvolutions(s.skills, s.evolved);
+		for (let i = 0; i < eligibleEvos.length && items.length < tier; i += 1) {
+			const wId = eligibleEvos[i];
+			const def = SKILL_DEFS[wId];
+			if (!def.evolution) continue;
+			this.applyEvolution(wId, callbacks);
+			hasEvolution = true;
+			items.push({
+				kind: "evolution",
+				skillId: wId,
+				title: def.evolution.name,
+				subtitle: `Evolved · ${def.name}`,
+				accent: def.evolution.color,
+				isEvolved: true,
+			});
+		}
+
+		// 2. Fill remaining slots by upgrading owned non-maxed skills (or Sovereign Gold if all maxed)
+		while (items.length < tier) {
+			const upgradable: SkillId[] = [];
+			for (let i = 0; i < ALL_SKILL_IDS.length; i += 1) {
+				const id = ALL_SKILL_IDS[i];
+				const lv = s.skills[id] ?? 0;
+				if (lv > 0 && lv < SKILL_DEFS[id].maxLevel) {
+					upgradable.push(id);
+				}
+			}
+
+			if (upgradable.length > 0) {
+				const chosenId = upgradable[Math.floor(Math.random() * upgradable.length)];
+				const def = SKILL_DEFS[chosenId];
+				const prevLv = s.skills[chosenId] ?? 0;
+				const nextLv = Math.min(def.maxLevel, prevLv + 1);
+				s.skills[chosenId] = nextLv;
+
+				if (chosenId === "vitalHeart") {
+					const vStats = getVitalHeartStats(nextLv);
+					p.maxHp = getPlayerMaxHp(p.level, nextLv);
+					extraHeal += vStats.instantHeal;
+				}
+
+				items.push({
+					kind: "upgrade",
+					skillId: chosenId,
+					title: def.name,
+					subtitle: nextLv >= def.maxLevel ? `Lv ${prevLv} → MAX` : `Lv ${prevLv} → ${nextLv}`,
+					accent: def.color,
+					fromLevel: prevLv,
+					toLevel: nextLv,
+					isEvolved: false,
+				});
+			} else {
+				bonusScore += 250;
+				extraHeal += 10;
+				items.push({
+					kind: "gold",
+					title: "Sovereign Gold",
+					subtitle: "+250 Score · +10 HP",
+					accent: "#fcd36a",
+				});
+			}
+		}
+
+		const baseHeal = Math.round(p.maxHp * (hasEvolution ? 0.18 : 0.15));
+		const hpBefore = p.hp;
+		p.hp = Math.min(p.maxHp, p.hp + baseHeal + extraHeal);
+		const healed = Math.round(p.hp - hpBefore);
+
+		p.score += bonusScore;
+		if (p.score > s.bestScore) {
+			s.bestScore = p.score;
+			callbacks.onBestScore?.(s.bestScore);
+		}
+
+		this.syncDerivedSkillStats();
+		const reveal: ChestReveal = {
+			tier,
+			items,
+			healed,
+			bonusScore,
+			hasEvolution,
+		};
+		s.chestReveal = reveal;
+		s.phase = "chest";
+		callbacks.onPhaseChange?.();
+		return reveal;
+	}
+
+	/** Closes the Treasure Chest gamble modal and resumes (or opens any queued chest / level-up). */
+	collectChestReveal(callbacks: SimCallbacks = {}): void {
+		const s = this.state;
+		if (s.phase !== "chest") return;
+		s.chestReveal = null;
+
+		if (s.pendingChests > 0) {
+			s.pendingChests -= 1;
+			this.openTreasureChest(callbacks);
+			return;
+		}
+		this.openNextDraftOrResume(callbacks);
 	}
 
 	openNextDraftOrResume(callbacks: SimCallbacks = {}): void {
@@ -1436,8 +1565,8 @@ export class SurvivalSimEngine {
 					s.requiemKillAcc = 0;
 					if (s.player.hp < s.player.maxHp) {
 						s.player.hp = Math.min(s.player.maxHp, s.player.hp + 2);
-						this.addText(s.player.x, s.player.y - 24, "+2 HP", "#ff8fa3", false);
-						this.spawnParticles(s.player.x, s.player.y, "#ff5c72", 5, 65);
+						this.addText(s.player.x, s.player.y - 24, "+2 HP", "#e879f9", false);
+						this.spawnParticles(s.player.x, s.player.y, "#c084fc", 5, 65);
 					}
 				}
 			}
@@ -1451,12 +1580,13 @@ export class SurvivalSimEngine {
 					y: enemy.y,
 					radius: 10,
 					maxRadius: burstR,
-					color: "#c084fc",
-					life: 0.24,
-					maxLife: 0.24,
+					color: "#f43f8e",
+					life: 0.26,
+					maxLife: 0.26,
 					kind: "venomBurst",
 				});
-				this.spawnParticles(enemy.x, enemy.y, "#c084fc", 7, 130);
+				this.spawnParticles(enemy.x, enemy.y, "#f43f8e", 8, 135);
+				this.spawnParticles(enemy.x, enemy.y, "#fde047", 4, 95);
 				const nearby = this.spatial.collectWithinRadius(
 					s.enemies,
 					enemy.x,
@@ -1706,7 +1836,7 @@ export class SurvivalSimEngine {
 					(Math.random() - 0.5) * 28,
 					-12 - Math.random() * 20,
 					2.2,
-					evolvedTrail ? "#e879f9" : "#a855f7",
+					evolvedTrail ? "#f43f8e" : "#a855f7",
 					0.36,
 					0.36,
 				);
@@ -1820,7 +1950,7 @@ export class SurvivalSimEngine {
 				if (nearest) {
 					s.boltTimer = stats.cooldown * cdMult;
 					const baseAng = Math.atan2(nearest.y - p.y, nearest.x - p.x);
-					const boltColor = evolved ? "#9be7ff" : boltLv === 5 ? "#8cd9f0" : "#67c6e3";
+					const boltColor = evolved ? "#fde047" : boltLv === 5 ? "#8cd9f0" : "#67c6e3";
 					const count = stats.count + this.bonusAmount;
 					const spd = stats.speed * this.projSpeedMult;
 					for (let i = 0; i < count; i += 1) {
@@ -2117,7 +2247,7 @@ export class SurvivalSimEngine {
 				const stats = getPhantomDaggersStats(dagLv, evolved);
 				s.daggerTimer = stats.cooldown * cdMult;
 				const kind = evolved ? "wraithDagger" : "dagger";
-				const color = evolved ? "#ff6b81" : "#e05263";
+				const color = evolved ? "#2dd4bf" : "#e05263";
 				const fwdCount = stats.count + this.bonusAmount;
 				const dagSpd = stats.speed * this.projSpeedMult;
 
@@ -2214,7 +2344,7 @@ export class SurvivalSimEngine {
 									callbacks,
 								);
 								if (Math.random() < 0.45) {
-									this.spawnParticles(e.x, e.y, evolved ? "#fae08c" : "#d9485b", 2, 55);
+									this.spawnParticles(e.x, e.y, evolved ? "#e879f9" : "#d9485b", 2, 55);
 								}
 								struckAny = true;
 							}
@@ -2228,9 +2358,9 @@ export class SurvivalSimEngine {
 						y: p.y,
 						radius: effRadius * 0.74,
 						maxRadius: effRadius,
-						color: evolved ? "#ff5c72" : "#c9304a",
-						life: 0.2,
-						maxLife: 0.2,
+						color: evolved ? "#c084fc" : "#c9304a",
+						life: 0.22,
+						maxLife: 0.22,
 						kind: evolved ? "requiem" : "aura",
 					});
 				}
@@ -3260,24 +3390,7 @@ export class SurvivalSimEngine {
 				this.showBanner("Astral Vacuum · Pulling All XP!", 1.8);
 				callbacks.onChestSound?.();
 			} else if (pk.kind === "chest") {
-				const eligible = getEligibleEvolutions(s.skills, s.evolved);
-				if (eligible.length > 0) {
-					const toEvolve = eligible[0];
-					const heal = Math.round(p.maxHp * 0.18);
-					p.hp = Math.min(p.maxHp, p.hp + heal);
-					this.applyEvolution(toEvolve, callbacks);
-				} else {
-					const heal = Math.round(p.maxHp * 0.15);
-					p.hp = Math.min(p.maxHp, p.hp + heal);
-					p.score += 350;
-					if (p.score > s.bestScore) {
-						s.bestScore = p.score;
-						callbacks.onBestScore?.(s.bestScore);
-					}
-					s.pendingLevelUps += 1;
-					callbacks.onChestSound?.();
-					this.showBanner(`Treasure Chest! +${heal} HP & Bonus Upgrade!`, 2.2);
-				}
+				s.pendingChests += 1;
 			}
 		}
 		s.pickups.length = pkWrite;
@@ -3354,7 +3467,7 @@ export class SurvivalSimEngine {
 		}
 		s.texts.length = textWrite;
 
-		// 10. Death or Level-Up Draft transition
+		// 10. Death, Treasure Chest Gamble, or Level-Up Draft transition
 		if (p.hp <= 0) {
 			if (p.score > s.bestScore) {
 				s.bestScore = p.score;
@@ -3362,6 +3475,12 @@ export class SurvivalSimEngine {
 			}
 			s.phase = "gameover";
 			callbacks.onPhaseChange?.();
+			return;
+		}
+
+		if (s.pendingChests > 0) {
+			s.pendingChests -= 1;
+			this.openTreasureChest(callbacks);
 			return;
 		}
 

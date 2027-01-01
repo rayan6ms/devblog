@@ -61,10 +61,10 @@ export const SKILL_DEFS: Record<SkillId, SkillDef> = {
 		synergyWith: "chronoHourglass",
 		evolution: {
 			name: "Astral Barrage",
-			shortTag: "Evolved · Starlight Stream",
-			color: "#9be7ff",
-			accent: "#fff4c2",
-			summary: "Unleashes a rapid gilded-starlight volley with piercing astral lances.",
+			shortTag: "Evolved · Celestial Starlight",
+			color: "#fde047",
+			accent: "#fff9db",
+			summary: "Unleashes a rapid solar-gold starlight volley with piercing astral spears.",
 			passiveId: "chronoHourglass",
 		},
 	},
@@ -156,10 +156,10 @@ export const SKILL_DEFS: Record<SkillId, SkillDef> = {
 		synergyWith: "swiftBoots",
 		evolution: {
 			name: "Wraith Volley",
-			shortTag: "Evolved · Twin Barrage",
-			color: "#ff6b81",
-			accent: "#e5d4ff",
-			summary: "Launches razor-fast spectral fans both ahead and behind you as you weave.",
+			shortTag: "Evolved · Spectral Fan",
+			color: "#2dd4bf",
+			accent: "#ccfbf1",
+			summary: "Launches ghostly teal-cyan phantom fans both ahead and behind you as you weave.",
 			passiveId: "swiftBoots",
 		},
 	},
@@ -175,11 +175,11 @@ export const SKILL_DEFS: Record<SkillId, SkillDef> = {
 		synergyWith: "soulChalice",
 		evolution: {
 			name: "Soul Requiem",
-			shortTag: "Evolved · Cursed Sanctum",
-			color: "#ff5c72",
-			accent: "#fae08c",
+			shortTag: "Evolved · Spectral Hexagram",
+			color: "#c084fc",
+			accent: "#fef08a",
 			summary:
-				"A vast blood-gold ward pulses rapidly, curses foes (+25% dmg taken), and drains life.",
+				"A vast spectral violet-gold cathedral ward curses foes (+25% dmg taken) and drains life.",
 			passiveId: "soulChalice",
 		},
 	},
@@ -195,11 +195,11 @@ export const SKILL_DEFS: Record<SkillId, SkillDef> = {
 		synergyWith: "astralMagnet",
 		evolution: {
 			name: "Abyssal Mire",
-			shortTag: "Evolved · Venomous Wake",
-			color: "#c084fc",
-			accent: "#f5d0fe",
+			shortTag: "Evolved · Void-Magenta Rift",
+			color: "#f43f8e",
+			accent: "#fde047",
 			summary:
-				"Billows a dense violet miasma that slows pursuers and detonates foes who die inside it.",
+				"Billows an abyssal magenta-crimson miasma that slows pursuers and detonates dying foes.",
 			passiveId: "astralMagnet",
 		},
 	},
@@ -1463,7 +1463,7 @@ export function xpRequiredForLevel(level: number): number {
 export function buildDraftChoices(
 	owned: Partial<Record<SkillId, number>>,
 	playerLevel: number,
-	evolved: Partial<Record<WeaponId, boolean>> = {},
+	_evolved: Partial<Record<WeaponId, boolean>> = {},
 	banned: Partial<Record<SkillId, boolean>> = {},
 	excludeIds?: ReadonlySet<SkillId>,
 ): DraftChoice[] {
@@ -1471,7 +1471,6 @@ export function buildDraftChoices(
 		id: SkillId;
 		nextLevel: number;
 		weight: number;
-		isEvolution: boolean;
 	};
 	const available: Candidate[] = [];
 
@@ -1484,18 +1483,8 @@ export function buildDraftChoices(
 		const def = SKILL_DEFS[id];
 		const cur = owned[id] ?? 0;
 
-		// Check if weapon is eligible to evolve! (Never blocked by banishing)
-		if (def.category === "weapon" && canEvolveWeapon(id as WeaponId, owned, evolved)) {
-			available.push({
-				id,
-				nextLevel: def.maxLevel,
-				weight: 7.5, // High priority so earned evolutions feel thrilling & reliable
-				isEvolution: true,
-			});
-			continue;
-		}
-
-		// Permanently banished skills never appear in drafts again for this run
+		// Evolutions are exclusively unlocked through Golden Treasure Chests (Vampire Survivors rules).
+		// Permanently banished skills never appear in drafts again for this run.
 		if (banned[id]) continue;
 
 		if (cur >= def.maxLevel) continue;
@@ -1530,7 +1519,7 @@ export function buildDraftChoices(
 			}
 		}
 
-		available.push({ id, nextLevel: cur + 1, weight, isEvolution: false });
+		available.push({ id, nextLevel: cur + 1, weight });
 	}
 
 	const drawWeighted = (pool: Candidate[]): Candidate => {
@@ -1562,45 +1551,24 @@ export function buildDraftChoices(
 		const currentLevel = owned[chosen.id] ?? 0;
 		const synergyOwned = (owned[def.synergyWith] ?? 0) > 0;
 
-		if (chosen.isEvolution && def.evolution) {
-			const stats = describeEvolutionStats(chosen.id as WeaponId);
-			picked.push({
-				id: chosen.id,
-				currentLevel,
-				nextLevel: def.maxLevel,
-				isNew: false,
-				isMax: true,
-				isEvolution: true,
-				synergyId: def.synergyWith,
-				synergyOwned: true,
-				title: def.evolution.name,
-				shortTag: def.evolution.shortTag,
-				summary: def.evolution.summary,
-				changes: stats.map((s) =>
-					s.before ? `${s.label}: ${s.before} → ${s.value}` : `${s.label}: ${s.value}`,
-				),
-				stats,
-			});
-		} else {
-			const stats = describeSkillStats(chosen.id, chosen.nextLevel);
-			picked.push({
-				id: chosen.id,
-				currentLevel,
-				nextLevel: chosen.nextLevel,
-				isNew: currentLevel === 0,
-				isMax: chosen.nextLevel >= def.maxLevel,
-				isEvolution: false,
-				synergyId: def.synergyWith,
-				synergyOwned,
-				title: def.name,
-				shortTag: def.shortTag,
-				summary: def.summary,
-				changes: stats.map((s) =>
-					s.before ? `${s.label}: ${s.before} → ${s.value}` : `${s.label}: ${s.value}`,
-				),
-				stats,
-			});
-		}
+		const stats = describeSkillStats(chosen.id, chosen.nextLevel);
+		picked.push({
+			id: chosen.id,
+			currentLevel,
+			nextLevel: chosen.nextLevel,
+			isNew: currentLevel === 0,
+			isMax: chosen.nextLevel >= def.maxLevel,
+			isEvolution: false,
+			synergyId: def.synergyWith,
+			synergyOwned,
+			title: def.name,
+			shortTag: def.shortTag,
+			summary: def.summary,
+			changes: stats.map((s) =>
+				s.before ? `${s.label}: ${s.before} → ${s.value}` : `${s.label}: ${s.value}`,
+			),
+			stats,
+		});
 	}
 
 	return picked;
@@ -1609,7 +1577,7 @@ export function buildDraftChoices(
 /** Returns true only when at least one eligible non-banned option exists outside the current draft hand. */
 export function canRerollDraft(
 	owned: Partial<Record<SkillId, number>>,
-	evolved: Partial<Record<WeaponId, boolean>>,
+	_evolved: Partial<Record<WeaponId, boolean>>,
 	banned: Partial<Record<SkillId, boolean>>,
 	currentChoices: readonly DraftChoice[],
 ): boolean {
@@ -1623,9 +1591,6 @@ export function canRerollDraft(
 	for (const id of ALL_SKILL_IDS) {
 		if (shown.has(id)) continue;
 		const def = SKILL_DEFS[id];
-		if (def.category === "weapon" && canEvolveWeapon(id as WeaponId, owned, evolved)) {
-			return true;
-		}
 		if (banned[id]) continue;
 		const cur = owned[id] ?? 0;
 		if (cur >= def.maxLevel) continue;
