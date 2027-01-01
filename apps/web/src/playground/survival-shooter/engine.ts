@@ -3,6 +3,7 @@ import {
 	BASE_MAX_HP,
 	HP_PER_LEVEL,
 	SKILL_DEFS,
+	WEAPON_IDS,
 	buildDraftChoices,
 	getArcBoltStats,
 	getAstralMagnetStats,
@@ -54,7 +55,7 @@ export const MAX_DT = 0.05;
 export const SPATIAL_CELL = 36;
 export const MAX_ENEMIES = 115;
 export const MAX_LATE_ENEMIES = 160;
-export const MAX_POOLS = 56;
+export const MAX_POOLS = 84;
 export const MAX_PARTICLES = 220;
 export const MAX_SCORCHES = 48;
 export const MAX_TEXTS = 60;
@@ -317,7 +318,15 @@ export type SimState = {
 	bannerTimer: number;
 };
 
-export function createInitialSim(bestScore: number, phase: GamePhase): SimState {
+export function pickRandomStartingWeapon(): WeaponId {
+	return WEAPON_IDS[Math.floor(Math.random() * WEAPON_IDS.length)] ?? "arcBolt";
+}
+
+export function createInitialSim(
+	bestScore: number,
+	phase: GamePhase,
+	startingWeapon: WeaponId = "arcBolt",
+): SimState {
 	return {
 		phase,
 		elapsed: 0,
@@ -348,7 +357,7 @@ export function createInitialSim(bestScore: number, phase: GamePhase): SimState 
 			chaliceKillAcc: 0,
 			trailDistAcc: 0,
 		},
-		skills: { arcBolt: 1 },
+		skills: { [startingWeapon]: 1 },
 		evolved: {},
 		draftChoices: [],
 		pendingLevelUps: 0,
@@ -535,10 +544,28 @@ export class SurvivalSimEngine {
 		};
 	}
 
-	startNewRun(viewport: SimViewport): void {
-		const next = createInitialSim(this.state.bestScore, "playing");
+	startNewRun(viewport: SimViewport, forcedStarter?: WeaponId): void {
+		const starter = forcedStarter ?? pickRandomStartingWeapon();
+		const next = createInitialSim(this.state.bestScore, "playing", starter);
 		next.camX = -viewport.width * 0.5;
 		next.camY = -viewport.height * 0.5;
+
+		// Seed an initial smoke puff if starting with Nightshade Trail so the weapon is immediately visible
+		if (starter === "venomTrail") {
+			const vStats = getVenomTrailStats(1, false);
+			next.pools.push({
+				kind: "venom",
+				x: 0,
+				y: 8,
+				radius: vStats.poolRadius,
+				dps: vStats.poolDps,
+				life: vStats.poolDuration,
+				maxLife: vStats.poolDuration,
+				slowFactor: vStats.slowFactor,
+				seed: Math.random() * 100,
+				burstTimer: 0,
+			});
+		}
 
 		// Opening welcoming ring so action starts cleanly without boxing the player in
 		const openCount = 6;
@@ -588,7 +615,7 @@ export class SurvivalSimEngine {
 		this.scorchEvictIdx = 0;
 		this.spatial.clear();
 		this.syncDerivedSkillStats();
-		this.showBanner("Wave 1 · First Swarm", 2.0);
+		this.showBanner(`Starting Weapon · ${SKILL_DEFS[starter].name}`, 2.4);
 	}
 
 	private applyEvolution(weaponId: WeaponId, callbacks: SimCallbacks): void {
@@ -1631,7 +1658,17 @@ export class SurvivalSimEngine {
 							const blastR = stats.blastRadius * areaMult;
 							const bx = lastHit.x;
 							const by = lastHit.y;
-							this.spawnParticles(bx, by, "#fde68a", 10, 145);
+							this.spawnParticles(bx, by, "#fde68a", 12, 165);
+							s.novas.push({
+								x: bx,
+								y: by,
+								radius: 12,
+								maxRadius: blastR,
+								color: "#fde68a",
+								life: 0.28,
+								maxLife: 0.28,
+								kind: "thunderBlast",
+							});
 							const near = spatial.collectWithinRadius(
 								enemies,
 								bx,
@@ -1927,7 +1964,17 @@ export class SurvivalSimEngine {
 				if (pool.burstTimer <= 0) {
 					pool.burstTimer = 1.25;
 					crucibleBurst = true;
-					this.spawnParticles(pool.x, pool.y, "#d9ff70", 8, 125);
+					this.spawnParticles(pool.x, pool.y, "#d9ff70", 10, 140);
+					s.novas.push({
+						x: pool.x,
+						y: pool.y,
+						radius: 14,
+						maxRadius: pool.radius * 1.08,
+						color: "#d9ff70",
+						life: 0.28,
+						maxLife: 0.28,
+						kind: "crucibleBurst",
+					});
 				}
 			}
 
@@ -2298,9 +2345,11 @@ export class SurvivalSimEngine {
 						}
 						e.actionTimer = latePhase ? 2.8 : 3.2;
 					} else if (pattern === 1) {
-						// Pattern 1: Abyssal Sigils — telegraphed rune strikes under player's current spot!
+						// Pattern 1: Dread Warden Hellfire Rites — clearly cast by the Boss with crimson aura flash!
 						const sigilDmg = Math.round(e.damage * 1.15);
 						const sigilCount = latePhase ? 3 : 2;
+						this.spawnParticles(e.x, e.y - 12, "#e63956", 12, 130);
+						this.spawnParticles(e.x, e.y - 12, "#f5b85b", 6, 90);
 						for (let k = 0; k < sigilCount; k += 1) {
 							let hx = px;
 							let hy = py;
@@ -2313,6 +2362,8 @@ export class SurvivalSimEngine {
 							s.hazards.push({
 								x: hx,
 								y: hy,
+								casterX: e.x,
+								casterY: e.y - 10,
 								radius: 44,
 								damage: sigilDmg,
 								timer: 0.95,

@@ -194,10 +194,12 @@ export type GroundPool = {
 	burstTimer: number;
 };
 
-/** Telegraphed ground hazard summoned by bosses (punishes standing still, cleanly dodgeable). */
+/** Telegraphed hellfire rune sigil summoned by Dread Warden bosses. */
 export type HazardZone = {
 	x: number;
 	y: number;
+	casterX: number;
+	casterY: number;
 	radius: number;
 	damage: number;
 	timer: number;
@@ -221,7 +223,15 @@ export type NovaWave = {
 	color: string;
 	life: number;
 	maxLife: number;
-	kind: "frost" | "cataclysm" | "aura" | "requiem" | "venomBurst" | "sigilBlast";
+	kind:
+		| "frost"
+		| "cataclysm"
+		| "aura"
+		| "requiem"
+		| "venomBurst"
+		| "sigilBlast"
+		| "thunderBlast"
+		| "crucibleBurst";
 };
 
 export type XpGem = {

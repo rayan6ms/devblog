@@ -37,8 +37,11 @@ export type SurvivalAtlas = {
 	frostShard: HTMLCanvasElement;
 	blightPool: HTMLCanvasElement[];
 	cruciblePool: HTMLCanvasElement[];
-	venomPool: HTMLCanvasElement[];
-	abyssalMirePool: HTMLCanvasElement[];
+	venomSmokeOuter: HTMLCanvasElement[];
+	venomSmokeCore: HTMLCanvasElement[];
+	abyssalSmokeOuter: HTMLCanvasElement[];
+	abyssalSmokeCore: HTMLCanvasElement[];
+	hellfirePillar: HTMLCanvasElement[];
 	brazier: HTMLCanvasElement[];
 	pillar: HTMLCanvasElement;
 	gravestone: HTMLCanvasElement;
@@ -749,6 +752,146 @@ const FROST_SHARD_GRID = [
 	".....kkk.....",
 ];
 
+// Dread Warden Boss Hellfire Pillar (18x28, 2-frame flickering gothic crimson-gold flame spire)
+// Replaces crude flat rectangles on Boss Abyssal Sigil detonation!
+const HELLFIRE_PILLAR_1 = [
+	"........kk........",
+	".......kddk.......",
+	"......kdrdk.......",
+	".....kdrRdk.......",
+	"....kdrRRdk.kk....",
+	"....kdrRRdkkdk....",
+	"...kdrRRGRdkdk....",
+	"...kdrRGGRrdk.....",
+	"..kdrRRGGGRdk.....",
+	"..kdrRGGwGRdk.....",
+	".kdrRRGwwGRrdk....",
+	".kdrRGGwwGRrdk.k..",
+	".kdrRGwwwGRrdkkdk.",
+	"kdrRRGwwwGRRrddk..",
+	"kdrRGGwwwGGRrdk...",
+	"kdrRGGwwwGGRrdk...",
+	"kdrRRGwwwGRRrdk...",
+	"kdrRRGwwwGRRrdk...",
+	".kdrRGwwwGRRrdk...",
+	".kdrRGGwGGRRrdk...",
+	".kdrRRGGGRRRrdk...",
+	"..kdrRRRRRRrrdk...",
+	"..kdrRRRRRRrrdk...",
+	".kddrrrrrrrrddk...",
+	".kdddrRRRRrdddck..",
+	"..kkdddddddddkk...",
+	"....kkkkkkkkk.....",
+	"..................",
+];
+
+const HELLFIRE_PILLAR_2 = [
+	".........kk.......",
+	"........kddk......",
+	".......kdrdk......",
+	"......kdrRdk......",
+	"...kk.kdrRRdk.....",
+	"...kdkkdrRRdk.....",
+	"...kdkdrRRGRdk....",
+	"....kdrRGGRrdk....",
+	"....kdrRRGGGRdk...",
+	"....kdrRGGwGRdk...",
+	"...kdrRRGwwGRrdk..",
+	".k.kdrRGGwwGRrdk..",
+	"kdkkdrRGwwwGRrdk..",
+	".kdddrRGwwwGRRrdk.",
+	"..kdrRGGwwwGGRrdk.",
+	"..kdrRGGwwwGGRrdk.",
+	"..kdrRRGwwwGRRrdk.",
+	"..kdrRRGwwwGRRrdk.",
+	"..kdrRGwwwGRRrdk..",
+	"..kdrRGGwGGRRrdk..",
+	"..kdrRRGGGRRRrdk..",
+	"..kdrRRRRRRrrdk...",
+	"..kdrRRRRRRrrdk...",
+	".kddrrrrrrrrddk...",
+	".kdddrRRRRrdddck..",
+	"..kkdddddddddkk...",
+	"....kkkkkkkkk.....",
+	"..................",
+];
+
+// 4x4 Bayer ordered-dithering threshold matrix (0..15) for seamless soft-edged pixel smoke clouds
+const BAYER_4X4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5] as const;
+
+/**
+ * Builds 3 organic, soft-feathered Bayer-dithered pixel-art smoke puff variants (zero hard outline!)
+ * so consecutive Nightshade Trail / Abyssal Mire nodes fuse into ONE continuous billowing smoke ribbon.
+ */
+function buildPixelSmokePuffs(
+	color: string,
+	highlightColor: string,
+	radiusRatio: number,
+	seedOffset: number,
+): HTMLCanvasElement[] {
+	const size = 36;
+	const half = size * 0.5;
+	const puffs: HTMLCanvasElement[] = [];
+
+	for (let v = 0; v < 3; v += 1) {
+		const c = document.createElement("canvas");
+		c.width = size;
+		c.height = size;
+		const ctx = c.getContext("2d");
+		if (!ctx) {
+			puffs.push(c);
+			continue;
+		}
+
+		// 4 overlapping cloud sub-lobes create an organic billowing smoke silhouette
+		const lobes: Array<[number, number, number]> = [
+			[half, half, 14.5 * radiusRatio],
+			[
+				half + Math.cos(v * 2.1 + seedOffset) * 4.5,
+				half + Math.sin(v * 2.1 + seedOffset) * 3.8,
+				11.2 * radiusRatio,
+			],
+			[
+				half + Math.cos(v * 2.1 + 2.2 + seedOffset) * 5.2,
+				half + Math.sin(v * 2.1 + 2.2 + seedOffset) * 4.2,
+				10.4 * radiusRatio,
+			],
+			[
+				half + Math.cos(v * 2.1 + 4.3 + seedOffset) * 4.8,
+				half + Math.sin(v * 2.1 + 4.3 + seedOffset) * 4.5,
+				9.8 * radiusRatio,
+			],
+		];
+
+		for (let y = 0; y < size; y += 1) {
+			for (let x = 0; x < size; x += 1) {
+				let density = 0;
+				for (let li = 0; li < lobes.length; li += 1) {
+					const [lx, ly, lr] = lobes[li];
+					const d = Math.hypot(x + 0.5 - lx, y + 0.5 - ly);
+					if (d < lr) {
+						const contrib = 1 - d / lr;
+						if (contrib > density) density = contrib;
+					}
+				}
+				if (density <= 0.04) continue;
+
+				// Smoothstep falloff combined with 4x4 Bayer dithering -> wispy feathered pixel smoke!
+				const smooth = density * density * (3 - 2 * density);
+				const threshold = (BAYER_4X4[(y & 3) * 4 + (x & 3)] + 0.5) / 16;
+				if (smooth > threshold * 0.92) {
+					ctx.fillStyle = smooth > 0.68 && (x + y) % 2 === 0 ? highlightColor : color;
+					ctx.fillRect(x, y, 1, 1);
+				}
+			}
+		}
+
+		puffs.push(c);
+	}
+
+	return puffs;
+}
+
 /**
  * Generates a crisp 2-frame 36x36 pixelated organic miasma/plague puddle sprite
  * with irregular stepped edges, dark seepage outline, discrete color bands, and pixel bubbles.
@@ -1344,22 +1487,50 @@ export function getSurvivalAtlas(): SurvivalAtlas {
 			bubble: "rgba(247, 232, 136, 0.88)",
 			spark: "rgba(255, 253, 224, 0.95)",
 		}),
-		venomPool: buildPixelPoolFrames({
-			edge: "rgba(24, 10, 38, 0.78)",
-			outer: "rgba(76, 29, 122, 0.64)",
-			mid: "rgba(134, 58, 209, 0.66)",
-			inner: "rgba(186, 110, 250, 0.68)",
-			bubble: "rgba(232, 166, 255, 0.88)",
-			spark: "rgba(252, 235, 255, 0.95)",
-		}),
-		abyssalMirePool: buildPixelPoolFrames({
-			edge: "rgba(20, 6, 36, 0.84)",
-			outer: "rgba(88, 22, 148, 0.7)",
-			mid: "rgba(162, 58, 235, 0.72)",
-			inner: "rgba(224, 118, 255, 0.75)",
-			bubble: "rgba(255, 168, 245, 0.92)",
-			spark: "rgba(255, 240, 255, 0.98)",
-		}),
+		venomSmokeOuter: buildPixelSmokePuffs(
+			"rgba(64, 22, 108, 0.42)",
+			"rgba(96, 36, 156, 0.48)",
+			1.05,
+			0.4,
+		),
+		venomSmokeCore: buildPixelSmokePuffs(
+			"rgba(154, 72, 230, 0.46)",
+			"rgba(208, 138, 255, 0.56)",
+			0.68,
+			2.1,
+		),
+		abyssalSmokeOuter: buildPixelSmokePuffs(
+			"rgba(74, 16, 128, 0.5)",
+			"rgba(128, 34, 204, 0.56)",
+			1.1,
+			1.3,
+		),
+		abyssalSmokeCore: buildPixelSmokePuffs(
+			"rgba(196, 76, 248, 0.52)",
+			"rgba(248, 166, 255, 0.64)",
+			0.74,
+			3.7,
+		),
+		hellfirePillar: [
+			renderPixelGrid(HELLFIRE_PILLAR_1, {
+				k: "#0f050a",
+				c: "#2b0d17",
+				d: "#6e1127",
+				r: "#bd2241",
+				R: "#f24461",
+				G: "#f7c454",
+				w: "#fff6d6",
+			}),
+			renderPixelGrid(HELLFIRE_PILLAR_2, {
+				k: "#0f050a",
+				c: "#2b0d17",
+				d: "#6e1127",
+				r: "#bd2241",
+				R: "#f24461",
+				G: "#f7c454",
+				w: "#fff6d6",
+			}),
+		],
 		brazier: [
 			renderPixelGrid(BRAZIER_FRAME_1, brazierPal),
 			renderPixelGrid(BRAZIER_FRAME_2, brazierPal),

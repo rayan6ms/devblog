@@ -513,9 +513,9 @@ function drawSanctumAura(
 		cx,
 		cy,
 		r,
-		2,
+		evolved ? 3 : 2,
 		evolved
-			? `rgba(255, 102, 124, ${(0.58 + pulse * 0.34).toFixed(3)})`
+			? `rgba(255, 92, 118, ${(0.72 + pulse * 0.28).toFixed(3)})`
 			: `rgba(217, 72, 91, ${(0.46 + pulse * 0.32).toFixed(3)})`,
 		steps,
 		clock * 0.25,
@@ -527,7 +527,7 @@ function drawSanctumAura(
 		r * 0.84,
 		2,
 		evolved
-			? `rgba(250, 224, 140, ${(0.44 + pulse * 0.36).toFixed(3)})`
+			? `rgba(250, 224, 140, ${(0.62 + pulse * 0.34).toFixed(3)})`
 			: `rgba(229, 184, 92, ${(0.24 + pulse * 0.22).toFixed(3)})`,
 		Math.max(24, Math.round(steps * 0.75)),
 		-clock * 0.35,
@@ -535,10 +535,54 @@ function drawSanctumAura(
 		2,
 	);
 
-	// 8 rotating gothic pixel rune notches around the perimeter
-	const glyphCount = evolved ? 12 : 8;
+	// Evolved Soul Requiem: grand gothic cathedral inner seal, 4 golden cross-sigils & orbiting soul wisps!
+	if (evolved) {
+		drawPixelRing(
+			ctx,
+			cx,
+			cy,
+			r * 0.56,
+			2,
+			`rgba(255, 118, 140, ${(0.34 + pulse * 0.3).toFixed(3)})`,
+			Math.max(20, Math.round(steps * 0.5)),
+			clock * 0.65,
+			3,
+			1,
+		);
+
+		// 4 large ornate golden-crimson cardinal cathedral crosses on perimeter
+		for (let c = 0; c < 4; c += 1) {
+			const ca = clock * 0.5 + c * (Math.PI * 0.5);
+			const gx = Math.round(cx + Math.cos(ca) * r);
+			const gy = Math.round(cy + Math.sin(ca) * r);
+			ctx.fillStyle = "#0e050a";
+			ctx.fillRect(gx - 5, gy - 2, 10, 4);
+			ctx.fillRect(gx - 2, gy - 5, 4, 10);
+			ctx.fillStyle = "#e63956";
+			ctx.fillRect(gx - 4, gy - 1, 8, 2);
+			ctx.fillRect(gx - 1, gy - 4, 2, 8);
+			ctx.fillStyle = "#fff1b8";
+			ctx.fillRect(gx - 1, gy - 1, 2, 2);
+		}
+
+		// Swirling spectral crimson-gold soul wisps drifting inside the ward
+		for (let w = 0; w < 6; w += 1) {
+			const wa = clock * 1.45 + w * (TAU / 6);
+			const wr = r * (0.42 + 0.32 * Math.sin(clock * 2.1 + w * 1.7));
+			const wx = Math.round(cx + Math.cos(wa) * wr);
+			const wy = Math.round(cy + Math.sin(wa) * wr);
+			ctx.fillStyle = "#0d060c";
+			ctx.fillRect(wx - 2, wy - 2, 5, 5);
+			ctx.fillStyle = w % 2 === 0 ? "#fae08c" : "#ff6b81";
+			ctx.fillRect(wx - 1, wy - 1, 3, 3);
+		}
+	}
+
+	// Rotating gothic pixel rune notches around the perimeter
+	const glyphCount = evolved ? 8 : 8;
 	for (let i = 0; i < glyphCount; i += 1) {
-		const a = clock * (evolved ? 0.55 : 0.35) + (i / glyphCount) * TAU;
+		const a =
+			clock * (evolved ? 0.55 : 0.35) + (i / glyphCount) * TAU + (evolved ? Math.PI / 8 : 0);
 		const gx = cx + Math.cos(a) * r;
 		const gy = cy + Math.sin(a) * r;
 		drawPixelRuneGlyph(
@@ -553,7 +597,7 @@ function drawSanctumAura(
 	ctx.restore();
 }
 
-function drawBossHazardZones(
+function drawBossHazardTelegraphs(
 	ctx: CanvasRenderingContext2D,
 	hazards: HazardZone[],
 	viewX: number,
@@ -564,75 +608,151 @@ function drawBossHazardZones(
 ): void {
 	for (let i = 0; i < hazards.length; i += 1) {
 		const h = hazards[i];
+		if (h.detonated) continue;
 		if (
-			h.x + h.radius < viewX - 16 ||
-			h.x - h.radius > viewRight + 16 ||
-			h.y + h.radius < viewY - 16 ||
-			h.y - h.radius > viewBottom + 16
+			h.x + h.radius < viewX - 24 ||
+			h.x - h.radius > viewRight + 24 ||
+			h.y + h.radius < viewY - 24 ||
+			h.y - h.radius > viewBottom + 24
 		) {
 			continue;
 		}
 
 		ctx.save();
-		if (!h.detonated) {
-			const prog = 1 - clamp(h.timer / h.maxTimer, 0, 1);
-			const urgent = prog > 0.72;
-			const flicker = urgent && Math.floor(clock * 24) % 2 === 0;
+		const prog = 1 - clamp(h.timer / h.maxTimer, 0, 1);
+		const urgent = prog > 0.72;
+		const flicker = urgent && Math.floor(clock * 22) % 2 === 0;
 
-			// Dark crimson ritual octagon fill
-			ctx.fillStyle = flicker
-				? "rgba(230, 57, 86, 0.28)"
-				: `rgba(148, 22, 46, ${(0.12 + prog * 0.14).toFixed(3)})`;
+		// Brief crimson ritual tether from the Dread Warden -> ground seal (first 0.38s) so origin is unmistakable!
+		if (prog < 0.42) {
+			const linkAlpha = (1 - prog / 0.42) * 0.7;
+			const steps = 10;
+			for (let s = 1; s < steps; s += 1) {
+				const t = s / steps;
+				const lx = Math.round(h.casterX + (h.x - h.casterX) * t);
+				const ly = Math.round(h.casterY + (h.y - h.casterY) * t - Math.sin(t * Math.PI) * 16);
+				ctx.globalAlpha = linkAlpha * (0.4 + 0.6 * t);
+				ctx.fillStyle = "#0f050a";
+				ctx.fillRect(lx - 2, ly - 2, 5, 5);
+				ctx.fillStyle = s % 2 === 0 ? "#f7c454" : "#e63956";
+				ctx.fillRect(lx - 1, ly - 1, 3, 3);
+			}
+			ctx.globalAlpha = 1;
+		}
+
+		// Dark blood-ritual stone stain + building inner hellfire glow
+		ctx.fillStyle = flicker
+			? "rgba(230, 57, 86, 0.24)"
+			: `rgba(128, 18, 42, ${(0.1 + prog * 0.14).toFixed(3)})`;
+		ctx.beginPath();
+		for (let k = 0; k < 8; k += 1) {
+			const a = (k / 8) * TAU + Math.PI / 8;
+			const vx = Math.round(h.x + Math.cos(a) * h.radius);
+			const vy = Math.round(h.y + Math.sin(a) * h.radius);
+			if (k === 0) ctx.moveTo(vx, vy);
+			else ctx.lineTo(vx, vy);
+		}
+		ctx.closePath();
+		ctx.fill();
+
+		// Inscribed gothic rotating diamond lines inside the seal
+		ctx.strokeStyle = flicker
+			? "rgba(255, 224, 150, 0.65)"
+			: `rgba(217, 56, 82, ${(0.28 + prog * 0.42).toFixed(3)})`;
+		ctx.lineWidth = 1.5;
+		const rot = clock * 0.75;
+		for (let d = 0; d < 2; d += 1) {
+			const off = rot + d * (Math.PI * 0.25);
 			ctx.beginPath();
-			for (let k = 0; k < 8; k += 1) {
-				const a = (k / 8) * TAU + Math.PI / 8;
-				const vx = Math.round(h.x + Math.cos(a) * h.radius);
-				const vy = Math.round(h.y + Math.sin(a) * h.radius);
-				if (k === 0) ctx.moveTo(vx, vy);
+			for (let v = 0; v < 4; v += 1) {
+				const a = off + v * (Math.PI * 0.5);
+				const vx = Math.round(h.x + Math.cos(a) * (h.radius * 0.88));
+				const vy = Math.round(h.y + Math.sin(a) * (h.radius * 0.88));
+				if (v === 0) ctx.moveTo(vx, vy);
 				else ctx.lineTo(vx, vy);
 			}
 			ctx.closePath();
-			ctx.fill();
-
-			// Crisp pixel-stepped outer sigil border
-			drawPixelRing(ctx, h.x, h.y, h.radius + 2, 2, "#0d060c", 48, 0);
-			drawPixelRing(ctx, h.x, h.y, h.radius, 2, flicker ? "#ffe4a8" : "#e63956", 48, clock * 0.8);
-
-			// Contracting inner countdown ring so the detonation moment is crystal clear!
-			const innerR = Math.max(4, h.radius * (1 - prog));
-			drawPixelRing(
-				ctx,
-				h.x,
-				h.y,
-				innerR,
-				2,
-				"#f5b85b",
-				Math.max(16, Math.round(innerR * 0.9)),
-				-clock,
-			);
-
-			// 4 cardinal pixel rune stakes
-			for (let c = 0; c < 4; c += 1) {
-				const a = c * (Math.PI * 0.5) + clock * 0.6;
-				drawPixelRuneGlyph(
-					ctx,
-					h.x + Math.cos(a) * h.radius,
-					h.y + Math.sin(a) * h.radius,
-					"#c92a47",
-					"#fff0c2",
-				);
-			}
-		} else {
-			// Crisp pixel eruption flash
-			const a = clamp(h.linger / 0.28, 0, 1);
-			ctx.globalAlpha = a;
-			ctx.fillStyle = "#e63956";
-			const rw = Math.round(h.radius * 0.85 * a);
-			ctx.fillRect(Math.round(h.x - rw), Math.round(h.y - rw * 0.5), rw * 2, Math.round(rw));
-			ctx.fillStyle = "#fff1c2";
-			const cw = Math.max(4, Math.round(rw * 0.45));
-			ctx.fillRect(Math.round(h.x - cw), Math.round(h.y - cw), cw * 2, cw * 2);
+			ctx.stroke();
 		}
+
+		// Crisp pixel-stepped outer gothic seal + expanding charge ring (reads cleanly without looking like a mine!)
+		drawPixelRing(ctx, h.x, h.y, h.radius + 2, 2, "#0d060c", 48, 0);
+		drawPixelRing(ctx, h.x, h.y, h.radius, 2, flicker ? "#ffe4a8" : "#d9324b", 48, rot);
+
+		const chargeR = Math.max(4, h.radius * prog);
+		drawPixelRing(
+			ctx,
+			h.x,
+			h.y,
+			chargeR,
+			2,
+			urgent ? "#fff0b8" : "#f5b85b",
+			Math.max(14, Math.round(chargeR * 0.85)),
+			-rot,
+		);
+
+		// Rising ash/ember flecks lifting off the stone right before hellfire erupts
+		ctx.fillStyle = urgent ? "#fff0b8" : "#f24461";
+		for (let em = 0; em < 3; em += 1) {
+			const ph = (clock * 2.2 + i * 0.4 + em * 0.33) % 1;
+			const ea = em * 2.1 + rot;
+			const ex = Math.round(h.x + Math.cos(ea) * h.radius * 0.45);
+			const ey = Math.round(h.y + Math.sin(ea) * h.radius * 0.3 - ph * (12 + prog * 22));
+			ctx.globalAlpha = (1 - ph) * (0.4 + prog * 0.6);
+			ctx.fillRect(ex, ey, 2, 2);
+		}
+		ctx.globalAlpha = 1;
+
+		// 4 cardinal gothic rune stakes
+		for (let c = 0; c < 4; c += 1) {
+			const a = c * (Math.PI * 0.5) + rot;
+			drawPixelRuneGlyph(
+				ctx,
+				h.x + Math.cos(a) * h.radius,
+				h.y + Math.sin(a) * h.radius,
+				"#a81d39",
+				urgent ? "#fff6d6" : "#f5b85b",
+			);
+		}
+
+		ctx.restore();
+	}
+}
+
+function drawBossHellfirePillars(
+	ctx: CanvasRenderingContext2D,
+	atlas: SurvivalAtlas,
+	hazards: HazardZone[],
+	viewX: number,
+	viewY: number,
+	viewRight: number,
+	viewBottom: number,
+	clock: number,
+): void {
+	for (let i = 0; i < hazards.length; i += 1) {
+		const h = hazards[i];
+		if (!h.detonated) continue;
+		if (
+			h.x + h.radius < viewX - 32 ||
+			h.x - h.radius > viewRight + 32 ||
+			h.y + h.radius < viewY - 120 ||
+			h.y - h.radius > viewBottom + 32
+		) {
+			continue;
+		}
+		const a = clamp(h.linger / 0.28, 0, 1);
+		const frameIdx = Math.floor(clock * 20 + i) % atlas.hellfirePillar.length;
+		const sprite = atlas.hellfirePillar[frameIdx];
+		// Scale vertically for a dramatic gothic crimson flame spire shooting up from the rune seal!
+		const scaleX = 2.6 + (1 - a) * 0.4;
+		const scaleY = 3.1 * (0.65 + 0.35 * a);
+		const dw = Math.round(sprite.width * scaleX);
+		const dh = Math.round(sprite.height * scaleY);
+
+		ctx.save();
+		ctx.imageSmoothingEnabled = false;
+		ctx.globalAlpha = Math.min(1, a * 1.25);
+		ctx.drawImage(sprite, Math.round(h.x - dw * 0.5), Math.round(h.y - dh + 12), dw, dh);
 		ctx.restore();
 	}
 }
@@ -980,9 +1100,14 @@ export function renderSurvivalWorld(input: RenderWorldInput): void {
 	}
 	ctx.globalAlpha = 1;
 
-	// 4. Pixel-Art Organic Ground Pools (Emerald Blight, Golden Crucible, Purple Nightshade Trail, Abyssal Mire)
+	// 4. Liquid Plague Pools (Blight Flask & Evolved Plague Crucible)
+	let hasSmokeTrail = false;
 	for (let i = 0; i < pools.length; i += 1) {
 		const pool = pools[i];
+		if (pool.kind === "venom" || pool.kind === "abyssalMire") {
+			hasSmokeTrail = true;
+			continue;
+		}
 		if (
 			pool.x + pool.radius < viewX - 16 ||
 			pool.x - pool.radius > viewRight + 16 ||
@@ -992,45 +1117,135 @@ export function renderSurvivalWorld(input: RenderWorldInput): void {
 			continue;
 		}
 		const fade = clamp(pool.life / Math.min(0.65, pool.maxLife), 0, 1);
-		const frames =
-			pool.kind === "abyssalMire"
-				? atlas.abyssalMirePool
-				: pool.kind === "venom"
-					? atlas.venomPool
-					: pool.kind === "crucible"
-						? atlas.cruciblePool
-						: atlas.blightPool;
+		const isCrucible = pool.kind === "crucible";
+		const frames = isCrucible ? atlas.cruciblePool : atlas.blightPool;
 		const frameIdx = Math.floor(clock * 3.8 + pool.seed) % frames.length;
 		const sprite = frames[frameIdx];
-		// Map sprite's ~15.5px effective puddle radius to world pool.radius
 		const drawScale = (pool.radius * 2.2) / sprite.width;
 		const flipX = (Math.floor(pool.seed) & 1) === 1;
-		// Snap rotation to 90° increments so pixel grid stays 100% razor-sharp!
 		const rot = (Math.floor(pool.seed * 4) % 4) * (Math.PI * 0.5);
 
 		ctx.save();
 		ctx.globalAlpha = fade;
 		drawPixelSprite(ctx, sprite, pool.x, pool.y, drawScale, flipX, rot);
 
-		// Crisp rising pixel fume / spore specks
-		const sparkColor =
-			pool.kind === "abyssalMire"
-				? "#f5d0fe"
-				: pool.kind === "venom"
-					? "#d8b4fe"
-					: pool.kind === "crucible"
-						? "#fef08a"
-						: "#c7f9cc";
-		const speckCount = pool.kind === "venom" ? 2 : 3;
-		ctx.fillStyle = sparkColor;
+		// Evolved Plague Crucible: glowing golden-chartreuse boiling rune ring around the pool!
+		if (isCrucible) {
+			drawPixelRing(
+				ctx,
+				pool.x,
+				pool.y,
+				pool.radius * 0.94,
+				2,
+				`rgba(247, 232, 136, ${(0.55 * fade).toFixed(3)})`,
+				Math.max(24, Math.round(pool.radius * 0.55)),
+				clock * 0.8 + pool.seed,
+				3,
+				1,
+			);
+		}
+
+		// Crisp rising alchemical fume specks
+		ctx.fillStyle = isCrucible ? "#fef08a" : "#c7f9cc";
+		const speckCount = isCrucible ? 4 : 3;
 		for (let b = 0; b < speckCount; b += 1) {
 			const phase = (clock * 0.85 + pool.seed + b * 0.37) % 1;
 			const ang = b * 2.1 + pool.seed;
 			const dist = pool.radius * (0.25 + 0.42 * ((b * 0.41 + pool.seed) % 1));
 			const bx = Math.round(pool.x + Math.cos(ang) * dist);
-			const by = Math.round(pool.y + Math.sin(ang) * dist - phase * 10);
+			const by = Math.round(pool.y + Math.sin(ang) * dist - phase * 12);
 			ctx.globalAlpha = fade * (1 - phase) * 0.85;
 			ctx.fillRect(bx, by, 2, 2);
+		}
+		ctx.restore();
+	}
+
+	// 4a. Seamless Billowing Purple Poison Smoke Trail (Nightshade Trail / Evolved Abyssal Mire)
+	// Multi-pass soft Bayer-dithered smoke compositing (ZERO hard puddle borders!) so segments fuse into one continuous drifting vapor cloud.
+	if (hasSmokeTrail) {
+		ctx.save();
+		ctx.imageSmoothingEnabled = false;
+
+		// Pass 1: Outer dark-violet smoke haze (all nodes fuse seamlessly into one continuous cloud)
+		for (let i = 0; i < pools.length; i += 1) {
+			const pool = pools[i];
+			if (pool.kind !== "venom" && pool.kind !== "abyssalMire") continue;
+			const pad = pool.radius * 1.45;
+			if (
+				pool.x + pad < viewX ||
+				pool.x - pad > viewRight ||
+				pool.y + pad < viewY ||
+				pool.y - pad > viewBottom
+			) {
+				continue;
+			}
+			const ageFrac = clamp(1 - pool.life / pool.maxLife, 0, 1);
+			const fadeIn = clamp(ageFrac * 7, 0.25, 1);
+			const fadeOut = clamp(pool.life / Math.min(1.1, pool.maxLife), 0, 1);
+			const alpha = fadeIn * fadeOut;
+			// Smoke gently billows outward and drifts slightly as it dissipates
+			const expand = 1.05 + ageFrac * 0.48;
+			const driftX = Math.sin(clock * 1.2 + pool.seed) * 4;
+			const driftY = -ageFrac * 7 + Math.cos(clock * 1.1 + pool.seed * 1.3) * 3;
+
+			const outerFrames =
+				pool.kind === "abyssalMire" ? atlas.abyssalSmokeOuter : atlas.venomSmokeOuter;
+			const sprite = outerFrames[Math.floor(pool.seed * 3) % outerFrames.length];
+			const scale = (pool.radius * 2.55 * expand) / sprite.width;
+			ctx.globalAlpha = alpha;
+			drawPixelSprite(
+				ctx,
+				sprite,
+				pool.x + driftX,
+				pool.y + driftY,
+				scale,
+				(Math.floor(pool.seed) & 1) === 1,
+			);
+		}
+
+		// Pass 2: Swirling royal-violet / glowing magenta inner smoke wisps
+		for (let i = 0; i < pools.length; i += 1) {
+			const pool = pools[i];
+			if (pool.kind !== "venom" && pool.kind !== "abyssalMire") continue;
+			const pad = pool.radius * 1.35;
+			if (
+				pool.x + pad < viewX ||
+				pool.x - pad > viewRight ||
+				pool.y + pad < viewY ||
+				pool.y - pad > viewBottom
+			) {
+				continue;
+			}
+			const ageFrac = clamp(1 - pool.life / pool.maxLife, 0, 1);
+			const fadeIn = clamp(ageFrac * 7, 0.25, 1);
+			const fadeOut = clamp(pool.life / Math.min(0.95, pool.maxLife), 0, 1);
+			const alpha = fadeIn * fadeOut;
+			const isEvolved = pool.kind === "abyssalMire";
+			const driftX = Math.cos(clock * 1.65 + pool.seed * 1.7) * 5;
+			const driftY = -ageFrac * 9 + Math.sin(clock * 1.4 + pool.seed) * 3.5;
+
+			const coreFrames = isEvolved ? atlas.abyssalSmokeCore : atlas.venomSmokeCore;
+			const sprite = coreFrames[Math.floor(pool.seed * 5 + clock * 0.9) % coreFrames.length];
+			const scale = (pool.radius * 2.1 * (0.95 + ageFrac * 0.35)) / sprite.width;
+			ctx.globalAlpha = alpha;
+			drawPixelSprite(
+				ctx,
+				sprite,
+				pool.x + driftX,
+				pool.y + driftY,
+				scale,
+				(Math.floor(pool.seed * 2) & 1) === 1,
+			);
+
+			// Delicate rising toxic vapor motes (plus bright magenta-white embers on evolved Abyssal Mire!)
+			if (i % 2 === 0) {
+				const ph = (clock * 0.75 + pool.seed) % 1;
+				const mx = Math.round(pool.x + Math.sin(clock * 2.2 + pool.seed) * (pool.radius * 0.4));
+				const my = Math.round(pool.y - 4 - ph * 18);
+				ctx.globalAlpha = alpha * (1 - ph) * (isEvolved ? 0.95 : 0.7);
+				ctx.fillStyle = isEvolved ? "#fae8ff" : "#d8b4fe";
+				ctx.fillRect(mx, my, isEvolved ? 3 : 2, isEvolved ? 3 : 2);
+			}
 		}
 		ctx.restore();
 	}
@@ -1038,17 +1253,17 @@ export function renderSurvivalWorld(input: RenderWorldInput): void {
 	// 4b. Sanctum Aura / Soul Requiem gothic runic ground ward around the Hunter
 	drawSanctumAura(ctx, player, aura, clock);
 
-	// 4c. Boss Telegraphed Ground Hazard Sigils (Abyssal Sigils)
-	drawBossHazardZones(ctx, hazards, viewX, viewY, viewRight, viewBottom, clock);
+	// 4c. Dread Warden Boss Telegraphed Hellfire Rune Seals
+	drawBossHazardTelegraphs(ctx, hazards, viewX, viewY, viewRight, viewBottom, clock);
 
-	// 5. Pixel-Stepped Jagged Shockwaves (Frost Nova, Cataclysm, Aura Pulse, Venom Burst, Sigil Blast)
+	// 5. Pixel-Stepped Jagged Shockwaves
 	for (let i = 0; i < novas.length; i += 1) {
 		const nova = novas[i];
 		if (
-			nova.x + nova.radius < viewX - 14 ||
-			nova.x - nova.radius > viewRight + 14 ||
-			nova.y + nova.radius < viewY - 14 ||
-			nova.y - nova.radius > viewBottom + 14
+			nova.x + nova.radius < viewX - 18 ||
+			nova.x - nova.radius > viewRight + 18 ||
+			nova.y + nova.radius < viewY - 18 ||
+			nova.y - nova.radius > viewBottom + 18
 		) {
 			continue;
 		}
@@ -1062,68 +1277,122 @@ export function renderSurvivalWorld(input: RenderWorldInput): void {
 		const pxSize = isAura ? 2 : 3;
 
 		if (isFrost) {
+			const isCataclysm = nova.kind === "cataclysm";
 			drawPixelRing(ctx, nova.x, nova.y, nova.radius + 2, 2, "#0b1a2b", steps, clock * 0.4);
-			drawPixelRing(ctx, nova.x, nova.y, nova.radius, pxSize, "#e0f7ff", steps, clock * 0.4);
+			drawPixelRing(
+				ctx,
+				nova.x,
+				nova.y,
+				nova.radius,
+				isCataclysm ? 4 : pxSize,
+				isCataclysm ? "#ffffff" : "#e0f7ff",
+				steps,
+				clock * 0.4,
+			);
+			drawPixelRing(
+				ctx,
+				nova.x,
+				nova.y,
+				Math.max(4, nova.radius - (isCataclysm ? 10 : 6)),
+				isCataclysm ? 3 : 2,
+				isCataclysm ? "#5cc8f2" : nova.color,
+				Math.max(20, Math.round(steps * 0.85)),
+				-clock * 0.45,
+				2,
+				1,
+			);
+			if (isCataclysm) {
+				drawPixelRing(
+					ctx,
+					nova.x,
+					nova.y,
+					Math.max(6, nova.radius * 0.65),
+					2,
+					"#a8ecff",
+					Math.max(18, Math.round(steps * 0.6)),
+					clock * 0.8,
+					3,
+					1,
+				);
+			}
+			// Protruding crystalline frost spikes on perimeter
+			const spikes = isCataclysm ? 16 : 8;
+			for (let sp = 0; sp < spikes; sp += 1) {
+				const ang = (sp / spikes) * TAU + 0.25;
+				const sx = Math.round(nova.x + Math.cos(ang) * (nova.radius + 5));
+				const sy = Math.round(nova.y + Math.sin(ang) * (nova.radius + 5));
+				const sz = isCataclysm ? 6 : 4;
+				ctx.fillStyle = "#081726";
+				ctx.fillRect(sx - sz * 0.5 - 1, sy - sz * 0.5 - 1, sz + 2, sz + 2);
+				ctx.fillStyle = isCataclysm && sp % 2 === 0 ? "#7dd3fc" : "#ffffff";
+				ctx.fillRect(sx - sz * 0.5, sy - sz * 0.5, sz, sz);
+			}
+		} else if (nova.kind === "venomBurst") {
+			drawPixelRing(ctx, nova.x, nova.y, nova.radius, 3, "#f0abfc", steps, clock * 1.1);
+			drawPixelRing(
+				ctx,
+				nova.x,
+				nova.y,
+				Math.max(4, nova.radius - 7),
+				3,
+				"#9333ea",
+				steps,
+				-clock,
+				2,
+				1,
+			);
+		} else if (nova.kind === "thunderBlast") {
+			drawPixelRing(ctx, nova.x, nova.y, nova.radius + 2, 2, "#120921", steps, 0);
+			drawPixelRing(ctx, nova.x, nova.y, nova.radius, 3, "#fef08a", steps, clock * 2);
+			drawPixelRing(
+				ctx,
+				nova.x,
+				nova.y,
+				Math.max(4, nova.radius - 7),
+				2,
+				"#c084fc",
+				steps,
+				-clock * 2,
+				2,
+				1,
+			);
+		} else if (nova.kind === "crucibleBurst") {
+			drawPixelRing(ctx, nova.x, nova.y, nova.radius, 3, "#d9ff70", steps, clock);
 			drawPixelRing(
 				ctx,
 				nova.x,
 				nova.y,
 				Math.max(4, nova.radius - 6),
 				2,
-				nova.color,
-				Math.max(20, Math.round(steps * 0.8)),
-				-clock * 0.3,
-				2,
-				1,
-			);
-			// Protruding crystalline frost spikes on perimeter
-			const spikes = nova.kind === "cataclysm" ? 12 : 8;
-			for (let sp = 0; sp < spikes; sp += 1) {
-				const ang = (sp / spikes) * TAU + 0.25;
-				const sx = Math.round(nova.x + Math.cos(ang) * (nova.radius + 4));
-				const sy = Math.round(nova.y + Math.sin(ang) * (nova.radius + 4));
-				ctx.fillStyle = "#081726";
-				ctx.fillRect(sx - 3, sy - 3, 6, 6);
-				ctx.fillStyle = "#ffffff";
-				ctx.fillRect(sx - 2, sy - 2, 4, 4);
-			}
-		} else if (nova.kind === "venomBurst") {
-			drawPixelRing(ctx, nova.x, nova.y, nova.radius, 3, "#d88aff", steps, clock);
-			drawPixelRing(
-				ctx,
-				nova.x,
-				nova.y,
-				Math.max(4, nova.radius - 5),
-				2,
-				"#7e22ce",
+				"#fae08c",
 				steps,
 				-clock,
 				2,
 				1,
 			);
 		} else if (nova.kind === "sigilBlast") {
-			drawPixelRing(ctx, nova.x, nova.y, nova.radius, 3, "#ff6b7f", steps, 0);
+			drawPixelRing(ctx, nova.x, nova.y, nova.radius, 3, "#f24461", steps, 0);
 			drawPixelRing(
 				ctx,
 				nova.x,
 				nova.y,
-				Math.max(4, nova.radius - 5),
+				Math.max(4, nova.radius - 6),
 				2,
-				"#fae08c",
+				"#f7c454",
 				steps,
 				0,
 				2,
 				1,
 			);
 		} else {
-			// Subtle Sanctum Aura / Soul Requiem pulse notch ring
-			ctx.globalAlpha = a * 0.72;
+			// Sanctum Aura / Soul Requiem pulse notch ring
+			ctx.globalAlpha = a * (nova.kind === "requiem" ? 0.9 : 0.72);
 			drawPixelRing(
 				ctx,
 				nova.x,
 				nova.y + 4,
 				nova.radius,
-				2,
+				nova.kind === "requiem" ? 3 : 2,
 				nova.kind === "requiem" ? "#fae08c" : "#ff6b7f",
 				steps,
 				clock * 0.5,
@@ -1287,27 +1556,54 @@ export function renderSurvivalWorld(input: RenderWorldInput): void {
 		ctx.fillRect(cx - 3, arrowY - 5, 4, 2);
 	}
 
-	// 9. Orbiting Pixel-Art Solar Scythes / Evolved Crimson Halberds with stepped pixel trail dots
+	// 8c. Dread Warden Boss Hellfire Pillars (drawn ABOVE enemies on detonation!)
+	drawBossHellfirePillars(ctx, atlas, hazards, viewX, viewY, viewRight, viewBottom, clock);
+
+	// 9. Orbiting Pixel-Art Solar Scythes / Evolved Crimson Halberds
+	if (blades.length > 0 && blades[0].evolved) {
+		const ringR = Math.hypot(blades[0].x - player.x, blades[0].y - player.y);
+		if (ringR > 8) {
+			drawPixelRing(
+				ctx,
+				player.x,
+				player.y,
+				ringR,
+				2,
+				"rgba(242, 68, 97, 0.38)",
+				Math.max(36, Math.round(ringR * 0.65)),
+				clock * 1.5,
+				3,
+				1,
+			);
+		}
+	}
 	for (let i = 0; i < blades.length; i += 1) {
 		const blade = blades[i];
 		const orbitR = Math.hypot(blade.x - player.x, blade.y - player.y);
 		if (orbitR > 8) {
-			for (let t = 1; t <= 4; t += 1) {
-				const ta = blade.angle - t * 0.13;
+			const trailSteps = blade.evolved ? 6 : 4;
+			for (let t = 1; t <= trailSteps; t += 1) {
+				const ta = blade.angle - t * (blade.evolved ? 0.11 : 0.13);
 				const tx = Math.round(player.x + Math.cos(ta) * orbitR);
 				const ty = Math.round(player.y + Math.sin(ta) * orbitR);
-				const sz = 5 - t;
-				ctx.globalAlpha = 0.65 - t * 0.13;
+				const sz = Math.max(2, (blade.evolved ? 7 : 5) - t);
+				ctx.globalAlpha = 0.75 - t * (0.62 / trailSteps);
 				ctx.fillStyle = "#0e0810";
 				ctx.fillRect(tx - 1, ty - 1, sz + 2, sz + 2);
-				ctx.fillStyle = blade.evolved ? (t <= 2 ? "#ff667c" : "#f5b85b") : "#e5b85c";
+				ctx.fillStyle = blade.evolved
+					? t <= 2
+						? "#fff0b8"
+						: t <= 4
+							? "#ff5c72"
+							: "#b81d39"
+					: "#e5b85c";
 				ctx.fillRect(tx, ty, sz, sz);
 			}
 			ctx.globalAlpha = 1;
 		}
 
 		const scytheSprite = blade.evolved ? atlas.evolvedScythe : atlas.scythe;
-		const scytheScale = blade.evolved ? 2.65 : 2.45;
+		const scytheScale = blade.evolved ? 2.95 : 2.45;
 		drawPixelSprite(
 			ctx,
 			scytheSprite,
@@ -1315,62 +1611,102 @@ export function renderSurvivalWorld(input: RenderWorldInput): void {
 			blade.y,
 			scytheScale,
 			false,
-			blade.angle + clock * 7.8,
+			blade.angle + clock * (blade.evolved ? 9.5 : 7.8),
 		);
 	}
 
-	// 10. Cohesive Handcrafted Pixel-Art Projectiles (Zero Smooth Cartoon Dots!)
+	// 10. Cohesive Handcrafted Pixel-Art Projectiles (with Distinct Evolved Trails & Scale!)
 	const projAnimIdx = Math.floor(clock * 14) % 2;
 	for (let i = 0; i < projectiles.length; i += 1) {
 		const proj = projectiles[i];
 		if (
-			proj.x < viewX - 32 ||
-			proj.x > viewRight + 32 ||
-			proj.y < viewY - 60 ||
-			proj.y > viewBottom + 32
+			proj.x < viewX - 36 ||
+			proj.x > viewRight + 36 ||
+			proj.y < viewY - 64 ||
+			proj.y > viewBottom + 36
 		) {
 			continue;
 		}
 
 		if (proj.kind === "flask" || proj.kind === "crucibleFlask") {
+			const isCrucible = proj.kind === "crucibleFlask";
 			const progress = 1 - clamp(proj.life / proj.maxLife, 0, 1);
-			const arcHeight = Math.sin(progress * Math.PI) * 44;
+			const arcHeight = Math.sin(progress * Math.PI) * (isCrucible ? 52 : 44);
 			ctx.fillStyle = "rgba(8, 6, 12, 0.42)";
 			ctx.beginPath();
-			ctx.ellipse(proj.x, proj.y + 5, 6, 2.8, 0, 0, TAU);
+			ctx.ellipse(proj.x, proj.y + 5, isCrucible ? 8 : 6, 3, 0, 0, TAU);
 			ctx.fill();
 
-			const flaskSprite = proj.kind === "crucibleFlask" ? atlas.crucibleFlask : atlas.flask;
-			drawPixelSprite(ctx, flaskSprite, proj.x, proj.y - arcHeight, 1.9, false, clock * 9.5);
+			const flaskSprite = isCrucible ? atlas.crucibleFlask : atlas.flask;
+			drawPixelSprite(
+				ctx,
+				flaskSprite,
+				proj.x,
+				proj.y - arcHeight,
+				isCrucible ? 2.35 : 1.9,
+				false,
+				clock * 9.5,
+			);
 			continue;
 		}
 
 		const angle = Math.atan2(proj.vy, proj.vx);
 
 		if (proj.kind === "bossShard") {
-			// Dread Warden Cursed Blood-Crystal Soul-Lance (animated 2-frame gothic pixel art!)
 			const fIdx = (projAnimIdx + (proj.id & 1)) % 2;
-			drawPixelSprite(ctx, atlas.bossShard[fIdx], proj.x, proj.y, 2.1, false, angle);
+			drawPixelSprite(ctx, atlas.bossShard[fIdx], proj.x, proj.y, 2.15, false, angle);
 		} else if (proj.kind === "spitterBolt") {
-			// Plague Cultist Dripping Noxious Blight Globule (animated 2-frame pixel art!)
 			const fIdx = (projAnimIdx + (proj.id & 1)) % 2;
 			drawPixelSprite(ctx, atlas.spitterBolt[fIdx], proj.x, proj.y, 1.95, false, angle);
 		} else if (proj.kind === "astralLance") {
+			// Evolved Astral Barrage: oversized gilded starlight spear + 4-step gold/cyan comet ribbon!
+			const spd = Math.hypot(proj.vx, proj.vy) || 1;
+			const ux = proj.vx / spd;
+			const uy = proj.vy / spd;
+			for (let t = 1; t <= 4; t += 1) {
+				const tx = Math.round(proj.x - ux * t * 9);
+				const ty = Math.round(proj.y - uy * t * 9);
+				const sz = 6 - t;
+				ctx.globalAlpha = 0.78 - t * 0.16;
+				ctx.fillStyle = t <= 2 ? "#fff4c2" : "#67d4f5";
+				ctx.fillRect(tx - Math.floor(sz * 0.5), ty - Math.floor(sz * 0.5), sz, sz);
+			}
+			ctx.globalAlpha = 1;
 			const fIdx = (projAnimIdx + (proj.id & 1)) % 2;
-			drawPixelSprite(ctx, atlas.astralLance[fIdx], proj.x, proj.y, 1.95, false, angle);
+			drawPixelSprite(ctx, atlas.astralLance[fIdx], proj.x, proj.y, 2.45, false, angle);
 		} else if (proj.kind === "bolt") {
 			const fIdx = (projAnimIdx + (proj.id & 1)) % 2;
 			drawPixelSprite(ctx, atlas.arcBolt[fIdx], proj.x, proj.y, 1.85, false, angle);
 		} else if (proj.kind === "wraithDagger") {
-			drawPixelSprite(ctx, atlas.wraithDagger, proj.x, proj.y, 1.95, false, angle);
+			// Evolved Wraith Volley: larger spectral violet-crimson blade + ghostly afterimage streak!
+			const spd = Math.hypot(proj.vx, proj.vy) || 1;
+			const ux = proj.vx / spd;
+			const uy = proj.vy / spd;
+			for (let t = 1; t <= 3; t += 1) {
+				const tx = Math.round(proj.x - ux * t * 8);
+				const ty = Math.round(proj.y - uy * t * 8);
+				const sz = 5 - t;
+				ctx.globalAlpha = 0.7 - t * 0.18;
+				ctx.fillStyle = t === 1 ? "#ff6b81" : "#c084fc";
+				ctx.fillRect(tx - Math.floor(sz * 0.5), ty - Math.floor(sz * 0.5), sz, sz);
+			}
+			ctx.globalAlpha = 1;
+			drawPixelSprite(ctx, atlas.wraithDagger, proj.x, proj.y, 2.35, false, angle);
 		} else if (proj.kind === "dagger") {
 			drawPixelSprite(ctx, atlas.dagger, proj.x, proj.y, 1.85, false, angle);
 		} else if (proj.kind === "frostShard") {
-			drawPixelSprite(ctx, atlas.frostShard, proj.x, proj.y, 2.0, false, angle);
+			const spd = Math.hypot(proj.vx, proj.vy) || 1;
+			const ux = proj.vx / spd;
+			const uy = proj.vy / spd;
+			ctx.globalAlpha = 0.65;
+			ctx.fillStyle = "#c2f2ff";
+			ctx.fillRect(Math.round(proj.x - ux * 10) - 2, Math.round(proj.y - uy * 10) - 2, 4, 4);
+			ctx.globalAlpha = 1;
+			drawPixelSprite(ctx, atlas.frostShard, proj.x, proj.y, 2.35, false, angle);
 		}
 	}
 
-	// 11. Jagged Pixel-Snapped Chain Lightning Arcs
+	// 11. Jagged Pixel-Snapped Chain Lightning Arcs (Evolved Tempest Sovereign: Triple-Layer Gold-Violet Forked Bolts!)
 	for (const bolt of lightnings) {
 		if (bolt.points.length < 2) continue;
 		const a = clamp(bolt.life / bolt.maxLife, 0, 1);
@@ -1378,26 +1714,65 @@ export function renderSurvivalWorld(input: RenderWorldInput): void {
 		ctx.lineCap = "square";
 		ctx.lineJoin = "miter";
 
-		ctx.strokeStyle = bolt.evolved
-			? `rgba(250, 224, 140, ${(a * 0.85).toFixed(3)})`
-			: `rgba(183, 148, 246, ${(a * 0.78).toFixed(3)})`;
-		ctx.lineWidth = (bolt.evolved ? 6 : 5) * a;
-		ctx.beginPath();
-		ctx.moveTo(Math.round(bolt.points[0].x), Math.round(bolt.points[0].y));
-		for (let i = 1; i < bolt.points.length; i += 1) {
-			ctx.lineTo(Math.round(bolt.points[i].x), Math.round(bolt.points[i].y));
+		if (bolt.evolved) {
+			// Outer royal-violet storm halo
+			ctx.strokeStyle = `rgba(168, 85, 247, ${(a * 0.65).toFixed(3)})`;
+			ctx.lineWidth = 10 * a;
+			ctx.beginPath();
+			ctx.moveTo(Math.round(bolt.points[0].x), Math.round(bolt.points[0].y));
+			for (let i = 1; i < bolt.points.length; i += 1) {
+				ctx.lineTo(Math.round(bolt.points[i].x), Math.round(bolt.points[i].y));
+			}
+			ctx.stroke();
+
+			// Mid antique-gold thunder core
+			ctx.strokeStyle = `rgba(253, 224, 71, ${(a * 0.92).toFixed(3)})`;
+			ctx.lineWidth = 5 * a;
+			ctx.stroke();
+
+			// Forked offshoot jagged branches at midpoints
+			ctx.strokeStyle = `rgba(254, 240, 138, ${(a * 0.78).toFixed(3)})`;
+			ctx.lineWidth = 2;
+			for (let i = 1; i < bolt.points.length - 1; i += 2) {
+				const pt = bolt.points[i];
+				const sign = i % 4 === 1 ? 1 : -1;
+				ctx.beginPath();
+				ctx.moveTo(Math.round(pt.x), Math.round(pt.y));
+				ctx.lineTo(Math.round(pt.x + sign * 14), Math.round(pt.y - sign * 10));
+				ctx.lineTo(Math.round(pt.x + sign * 22), Math.round(pt.y + sign * 6));
+				ctx.stroke();
+			}
+		} else {
+			ctx.strokeStyle = `rgba(183, 148, 246, ${(a * 0.78).toFixed(3)})`;
+			ctx.lineWidth = 5 * a;
+			ctx.beginPath();
+			ctx.moveTo(Math.round(bolt.points[0].x), Math.round(bolt.points[0].y));
+			for (let i = 1; i < bolt.points.length; i += 1) {
+				ctx.lineTo(Math.round(bolt.points[i].x), Math.round(bolt.points[i].y));
+			}
+			ctx.stroke();
 		}
+
+		ctx.strokeStyle = `rgba(255, 255, 255, ${a.toFixed(3)})`;
+		ctx.lineWidth = (bolt.evolved ? 2.5 : 2) * a;
 		ctx.stroke();
 
-		ctx.strokeStyle = `rgba(247, 242, 255, ${a.toFixed(3)})`;
-		ctx.lineWidth = 2 * a;
-		ctx.stroke();
-
-		// Pixel spark blocks at struck enemy nodes
-		ctx.fillStyle = bolt.evolved ? "#fef08a" : "#e9d5ff";
+		// Pixel spark blocks / golden crowns at struck enemy nodes
 		for (let i = 2; i < bolt.points.length; i += 2) {
 			const pt = bolt.points[i];
-			ctx.fillRect(Math.round(pt.x - 2), Math.round(pt.y - 2), 4, 4);
+			const rx = Math.round(pt.x);
+			const ry = Math.round(pt.y);
+			if (bolt.evolved) {
+				ctx.fillStyle = "#0e0818";
+				ctx.fillRect(rx - 5, ry - 5, 10, 10);
+				ctx.fillStyle = "#fde047";
+				ctx.fillRect(rx - 4, ry - 4, 8, 8);
+				ctx.fillStyle = "#ffffff";
+				ctx.fillRect(rx - 2, ry - 2, 4, 4);
+			} else {
+				ctx.fillStyle = "#e9d5ff";
+				ctx.fillRect(rx - 2, ry - 2, 4, 4);
+			}
 		}
 		ctx.restore();
 	}

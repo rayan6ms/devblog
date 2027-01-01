@@ -577,7 +577,7 @@ export default function SurvivalShooter({ className = "" }: { className?: string
 							</strong>
 						</span>
 
-						{ownedSkillEntries.length > 0 ? (
+						{isRunActive && ownedSkillEntries.length > 0 ? (
 							<>
 								<span
 									aria-hidden="true"
@@ -726,42 +726,6 @@ export default function SurvivalShooter({ className = "" }: { className?: string
 						<span className="inline-flex min-h-7 items-center justify-center rounded-lg bg-[#12131c]/88 px-3 py-1 text-center text-xs font-medium leading-none text-wheat shadow-lg backdrop-blur">
 							{hud.banner}
 						</span>
-					</div>
-				) : null}
-
-				{/* Compact mobile build strip at bottom-left during play */}
-				{hud.phase === "playing" && ownedSkillEntries.length > 0 ? (
-					<div className="pointer-events-none absolute bottom-[max(0.75rem,env(safe-area-inset-bottom))] left-3 flex flex-wrap items-center gap-1.5 @[780px]:hidden">
-						{ownedSkillEntries.map(([id, lv]) => {
-							const def = SKILL_DEFS[id];
-							const isWeapon = def.category === "weapon";
-							const isEvolved = isWeapon && Boolean(hud.evolved[id as WeaponId]);
-							return (
-								<span
-									key={id}
-									className={`inline-flex h-7 items-center justify-center gap-1 rounded-lg px-1.5 font-mono text-[11px] font-semibold leading-none text-wheat backdrop-blur ${
-										isEvolved
-											? "bg-[#2a131c]/92 ring-1 ring-inset ring-rose-400/55"
-											: isWeapon
-												? "bg-[#1a1714]/88"
-												: "bg-[#121822]/88"
-									}`}
-								>
-									<SkillPixelIcon id={id} evolved={isEvolved} className="h-4 w-4" />
-									<span
-										className={
-											isEvolved
-												? "text-rose-200"
-												: lv >= def.maxLevel
-													? "text-amber-300"
-													: "text-wheat"
-										}
-									>
-										{isEvolved ? "★" : lv}
-									</span>
-								</span>
-							);
-						})}
 					</div>
 				) : null}
 
@@ -963,16 +927,24 @@ export default function SurvivalShooter({ className = "" }: { className?: string
 											onBlur={() => setHoveredChoiceId((cur) => (cur === choice.id ? null : cur))}
 											className={`group relative flex w-full cursor-pointer items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-colors active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a99bff] @[560px]:gap-3.5 @[560px]:px-3.5 @[560px]:py-3 [@media(max-height:460px)]:gap-2.5 [@media(max-height:460px)]:py-2 ${
 												isEvo
-													? "bg-[#25131d] ring-1 ring-inset ring-rose-400/50 hover:bg-[#301725] hover:ring-amber-300/70"
-													: "bg-white/[0.04] hover:bg-white/[0.08]"
+													? "bg-[#26121c] ring-1 ring-inset ring-rose-400/55 hover:bg-[#321725] hover:ring-amber-300/80"
+													: isWeapon
+														? "bg-[#1d1812] ring-1 ring-inset ring-amber-400/18 hover:bg-[#272017] hover:ring-amber-400/45"
+														: "bg-[#121926] ring-1 ring-inset ring-sky-400/20 hover:bg-[#172235] hover:ring-sky-400/48"
 											}`}
 										>
-											{/* Soft Recessed Pixel Icon Tile */}
+											{/* Soft Recessed Pixel Icon Tile (Warm Gold for Weapons, Cool Blue for Passives) */}
 											<div className="relative shrink-0">
 												<div
-													className="flex h-11 w-11 items-center justify-center rounded-lg bg-[#0b0c12] @[560px]:h-12 @[560px]:w-12 [@media(max-height:460px)]:h-9 [@media(max-height:460px)]:w-9"
+													className={`flex h-11 w-11 items-center justify-center rounded-lg @[560px]:h-12 @[560px]:w-12 [@media(max-height:460px)]:h-9 [@media(max-height:460px)]:w-9 ${
+														isEvo
+															? "bg-[#1b0b12] ring-1 ring-inset ring-rose-400/35"
+															: isWeapon
+																? "bg-[#130f0a] ring-1 ring-inset ring-amber-400/25"
+																: "bg-[#0b111c] ring-1 ring-inset ring-sky-400/25"
+													}`}
 													style={{
-														backgroundImage: `radial-gradient(circle at 50% 45%, ${glowColor}2c 0%, transparent 72%)`,
+														backgroundImage: `radial-gradient(circle at 50% 45%, ${glowColor}32 0%, transparent 72%)`,
 													}}
 												>
 													<SkillPixelIcon
@@ -1003,8 +975,8 @@ export default function SurvivalShooter({ className = "" }: { className?: string
 																isEvo
 																	? "text-rose-300"
 																	: isWeapon
-																		? "text-amber-400/75"
-																		: "text-sky-400/75"
+																		? "text-amber-300/90"
+																		: "text-sky-300/90"
 															}`}
 														>
 															{isEvo ? "Evolution" : isWeapon ? "Weapon" : "Passive"}
@@ -1137,8 +1109,8 @@ export default function SurvivalShooter({ className = "" }: { className?: string
 							{hud.phase === "intro" ? (
 								<>
 									<p className="mt-2 text-xs leading-relaxed text-zinc-400 [@media(max-height:460px)]:hidden">
-										Weapons fire automatically. Dodge incoming waves, collect XP gems to draft
-										upgrades, and defeat the Dread Warden.
+										Start each run with a random weapon. Weapons fire automatically — dodge incoming
+										waves, evolve your build, and defeat the Dread Warden.
 									</p>
 									{hud.bestScore > 0 ? (
 										<p className="mt-2.5 font-mono text-xs tabular-nums text-[#a99bff]">
@@ -1147,26 +1119,65 @@ export default function SurvivalShooter({ className = "" }: { className?: string
 									) : null}
 								</>
 							) : (
-								<div className="mt-3.5 grid grid-cols-3 gap-2">
-									<div className="rounded-[10px] bg-white/[0.04] px-2 py-2">
-										<div className="text-[11px] text-zinc-400">Score</div>
-										<div className="mt-0.5 font-mono text-sm font-semibold tabular-nums text-wheat">
-											{hud.score}
+								<>
+									<div className="mt-3.5 grid grid-cols-3 gap-2">
+										<div className="rounded-[10px] bg-white/[0.04] px-2 py-2">
+											<div className="text-[11px] text-zinc-400">Score</div>
+											<div className="mt-0.5 font-mono text-sm font-semibold tabular-nums text-wheat">
+												{hud.score}
+											</div>
+										</div>
+										<div className="rounded-[10px] bg-white/[0.04] px-2 py-2">
+											<div className="text-[11px] text-zinc-400">Time</div>
+											<div className="mt-0.5 font-mono text-sm font-semibold tabular-nums text-wheat">
+												{formatTimer(hud.elapsed)}
+											</div>
+										</div>
+										<div className="rounded-[10px] bg-white/[0.04] px-2 py-2">
+											<div className="text-[11px] text-zinc-400">Kills</div>
+											<div className="mt-0.5 font-mono text-sm font-semibold tabular-nums text-wheat">
+												{hud.kills}
+											</div>
 										</div>
 									</div>
-									<div className="rounded-[10px] bg-white/[0.04] px-2 py-2">
-										<div className="text-[11px] text-zinc-400">Time</div>
-										<div className="mt-0.5 font-mono text-sm font-semibold tabular-nums text-wheat">
-											{formatTimer(hud.elapsed)}
+
+									{ownedSkillEntries.length > 0 ? (
+										<div className="mt-2.5 flex flex-wrap items-center justify-center gap-1.5 [@media(max-height:460px)]:hidden">
+											{ownedSkillEntries.map(([id, lv]) => {
+												const def = SKILL_DEFS[id];
+												const isWeapon = def.category === "weapon";
+												const isEvolved = isWeapon && Boolean(hud.evolved[id as WeaponId]);
+												const label = isEvolved && def.evolution ? def.evolution.name : def.name;
+												return (
+													<span
+														key={id}
+														title={isEvolved ? `${label} (Evolved)` : `${label} Lv ${lv}`}
+														className={`inline-flex h-7 items-center gap-1 rounded-lg px-1.5 font-mono text-[11px] font-semibold leading-none text-wheat ${
+															isEvolved
+																? "bg-[#2a131c] ring-1 ring-inset ring-rose-400/55"
+																: isWeapon
+																	? "bg-amber-500/[0.11]"
+																	: "bg-sky-400/[0.1]"
+														}`}
+													>
+														<SkillPixelIcon id={id} evolved={isEvolved} className="h-4 w-4" />
+														<span
+															className={
+																isEvolved
+																	? "text-rose-200"
+																	: lv >= def.maxLevel
+																		? "text-amber-300"
+																		: "text-wheat"
+															}
+														>
+															{isEvolved ? "★" : lv}
+														</span>
+													</span>
+												);
+											})}
 										</div>
-									</div>
-									<div className="rounded-[10px] bg-white/[0.04] px-2 py-2">
-										<div className="text-[11px] text-zinc-400">Kills</div>
-										<div className="mt-0.5 font-mono text-sm font-semibold tabular-nums text-wheat">
-											{hud.kills}
-										</div>
-									</div>
-								</div>
+									) : null}
+								</>
 							)}
 
 							<div className="mt-4 flex items-center justify-center gap-2 [@media(max-height:460px)]:mt-3">

@@ -232,6 +232,25 @@ describe("Loadout slot limits & weapon evolutions", () => {
 		expect(eng.state.evolved.venomTrail).toBe(true);
 		expect(evolvedSoundPlayed).toBe(true);
 	});
+
+	it("starts each new run with a random Lv 1 weapon instead of always locking to Arc Bolt", () => {
+		const eng = new SurvivalSimEngine(0, "intro");
+		const seen = new Set<string>();
+		for (let i = 0; i < 40; i += 1) {
+			eng.startNewRun({ width: 800, height: 600 });
+			const owned = Object.entries(eng.state.skills);
+			expect(owned.length).toBe(1);
+			const [id, lv] = owned[0];
+			expect(lv).toBe(1);
+			expect(WEAPON_IDS).toContain(id as WeaponId);
+			seen.add(id);
+		}
+		expect(seen.size).toBeGreaterThanOrEqual(4);
+
+		// Starting with Nightshade Trail seeds an immediate purple smoke puff
+		eng.startNewRun({ width: 800, height: 600 }, "venomTrail");
+		expect(eng.state.pools.some((p) => p.kind === "venom")).toBe(true);
+	});
 });
 
 describe("Vampire-Survivors-style balance curves & pacing", () => {

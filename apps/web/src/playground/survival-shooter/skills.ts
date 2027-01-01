@@ -475,9 +475,9 @@ export function getVenomTrailStats(lv: number, evolved = false) {
 	if (evolved) {
 		return {
 			poolDps: 88,
-			poolRadius: 52,
+			poolRadius: 54,
 			poolDuration: 5.6,
-			dropDistance: 22,
+			dropDistance: 16,
 			slowFactor: 0.68,
 			burstDamage: 62,
 			burstRadius: 78,
@@ -485,9 +485,9 @@ export function getVenomTrailStats(lv: number, evolved = false) {
 	}
 	const l = clamp(lv, 1, 5);
 	const poolDps = [22, 30, 38, 48, 60][l - 1];
-	const poolRadius = [28, 32, 36, 40, 44][l - 1];
+	const poolRadius = [30, 34, 38, 42, 46][l - 1];
 	const poolDuration = [3.0, 3.4, 3.8, 4.3, 4.8][l - 1];
-	const dropDistance = [32, 30, 28, 26, 24][l - 1];
+	const dropDistance = [20, 19, 18, 17, 16][l - 1];
 	const slowFactor = [0.88, 0.85, 0.81, 0.78, 0.74][l - 1];
 	return {
 		poolDps,
