@@ -41,6 +41,11 @@ export default defineConfig({
 		}),
 		nitro({
 			routeRules: {
+				"/fonts/**": {
+					headers: {
+						"Cache-Control": "public, max-age=31536000, immutable",
+					},
+				},
 				"/playground": {
 					headers: {
 						"Cache-Control": "private, no-cache",

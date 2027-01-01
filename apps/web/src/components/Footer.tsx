@@ -1,3 +1,4 @@
+import { memo } from "react";
 import type { IconType } from "react-icons";
 import { FaGithub, FaLinkedin, FaPaperPlane, FaRss, FaTwitter, FaYoutube } from "react-icons/fa6";
 import { useI18n } from "./LocaleProvider";
@@ -28,7 +29,7 @@ const socialLinks: { href: string; icon: IconType; label: string }[] = [
 	},
 ];
 
-export default function Footer() {
+const Footer = memo(function Footer() {
 	const { messages } = useI18n();
 
 	return (
@@ -93,4 +94,6 @@ export default function Footer() {
 			</div>
 		</footer>
 	);
-}
+});
+
+export default Footer;

@@ -76,3 +76,55 @@ func TestSortRecentPostsUsesPublishDateFirst(t *testing.T) {
 		}
 	}
 }
+
+func TestBuildHomePageCatalogsShelvesAndPersonalization(t *testing.T) {
+	posts := []PostListItem{
+		{ID: "p1", Slug: "p1", Date: "2026-12-10T10:00:00Z", UpdatedAt: "2026-12-10T10:00:00Z", Views: 50, MainTag: "go", AuthorID: "a1"},
+		{ID: "p2", Slug: "p2", Date: "2026-12-09T10:00:00Z", UpdatedAt: "2026-12-09T10:00:00Z", Views: 20, MainTag: "rust", AuthorID: "a1"},
+		{ID: "p3", Slug: "p3", Date: "2026-12-08T10:00:00Z", UpdatedAt: "2026-12-08T10:00:00Z", Views: 10, MainTag: "web", AuthorID: "a2"},
+		{ID: "p4", Slug: "p4", Date: "2026-12-07T10:00:00Z", UpdatedAt: "2026-12-07T10:00:00Z", Views: 300, MainTag: "go", AuthorID: "a1"},
+		{ID: "p5", Slug: "p5", Date: "2026-12-06T10:00:00Z", UpdatedAt: "2026-12-06T10:00:00Z", Views: 150, MainTag: "rust", AuthorID: "a3"},
+		{ID: "p6", Slug: "p6", Date: "2026-12-05T10:00:00Z", UpdatedAt: "2026-12-05T10:00:00Z", Views: 80, MainTag: "css", AuthorID: "a2"},
+		{ID: "p7", Slug: "p7", Date: "2026-12-04T10:00:00Z", UpdatedAt: "2026-12-04T10:00:00Z", Views: 400, MainTag: "zig", AuthorID: "a4"},
+		{ID: "p8", Slug: "p8", Date: "2026-12-03T10:00:00Z", UpdatedAt: "2026-12-03T10:00:00Z", Views: 250, MainTag: "rust", AuthorID: "a3"},
+		{ID: "p9", Slug: "p9", Date: "2026-12-02T10:00:00Z", UpdatedAt: "2026-12-02T10:00:00Z", Views: 5, MainTag: "rust", AuthorID: "a3"},
+	}
+	recentViews := map[string]int{
+		"p5": 99,
+		"p2": 50,
+		"p7": 25,
+	}
+
+	anon := buildHomePageCatalogs(posts, recentViews, nil)
+	if len(anon.Recent) != 3 || anon.Recent[0].ID != "p1" || anon.Recent[2].ID != "p3" {
+		t.Fatalf("unexpected recent shelf: %+v", anon.Recent)
+	}
+	if len(anon.Trending) != 6 || anon.Trending[0].ID != "p5" || anon.Trending[1].ID != "p2" {
+		t.Fatalf("unexpected trending shelf: %+v", anon.Trending)
+	}
+	if len(anon.Popular) != 3 || anon.Popular[0].ID != "p7" || anon.Popular[1].ID != "p4" {
+		t.Fatalf("unexpected popular shelf: %+v", anon.Popular)
+	}
+	if len(anon.Recommended) != 5 {
+		t.Fatalf("expected 5 anonymous recommendations, got %d", len(anon.Recommended))
+	}
+	for _, rec := range anon.Recommended {
+		if rec.ID == "p1" || rec.ID == "p2" || rec.ID == "p3" {
+			t.Fatalf("recent post %s should be excluded from recommendations", rec.ID)
+		}
+	}
+
+	sig := &recommendationSignals{
+		hasSignals:    true,
+		authorWeights: map[string]float64{"a3": 50},
+		tagWeights:    map[string]float64{"rust": 50},
+		excludedIDs:   map[string]struct{}{"p5": {}},
+	}
+	personalized := buildHomePageCatalogs(posts, recentViews, sig)
+	if len(personalized.Recommended) != 5 {
+		t.Fatalf("expected 5 personalized recommendations, got %d", len(personalized.Recommended))
+	}
+	if personalized.Recommended[0].ID != "p8" {
+		t.Fatalf("expected p8 first for rust/a3 signals, got %s", personalized.Recommended[0].ID)
+	}
+}

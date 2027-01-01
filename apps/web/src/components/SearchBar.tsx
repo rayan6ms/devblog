@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { FaMagnifyingGlass } from "react-icons/fa6";
 import { useLocaleNavigation } from "@/hooks/useLocaleNavigation";
-import { getSearchSuggestions } from "@/lib/posts-client";
+import { getSearchSuggestions } from "@/lib/search-suggestions";
 import { useI18n } from "./LocaleProvider";
 
 const SEARCH_DEBOUNCE_MS = 250;

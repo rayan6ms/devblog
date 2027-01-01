@@ -1,4 +1,5 @@
 import { queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useRouter } from "@tanstack/react-router";
 import { useCallback, useMemo } from "react";
 import { apiFetchJson } from "@/api/client";
 import type { ProfileUser, SessionUser } from "@/api/generated/types.gen";
@@ -86,6 +87,7 @@ export function getOAuthStartUrl(provider: "github" | "google", callbackUrl = "/
 
 export function useClientAuth(options?: { includeProfile?: boolean }): ClientAuthState {
 	const queryClient = useQueryClient();
+	const router = useRouter();
 	const includeProfile = options?.includeProfile ?? false;
 	const sessionQuery = useQuery(authSessionQueryOptions());
 	const isAuthed = Boolean(sessionQuery.data?.authenticated && sessionQuery.data.user?.id);
@@ -106,8 +108,9 @@ export function useClientAuth(options?: { includeProfile?: boolean }): ClientAut
 			void queryClient.invalidateQueries({
 				queryKey: CURRENT_PROFILE_QUERY_KEY,
 			});
+			void router.invalidate({ filter: (match) => match.routeId === "/" });
 		},
-		[queryClient],
+		[queryClient, router],
 	);
 
 	const refreshAuth = useCallback(async () => {
@@ -130,7 +133,8 @@ export function useClientAuth(options?: { includeProfile?: boolean }): ClientAut
 		}));
 		queryClient.removeQueries({ queryKey: CURRENT_PROFILE_QUERY_KEY });
 		void queryClient.invalidateQueries({ queryKey: ["search-suggestions"] });
-	}, [queryClient]);
+		void router.invalidate({ filter: (match) => match.routeId === "/" });
+	}, [queryClient, router]);
 
 	const sessionUser = sessionQuery.data?.user ?? null;
 	const profile = profileQuery.data ?? null;

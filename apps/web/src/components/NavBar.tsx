@@ -1,5 +1,5 @@
 import { useLocation } from "@tanstack/react-router";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
 	FaArrowRightFromBracket,
 	FaGamepad,
@@ -74,9 +74,17 @@ export default function NavBar() {
 	const { locale, messages } = useI18n();
 	const { push } = useLocaleNavigation();
 	const [isMenuOpen, setIsMenuOpen] = useState(false);
+	const [hasOpenedMenu, setHasOpenedMenu] = useState(false);
 	const progressBarRef = useRef<HTMLDivElement>(null);
 	const canManageRoles = canManageUsers(role);
 	const adminCopy = getAdminCopy(locale);
+
+	const handleMenuOpenChange = useCallback((open: boolean) => {
+		if (open) {
+			setHasOpenedMenu(true);
+		}
+		setIsMenuOpen(open);
+	}, []);
 
 	useEffect(() => {
 		if (!inPost) {
@@ -127,9 +135,9 @@ export default function NavBar() {
 					<div className="shrink-0 lg:hidden">
 						<HamburgerMenu
 							isMenuOpen={isMenuOpen}
-							setIsMenuOpen={setIsMenuOpen}
+							setIsMenuOpen={handleMenuOpenChange}
 							hideAt="lg"
-							controlsId={SITE_NAV_DRAWER_ID}
+							controlsId={hasOpenedMenu ? SITE_NAV_DRAWER_ID : undefined}
 						/>
 					</div>
 
@@ -239,19 +247,21 @@ export default function NavBar() {
 				) : null}
 			</header>
 
-			<MobileNavDrawer
-				isOpen={isMenuOpen}
-				onOpenChange={setIsMenuOpen}
-				pathname={pathname}
-				navLinks={navLinks}
-				isAuthed={isAuthed}
-				activeUser={activeUser}
-				canWrite={canWrite}
-				canManageRoles={canManageRoles}
-				onLogout={() => {
-					void logout().then(() => push("/"));
-				}}
-			/>
+			{hasOpenedMenu ? (
+				<MobileNavDrawer
+					isOpen={isMenuOpen}
+					onOpenChange={handleMenuOpenChange}
+					pathname={pathname}
+					navLinks={navLinks}
+					isAuthed={isAuthed}
+					activeUser={activeUser}
+					canWrite={canWrite}
+					canManageRoles={canManageRoles}
+					onLogout={() => {
+						void logout().then(() => push("/"));
+					}}
+				/>
+			) : null}
 		</>
 	);
 }

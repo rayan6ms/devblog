@@ -5,19 +5,9 @@ import { useI18n } from "@/components/LocaleProvider";
 import LocalizedLink from "@/components/LocalizedLink";
 import Main from "@/components/Main";
 import SecondSection from "@/components/SecondSection";
-import type { IPost } from "@/lib/posts-client";
+import type { HomePageData } from "@/home/types";
 
-export default function HomePageClient({
-	popularPosts,
-	recentPosts,
-	recommendedPosts,
-	trendingPosts,
-}: {
-	popularPosts: IPost[];
-	recentPosts: IPost[];
-	recommendedPosts: IPost[];
-	trendingPosts: IPost[];
-}) {
+export default function HomePageClient({ data }: { data: HomePageData }) {
 	const { messages } = useI18n();
 
 	return (
@@ -33,7 +23,11 @@ export default function HomePageClient({
 						</p>
 					</div>
 
-					<Main posts={{ recent: recentPosts, recommended: recommendedPosts }} />
+					<Main
+						recentHighlights={data.recentHighlights}
+						featuredRecent={data.featuredRecent}
+						recommendedPosts={data.recommendedPosts}
+					/>
 				</section>
 
 				<section className="mx-auto w-full max-w-[1440px] px-4 pb-6 sm:px-6 lg:px-8">
@@ -55,11 +49,11 @@ export default function HomePageClient({
 								<FaArrowRight className="h-3 w-3" aria-hidden="true" />
 							</LocalizedLink>
 						</div>
-						<FirstSection posts={trendingPosts} />
+						<FirstSection posts={data.trendingHighlights} />
 					</div>
 				</section>
 
-				<section className="mx-auto w-full max-w-[1440px] px-4 pb-10 sm:px-6 lg:px-8">
+				<section className="home-section--deferred mx-auto w-full max-w-[1440px] px-4 pb-10 sm:px-6 lg:px-8">
 					<div className="rounded-[26px] border border-zinc-800/85 bg-lessDarkBg/85 px-5 py-6 sm:px-7 sm:py-7">
 						<div className="mb-5 max-w-2xl">
 							<h2 className="text-2xl font-somerton uppercase text-wheat sm:text-3xl">
@@ -69,13 +63,7 @@ export default function HomePageClient({
 								{messages.home.exploreDescription}
 							</p>
 						</div>
-						<SecondSection
-							posts={{
-								popular: popularPosts,
-								recent: recentPosts,
-								trending: trendingPosts,
-							}}
-						/>
+						<SecondSection columns={data.exploreColumns} />
 					</div>
 				</section>
 			</main>

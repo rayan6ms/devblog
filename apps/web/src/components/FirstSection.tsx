@@ -1,18 +1,19 @@
-import type { IPost } from "@/lib/posts-client";
+import { memo } from "react";
+import type { HomeCompactPost } from "@/home/types";
 import { useI18n } from "./LocaleProvider";
 import TrendingItem from "./TrendingItem";
 
 interface FirstSectionProps {
-	posts: IPost[];
+	posts: HomeCompactPost[];
 }
 
-export default function FirstSection({ posts }: FirstSectionProps) {
+const FirstSection = memo(function FirstSection({ posts }: FirstSectionProps) {
 	const { messages } = useI18n();
 	return (
 		<section id="home-trending">
 			{posts.length > 0 ? (
 				<div className="grid w-full grid-cols-1 gap-5 py-2 md:grid-cols-2 xxl:grid-cols-4">
-					{posts.slice(0, 4).map((post: IPost) => (
+					{posts.map((post) => (
 						<TrendingItem key={post.id} post={post} />
 					))}
 				</div>
@@ -23,4 +24,6 @@ export default function FirstSection({ posts }: FirstSectionProps) {
 			)}
 		</section>
 	);
-}
+});
+
+export default FirstSection;

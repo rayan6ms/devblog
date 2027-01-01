@@ -96,6 +96,13 @@ export const Route = createRootRouteWithContext<RootRouterContext>()({
 				{ name: "twitter:image", content: `${siteUrl}/og-image.png` },
 			],
 			links: [
+				{
+					rel: "preload",
+					href: "/fonts/SomertonDense-Regular.woff2",
+					as: "font",
+					type: "font/woff2",
+					crossOrigin: "anonymous",
+				},
 				{ rel: "stylesheet", href: globalsCss },
 				{ rel: "icon", href: "/favicon.ico" },
 				{

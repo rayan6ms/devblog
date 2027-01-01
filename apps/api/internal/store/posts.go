@@ -175,18 +175,73 @@ func (s *Store) GetRecentViewCountMap(ctx context.Context) (map[string]int, erro
 
 // GetHomePageCatalogs builds the 4 home page shelves with optional user hydration.
 func (s *Store) GetHomePageCatalogs(ctx context.Context, locale, userID string) (*HomeCatalogsResponse, error) {
-	posts, err := s.GetPublishedPostSummaries(ctx, locale)
-	if err != nil {
-		return nil, err
+	resolved := domain.NormalizeLocale(locale)
+	if userID == "" {
+		res, err := cache.GetOrLoad(ctx, s.cache, "home-catalogs:"+resolved, postCacheTTL, []string{cacheTagPosts, cacheTagTrending}, func(loadCtx context.Context) (HomeCatalogsResponse, error) {
+			var (
+				posts       []PostListItem
+				recentViews map[string]int
+			)
+			g, gctx := errgroup.WithContext(loadCtx)
+			g.Go(func() error {
+				var qErr error
+				posts, qErr = s.GetPublishedPostSummaries(gctx, resolved)
+				return qErr
+			})
+			g.Go(func() error {
+				var qErr error
+				recentViews, qErr = s.GetRecentViewCountMap(gctx)
+				return qErr
+			})
+			if err := g.Wait(); err != nil {
+				return HomeCatalogsResponse{}, err
+			}
+			return buildHomePageCatalogs(posts, recentViews, nil), nil
+		})
+		if err != nil {
+			return nil, err
+		}
+		return &res, nil
 	}
-	recentViews, err := s.GetRecentViewCountMap(ctx)
-	if err != nil {
+
+	var (
+		posts       []PostListItem
+		recentViews map[string]int
+		sig         *recommendationSignals
+	)
+	g, gctx := errgroup.WithContext(ctx)
+	g.Go(func() error {
+		var qErr error
+		posts, qErr = s.GetPublishedPostSummaries(gctx, resolved)
+		return qErr
+	})
+	g.Go(func() error {
+		var qErr error
+		recentViews, qErr = s.GetRecentViewCountMap(gctx)
+		return qErr
+	})
+	g.Go(func() error {
+		var qErr error
+		sig, qErr = s.getRecommendationSignals(gctx, userID)
+		return qErr
+	})
+	if err := g.Wait(); err != nil {
 		return nil, err
 	}
 
+	res := buildHomePageCatalogs(posts, recentViews, sig)
+	if err := s.hydratePostUserStateSlices(ctx, userID, &res.Recent, &res.Trending, &res.Popular, &res.Recommended); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func buildHomePageCatalogs(posts []PostListItem, recentViews map[string]int, sig *recommendationSignals) HomeCatalogsResponse {
 	recent := sortRecentPosts(posts)
 	if len(recent) > 3 {
-		recent = recent[:3]
+		recent = slices.Clone(recent[:3])
+	} else {
+		recent = slices.Clone(recent)
 	}
 	excluded := make(map[string]struct{}, len(recent))
 	for i := range recent {
@@ -196,58 +251,45 @@ func (s *Store) GetHomePageCatalogs(ctx context.Context, locale, userID string) 
 	trending := sortTrendingPosts(posts, recentViews, 6)
 	popular := sortPopularPosts(posts, 3)
 
-	var recCandidates []PostListItem
+	recCandidates := make([]PostListItem, 0, len(posts))
 	for i := range posts {
 		if _, skip := excluded[posts[i].ID]; !skip {
 			recCandidates = append(recCandidates, posts[i])
 		}
 	}
+
 	var recommended []PostListItem
-	if userID != "" {
-		sig, sigErr := s.getRecommendationSignals(ctx, userID)
-		if sigErr != nil {
-			return nil, sigErr
+	if sig != nil && sig.hasSignals {
+		scored := make([]PostListItem, 0, len(recCandidates))
+		for i := range recCandidates {
+			if _, seen := sig.excludedIDs[recCandidates[i].ID]; !seen {
+				scored = append(scored, recCandidates[i])
+			}
 		}
-		if sig.hasSignals {
-			scored := make([]PostListItem, 0, len(recCandidates))
-			for i := range recCandidates {
-				if _, seen := sig.excludedIDs[recCandidates[i].ID]; !seen {
-					scored = append(scored, recCandidates[i])
-				}
-			}
-			sort.SliceStable(scored, func(i, j int) bool {
-				return scoreRecommendedPost(&scored[i], sig) > scoreRecommendedPost(&scored[j], sig)
-			})
-			if len(scored) > 5 {
-				scored = scored[:5]
-			}
-			if len(scored) < 5 {
-				recommended = mergeUniquePostLists([][]PostListItem{
-					scored,
-					sortFallbackRecommendedPosts(recCandidates, 5),
-				}, 5)
-			} else {
-				recommended = scored
-			}
+		sort.SliceStable(scored, func(i, j int) bool {
+			return scoreRecommendedPost(&scored[i], sig) > scoreRecommendedPost(&scored[j], sig)
+		})
+		if len(scored) > 5 {
+			scored = scored[:5]
+		}
+		if len(scored) < 5 {
+			recommended = mergeUniquePostLists([][]PostListItem{
+				scored,
+				sortFallbackRecommendedPosts(recCandidates, 5),
+			}, 5)
 		} else {
-			recommended = sortFallbackRecommendedPosts(recCandidates, 5)
+			recommended = scored
 		}
 	} else {
 		recommended = sortFallbackRecommendedPosts(recCandidates, 5)
 	}
 
-	if userID != "" {
-		if err := s.hydratePostUserStateSlices(ctx, userID, &recent, &trending, &popular, &recommended); err != nil {
-			return nil, err
-		}
-	}
-
-	return &HomeCatalogsResponse{
+	return HomeCatalogsResponse{
 		Popular:     popular,
 		Recent:      recent,
 		Recommended: recommended,
 		Trending:    trending,
-	}, nil
+	}
 }
 
 // PostCatalogOptions specifies filtering, sorting, and pagination for GET /api/post.
@@ -1335,7 +1377,7 @@ func (s *Store) hydratePostUserState(ctx context.Context, posts []PostListItem, 
 	return hydrated, nil
 }
 
-// hydratePostUserStateSlices hydrates bookmark and reading progress across multiple post slices in 2 queries total.
+// hydratePostUserStateSlices hydrates bookmark and reading progress across multiple post slices in 1 query.
 func (s *Store) hydratePostUserStateSlices(ctx context.Context, userID string, slicesList ...*[]PostListItem) error {
 	if userID == "" {
 		return nil
@@ -1358,40 +1400,41 @@ func (s *Store) hydratePostUserStateSlices(ctx context.Context, userID string, s
 		return nil
 	}
 
-	progressByPost := make(map[string]int)
-	pRows, err := s.pool.Query(ctx, `SELECT "postId", "percentageRead" FROM "Progress" WHERE "userId" = $1 AND "postId" = ANY($2::text[])`, userID, ids)
-	if err != nil {
-		return fmt.Errorf("query progress hydration: %w", err)
-	}
-	defer pRows.Close()
-	for pRows.Next() {
-		var postID string
-		var pct int
-		if scanErr := pRows.Scan(&postID, &pct); scanErr != nil {
-			return fmt.Errorf("scan progress hydration: %w", scanErr)
-		}
-		if domain.ShouldPersistReadingProgress(pct) {
-			progressByPost[postID] = domain.ClampReadingProgress(pct)
-		}
-	}
-	if iterErr := pRows.Err(); iterErr != nil {
-		return iterErr
-	}
+	const q = `
+		SELECT 'progress' AS kind, "postId", "percentageRead"
+		FROM "Progress"
+		WHERE "userId" = $1 AND "postId" = ANY($2::text[])
+		UNION ALL
+		SELECT 'bookmark' AS kind, "postId", 0
+		FROM "UserBookmark"
+		WHERE "userId" = $1 AND "postId" = ANY($2::text[])`
 
-	bookmarked := make(map[string]struct{})
-	bRows, err := s.pool.Query(ctx, `SELECT "postId" FROM "UserBookmark" WHERE "userId" = $1 AND "postId" = ANY($2::text[])`, userID, ids)
+	rows, err := s.pool.Query(ctx, q, userID, ids)
 	if err != nil {
-		return fmt.Errorf("query bookmark hydration: %w", err)
+		return fmt.Errorf("query user post state hydration: %w", err)
 	}
-	defer bRows.Close()
-	for bRows.Next() {
-		var postID string
-		if scanErr := bRows.Scan(&postID); scanErr != nil {
-			return fmt.Errorf("scan bookmark hydration: %w", scanErr)
+	defer rows.Close()
+
+	progressByPost := make(map[string]int)
+	bookmarked := make(map[string]struct{})
+	for rows.Next() {
+		var (
+			kind, postID string
+			pct          int
+		)
+		if scanErr := rows.Scan(&kind, &postID, &pct); scanErr != nil {
+			return fmt.Errorf("scan user post state hydration: %w", scanErr)
 		}
-		bookmarked[postID] = struct{}{}
+		switch kind {
+		case "progress":
+			if domain.ShouldPersistReadingProgress(pct) {
+				progressByPost[postID] = domain.ClampReadingProgress(pct)
+			}
+		case "bookmark":
+			bookmarked[postID] = struct{}{}
+		}
 	}
-	if iterErr := bRows.Err(); iterErr != nil {
+	if iterErr := rows.Err(); iterErr != nil {
 		return iterErr
 	}
 

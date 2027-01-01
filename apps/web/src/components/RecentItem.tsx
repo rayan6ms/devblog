@@ -1,53 +1,49 @@
-import slugify from "slugify";
+import { memo } from "react";
 import Image from "@/components/AppImage";
-import { useI18n } from "@/components/LocaleProvider";
 import LocalizedLink from "@/components/LocalizedLink";
-import { getIntlLocale } from "@/lib/i18n-shared";
-import { getAuthorHref, getPostHref, type IPost } from "@/lib/posts-client";
+import type { HomeRecentPost } from "@/home/types";
 import CircleProgress from "./CircleProgress";
 import Popover from "./Popover";
 
 interface RecentItemProps {
-	post: IPost;
+	post: HomeRecentPost;
 	isBig?: boolean;
 	fluid?: boolean;
 	compact?: boolean;
 	preload?: boolean;
+	eager?: boolean;
 	cardRadius?: "sm" | "lg";
 }
 
-export default function RecentItem({
+const RecentItem = memo(function RecentItem({
 	post,
 	isBig,
 	fluid = false,
 	compact = false,
 	preload = false,
+	eager = false,
 	cardRadius,
 }: RecentItemProps) {
-	const { locale } = useI18n();
-	const { image, imageAlt, mainTag, title, author, date, hasStartedReading, percentRead } = post;
-
-	const formattedDate = new Date(date).toLocaleDateString(getIntlLocale(locale), {
-		day: "2-digit",
-		month: "short",
-		year: "numeric",
-	});
-	let formattedAuthor = author.length > 20 ? `${author.slice(0, 20)}...` : author;
-	formattedAuthor = formattedAuthor.toLowerCase().replace(/(^|\s)\S/g, (l) => l.toUpperCase());
-
-	const fullFormattedDate = (value: string) =>
-		new Date(value).toLocaleDateString(getIntlLocale(locale), {
-			weekday: "long",
-			day: "2-digit",
-			month: "long",
-			year: "numeric",
-		});
+	const {
+		image,
+		imageAlt,
+		mainTag,
+		tagSlug,
+		title,
+		formattedAuthor,
+		authorHref,
+		postHref,
+		date,
+		formattedDate,
+		fullFormattedDate,
+		hasStartedReading,
+		percentRead,
+	} = post;
 
 	const radius = cardRadius ?? (compact || isBig ? "lg" : "sm");
 	const cardRadiusClass = radius === "lg" ? "rounded-[24px]" : "rounded-lg";
 	const imageRadiusClass = radius === "lg" ? "rounded-t-[24px]" : "rounded-t-lg";
-	const tagHref = `/tag?selected=${slugify(mainTag, { lower: true, strict: true })}`;
-	const postHref = getPostHref(post);
+	const tagHref = `/tag?selected=${tagSlug}`;
 
 	return (
 		<article
@@ -84,7 +80,7 @@ export default function RecentItem({
 						alt={imageAlt}
 						fill
 						preload={preload}
-						loading={preload ? "eager" : undefined}
+						loading={preload || eager ? "eager" : undefined}
 						className="h-full w-full object-cover transition-transform duration-300 ease-out group-hover:scale-[1.03] motion-reduce:transition-none motion-reduce:group-hover:scale-100"
 					/>
 					{hasStartedReading && (
@@ -141,15 +137,17 @@ export default function RecentItem({
 				className={`flex gap-4 px-4 pb-4 pt-2 font-europa text-sm text-zinc-400 ${isBig ? "mx-auto mb-4" : ""}`}
 			>
 				<LocalizedLink
-					href={getAuthorHref(post)}
+					href={authorHref}
 					className="relative z-10 text-sm text-wheat transition-colors duration-200 hover:text-purpleContrast"
 				>
 					{formattedAuthor}
 				</LocalizedLink>
-				<time title={fullFormattedDate(date)} dateTime={date}>
+				<time title={fullFormattedDate} dateTime={date}>
 					{formattedDate}
 				</time>
 			</div>
 		</article>
 	);
-}
+});
+
+export default RecentItem;

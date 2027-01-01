@@ -1,28 +1,25 @@
-import type { IPost } from "@/lib/posts-client";
+import { memo } from "react";
+import type { HomeCompactPost, HomeRecentPost } from "@/home/types";
 import { useI18n } from "./LocaleProvider";
 import RecentItem from "./RecentItem";
 import RecommendedItem from "./RecommendedItem";
 
 interface MainProps {
-	posts: {
-		recent: IPost[];
-		recommended: IPost[];
-	};
+	recentHighlights: HomeRecentPost[];
+	featuredRecent: HomeRecentPost | null;
+	recommendedPosts: HomeCompactPost[];
 }
 
-export default function Main({ posts }: MainProps) {
+const Main = memo(function Main({ recentHighlights, featuredRecent, recommendedPosts }: MainProps) {
 	const { messages } = useI18n();
-	const recentHighlights = posts.recent.slice(0, 2);
-	const featuredRecent = posts.recent[2];
-	const recommendedPosts = posts.recommended.slice(0, 5);
 
 	return (
 		<div className="grid w-full items-start gap-5 lg:grid-cols-[minmax(280px,1fr)_minmax(0,1.45fr)] xl:grid-cols-[minmax(300px,1fr)_minmax(0,1.45fr)] xl:gap-6 xxl:grid-cols-[minmax(300px,1fr)_minmax(500px,1.45fr)_minmax(340px,1.1fr)]">
 			{recentHighlights.length > 0 ? (
 				<div className="grid gap-5 md:grid-cols-2 lg:grid-cols-1">
-					{recentHighlights.map((post: IPost, index: number) => (
+					{recentHighlights.map((post, index) => (
 						<div key={post.id} className="w-full">
-							<RecentItem post={post} fluid compact preload={index === 0} />
+							<RecentItem post={post} fluid compact preload={index === 0} eager={index > 0} />
 						</div>
 					))}
 				</div>
@@ -41,7 +38,7 @@ export default function Main({ posts }: MainProps) {
 					</div>
 					{recommendedPosts.length > 0 ? (
 						<div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3 xxl:flex xxl:flex-col xxl:gap-0 xxl:divide-y xxl:divide-zinc-800/80">
-							{recommendedPosts.map((post: IPost) => (
+							{recommendedPosts.map((post) => (
 								<div
 									key={post.id}
 									className="rounded-xl border border-zinc-800/80 bg-greyBg/50 p-3 transition-colors duration-200 hover:border-zinc-700 hover:bg-greyBg/85 xxl:rounded-none xxl:border-0 xxl:bg-transparent xxl:p-0 xxl:py-3.5 xxl:first:pt-0 xxl:last:pb-0 xxl:hover:bg-transparent"
@@ -64,4 +61,6 @@ export default function Main({ posts }: MainProps) {
 			) : null}
 		</div>
 	);
-}
+});
+
+export default Main;

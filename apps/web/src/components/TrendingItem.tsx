@@ -1,19 +1,21 @@
-import slugify from "slugify";
+import { memo } from "react";
 import Image from "@/components/AppImage";
 import LocalizedLink from "@/components/LocalizedLink";
-import { getPostHref, type IPost } from "@/lib/posts-client";
+import type { HomeCompactPost } from "@/home/types";
 import Popover from "./Popover";
 
 type TrendingItemProps = {
-	post: IPost;
+	post: HomeCompactPost;
 	section?: boolean;
 	addSeparation?: boolean;
 };
 
-export default function TrendingItem({ post, section = false, addSeparation }: TrendingItemProps) {
-	const { image, imageAlt, mainTag, title } = post;
-
-	const tagId = slugify(mainTag, { lower: true, strict: true });
+const TrendingItem = memo(function TrendingItem({
+	post,
+	section = false,
+	addSeparation,
+}: TrendingItemProps) {
+	const { image, imageAlt, mainTag, tagSlug, title, postHref } = post;
 
 	return (
 		<article
@@ -34,6 +36,8 @@ export default function TrendingItem({ post, section = false, addSeparation }: T
 					src={image}
 					alt={imageAlt}
 					fill
+					width={section ? 108 : 124}
+					height={section ? 108 : 112}
 					className={`h-full w-full object-cover transition-transform duration-300 ease-out group-hover:scale-[1.04] motion-reduce:transition-none motion-reduce:group-hover:scale-100 ${
 						section ? "rounded-lg" : "rounded-l-[18px]"
 					}`}
@@ -42,7 +46,7 @@ export default function TrendingItem({ post, section = false, addSeparation }: T
 			<div className="flex min-w-0 flex-1 flex-col justify-center py-2">
 				<div className="flex items-center justify-between gap-2">
 					<LocalizedLink
-						href={`/tag?selected=${tagId}`}
+						href={`/tag?selected=${tagSlug}`}
 						className="relative z-10 w-fit font-sans text-xs leading-5 tracking-[.06em] text-zinc-400 uppercase transition-colors duration-200 hover:text-wheat"
 					>
 						{mainTag}
@@ -58,7 +62,7 @@ export default function TrendingItem({ post, section = false, addSeparation }: T
 					title={title}
 				>
 					<LocalizedLink
-						href={getPostHref(post)}
+						href={postHref}
 						className="after:absolute after:inset-0 after:content-[''] focus-visible:outline-none"
 					>
 						{title}
@@ -67,4 +71,6 @@ export default function TrendingItem({ post, section = false, addSeparation }: T
 			</div>
 		</article>
 	);
-}
+});
+
+export default TrendingItem;

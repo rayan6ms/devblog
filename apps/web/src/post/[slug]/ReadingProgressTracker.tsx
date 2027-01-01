@@ -1,4 +1,5 @@
 import { useDebouncedCallback } from "@tanstack/react-pacer";
+import { useRouter } from "@tanstack/react-router";
 import { useCallback, useEffect, useRef } from "react";
 import { useClientAuth } from "@/lib/auth-client";
 import {
@@ -43,6 +44,7 @@ export default function ReadingProgressTracker({
 	postSlug: string;
 }) {
 	const { isAuthed, isLoading, user } = useClientAuth();
+	const router = useRouter();
 	const maxProgressRef = useRef(0);
 	const lastSyncedRef = useRef<number | null>(null);
 	const frameRef = useRef<number | null>(null);
@@ -69,6 +71,7 @@ export default function ReadingProgressTracker({
 				);
 				if (accepted) {
 					lastSyncedRef.current = nextProgress;
+					void router.invalidate({ filter: (match) => match.routeId === "/" });
 				}
 				return;
 			}
@@ -83,11 +86,12 @@ export default function ReadingProgressTracker({
 				.then((response) => {
 					if (response.ok) {
 						lastSyncedRef.current = nextProgress;
+						void router.invalidate({ filter: (match) => match.routeId === "/" });
 					}
 				})
 				.catch(() => {});
 		},
-		[postId],
+		[postId, router],
 	);
 
 	const debouncedSync = useDebouncedCallback(

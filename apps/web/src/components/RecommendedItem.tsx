@@ -1,19 +1,19 @@
-import slugify from "slugify";
+import { memo } from "react";
 import Image from "@/components/AppImage";
 import LocalizedLink from "@/components/LocalizedLink";
-import { getPostHref, type IPost } from "@/lib/posts-client";
+import type { HomeCompactPost } from "@/home/types";
 import Popover from "./Popover";
 
 interface RecommendedItemProps {
-	post: IPost;
+	post: HomeCompactPost;
 	addSeparation?: boolean;
-	section?: boolean;
 }
 
-export default function RecommendedItem({ post, addSeparation }: RecommendedItemProps) {
-	const { image, imageAlt, mainTag, title } = post;
-
-	const tagId = slugify(mainTag, { lower: true, strict: true });
+const RecommendedItem = memo(function RecommendedItem({
+	post,
+	addSeparation,
+}: RecommendedItemProps) {
+	const { image, imageAlt, mainTag, tagSlug, title, postHref } = post;
 
 	return (
 		<article
@@ -22,7 +22,7 @@ export default function RecommendedItem({ post, addSeparation }: RecommendedItem
 			<div className="flex min-w-0 flex-1 flex-col justify-center pr-4">
 				<div className="flex items-center justify-between gap-2">
 					<LocalizedLink
-						href={`/tag?selected=${tagId}`}
+						href={`/tag?selected=${tagSlug}`}
 						className="relative z-10 w-fit font-sans text-xs leading-5 tracking-[.06em] text-zinc-400 uppercase transition-colors duration-200 hover:text-wheat"
 					>
 						{mainTag}
@@ -36,7 +36,7 @@ export default function RecommendedItem({ post, addSeparation }: RecommendedItem
 					title={title}
 				>
 					<LocalizedLink
-						href={getPostHref(post)}
+						href={postHref}
 						className="after:absolute after:inset-0 after:content-[''] focus-visible:outline-none"
 					>
 						{title}
@@ -48,9 +48,13 @@ export default function RecommendedItem({ post, addSeparation }: RecommendedItem
 					src={image}
 					alt={imageAlt}
 					fill
+					width={92}
+					height={92}
 					className="h-full w-full rounded-lg object-cover transition-transform duration-300 ease-out group-hover:scale-[1.04] motion-reduce:transition-none motion-reduce:group-hover:scale-100"
 				/>
 			</div>
 		</article>
 	);
-}
+});
+
+export default RecommendedItem;

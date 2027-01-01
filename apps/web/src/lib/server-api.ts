@@ -16,6 +16,13 @@ import type {
 	PostTagCatalogResponse,
 	ProfileUser,
 } from "@/api/generated/types.gen";
+import {
+	formatHomeAuthor,
+	type HomeCompactPost,
+	type HomePageData,
+	type HomeRecentPost,
+	selectHomeExploreSources,
+} from "@/home/types";
 import { apiFetchJson } from "@/api/client";
 import type { AuthSessionState } from "@/lib/auth-client";
 import { loadMessages } from "@/lib/i18n-loader";
@@ -122,9 +129,10 @@ export const getSessionServerFn = createServerFn({ method: "GET" })
 export const getHomeCatalogsServerFn = createServerFn({ method: "GET" })
 	.validator((input: { lang: Locale }) => input)
 	.handler(async ({ data }) => {
+		const hasSessionCookie = Boolean(getCookie(SESSION_COOKIE_NAME));
 		const res = await apiFetchJson<HomeCatalogsResponse>(
 			`/api/post/home?lang=${encodeURIComponent(data.lang)}`,
-			getServerFetchOptions(),
+			getServerFetchOptions({ includeCookies: hasSessionCookie }),
 		);
 		return {
 			popular: asPosts(res.data?.popular),
@@ -166,6 +174,132 @@ export const getPostCatalogServerFn = createServerFn({ method: "GET" })
 
 const longDateFormatters = new Map<string, Intl.DateTimeFormat>();
 const shortDateFormatters = new Map<string, Intl.DateTimeFormat>();
+const homeDateFormatters = new Map<string, Intl.DateTimeFormat>();
+const homeFullDateFormatters = new Map<string, Intl.DateTimeFormat>();
+
+function getHomeDateFormatter(intlLocale: string) {
+	let formatter = homeDateFormatters.get(intlLocale);
+	if (!formatter) {
+		formatter = new Intl.DateTimeFormat(intlLocale, {
+			day: "2-digit",
+			month: "short",
+			year: "numeric",
+			timeZone: "UTC",
+		});
+		homeDateFormatters.set(intlLocale, formatter);
+	}
+	return formatter;
+}
+
+function getHomeFullDateFormatter(intlLocale: string) {
+	let formatter = homeFullDateFormatters.get(intlLocale);
+	if (!formatter) {
+		formatter = new Intl.DateTimeFormat(intlLocale, {
+			weekday: "long",
+			day: "2-digit",
+			month: "long",
+			year: "numeric",
+			timeZone: "UTC",
+		});
+		homeFullDateFormatters.set(intlLocale, formatter);
+	}
+	return formatter;
+}
+
+export const getHomePageServerFn = createServerFn({ method: "GET" })
+	.validator((input: { lang: Locale }) => input)
+	.handler(async ({ data }): Promise<HomePageData> => {
+		const hasSessionCookie = Boolean(getCookie(SESSION_COOKIE_NAME));
+		const res = await apiFetchJson<HomeCatalogsResponse>(
+			`/api/post/home?lang=${encodeURIComponent(data.lang)}`,
+			getServerFetchOptions({ includeCookies: hasSessionCookie }),
+		);
+
+		const rawPopular = res.data?.popular ?? [];
+		const rawRecent = res.data?.recent ?? [];
+		const rawRecommended = res.data?.recommended ?? [];
+		const rawTrending = res.data?.trending ?? [];
+
+		const intlLocale = getIntlLocale(data.lang);
+		const dateFormatter = getHomeDateFormatter(intlLocale);
+		const fullDateFormatter = getHomeFullDateFormatter(intlLocale);
+		const tagSlugCache = new Map<string, string>();
+		const compactCache = new Map<string, HomeCompactPost>();
+		const recentCache = new Map<string, HomeRecentPost>();
+
+		const resolveTagSlug = (tag: string) => {
+			const cached = tagSlugCache.get(tag);
+			if (cached !== undefined) {
+				return cached;
+			}
+			const slug = slugifyPostValue(tag);
+			tagSlugCache.set(tag, slug);
+			return slug;
+		};
+
+		const toCompactPost = (post: PostListItem): HomeCompactPost => {
+			const cached = compactCache.get(post.id);
+			if (cached) {
+				return cached;
+			}
+			const compact: HomeCompactPost = {
+				id: post.id,
+				slug: post.slug,
+				title: post.title,
+				image: post.image,
+				imageAlt: post.imageAlt,
+				mainTag: post.mainTag,
+				tagSlug: resolveTagSlug(post.mainTag),
+				postHref: getPostHref(post),
+				isBookmarked: Boolean(post.isBookmarked),
+			};
+			compactCache.set(post.id, compact);
+			return compact;
+		};
+
+		const toRecentPost = (post: PostListItem): HomeRecentPost => {
+			const cached = recentCache.get(post.id);
+			if (cached) {
+				return cached;
+			}
+			const parsedDate = new Date(post.date);
+			const recentPost: HomeRecentPost = {
+				...toCompactPost(post),
+				formattedAuthor: formatHomeAuthor(post.author),
+				authorHref: getAuthorHref(post),
+				date: post.date,
+				formattedDate: dateFormatter.format(parsedDate),
+				fullFormattedDate: fullDateFormatter.format(parsedDate),
+				hasStartedReading: Boolean(post.hasStartedReading),
+				percentRead: typeof post.percentRead === "number" ? post.percentRead : 0,
+			};
+			recentCache.set(post.id, recentPost);
+			return recentPost;
+		};
+
+		const recentHighlights = rawRecent.slice(0, 2).map(toRecentPost);
+		const featuredRecent = rawRecent[2] ? toRecentPost(rawRecent[2]) : null;
+		const recommendedPosts = rawRecommended.slice(0, 5).map(toCompactPost);
+		const trendingHighlights = rawTrending.slice(0, 4).map(toCompactPost);
+		const exploreColumns = selectHomeExploreSources({
+			trending: rawTrending,
+			recent: rawRecent,
+			popular: rawPopular,
+		}).map((column) => ({
+			key: column.key,
+			path: column.path,
+			featuredPost: column.posts[0] ? toRecentPost(column.posts[0]) : null,
+			calloutPosts: column.posts.slice(1, 3).map(toCompactPost),
+		}));
+
+		return {
+			recentHighlights,
+			featuredRecent,
+			recommendedPosts,
+			trendingHighlights,
+			exploreColumns,
+		};
+	});
 
 function getLongDateFormatter(intlLocale: string) {
 	let formatter = longDateFormatters.get(intlLocale);
