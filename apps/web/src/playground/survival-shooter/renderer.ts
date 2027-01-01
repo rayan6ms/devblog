@@ -1,3 +1,5 @@
+import { getSkillIconCanvas } from "./skillIcons";
+import { SKILL_DEFS } from "./skills";
 import { type SpriteFrameSet, type SurvivalAtlas, getSurvivalAtlas } from "./sprites";
 import {
 	type EnemyState,
@@ -7,6 +9,7 @@ import {
 	type LightningBolt,
 	type NovaWave,
 	type Particle,
+	type PassiveId,
 	type PlayerState,
 	type Projectile,
 	type ScorchMark,
@@ -96,7 +99,12 @@ const sceneryPool: SceneryProp[] = [];
 const sceneryActive: SceneryProp[] = [];
 const drawQueuePool: DrawEntry[] = [];
 const drawQueueActive: DrawEntry[] = [];
-const offscreenTargets: Array<{ kind: "boss" | "chest"; x: number; y: number }> = [];
+const offscreenTargets: Array<{
+	kind: "boss" | "chest" | "passive";
+	x: number;
+	y: number;
+	passiveId?: PassiveId;
+}> = [];
 
 // Cached floor pattern & static vignette per canvas context
 const floorPatternCache = new WeakMap<CanvasRenderingContext2D, CanvasPattern | null>();
@@ -110,6 +118,7 @@ let cachedLanternGlow: HTMLCanvasElement | null = null;
 let cachedFootHaloGlow: HTMLCanvasElement | null = null;
 let cachedBrazierGlow: HTMLCanvasElement | null = null;
 let cachedChestGlow: HTMLCanvasElement | null = null;
+let cachedRelicGlow: HTMLCanvasElement | null = null;
 
 function makeRadialGlowCanvas(
 	radius: number,
@@ -172,6 +181,17 @@ function getChestGlow(): HTMLCanvasElement {
 		]);
 	}
 	return cachedChestGlow;
+}
+
+function getRelicGlow(): HTMLCanvasElement {
+	if (!cachedRelicGlow) {
+		cachedRelicGlow = makeRadialGlowCanvas(32, 2, [
+			[0, "rgba(125, 211, 252, 0.42)"],
+			[0.52, "rgba(168, 85, 247, 0.18)"],
+			[1, "rgba(125, 211, 252, 0)"],
+		]);
+	}
+	return cachedRelicGlow;
 }
 
 function getFloorPattern(
@@ -1695,17 +1715,27 @@ export function renderSurvivalWorld(input: RenderWorldInput): void {
 		}
 	}
 
-	// 7. Pixel-Art World Pickups (Heart, Magnet, Golden Chest)
+	// 7. Pixel-Art World Pickups (Heart, Magnet, Golden Chest, Floating Map Passives)
 	const chestGlow = getChestGlow();
+	const relicGlow = getRelicGlow();
 	for (let i = 0; i < pickups.length; i += 1) {
 		const pk = pickups[i];
-		if (pk.x < viewX - 44 || pk.x > viewRight + 44 || pk.y < viewY - 44 || pk.y > viewBottom + 44) {
+		if (pk.x < viewX - 48 || pk.x > viewRight + 48 || pk.y < viewY - 48 || pk.y > viewBottom + 48) {
 			continue;
 		}
-		const bob = Math.sin(clock * 5 + pk.id) * 2.2;
+		const isPassive = pk.kind === "passive" && Boolean(pk.passiveId);
+		const bob = Math.sin(clock * (isPassive ? 4.2 : 5) + pk.id) * (isPassive ? 3.2 : 2.2);
 		ctx.fillStyle = "rgba(8, 6, 12, 0.46)";
 		ctx.beginPath();
-		ctx.ellipse(pk.x, pk.y + 11, pk.kind === "chest" ? 14 : 8, 4, 0, 0, TAU);
+		ctx.ellipse(
+			pk.x,
+			pk.y + 11,
+			pk.kind === "chest" ? 14 : isPassive ? 11 : 8,
+			isPassive ? 4.5 : 4,
+			0,
+			0,
+			TAU,
+		);
 		ctx.fill();
 
 		if (pk.kind === "chest") {
@@ -1714,6 +1744,26 @@ export function renderSurvivalWorld(input: RenderWorldInput): void {
 			ctx.drawImage(chestGlow, Math.round(pk.x - 34), Math.round(pk.y - 34));
 			ctx.globalAlpha = 1;
 			drawPixelSprite(ctx, atlas.chest, pk.x, pk.y + bob, 2.45);
+		} else if (isPassive && pk.passiveId) {
+			const def = SKILL_DEFS[pk.passiveId];
+			const pulse = 0.78 + 0.22 * Math.sin(clock * 4.5 + pk.id);
+			ctx.globalAlpha = pulse;
+			ctx.drawImage(relicGlow, Math.round(pk.x - 32), Math.round(pk.y - 34 + bob * 0.4));
+			ctx.globalAlpha = 1;
+
+			// Subtle rotating pixel rune ring around the floating passive relic
+			drawPixelRing(ctx, pk.x, pk.y + 6, 16, 2, def.color, 18, clock * 0.9 + pk.id, 2, 1);
+
+			const iconCanvas = getSkillIconCanvas(pk.passiveId, false);
+			if (iconCanvas) {
+				const sz = 32;
+				const ix = Math.round(pk.x - sz * 0.5);
+				const iy = Math.round(pk.y - sz * 0.5 - 4 + bob);
+				ctx.save();
+				ctx.imageSmoothingEnabled = false;
+				ctx.drawImage(iconCanvas, ix, iy, sz, sz);
+				ctx.restore();
+			}
 		} else if (pk.kind === "heart") {
 			drawPixelSprite(ctx, atlas.heart, pk.x, pk.y + bob, 2.35);
 		} else {
@@ -1767,10 +1817,10 @@ export function renderSurvivalWorld(input: RenderWorldInput): void {
 	// Always-readable under-hero HP bar above swarms
 	drawHeroHpBar(ctx, player);
 
-	// 8b. Vampire Survivors–style Onscreen Chest Beacons (drawn ABOVE enemies so swarms never hide chests!)
+	// 8b. Vampire Survivors–style Onscreen Chest & Floating Passive Relic Beacons (drawn ABOVE enemies so swarms never hide them!)
 	for (let i = 0; i < pickups.length; i += 1) {
 		const pk = pickups[i];
-		if (pk.kind !== "chest") continue;
+		if (pk.kind !== "chest" && !(pk.kind === "passive" && pk.passiveId)) continue;
 		if (
 			pk.x < viewX - 48 ||
 			pk.x > viewRight + 48 ||
@@ -1781,6 +1831,23 @@ export function renderSurvivalWorld(input: RenderWorldInput): void {
 		}
 		const cx = Math.round(pk.x);
 		const cy = Math.round(pk.y);
+
+		if (pk.kind === "passive" && pk.passiveId) {
+			const def = SKILL_DEFS[pk.passiveId];
+			const shimmer = 0.65 + 0.35 * Math.sin(clock * 4.5 + pk.id);
+			// Rising arcane sparkles above the floating passive so dense swarms never obscure it
+			ctx.fillStyle = def.accent;
+			for (let sp = 0; sp < 2; sp += 1) {
+				const phase = (clock * 0.78 + pk.id * 0.41 + sp * 0.5) % 1;
+				const sx = Math.round(cx + Math.sin(clock * 3.5 + sp * 2.8 + pk.id) * 7);
+				const sy = Math.round(cy - 10 - phase * 38);
+				ctx.globalAlpha = (1 - phase) * 0.85 * shimmer;
+				ctx.fillRect(sx, sy, 2, 2);
+			}
+			ctx.globalAlpha = 1;
+			continue;
+		}
+
 		const shimmer = 0.72 + 0.28 * Math.sin(clock * 6 + pk.id);
 
 		// Subtle vertical golden light pillar rising above the swarm
@@ -2373,7 +2440,11 @@ export function renderSurvivalWorld(input: RenderWorldInput): void {
 	}
 	for (let i = 0; i < pickups.length; i += 1) {
 		const pk = pickups[i];
-		if (pk.kind === "chest") offscreenTargets.push({ kind: "chest", x: pk.x, y: pk.y });
+		if (pk.kind === "chest") {
+			offscreenTargets.push({ kind: "chest", x: pk.x, y: pk.y });
+		} else if (pk.kind === "passive" && pk.passiveId) {
+			offscreenTargets.push({ kind: "passive", x: pk.x, y: pk.y, passiveId: pk.passiveId });
+		}
 	}
 	if (offscreenTargets.length > 0) {
 		const halfW = width * 0.5;
@@ -2381,7 +2452,7 @@ export function renderSurvivalWorld(input: RenderWorldInput): void {
 		const padX = 34;
 		const padTop = 38;
 		const padBottom = 38;
-		// When the Boss HP bar is mounted at top-center, route top-center chest indicators cleanly below it!
+		// When the Boss HP bar is mounted at top-center, route top-center pickup indicators cleanly below it!
 		const bossBarHalfW = Math.min(halfW - 12, 206);
 		const bossBarClearY = 82;
 
@@ -2391,7 +2462,7 @@ export function renderSurvivalWorld(input: RenderWorldInput): void {
 			const sy = t.y - viewY;
 			const occludedByBossBar =
 				hasActiveBoss &&
-				t.kind === "chest" &&
+				(t.kind === "chest" || t.kind === "passive") &&
 				sx >= halfW - bossBarHalfW &&
 				sx <= halfW + bossBarHalfW &&
 				sy >= -12 &&
@@ -2470,6 +2541,52 @@ export function renderSurvivalWorld(input: RenderWorldInput): void {
 				ctx.fill();
 				ctx.fillStyle = "#fff6cc";
 				ctx.fillRect(0, -1, 4, 2);
+				ctx.restore();
+			} else if (t.kind === "passive" && t.passiveId) {
+				const def = SKILL_DEFS[t.passiveId];
+				const bobY = Math.sin(clock * 4.2 + i) * 1.6;
+				const dirX = Math.cos(ang);
+				const dirY = Math.sin(ang);
+
+				// Compact gothic obsidian badge framed in the passive's accent hue
+				const bx = Math.round(ex);
+				const by = Math.round(ey + bobY);
+				ctx.save();
+				ctx.fillStyle = "rgba(12, 13, 22, 0.86)";
+				ctx.fillRect(bx - 12, by - 12, 24, 24);
+				ctx.strokeStyle = def.color;
+				ctx.lineWidth = 1.5;
+				ctx.strokeRect(bx - 11.5, by - 11.5, 23, 23);
+
+				const iconCanvas = getSkillIconCanvas(t.passiveId, false);
+				if (iconCanvas) {
+					ctx.imageSmoothingEnabled = false;
+					ctx.drawImage(iconCanvas, bx - 9, by - 9, 18, 18);
+				}
+				ctx.restore();
+
+				// Crisp directional compass arrow pointing toward the floating passive relic
+				const ax = ex + dirX * 18;
+				const ay = ey + dirY * 18;
+				ctx.save();
+				ctx.translate(Math.round(ax), Math.round(ay));
+				ctx.rotate(ang);
+				ctx.fillStyle = "#0b0912";
+				ctx.beginPath();
+				ctx.moveTo(8, 0);
+				ctx.lineTo(-4.5, -5.5);
+				ctx.lineTo(-2, 0);
+				ctx.lineTo(-4.5, 5.5);
+				ctx.closePath();
+				ctx.fill();
+				ctx.fillStyle = def.accent;
+				ctx.beginPath();
+				ctx.moveTo(5.8, 0);
+				ctx.lineTo(-2.8, -3.5);
+				ctx.lineTo(-1, 0);
+				ctx.lineTo(-2.8, 3.5);
+				ctx.closePath();
+				ctx.fill();
 				ctx.restore();
 			} else {
 				// Dread Warden Boss crimson edge pointer

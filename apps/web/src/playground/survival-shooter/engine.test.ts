@@ -5,6 +5,7 @@ import {
 	MAX_POOLS,
 	MAX_SCORCHES,
 	MAX_TEXTS,
+	STAGE_PASSIVE_COUNT,
 	SurvivalSimEngine,
 	computeEnemyStats,
 	getWaveProfile,
@@ -152,9 +153,9 @@ describe("EnemySpatialHash exact parity & scalability", () => {
 });
 
 describe("Loadout slot limits & weapon evolutions", () => {
-	it("enforces hard 4-weapon and 4-passive slot limits in drafts", () => {
-		expect(MAX_WEAPON_SLOTS).toBe(4);
-		expect(MAX_PASSIVE_SLOTS).toBe(4);
+	it("enforces hard 5-weapon and 5-passive slot limits in drafts", () => {
+		expect(MAX_WEAPON_SLOTS).toBe(5);
+		expect(MAX_PASSIVE_SLOTS).toBe(5);
 		expect(WEAPON_IDS.length).toBe(15);
 		expect(PASSIVE_IDS.length).toBe(15);
 
@@ -163,21 +164,109 @@ describe("Loadout slot limits & weapon evolutions", () => {
 			crimsonAura: 2,
 			venomTrail: 2,
 			frostNova: 2,
+			solarBlades: 2,
 			swiftBoots: 2,
 			vitalHeart: 2,
 			ironAegis: 2,
 			soulChalice: 2,
+			focusLens: 2,
 		};
 
 		for (let trial = 0; trial < 30; trial += 1) {
 			const choices = buildDraftChoices(owned, 10, {});
 			expect(choices.length).toBe(3);
 			for (const ch of choices) {
-				// Never offers a 5th unowned weapon or passive once slots are full
+				// Never offers a 6th unowned weapon or passive once slots are full
 				expect(ch.isNew).toBe(false);
 				expect(ch.id in owned).toBe(true);
 			}
 		}
+	});
+
+	it("spawns floating map passives that can exceed the 5-passive slot limit and still upgrade or evolve", () => {
+		const eng = new SurvivalSimEngine(0, "intro");
+		eng.startNewRun({ width: 800, height: 600 }, "arcBolt");
+
+		const mapRelics = eng.state.pickups.filter((pk) => pk.kind === "passive");
+		expect(mapRelics.length).toBe(STAGE_PASSIVE_COUNT);
+		const seenIds = new Set(mapRelics.map((pk) => pk.passiveId));
+		expect(seenIds.size).toBe(STAGE_PASSIVE_COUNT);
+		for (const pk of mapRelics) {
+			expect(pk.passiveId).toBeDefined();
+			expect(Math.hypot(pk.x, pk.y)).toBeGreaterThanOrEqual(700);
+		}
+		expect(eng.snapshotHud().mapPassives.length).toBe(STAGE_PASSIVE_COUNT);
+
+		// Fill all 5 weapon slots and 5 base passive slots (excluding vitalHeart & chronoHourglass)
+		eng.state.skills = {
+			arcBolt: 5,
+			solarBlades: 5,
+			frostNova: 5,
+			stormCoil: 5,
+			crimsonAura: 5,
+			swiftBoots: 5,
+			ironAegis: 5,
+			soulChalice: 5,
+			focusLens: 5,
+			ritualCenser: 5,
+		};
+		eng.state.pickups = [
+			{ id: 901, x: 0, y: 0, kind: "passive", passiveId: "vitalHeart", age: 0 },
+			{ id: 902, x: 1000, y: 0, kind: "passive", passiveId: "chronoHourglass", age: 0 },
+		];
+		const maxHpBefore = eng.state.player.maxHp;
+		let pickupSound = false;
+		eng.step(
+			1 / 60,
+			{ moveX: 0, moveY: 0 },
+			{ width: 800, height: 600 },
+			{
+				onChestSound: () => {
+					pickupSound = true;
+				},
+			},
+		);
+
+		// Exceeded 5-passive cap: vitalHeart acquired as 6th passive at Lv 1, Max HP updated!
+		expect(eng.state.skills.vitalHeart).toBe(1);
+		expect(eng.state.player.maxHp).toBeGreaterThan(maxHpBefore);
+		expect(pickupSound).toBe(true);
+		expect(eng.state.pickups.length).toBe(1);
+		expect(eng.snapshotHud().mapPassives).toEqual(["chronoHourglass"]);
+
+		// Level-up drafts can now upgrade the 6th ground passive (vitalHeart Lv 1 -> 2),
+		// while still blocking unowned 7th passives (like astralMagnet / warBracer)!
+		const draftAfter = buildDraftChoices(eng.state.skills, 15, {});
+		expect(draftAfter.some((c) => c.id === "vitalHeart" && c.nextLevel === 2)).toBe(true);
+		for (const c of draftAfter) {
+			if (SKILL_DEFS[c.id].category === "passive") {
+				expect(c.id).toBe("vitalHeart");
+			}
+		}
+
+		// Claiming a 7th passive (chronoHourglass) also exceeds the limit and unlocks Arc Bolt's evolution!
+		eng.state.pickups[0].x = eng.state.player.x;
+		eng.state.pickups[0].y = eng.state.player.y;
+		eng.step(1 / 60, { moveX: 0, moveY: 0 }, { width: 800, height: 600 });
+		expect(eng.state.skills.chronoHourglass).toBe(1);
+		expect(canEvolveWeapon("arcBolt", eng.state.skills, eng.state.evolved)).toBe(true);
+
+		// Walking over an already-maxed ground passive awards fallback score & heal cleanly
+		const scoreBeforeMaxed = eng.state.player.score;
+		eng.state.player.hp = 40;
+		eng.state.pickups.push({
+			id: 903,
+			x: eng.state.player.x,
+			y: eng.state.player.y,
+			kind: "passive",
+			passiveId: "swiftBoots",
+			age: 0,
+		});
+		eng.step(1 / 60, { moveX: 0, moveY: 0 }, { width: 800, height: 600 });
+		expect(eng.state.skills.swiftBoots).toBe(5);
+		expect(eng.state.player.score).toBe(scoreBeforeMaxed + 150);
+		expect(eng.state.player.hp).toBeGreaterThan(40);
+		expect(eng.state.pickups.length).toBe(0);
 	});
 
 	it("unlocks evolutions exclusively through Treasure Chests (never level-up drafts) with 1/3/5-item gamble reveals", () => {
@@ -208,10 +297,12 @@ describe("Loadout slot limits & weapon evolutions", () => {
 				venomTrail: 5,
 				arcBolt: 5,
 				frostNova: 5,
+				solarBlades: 5,
 				soulChalice: 5,
 				astralMagnet: 5,
 				chronoHourglass: 5,
 				ritualCenser: 5,
+				ironAegis: 5,
 			},
 			22,
 			{ venomTrail: true, arcBolt: true, frostNova: true },
@@ -373,12 +464,14 @@ describe("Loadout slot limits & weapon evolutions", () => {
 			solarBlades: 5,
 			stormCoil: 5,
 			frostNova: 5,
+			crimsonAura: 5,
 			chronoHourglass: 5,
 			ironAegis: 5,
+			soulChalice: 5,
 			focusLens: 4,
 			ritualCenser: 4,
 		};
-		eng.state.evolved = { solarBlades: true, stormCoil: true, frostNova: true };
+		eng.state.evolved = { solarBlades: true, stormCoil: true, frostNova: true, crimsonAura: true };
 		eng.state.pendingLevelUps = 1;
 		eng.openNextDraftOrResume();
 		expect(eng.state.phase).toBe("levelUp");

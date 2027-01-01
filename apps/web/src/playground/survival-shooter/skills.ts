@@ -16,8 +16,8 @@ export const HP_PER_LEVEL = 3;
 export const MIGHT_PCT_PER_LEVEL = 1.5;
 
 /** Hard Vampire-Survivors-style loadout limits so every run requires real build choices. */
-export const MAX_WEAPON_SLOTS = 4;
-export const MAX_PASSIVE_SLOTS = 4;
+export const MAX_WEAPON_SLOTS = 5;
+export const MAX_PASSIVE_SLOTS = 5;
 
 /** Starting Vampire-Survivors-style draft control charges per run. */
 export const STARTING_REROLLS = 3;

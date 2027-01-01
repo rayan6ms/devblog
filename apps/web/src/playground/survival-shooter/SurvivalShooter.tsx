@@ -56,6 +56,7 @@ import {
 	type ChestReveal,
 	type DraftChoice,
 	type HudSnapshot,
+	type PassiveId,
 	type SkillId,
 	type Vec2,
 	type WeaponId,
@@ -1546,149 +1547,150 @@ export default function SurvivalShooter({ className = "" }: { className?: string
 								</span>
 							</div>
 
-							{/* Single-Row Loadout Bar (Minimal Sword & Shield Category Glyphs + 4 Weapon & 4 Passive Slots) */}
-							<div className="flex items-center justify-between gap-2 border-y border-white/[0.06] py-2 [@media(max-height:460px)]:hidden">
-								{/* Weapons 4-slot strip */}
+							{/* Loadout Bar (Minimal Sword & Shield Category Glyphs + 5 Weapon & 5+ Passive Slots) */}
+							<div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 border-y border-white/[0.06] py-2 [@media(max-height:460px)]:hidden">
+								{/* Weapons slot strip */}
 								<div className="flex items-center gap-1.5 @[520px]:gap-2">
-									<span
-										title={`Weapons (${ownedWeapons.length}/${MAX_WEAPON_SLOTS})`}
-										className="inline-flex items-center gap-1 font-mono text-[10px] font-semibold tabular-nums text-amber-300/75"
-									>
+									<span title="Weapons" className="inline-flex items-center text-amber-300/75">
 										<CategoryIcon category="weapon" className="h-3.5 w-3.5" />
-										<span className="text-zinc-400">
-											{ownedWeapons.length}/{MAX_WEAPON_SLOTS}
-										</span>
 									</span>
 									<div className="flex items-center gap-1">
-										{Array.from({ length: MAX_WEAPON_SLOTS }, (_, slotIdx) => {
-											const skillId = ownedWeapons[slotIdx];
-											const lv = skillId ? (hud.skills[skillId] ?? 0) : 0;
-											const isEvolved = skillId ? Boolean(hud.evolved[skillId]) : false;
-											const readyToEvolve =
-												skillId != null && canEvolveWeapon(skillId, hud.skills, hud.evolved);
-											const isMatchedOwned = skillId != null && hoveredChoice?.id === skillId;
-											const isSynergyMatch =
-												skillId != null && hoveredChoice?.synergyId === skillId;
-											const isNextOpenSlot =
-												skillId == null &&
-												hoveredChoice?.isNew &&
-												hoveredCategory === "weapon" &&
-												slotIdx === ownedWeapons.length;
-											return (
-												<div
-													key={`w-slot-${slotIdx}`}
-													title={
-														skillId
-															? isEvolved && SKILL_DEFS[skillId].evolution
-																? `${SKILL_DEFS[skillId].evolution.name} (Evolved)`
-																: readyToEvolve
-																	? `${SKILL_DEFS[skillId].name} Lv ${lv} · Open a Treasure Chest to Evolve!`
-																	: `${SKILL_DEFS[skillId].name} Lv ${lv}`
-															: "Empty weapon slot"
-													}
-													className={`relative flex h-6.5 w-6.5 items-center justify-center rounded-md transition-all @[560px]:h-7.5 @[560px]:w-7.5 ${
-														skillId
-															? isMatchedOwned
-																? "bg-amber-400/20 ring-1 ring-amber-300/80"
-																: isSynergyMatch
-																	? "bg-emerald-400/18 ring-1 ring-emerald-300/75"
-																	: isEvolved
-																		? "bg-rose-500/20 ring-1 ring-rose-400/55"
-																		: readyToEvolve
-																			? "bg-amber-400/18 ring-1 ring-amber-300/70"
-																			: "bg-amber-500/[0.11]"
-															: isNextOpenSlot
-																? "bg-amber-500/12 ring-1 ring-dashed ring-amber-400/60"
-																: "bg-white/[0.035]"
-													}`}
-												>
-													{skillId ? (
-														<>
-															<SkillPixelIcon
-																id={skillId}
-																evolved={isEvolved}
-																className="h-4.5 w-4.5 @[560px]:h-5 @[560px]:w-5"
-															/>
-															<span
-																className={`absolute -right-0.5 -bottom-0.5 inline-flex h-3 min-w-3 items-center justify-center rounded-[3px] px-0.5 font-mono text-[8px] font-bold leading-none ${
-																	isEvolved
-																		? "bg-rose-400 text-[#18070c]"
-																		: lv >= 5
-																			? "bg-amber-400 text-[#14100a]"
-																			: "bg-[#0d0e15] text-amber-200"
-																}`}
-															>
-																{isEvolved ? "★" : lv}
-															</span>
-														</>
-													) : null}
-												</div>
-											);
-										})}
+										{Array.from(
+											{ length: Math.max(MAX_WEAPON_SLOTS, ownedWeapons.length) },
+											(_, slotIdx) => {
+												const skillId = ownedWeapons[slotIdx];
+												const lv = skillId ? (hud.skills[skillId] ?? 0) : 0;
+												const isEvolved = skillId ? Boolean(hud.evolved[skillId]) : false;
+												const readyToEvolve =
+													skillId != null && canEvolveWeapon(skillId, hud.skills, hud.evolved);
+												const isMatchedOwned = skillId != null && hoveredChoice?.id === skillId;
+												const isSynergyMatch =
+													skillId != null && hoveredChoice?.synergyId === skillId;
+												const isNextOpenSlot =
+													skillId == null &&
+													hoveredChoice?.isNew &&
+													hoveredCategory === "weapon" &&
+													slotIdx === ownedWeapons.length;
+												return (
+													<div
+														key={`w-slot-${slotIdx}`}
+														title={
+															skillId
+																? isEvolved && SKILL_DEFS[skillId].evolution
+																	? `${SKILL_DEFS[skillId].evolution.name} (Evolved)`
+																	: readyToEvolve
+																		? `${SKILL_DEFS[skillId].name} Lv ${lv} · Open a Treasure Chest to Evolve!`
+																		: `${SKILL_DEFS[skillId].name} Lv ${lv}`
+																: "Empty weapon slot"
+														}
+														className={`relative flex h-6.5 w-6.5 items-center justify-center rounded-md transition-all @[560px]:h-7.5 @[560px]:w-7.5 ${
+															skillId
+																? isMatchedOwned
+																	? "bg-amber-400/20 ring-1 ring-amber-300/80"
+																	: isSynergyMatch
+																		? "bg-emerald-400/18 ring-1 ring-emerald-300/75"
+																		: isEvolved
+																			? "bg-rose-500/20 ring-1 ring-rose-400/55"
+																			: readyToEvolve
+																				? "bg-amber-400/18 ring-1 ring-amber-300/70"
+																				: "bg-amber-500/[0.11]"
+																: isNextOpenSlot
+																	? "bg-amber-500/12 ring-1 ring-dashed ring-amber-400/60"
+																	: "bg-white/[0.035]"
+														}`}
+													>
+														{skillId ? (
+															<>
+																<SkillPixelIcon
+																	id={skillId}
+																	evolved={isEvolved}
+																	className="h-4.5 w-4.5 @[560px]:h-5 @[560px]:w-5"
+																/>
+																<span
+																	className={`absolute -right-0.5 -bottom-0.5 inline-flex h-3 min-w-3 items-center justify-center rounded-[3px] px-0.5 font-mono text-[8px] font-bold leading-none ${
+																		isEvolved
+																			? "bg-rose-400 text-[#18070c]"
+																			: lv >= 5
+																				? "bg-amber-400 text-[#14100a]"
+																				: "bg-[#0d0e15] text-amber-200"
+																	}`}
+																>
+																	{isEvolved ? "★" : lv}
+																</span>
+															</>
+														) : null}
+													</div>
+												);
+											},
+										)}
 									</div>
 								</div>
 
-								{/* Passives 4-slot strip */}
+								{/* Passives slot strip (expands automatically beyond base limit when claiming floating map relics) */}
 								<div className="flex items-center gap-1.5 @[520px]:gap-2">
-									<span
-										title={`Passives (${ownedPassives.length}/${MAX_PASSIVE_SLOTS})`}
-										className="inline-flex items-center gap-1 font-mono text-[10px] font-semibold tabular-nums text-sky-300/75"
-									>
+									<span title="Passives" className="inline-flex items-center text-sky-300/75">
 										<CategoryIcon category="passive" className="h-3.5 w-3.5" />
-										<span className="text-zinc-400">
-											{ownedPassives.length}/{MAX_PASSIVE_SLOTS}
-										</span>
 									</span>
-									<div className="flex items-center gap-1">
-										{Array.from({ length: MAX_PASSIVE_SLOTS }, (_, slotIdx) => {
-											const skillId = ownedPassives[slotIdx];
-											const lv = skillId ? (hud.skills[skillId] ?? 0) : 0;
-											const isMatchedOwned = skillId != null && hoveredChoice?.id === skillId;
-											const isSynergyMatch =
-												skillId != null && hoveredChoice?.synergyId === skillId;
-											const isNextOpenSlot =
-												skillId == null &&
-												hoveredChoice?.isNew &&
-												hoveredCategory === "passive" &&
-												slotIdx === ownedPassives.length;
-											return (
-												<div
-													key={`p-slot-${slotIdx}`}
-													title={
-														skillId ? `${SKILL_DEFS[skillId].name} Lv ${lv}` : "Empty passive slot"
-													}
-													className={`relative flex h-6.5 w-6.5 items-center justify-center rounded-md transition-all @[560px]:h-7.5 @[560px]:w-7.5 ${
-														skillId
-															? isMatchedOwned
-																? "bg-sky-400/20 ring-1 ring-sky-300/80"
-																: isSynergyMatch
-																	? "bg-emerald-400/18 ring-1 ring-emerald-300/75"
-																	: "bg-sky-400/[0.11]"
-															: isNextOpenSlot
-																? "bg-sky-400/12 ring-1 ring-dashed ring-sky-400/60"
-																: "bg-white/[0.035]"
-													}`}
-												>
-													{skillId ? (
-														<>
-															<SkillPixelIcon
-																id={skillId}
-																className="h-4.5 w-4.5 @[560px]:h-5 @[560px]:w-5"
-															/>
-															<span
-																className={`absolute -right-0.5 -bottom-0.5 inline-flex h-3 min-w-3 items-center justify-center rounded-[3px] px-0.5 font-mono text-[8px] font-bold leading-none ${
-																	lv >= 5
-																		? "bg-amber-400 text-[#14100a]"
-																		: "bg-[#0d0e15] text-sky-200"
-																}`}
-															>
-																{lv}
-															</span>
-														</>
-													) : null}
-												</div>
-											);
-										})}
+									<div className="flex flex-wrap items-center gap-1">
+										{Array.from(
+											{ length: Math.max(MAX_PASSIVE_SLOTS, ownedPassives.length) },
+											(_, slotIdx) => {
+												const skillId = ownedPassives[slotIdx];
+												const lv = skillId ? (hud.skills[skillId] ?? 0) : 0;
+												const isBonusSlot = slotIdx >= MAX_PASSIVE_SLOTS;
+												const isMatchedOwned = skillId != null && hoveredChoice?.id === skillId;
+												const isSynergyMatch =
+													skillId != null && hoveredChoice?.synergyId === skillId;
+												const isNextOpenSlot =
+													skillId == null &&
+													hoveredChoice?.isNew &&
+													hoveredCategory === "passive" &&
+													slotIdx === ownedPassives.length;
+												return (
+													<div
+														key={`p-slot-${slotIdx}`}
+														title={
+															skillId
+																? isBonusSlot
+																	? `${SKILL_DEFS[skillId].name} Lv ${lv} (Bonus Map Relic)`
+																	: `${SKILL_DEFS[skillId].name} Lv ${lv}`
+																: "Empty passive slot"
+														}
+														className={`relative flex h-6.5 w-6.5 items-center justify-center rounded-md transition-all @[560px]:h-7.5 @[560px]:w-7.5 ${
+															skillId
+																? isMatchedOwned
+																	? "bg-sky-400/20 ring-1 ring-sky-300/80"
+																	: isSynergyMatch
+																		? "bg-emerald-400/18 ring-1 ring-emerald-300/75"
+																		: isBonusSlot
+																			? "bg-emerald-400/[0.13] ring-1 ring-emerald-300/35"
+																			: "bg-sky-400/[0.11]"
+																: isNextOpenSlot
+																	? "bg-sky-400/12 ring-1 ring-dashed ring-sky-400/60"
+																	: "bg-white/[0.035]"
+														}`}
+													>
+														{skillId ? (
+															<>
+																<SkillPixelIcon
+																	id={skillId}
+																	className="h-4.5 w-4.5 @[560px]:h-5 @[560px]:w-5"
+																/>
+																<span
+																	className={`absolute -right-0.5 -bottom-0.5 inline-flex h-3 min-w-3 items-center justify-center rounded-[3px] px-0.5 font-mono text-[8px] font-bold leading-none ${
+																		lv >= 5
+																			? "bg-amber-400 text-[#14100a]"
+																			: "bg-[#0d0e15] text-sky-200"
+																	}`}
+																>
+																	{lv}
+																</span>
+															</>
+														) : null}
+													</div>
+												);
+											},
+										)}
 									</div>
 								</div>
 							</div>
@@ -1715,15 +1717,19 @@ export default function SurvivalShooter({ className = "" }: { className?: string
 
 									// 3-state smart evolution synergy visibility:
 									// 1. Owned partner -> high-emphasis emerald highlight!
-									// 2. Partner still obtainable (slot open & not banished) -> quiet hint
-									// 3. Partner locked out (4/4 full without it or banished) -> hidden!
+									// 2. Partner still obtainable (slot open & not banished, OR floating as a map relic!) -> quiet hint
+									// 3. Partner locked out (slots full without it and not on map, or banished) -> hidden!
 									const partnerSlotsFull =
 										synergyDef.category === "weapon"
 											? ownedWeapons.length >= MAX_WEAPON_SLOTS
 											: ownedPassives.length >= MAX_PASSIVE_SLOTS;
+									const partnerOnMap =
+										synergyDef.category === "passive" &&
+										hud.mapPassives.includes(choice.synergyId as PassiveId);
 									const partnerBanned = Boolean(hud.banned[choice.synergyId]);
 									const showSynergy =
-										!isEvo && (choice.synergyOwned || (!partnerSlotsFull && !partnerBanned));
+										!isEvo &&
+										(choice.synergyOwned || partnerOnMap || (!partnerSlotsFull && !partnerBanned));
 
 									return (
 										<button

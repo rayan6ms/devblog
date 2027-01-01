@@ -3,6 +3,8 @@ import {
 	ALL_SKILL_IDS,
 	BASE_MAX_HP,
 	HP_PER_LEVEL,
+	MAX_PASSIVE_SLOTS,
+	PASSIVE_IDS,
 	SKILL_DEFS,
 	STARTING_BANISHES,
 	STARTING_REROLLS,
@@ -61,6 +63,7 @@ import {
 	type LightningBolt,
 	type NovaWave,
 	type Particle,
+	type PassiveId,
 	type PlayerState,
 	type Projectile,
 	type ScorchMark,
@@ -83,6 +86,8 @@ export const MAX_PARTICLES = 220;
 export const MAX_SCORCHES = 48;
 export const MAX_TEXTS = 60;
 export const MAX_GEMS = 150;
+/** Number of distinct floating passive relics scattered around the gothic map each run (Vampire Survivors stage pickups). */
+export const STAGE_PASSIVE_COUNT = 4;
 /** 7-minute Vampire Survivors–style chapter cadence with Bosses at 1:45, 3:30, 5:15, and Final Overlord at 7:00. */
 export const VICTORY_BOSS_TIME = 420;
 export const BOSS_INTERVALS = [105, 210, 315, 420] as const;
@@ -628,8 +633,8 @@ function projectileMarkHit(proj: Projectile, enemyId: number): void {
 
 /**
  * High-performance, scalable Vampire Survivors simulation engine.
- * Supports 8 weapons, 8 passives, 4+4 slot limits, 8 weapon evolutions,
- * telegraphed anti-AFK boss patterns, and zero-allocation spatial indexing.
+ * Supports 15 weapons, 15 passives, 5+5 base slot limits (exceedable via floating map passives),
+ * 15 weapon evolutions, telegraphed anti-AFK boss patterns, and zero-allocation spatial indexing.
  */
 export class SurvivalSimEngine {
 	state: SimState;
@@ -779,6 +784,12 @@ export class SurvivalSimEngine {
 			skills: { ...s.skills },
 			evolved: { ...s.evolved },
 			banned: { ...s.banned },
+			mapPassives: s.pickups
+				.filter(
+					(pk): pk is WorldPickup & { passiveId: PassiveId } =>
+						pk.kind === "passive" && Boolean(pk.passiveId),
+				)
+				.map((pk) => pk.passiveId),
 			rerolls: s.rerolls,
 			skips: s.skips,
 			banishes: s.banishes,
@@ -810,6 +821,29 @@ export class SurvivalSimEngine {
 				slowFactor: vStats.slowFactor,
 				seed: Math.random() * 100,
 				burstTimer: 0,
+			});
+		}
+
+		// Scatter Vampire Survivors–style floating stage passive relics across the 4 compass quadrants.
+		// Picking them up grants +1 level and can exceed the normal 5-passive slot cap!
+		const passivePool: PassiveId[] = [...PASSIVE_IDS];
+		for (let i = passivePool.length - 1; i > 0; i -= 1) {
+			const j = Math.floor(Math.random() * (i + 1));
+			const tmp = passivePool[i];
+			passivePool[i] = passivePool[j];
+			passivePool[j] = tmp;
+		}
+		const baseCompass = Math.random() * TAU;
+		for (let i = 0; i < STAGE_PASSIVE_COUNT && i < passivePool.length; i += 1) {
+			const angle = baseCompass + i * (TAU / STAGE_PASSIVE_COUNT) + (Math.random() - 0.5) * 0.42;
+			const dist = i % 2 === 0 ? 840 + Math.random() * 150 : 1160 + Math.random() * 220;
+			next.pickups.push({
+				id: next.nextId++,
+				x: Math.round(Math.cos(angle) * dist),
+				y: Math.round(Math.sin(angle) * dist),
+				kind: "passive",
+				passiveId: passivePool[i],
+				age: 0,
 			});
 		}
 
@@ -3903,8 +3937,8 @@ export class SurvivalSimEngine {
 		}
 		s.gems.length = gemWrite;
 
-		// 8. World Pickups (Hearts, Magnet Shrines, Golden Chests — Chests prioritize Weapon Evolution!)
-		const pickupR2 = (pRadius + 18) * (pRadius + 18);
+		// 8. World Pickups (Hearts, Magnet Shrines, Golden Chests, and Floating Map Passives!)
+		const pickupR2 = (pRadius + 20) * (pRadius + 20);
 		let pkWrite = 0;
 		for (let i = 0; i < s.pickups.length; i += 1) {
 			const pk = s.pickups[i];
@@ -3927,6 +3961,44 @@ export class SurvivalSimEngine {
 				callbacks.onChestSound?.();
 			} else if (pk.kind === "chest") {
 				s.pendingChests += 1;
+			} else if (pk.kind === "passive" && pk.passiveId) {
+				const pid = pk.passiveId;
+				const def = SKILL_DEFS[pid];
+				const prevLv = s.skills[pid] ?? 0;
+				if (prevLv < def.maxLevel) {
+					// Ground passive relics bypass MAX_PASSIVE_SLOTS (authentic Vampire Survivors rule)
+					const nextLv = this.applySkillLevelUp(pid);
+					const ownedPassiveCount = PASSIVE_IDS.filter((id) => (s.skills[id] ?? 0) > 0).length;
+					const exceededLimit = prevLv === 0 && ownedPassiveCount > MAX_PASSIVE_SLOTS;
+					this.spawnParticles(pk.x, pk.y, def.color, 20, 145);
+					this.spawnParticles(pk.x, pk.y, def.accent, 12, 95);
+					this.addText(
+						px,
+						py - 24,
+						prevLv === 0 ? `${def.name} Lv 1` : `${def.name} Lv ${nextLv}`,
+						def.accent,
+						true,
+					);
+					this.showBanner(
+						exceededLimit
+							? `Bonus Relic · ${def.name} (+Slot!)`
+							: `Map Relic · ${def.name} Lv ${nextLv}`,
+						2.4,
+					);
+					callbacks.onChestSound?.();
+				} else {
+					const heal = Math.round(p.maxHp * 0.15);
+					p.hp = Math.min(p.maxHp, p.hp + heal);
+					p.score += 150;
+					if (p.score > s.bestScore) {
+						s.bestScore = p.score;
+						callbacks.onBestScore?.(s.bestScore);
+					}
+					this.spawnParticles(pk.x, pk.y, def.accent, 14, 110);
+					this.addText(px, py - 22, "+150 Score", "#fde047", true);
+					this.showBanner(`${def.name} Maxed · +150 Score · +${heal} HP`, 2.0);
+					callbacks.onGemSound?.();
+				}
 			}
 		}
 		s.pickups.length = pkWrite;

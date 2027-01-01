@@ -316,7 +316,9 @@ export type WorldPickup = {
 	id: number;
 	x: number;
 	y: number;
-	kind: "heart" | "magnet" | "chest";
+	kind: "heart" | "magnet" | "chest" | "passive";
+	/** Which passive item this floating map relic grants when kind === "passive" */
+	passiveId?: PassiveId;
 	age: number;
 };
 
@@ -399,6 +401,8 @@ export type HudSnapshot = {
 	skills: Partial<Record<SkillId, number>>;
 	evolved: Partial<Record<WeaponId, boolean>>;
 	banned: Partial<Record<SkillId, boolean>>;
+	/** Uncollected passive relics currently floating on the map */
+	mapPassives: PassiveId[];
 	rerolls: number;
 	skips: number;
 	banishes: number;
