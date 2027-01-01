@@ -2158,6 +2158,18 @@ export function renderSurvivalWorld(input: RenderWorldInput): void {
 				clock * 16 + proj.id,
 			);
 		} else if (proj.kind === "bone") {
+			const spd = Math.hypot(proj.vx, proj.vy) || 1;
+			const ux = proj.vx / spd;
+			const uy = proj.vy / spd;
+			for (let t = 1; t <= 2; t += 1) {
+				const tx = Math.round(proj.x - ux * t * 9);
+				const ty = Math.round(proj.y - uy * t * 9);
+				const sz = 5 - t;
+				ctx.globalAlpha = 0.62 - t * 0.2;
+				ctx.fillStyle = t === 1 ? "#86efac" : "#4ade80";
+				ctx.fillRect(tx - Math.floor(sz * 0.5), ty - Math.floor(sz * 0.5), sz, sz);
+			}
+			ctx.globalAlpha = 1;
 			drawPixelSprite(ctx, atlas.bone, proj.x, proj.y, 2.0, false, clock * 15 + proj.id);
 		} else if (proj.kind === "ossuarySkull") {
 			const spd = Math.hypot(proj.vx, proj.vy) || 1;

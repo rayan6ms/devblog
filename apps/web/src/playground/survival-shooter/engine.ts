@@ -3210,6 +3210,9 @@ export class SurvivalSimEngine {
 					proj.hitCount = 0;
 					if (proj.extraHitIds) proj.extraHitIds.clear();
 					this.spawnParticles(proj.x, proj.y, proj.color, 5, 110);
+					if (proj.kind === "chakram") {
+						this.spawnParticles(proj.x, proj.y, "#fde047", 3, 145);
+					}
 					callbacks.onRicochetSound?.();
 
 					// Evolved Prism Supernova erupts in a blinding prism blast on every wall bounce!
