@@ -1,4 +1,4 @@
-import { type SpriteFrameSet, getSurvivalAtlas } from "./sprites";
+import { type SpriteFrameSet, type SurvivalAtlas, getSurvivalAtlas } from "./sprites";
 import {
 	type EnemyState,
 	type FloatingText,
@@ -66,8 +66,150 @@ type SceneryProp = {
 
 type DrawEntry = {
 	footY: number;
-	draw: () => void;
+	kind: 0 | 1 | 2; // 0 = prop, 1 = enemy, 2 = hero
+	prop: SceneryProp | null;
+	enemy: EnemyState | null;
 };
+
+// Reusable frame-scoped scratch buffers (zero per-frame array or closure allocations)
+const sceneryPool: SceneryProp[] = [];
+const sceneryActive: SceneryProp[] = [];
+const drawQueuePool: DrawEntry[] = [];
+const drawQueueActive: DrawEntry[] = [];
+const offscreenTargets: Array<{ x: number; y: number; color: string }> = [];
+
+// Cached floor pattern & static vignette per canvas context
+const floorPatternCache = new WeakMap<CanvasRenderingContext2D, CanvasPattern | null>();
+let cachedVigCtx: CanvasRenderingContext2D | null = null;
+let cachedVigW = -1;
+let cachedVigH = -1;
+let cachedVigGrad: CanvasGradient | null = null;
+
+// Pre-baked radial glow sprites (mathematically identical to per-frame createRadialGradient)
+let cachedLanternGlow: HTMLCanvasElement | null = null;
+let cachedFootHaloGlow: HTMLCanvasElement | null = null;
+let cachedBrazierGlow: HTMLCanvasElement | null = null;
+let cachedChestGlow: HTMLCanvasElement | null = null;
+
+function makeRadialGlowCanvas(
+	radius: number,
+	innerRadius: number,
+	stops: ReadonlyArray<readonly [number, string]>,
+): HTMLCanvasElement {
+	const size = Math.ceil(radius * 2);
+	const c = document.createElement("canvas");
+	c.width = size;
+	c.height = size;
+	const gctx = c.getContext("2d");
+	if (gctx) {
+		const g = gctx.createRadialGradient(radius, radius, innerRadius, radius, radius, radius);
+		for (let i = 0; i < stops.length; i += 1) {
+			g.addColorStop(stops[i][0], stops[i][1]);
+		}
+		gctx.fillStyle = g;
+		gctx.fillRect(0, 0, size, size);
+	}
+	return c;
+}
+
+function getLanternGlow(): HTMLCanvasElement {
+	if (!cachedLanternGlow) {
+		cachedLanternGlow = makeRadialGlowCanvas(235, 10, [
+			[0, "rgba(245, 212, 140, 0.14)"],
+			[0.55, "rgba(186, 150, 106, 0.05)"],
+			[1, "rgba(186, 150, 106, 0)"],
+		]);
+	}
+	return cachedLanternGlow;
+}
+
+function getFootHaloGlow(): HTMLCanvasElement {
+	if (!cachedFootHaloGlow) {
+		cachedFootHaloGlow = makeRadialGlowCanvas(26, 4, [
+			[0, "rgba(229, 184, 92, 0.24)"],
+			[1, "rgba(229, 184, 92, 0)"],
+		]);
+	}
+	return cachedFootHaloGlow;
+}
+
+function getBrazierGlow(): HTMLCanvasElement {
+	if (!cachedBrazierGlow) {
+		cachedBrazierGlow = makeRadialGlowCanvas(130, 6, [
+			[0, "rgba(250, 186, 82, 0.28)"],
+			[0.42, "rgba(224, 118, 46, 0.13)"],
+			[1, "rgba(217, 108, 44, 0)"],
+		]);
+	}
+	return cachedBrazierGlow;
+}
+
+function getChestGlow(): HTMLCanvasElement {
+	if (!cachedChestGlow) {
+		cachedChestGlow = makeRadialGlowCanvas(34, 2, [
+			[0, "rgba(229, 184, 92, 0.46)"],
+			[1, "rgba(229, 184, 92, 0)"],
+		]);
+	}
+	return cachedChestGlow;
+}
+
+function getFloorPattern(
+	ctx: CanvasRenderingContext2D,
+	floorTile: HTMLCanvasElement,
+): CanvasPattern | null {
+	let pat = floorPatternCache.get(ctx);
+	if (pat === undefined) {
+		pat = ctx.createPattern(floorTile, "repeat");
+		floorPatternCache.set(ctx, pat);
+	}
+	return pat;
+}
+
+function getStaticVignette(
+	ctx: CanvasRenderingContext2D,
+	width: number,
+	height: number,
+): CanvasGradient {
+	if (cachedVigCtx === ctx && cachedVigW === width && cachedVigH === height && cachedVigGrad) {
+		return cachedVigGrad;
+	}
+	const vig = ctx.createRadialGradient(
+		width * 0.5,
+		height * 0.5,
+		Math.min(width, height) * 0.36,
+		width * 0.5,
+		height * 0.5,
+		Math.max(width, height) * 0.74,
+	);
+	vig.addColorStop(0, "rgba(10, 8, 15, 0)");
+	vig.addColorStop(1, "rgba(8, 6, 12, 0.52)");
+	cachedVigCtx = ctx;
+	cachedVigW = width;
+	cachedVigH = height;
+	cachedVigGrad = vig;
+	return vig;
+}
+
+function pushDrawEntry(
+	footY: number,
+	kind: 0 | 1 | 2,
+	prop: SceneryProp | null,
+	enemy: EnemyState | null,
+): void {
+	const idx = drawQueueActive.length;
+	let entry = drawQueuePool[idx];
+	if (!entry) {
+		entry = { footY, kind, prop, enemy };
+		drawQueuePool[idx] = entry;
+	} else {
+		entry.footY = footY;
+		entry.kind = kind;
+		entry.prop = prop;
+		entry.enemy = enemy;
+	}
+	drawQueueActive.push(entry);
+}
 
 // Curated starting courtyard landmarks so the opening frame & intro look framed like a real gothic arena
 const SANCTUARY_LANDMARKS: readonly SceneryProp[] = [
@@ -120,6 +262,16 @@ function drawPixelSprite(
 ): void {
 	const w = Math.round(sprite.width * scale);
 	const h = Math.round(sprite.height * scale);
+	if (!flipX && rotation === 0) {
+		ctx.drawImage(
+			sprite,
+			Math.round(cx) + Math.round(-w * 0.5),
+			Math.round(cy) + Math.round(-h * 0.5),
+			w,
+			h,
+		);
+		return;
+	}
 	ctx.save();
 	ctx.imageSmoothingEnabled = false;
 	ctx.translate(Math.round(cx), Math.round(cy));
@@ -147,25 +299,27 @@ function collectVisibleScenery(
 	width: number,
 	height: number,
 ): SceneryProp[] {
-	const props: SceneryProp[] = [];
+	sceneryActive.length = 0;
+	let poolUsed = 0;
+
+	const minX = viewX - 120;
+	const maxX = viewX + width + 120;
+	const minY = viewY - 120;
+	const maxY = viewY + height + 120;
 
 	// Include curated starting courtyard landmarks when in view
-	for (const lm of SANCTUARY_LANDMARKS) {
-		if (
-			lm.x >= viewX - 120 &&
-			lm.x <= viewX + width + 120 &&
-			lm.y >= viewY - 120 &&
-			lm.y <= viewY + height + 120
-		) {
-			props.push(lm);
+	for (let i = 0; i < SANCTUARY_LANDMARKS.length; i += 1) {
+		const lm = SANCTUARY_LANDMARKS[i];
+		if (lm.x >= minX && lm.x <= maxX && lm.y >= minY && lm.y <= maxY) {
+			sceneryActive.push(lm);
 		}
 	}
 
 	const span = 350;
-	const minCX = Math.floor((viewX - 120) / span);
-	const maxCX = Math.ceil((viewX + width + 120) / span);
-	const minCY = Math.floor((viewY - 120) / span);
-	const maxCY = Math.ceil((viewY + height + 120) / span);
+	const minCX = Math.floor(minX / span);
+	const maxCX = Math.ceil(maxX / span);
+	const minCY = Math.floor(minY / span);
+	const maxCY = Math.ceil(maxY / span);
 
 	for (let cy = minCY; cy <= maxCY; cy += 1) {
 		for (let cx = minCX; cx <= maxCX; cx += 1) {
@@ -189,10 +343,21 @@ function collectVisibleScenery(
 				kind = "rubble";
 			}
 
-			props.push({ kind, x: px, y: py, seed: h1 });
+			let prop = sceneryPool[poolUsed];
+			if (!prop) {
+				prop = { kind, x: px, y: py, seed: h1 };
+				sceneryPool[poolUsed] = prop;
+			} else {
+				prop.kind = kind;
+				prop.x = px;
+				prop.y = py;
+				prop.seed = h1;
+			}
+			poolUsed += 1;
+			sceneryActive.push(prop);
 		}
 	}
-	return props;
+	return sceneryActive;
 }
 
 function drawSanctuaryFloorMosaics(
@@ -257,8 +422,12 @@ function drawSanctuaryFloorMosaics(
 	}
 }
 
-function drawSceneryProp(ctx: CanvasRenderingContext2D, prop: SceneryProp, clock: number): void {
-	const atlas = getSurvivalAtlas();
+function drawSceneryProp(
+	ctx: CanvasRenderingContext2D,
+	atlas: SurvivalAtlas,
+	prop: SceneryProp,
+	clock: number,
+): void {
 	const { x, y, kind, seed } = prop;
 
 	if (kind === "brazier") {
@@ -307,11 +476,11 @@ function drawSceneryProp(ctx: CanvasRenderingContext2D, prop: SceneryProp, clock
 
 function drawEnemyEntity(
 	ctx: CanvasRenderingContext2D,
+	atlas: SurvivalAtlas,
 	enemy: EnemyState,
 	playerX: number,
 	clock: number,
 ): void {
-	const atlas = getSurvivalAtlas();
 	const { x, y, radius: r, kind } = enemy;
 	const flash = enemy.hitFlash > 0;
 	const chilled = enemy.chillTimer > 0;
@@ -431,11 +600,11 @@ function drawEnemyEntity(
 
 function drawHeroEntity(
 	ctx: CanvasRenderingContext2D,
+	atlas: SurvivalAtlas,
 	player: PlayerState,
 	magnetRadius: number,
 	clock: number,
 ): void {
-	const atlas = getSurvivalAtlas();
 	const { x, y, radius: r, facingAngle } = player;
 
 	// Subtle tarnished-gold magnet aura ring
@@ -449,13 +618,7 @@ function drawHeroEntity(
 	ctx.restore();
 
 	// Crisp subtle golden footing halo so Hero ALWAYS reads cleanly inside dense swarms!
-	const footHalo = ctx.createRadialGradient(x, y + 12, 4, x, y + 12, 26);
-	footHalo.addColorStop(0, "rgba(229, 184, 92, 0.24)");
-	footHalo.addColorStop(1, "rgba(229, 184, 92, 0)");
-	ctx.fillStyle = footHalo;
-	ctx.beginPath();
-	ctx.arc(x, y + 12, 26, 0, TAU);
-	ctx.fill();
+	ctx.drawImage(getFootHaloGlow(), Math.round(x - 26), Math.round(y + 12 - 26));
 
 	// Crisp ground shadow (subtle pulse during stride lift)
 	const speed = Math.hypot(player.vx, player.vy);
@@ -551,9 +714,9 @@ export function renderSurvivalWorld(input: RenderWorldInput): void {
 	const viewX = camX + shakeX;
 	const viewY = camY + shakeY;
 
-	// 1. Crisp 2x pixel-art gothic ashlar masonry floor (512x512 world repeat)
+	// 1. Crisp 2x pixel-art gothic ashlar masonry floor (512x512 world repeat, cached pattern)
 	const floorTile = getCrispFloorTile();
-	const pattern = ctx.createPattern(floorTile, "repeat");
+	const pattern = getFloorPattern(ctx, floorTile);
 	ctx.save();
 	ctx.imageSmoothingEnabled = false;
 	ctx.translate(-Math.round(viewX), -Math.round(viewY));
@@ -570,46 +733,39 @@ export function renderSurvivalWorld(input: RenderWorldInput): void {
 
 	// 2. Collect visible gothic scenery props & cast rich two-stage torchlight on flagstones
 	const scenery = collectVisibleScenery(viewX, viewY, width, height);
-	for (const prop of scenery) {
+	const brazierGlow = getBrazierGlow();
+	ctx.imageSmoothingEnabled = true;
+	for (let i = 0; i < scenery.length; i += 1) {
+		const prop = scenery[i];
 		if (prop.kind !== "brazier") continue;
 		const flicker =
 			0.86 +
 			0.09 * Math.sin(clock * 7.2 + prop.seed * 40) +
 			0.05 * Math.sin(clock * 15.3 + prop.seed * 17);
 		const outerR = 130 * flicker;
-		const g = ctx.createRadialGradient(prop.x, prop.y - 6, 6, prop.x, prop.y - 6, outerR);
-		g.addColorStop(0, `rgba(250, 186, 82, ${(0.28 * flicker).toFixed(3)})`);
-		g.addColorStop(0.42, `rgba(224, 118, 46, ${(0.13 * flicker).toFixed(3)})`);
-		g.addColorStop(1, "rgba(217, 108, 44, 0)");
-		ctx.fillStyle = g;
-		ctx.beginPath();
-		ctx.arc(prop.x, prop.y - 6, outerR, 0, TAU);
-		ctx.fill();
+		ctx.globalAlpha = flicker;
+		ctx.drawImage(brazierGlow, prop.x - outerR, prop.y - 6 - outerR, outerR * 2, outerR * 2);
 	}
+	ctx.globalAlpha = 1;
 
-	// Warm lantern illumination around the Hunter
-	const lantern = ctx.createRadialGradient(player.x, player.y, 10, player.x, player.y, 235);
-	lantern.addColorStop(0, "rgba(245, 212, 140, 0.14)");
-	lantern.addColorStop(0.55, "rgba(186, 150, 106, 0.05)");
-	lantern.addColorStop(1, "rgba(186, 150, 106, 0)");
-	ctx.fillStyle = lantern;
-	ctx.beginPath();
-	ctx.arc(player.x, player.y, 235, 0, TAU);
-	ctx.fill();
+	// Warm lantern illumination around the Hunter (pre-baked 1:1 radial light sprite)
+	ctx.drawImage(getLanternGlow(), Math.round(player.x - 235), Math.round(player.y - 235));
+	ctx.imageSmoothingEnabled = false;
 
-	// 3. Fading ash / ember ground marks from fallen monsters
-	for (const mark of scorches) {
+	// 3. Fading ash / ember ground marks from fallen monsters (batched alpha, zero save/restore)
+	const viewRight = viewX + width;
+	const viewBottom = viewY + height;
+	for (let i = 0; i < scorches.length; i += 1) {
+		const mark = scorches[i];
 		if (
 			mark.x < viewX - 40 ||
-			mark.x > viewX + width + 40 ||
+			mark.x > viewRight + 40 ||
 			mark.y < viewY - 40 ||
-			mark.y > viewY + height + 40
+			mark.y > viewBottom + 40
 		) {
 			continue;
 		}
-		const a = clamp(mark.life / mark.maxLife, 0, 1) * 0.44;
-		ctx.save();
-		ctx.globalAlpha = a;
+		ctx.globalAlpha = clamp(mark.life / mark.maxLife, 0, 1) * 0.44;
 		ctx.fillStyle = mark.color;
 		const rx = Math.round(mark.radius);
 		const ry = Math.round(mark.radius * 0.55);
@@ -620,11 +776,20 @@ export function renderSurvivalWorld(input: RenderWorldInput): void {
 			Math.round(rx * 1.2),
 			Math.round(ry * 2.7),
 		);
-		ctx.restore();
 	}
+	ctx.globalAlpha = 1;
 
-	// 4. Blight Flask alchemical plague pools
-	for (const pool of pools) {
+	// 4. Blight Flask alchemical plague pools (viewport-culled)
+	for (let i = 0; i < pools.length; i += 1) {
+		const pool = pools[i];
+		if (
+			pool.x + pool.radius < viewX - 8 ||
+			pool.x - pool.radius > viewRight + 8 ||
+			pool.y + pool.radius < viewY - 8 ||
+			pool.y - pool.radius > viewBottom + 8
+		) {
+			continue;
+		}
 		const fade = clamp(pool.life / Math.min(0.7, pool.maxLife), 0, 1);
 		const pulse = 0.96 + 0.04 * Math.sin(clock * 6 + pool.x);
 		const r = pool.radius * pulse;
@@ -656,8 +821,17 @@ export function renderSurvivalWorld(input: RenderWorldInput): void {
 		ctx.restore();
 	}
 
-	// 5. Frost Nova crystalline pulse rings
-	for (const nova of novas) {
+	// 5. Frost Nova crystalline pulse rings (viewport-culled)
+	for (let i = 0; i < novas.length; i += 1) {
+		const nova = novas[i];
+		if (
+			nova.x + nova.radius < viewX - 10 ||
+			nova.x - nova.radius > viewRight + 10 ||
+			nova.y + nova.radius < viewY - 10 ||
+			nova.y - nova.radius > viewBottom + 10
+		) {
+			continue;
+		}
 		const a = clamp(nova.life / nova.maxLife, 0, 1);
 		ctx.save();
 		ctx.strokeStyle = "#dff6fc";
@@ -677,12 +851,13 @@ export function renderSurvivalWorld(input: RenderWorldInput): void {
 	}
 
 	// 6. Pixel-Art XP Gems (Sapphire, Emerald, Gold)
-	for (const gem of gems) {
+	for (let i = 0; i < gems.length; i += 1) {
+		const gem = gems[i];
 		if (
 			gem.x < viewX - 24 ||
-			gem.x > viewX + width + 24 ||
+			gem.x > viewRight + 24 ||
 			gem.y < viewY - 24 ||
-			gem.y > viewY + height + 24
+			gem.y > viewBottom + 24
 		) {
 			continue;
 		}
@@ -698,8 +873,13 @@ export function renderSurvivalWorld(input: RenderWorldInput): void {
 		drawPixelSprite(ctx, sprite, gem.x, gem.y + bob, scale);
 	}
 
-	// 7. Pixel-Art World Pickups (Heart, Magnet, Golden Chest)
-	for (const pk of pickups) {
+	// 7. Pixel-Art World Pickups (Heart, Magnet, Golden Chest — viewport-culled)
+	const chestGlow = getChestGlow();
+	for (let i = 0; i < pickups.length; i += 1) {
+		const pk = pickups[i];
+		if (pk.x < viewX - 44 || pk.x > viewRight + 44 || pk.y < viewY - 44 || pk.y > viewBottom + 44) {
+			continue;
+		}
 		const bob = Math.sin(clock * 5 + pk.id) * 2.2;
 		ctx.fillStyle = "rgba(8, 6, 12, 0.46)";
 		ctx.beginPath();
@@ -708,13 +888,9 @@ export function renderSurvivalWorld(input: RenderWorldInput): void {
 
 		if (pk.kind === "chest") {
 			const pulse = 0.8 + 0.2 * Math.sin(clock * 6);
-			const glow = ctx.createRadialGradient(pk.x, pk.y, 2, pk.x, pk.y, 34);
-			glow.addColorStop(0, `rgba(229, 184, 92, ${(0.46 * pulse).toFixed(3)})`);
-			glow.addColorStop(1, "rgba(229, 184, 92, 0)");
-			ctx.fillStyle = glow;
-			ctx.beginPath();
-			ctx.arc(pk.x, pk.y, 34, 0, TAU);
-			ctx.fill();
+			ctx.globalAlpha = pulse;
+			ctx.drawImage(chestGlow, Math.round(pk.x - 34), Math.round(pk.y - 34));
+			ctx.globalAlpha = 1;
 			drawPixelSprite(ctx, atlas.chest, pk.x, pk.y + bob, 2.45);
 		} else if (pk.kind === "heart") {
 			drawPixelSprite(ctx, atlas.heart, pk.x, pk.y + bob, 2.35);
@@ -723,10 +899,11 @@ export function renderSurvivalWorld(input: RenderWorldInput): void {
 		}
 	}
 
-	// 8. Y-Sorted World Actors (Scenery Props + Enemies + Hunter)
-	const drawQueue: DrawEntry[] = [];
+	// 8. Y-Sorted World Actors (Zero-Closure Reusable Queue: Scenery Props + Enemies + Hunter)
+	drawQueueActive.length = 0;
 
-	for (const prop of scenery) {
+	for (let i = 0; i < scenery.length; i += 1) {
+		const prop = scenery[i];
 		const footOffset =
 			prop.kind === "pillar"
 				? 26
@@ -735,42 +912,42 @@ export function renderSurvivalWorld(input: RenderWorldInput): void {
 					: prop.kind === "gravestone"
 						? 15
 						: 6;
-		drawQueue.push({
-			footY: prop.y + footOffset,
-			draw: () => drawSceneryProp(ctx, prop, clock),
-		});
+		pushDrawEntry(prop.y + footOffset, 0, prop, null);
 	}
 
-	for (const enemy of enemies) {
+	for (let i = 0; i < enemies.length; i += 1) {
+		const enemy = enemies[i];
 		if (
 			enemy.x < viewX - 80 ||
-			enemy.x > viewX + width + 80 ||
+			enemy.x > viewRight + 80 ||
 			enemy.y < viewY - 80 ||
-			enemy.y > viewY + height + 80
+			enemy.y > viewBottom + 80
 		) {
 			continue;
 		}
-		drawQueue.push({
-			footY: enemy.y + enemy.radius * 0.82,
-			draw: () => drawEnemyEntity(ctx, enemy, player.x, clock),
-		});
+		pushDrawEntry(enemy.y + enemy.radius * 0.82, 1, null, enemy);
 	}
 
-	drawQueue.push({
-		footY: player.y + player.radius * 0.96,
-		draw: () => drawHeroEntity(ctx, player, magnetRadius, clock),
-	});
+	pushDrawEntry(player.y + player.radius * 0.96, 2, null, null);
 
-	drawQueue.sort((a, b) => a.footY - b.footY);
-	for (const entry of drawQueue) {
-		entry.draw();
+	drawQueueActive.sort((a, b) => a.footY - b.footY);
+	for (let i = 0; i < drawQueueActive.length; i += 1) {
+		const entry = drawQueueActive[i];
+		if (entry.kind === 0 && entry.prop) {
+			drawSceneryProp(ctx, atlas, entry.prop, clock);
+		} else if (entry.kind === 1 && entry.enemy) {
+			drawEnemyEntity(ctx, atlas, entry.enemy, player.x, clock);
+		} else {
+			drawHeroEntity(ctx, atlas, player, magnetRadius, clock);
+		}
 	}
 
 	// Always-readable under-hero HP bar above swarms
 	drawHeroHpBar(ctx, player);
 
 	// 9. Orbiting Pixel-Art Solar Scythes with crisp golden motion arcs
-	for (const blade of blades) {
+	for (let i = 0; i < blades.length; i += 1) {
+		const blade = blades[i];
 		const orbitR = Math.hypot(blade.x - player.x, blade.y - player.y);
 		if (orbitR > 8) {
 			ctx.save();
@@ -785,8 +962,17 @@ export function renderSurvivalWorld(input: RenderWorldInput): void {
 		drawPixelSprite(ctx, atlas.scythe, blade.x, blade.y, 2.45, false, blade.angle + clock * 7.5);
 	}
 
-	// 10. Crisp Pixel-Outlined Projectiles
-	for (const proj of projectiles) {
+	// 10. Crisp Pixel-Outlined Projectiles (viewport-culled)
+	for (let i = 0; i < projectiles.length; i += 1) {
+		const proj = projectiles[i];
+		if (
+			proj.x < viewX - 24 ||
+			proj.x > viewRight + 24 ||
+			proj.y < viewY - 56 ||
+			proj.y > viewBottom + 24
+		) {
+			continue;
+		}
 		ctx.save();
 		if (proj.kind === "enemyOrb") {
 			const r = proj.radius;
@@ -881,8 +1067,12 @@ export function renderSurvivalWorld(input: RenderWorldInput): void {
 		ctx.restore();
 	}
 
-	// 12. Crisp Pixel-Square Combat Particles
-	for (const pt of particles) {
+	// 12. Crisp Pixel-Square Combat Particles (viewport-culled)
+	for (let i = 0; i < particles.length; i += 1) {
+		const pt = particles[i];
+		if (pt.x < viewX - 16 || pt.x > viewRight + 16 || pt.y < viewY - 16 || pt.y > viewBottom + 16) {
+			continue;
+		}
 		const a = clamp(pt.life / pt.maxLife, 0, 1);
 		const sz = Math.max(2, Math.round(pt.radius * 1.55 * (0.45 + 0.55 * a)));
 		const px = Math.round(pt.x - sz * 0.5);
@@ -899,9 +1089,9 @@ export function renderSurvivalWorld(input: RenderWorldInput): void {
 	ctx.fillStyle = "rgba(245, 214, 152, 0.25)";
 	const moteGrid = 220;
 	const mMinX = Math.floor(viewX / moteGrid);
-	const mMaxX = Math.ceil((viewX + width) / moteGrid);
+	const mMaxX = Math.ceil(viewRight / moteGrid);
 	const mMinY = Math.floor(viewY / moteGrid);
-	const mMaxY = Math.ceil((viewY + height) / moteGrid);
+	const mMaxY = Math.ceil(viewBottom / moteGrid);
 	for (let my = mMinY; my <= mMaxY; my += 1) {
 		for (let mx = mMinX; mx <= mMaxX; mx += 1) {
 			const h = hash2(mx * 17 + 5, my * 23 + 9);
@@ -913,38 +1103,43 @@ export function renderSurvivalWorld(input: RenderWorldInput): void {
 		}
 	}
 
-	// 14. Crisp Floating Damage & Heal Numbers
-	for (const ft of texts) {
-		const a = clamp(ft.life / ft.maxLife, 0, 1);
-		ctx.save();
-		ctx.globalAlpha = a;
-		ctx.font = ft.crit
-			? "800 14px ui-monospace, SFMono-Regular, monospace"
-			: "700 11px ui-monospace, SFMono-Regular, monospace";
+	// 14. Crisp Floating Damage & Heal Numbers (batched font/state + viewport-culled)
+	if (texts.length > 0) {
 		ctx.textAlign = "center";
 		ctx.textBaseline = "middle";
 		ctx.strokeStyle = "#0b0912";
 		ctx.lineWidth = 3;
-		ctx.strokeText(ft.text, Math.round(ft.x), Math.round(ft.y));
-		ctx.fillStyle = ft.color;
-		ctx.fillText(ft.text, Math.round(ft.x), Math.round(ft.y));
-		ctx.restore();
+		let lastCrit: boolean | null = null;
+		for (let i = 0; i < texts.length; i += 1) {
+			const ft = texts[i];
+			if (
+				ft.x < viewX - 48 ||
+				ft.x > viewRight + 48 ||
+				ft.y < viewY - 28 ||
+				ft.y > viewBottom + 28
+			) {
+				continue;
+			}
+			if (ft.crit !== lastCrit) {
+				lastCrit = ft.crit;
+				ctx.font = ft.crit
+					? "800 14px ui-monospace, SFMono-Regular, monospace"
+					: "700 11px ui-monospace, SFMono-Regular, monospace";
+			}
+			ctx.globalAlpha = clamp(ft.life / ft.maxLife, 0, 1);
+			const fx = Math.round(ft.x);
+			const fy = Math.round(ft.y);
+			ctx.strokeText(ft.text, fx, fy);
+			ctx.fillStyle = ft.color;
+			ctx.fillText(ft.text, fx, fy);
+		}
+		ctx.globalAlpha = 1;
 	}
 
 	ctx.restore(); // Exit world-space camera transform
 
-	// 15. Moody warm-obsidian edge vignette + crimson hurt vignette
-	const vig = ctx.createRadialGradient(
-		width * 0.5,
-		height * 0.5,
-		Math.min(width, height) * 0.36,
-		width * 0.5,
-		height * 0.5,
-		Math.max(width, height) * 0.74,
-	);
-	vig.addColorStop(0, "rgba(10, 8, 15, 0)");
-	vig.addColorStop(1, "rgba(8, 6, 12, 0.52)");
-	ctx.fillStyle = vig;
+	// 15. Moody warm-obsidian edge vignette (cached per viewport) + crimson hurt vignette
+	ctx.fillStyle = getStaticVignette(ctx, width, height);
 	ctx.fillRect(0, 0, width, height);
 
 	if (player.hurtFlash > 0.01) {
@@ -962,15 +1157,18 @@ export function renderSurvivalWorld(input: RenderWorldInput): void {
 		ctx.fillRect(0, 0, width, height);
 	}
 
-	// 16. Offscreen Boss & Golden Chest pointer chevrons
-	const targets: Array<{ x: number; y: number; color: string }> = [];
-	for (const e of enemies) {
-		if (e.kind === "boss") targets.push({ x: e.x, y: e.y, color: "#d9485b" });
+	// 16. Offscreen Boss & Golden Chest pointer chevrons (reusable target buffer)
+	offscreenTargets.length = 0;
+	for (let i = 0; i < enemies.length; i += 1) {
+		const e = enemies[i];
+		if (e.kind === "boss") offscreenTargets.push({ x: e.x, y: e.y, color: "#d9485b" });
 	}
-	for (const pk of pickups) {
-		if (pk.kind === "chest") targets.push({ x: pk.x, y: pk.y, color: "#e5b85c" });
+	for (let i = 0; i < pickups.length; i += 1) {
+		const pk = pickups[i];
+		if (pk.kind === "chest") offscreenTargets.push({ x: pk.x, y: pk.y, color: "#e5b85c" });
 	}
-	for (const t of targets) {
+	for (let i = 0; i < offscreenTargets.length; i += 1) {
+		const t = offscreenTargets[i];
 		const sx = t.x - viewX;
 		const sy = t.y - viewY;
 		if (sx >= 24 && sx <= width - 24 && sy >= 24 && sy <= height - 24) continue;

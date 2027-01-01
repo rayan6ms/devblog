@@ -115,7 +115,12 @@ export type Projectile = {
 	color: string;
 	life: number;
 	maxLife: number;
-	hitIds: Set<number>;
+	/** Inline zero-allocation pierce hit tracking (covers pierce 1..3 with integer compares) */
+	hitCount: number;
+	hitId0: number;
+	hitId1: number;
+	hitId2: number;
+	extraHitIds?: Set<number>;
 	// For arcing blight flask
 	targetX?: number;
 	targetY?: number;
