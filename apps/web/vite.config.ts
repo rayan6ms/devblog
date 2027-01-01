@@ -51,6 +51,11 @@ export default defineConfig({
 						"Cache-Control": "private, no-cache",
 					},
 				},
+				"/profile/me": {
+					headers: {
+						"Cache-Control": "private, no-cache",
+					},
+				},
 				"/playground": {
 					headers: {
 						"Cache-Control": "private, no-cache",

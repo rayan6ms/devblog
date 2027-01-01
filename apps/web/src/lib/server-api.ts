@@ -45,6 +45,11 @@ import {
 	type RenderedPostPageBundle,
 	toPostCommentItem,
 } from "@/post/[slug]/types";
+import {
+	type ProfileUser as LocalProfileUser,
+	type ProfileUserView,
+	toProfileUserView,
+} from "@/profile/types";
 import type { RecentPageData, RecentPostItem } from "@/recent/types";
 import {
 	dedupeTagOptions,
@@ -767,15 +772,27 @@ export const getPostEditBundleServerFn = createServerFn({ method: "GET" })
 
 export const getUserProfileServerFn = createServerFn({ method: "GET" })
 	.validator((input: { slug: string; lang?: Locale }) => input)
-	.handler(async ({ data }): Promise<{ status: number; user: ProfileUser | null }> => {
-		const langQuery = data.lang ? `?lang=${encodeURIComponent(data.lang)}` : "";
+	.handler(async ({ data }): Promise<{ status: number; user: ProfileUserView | null }> => {
+		const locale = data.lang ?? DEFAULT_LOCALE;
+		const hasSessionCookie = Boolean(getCookie(SESSION_COOKIE_NAME));
+		if (data.slug === "me" && !hasSessionCookie) {
+			return { status: 401, user: null };
+		}
 		const res = await apiFetchJson<ProfileUser>(
-			`/api/user/${encodeURIComponent(data.slug)}${langQuery}`,
-			getServerFetchOptions(),
+			`/api/user/${encodeURIComponent(data.slug)}?lang=${encodeURIComponent(locale)}`,
+			getServerFetchOptions({ includeCookies: hasSessionCookie }),
 		);
+		if (!res.ok || !res.data) {
+			return {
+				status: res.status,
+				user: null,
+			};
+		}
 		return {
 			status: res.status,
-			user: res.ok ? res.data : null,
+			user: toProfileUserView(res.data as unknown as LocalProfileUser, locale, {
+				resolveSlug: slugifyPostValue,
+			}),
 		};
 	});
 

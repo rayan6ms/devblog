@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -19,12 +20,13 @@ import (
 )
 
 const (
-	postCacheTTL       = 5 * time.Minute
-	trendingWindow     = 30 * 24 * time.Hour
-	cacheTagPosts      = "posts"
-	cacheTagTrending   = "trending-views"
-	cacheTagPostPrefix = "post:"
-	cacheTagCommPrefix = "comments:"
+	postCacheTTL          = 5 * time.Minute
+	trendingWindow        = 30 * 24 * time.Hour
+	cacheTagPosts         = "posts"
+	cacheTagTrending      = "trending-views"
+	cacheTagPostPrefix    = "post:"
+	cacheTagCommPrefix    = "comments:"
+	cacheTagProfilePrefix = "profile:"
 )
 
 // Store wraps the PostgreSQL pool and read cache.
@@ -145,6 +147,13 @@ func (s *Store) InvalidatePostCaches(slugs ...string) {
 func (s *Store) InvalidateCommentCaches(postID string) {
 	if postID != "" {
 		s.cache.InvalidateTags(cacheTagCommPrefix + postID)
+	}
+}
+
+// InvalidateUserProfileCaches invalidates cached public profiles for userID across all lookup keys and locales.
+func (s *Store) InvalidateUserProfileCaches(userID string) {
+	if trimmed := strings.TrimSpace(userID); trimmed != "" {
+		s.cache.InvalidateTags(cacheTagProfilePrefix + trimmed)
 	}
 }
 
@@ -393,6 +402,7 @@ func (s *Store) UpsertOAuthUser(ctx context.Context, profile *auth.OAuthProfile)
 		return nil, fmt.Errorf("commit oauth upsert tx: %w", err)
 	}
 
+	s.InvalidateUserProfileCaches(userID)
 	return &updated, nil
 }
 
@@ -418,9 +428,95 @@ func BuildSessionUser(row *AuthUserRow, passwordVer string) auth.SessionUser {
 	}
 }
 
+func publicProfileCacheKey(profileKey, resolvedLocale string) string {
+	return "profile-public:" + resolvedLocale + ":" + profileKey
+}
+
+func cloneProfilePosts(items []ProfilePost) []ProfilePost {
+	if len(items) == 0 {
+		return []ProfilePost{}
+	}
+	cloned := make([]ProfilePost, len(items))
+	for i := range items {
+		cloned[i] = items[i]
+		cloned[i].Tags = slices.Clone(items[i].Tags)
+	}
+	return cloned
+}
+
+func cloneProfileUser(src ProfileUser) ProfileUser {
+	dst := src
+	dst.ConnectedAccounts = slices.Clone(src.ConnectedAccounts)
+	if dst.ConnectedAccounts == nil {
+		dst.ConnectedAccounts = []ConnectedAccount{}
+	}
+	dst.Bookmarks = cloneProfilePosts(src.Bookmarks)
+	dst.ViewedPosts = cloneProfilePosts(src.ViewedPosts)
+	dst.DraftPosts = cloneProfilePosts(src.DraftPosts)
+	dst.Comments = slices.Clone(src.Comments)
+	if dst.Comments == nil {
+		dst.Comments = []ProfileComment{}
+	}
+	return dst
+}
+
+func loadPublicUserProfileWithCache(
+	ctx context.Context,
+	c *cache.Store,
+	profileKey, resolvedLocale string,
+	loader func(context.Context) (*ProfileUser, error),
+) (*ProfileUser, error) {
+	key := publicProfileCacheKey(profileKey, resolvedLocale)
+	profile, err := cache.GetOrLoadWithTags(ctx, c, key, postCacheTTL, func(loadCtx context.Context) (ProfileUser, []string, error) {
+		loaded, loadErr := loader(loadCtx)
+		if loadErr != nil {
+			return ProfileUser{}, nil, loadErr
+		}
+		tags := []string{cacheTagPosts, cacheTagProfilePrefix + loaded.ID}
+		return cloneProfileUser(*loaded), tags, nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	cloned := cloneProfileUser(profile)
+	return &cloned, nil
+}
+
 // FindUserProfile loads a full user profile by ID, slug, or username.
+// Public (non-owner) profile reads are cached in memory and invalidated on user or post mutations.
 func (s *Store) FindUserProfile(ctx context.Context, profileKey, viewerID, locale string) (*ProfileUser, error) {
 	resolvedLocale := domain.NormalizeLocale(locale)
+	trimmedKey := strings.TrimSpace(profileKey)
+	if trimmedKey == "" {
+		return nil, ErrNotFound
+	}
+
+	if viewerID == "" {
+		return loadPublicUserProfileWithCache(ctx, s.cache, trimmedKey, resolvedLocale, func(loadCtx context.Context) (*ProfileUser, error) {
+			return s.loadUserProfile(loadCtx, trimmedKey, "", resolvedLocale)
+		})
+	}
+
+	if trimmedKey != viewerID {
+		cacheKey := publicProfileCacheKey(trimmedKey, resolvedLocale)
+		if cached, ok := cache.Get[ProfileUser](s.cache, cacheKey); ok && cached.ID != viewerID {
+			cloned := cloneProfileUser(cached)
+			return &cloned, nil
+		}
+		loaded, err := s.loadUserProfile(ctx, trimmedKey, viewerID, resolvedLocale)
+		if err != nil {
+			return nil, err
+		}
+		if !loaded.IsCurrentUser {
+			cache.Set(s.cache, cacheKey, cloneProfileUser(*loaded), postCacheTTL, []string{cacheTagPosts, cacheTagProfilePrefix + loaded.ID})
+		}
+		return loaded, nil
+	}
+
+	return s.loadUserProfile(ctx, trimmedKey, viewerID, resolvedLocale)
+}
+
+func (s *Store) loadUserProfile(ctx context.Context, profileKey, viewerID, resolvedLocale string) (*ProfileUser, error) {
 	const q = `
 		SELECT "id", COALESCE("name", ''), "email", COALESCE("username", ''), COALESCE("slug", ''),
 		       "image", "profilePic", COALESCE("bio", ''), "role"::text, "socialLinks", "passwordHash"
@@ -614,6 +710,7 @@ func (s *Store) UpdateUserProfile(ctx context.Context, userID string, in UpdateP
 	}
 
 	s.InvalidatePostCaches()
+	s.InvalidateUserProfileCaches(userID)
 	return s.FindUserProfile(ctx, userID, userID, in.Locale)
 }
 
@@ -680,6 +777,7 @@ func (s *Store) UpdateUserRole(ctx context.Context, targetID string, nextRole do
 		return nil, fmt.Errorf("update user role: %w", err)
 	}
 
+	s.InvalidateUserProfileCaches(targetID)
 	return &AdminManagedUser{
 		ID:           id,
 		Name:         firstNonEmptyString(deref(name), deref(uname), deref(slug), "User"),

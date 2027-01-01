@@ -1,3 +1,4 @@
+import { memo, useCallback } from "react";
 import type { IconType } from "react-icons";
 import {
 	FaArrowRightFromBracket,
@@ -16,7 +17,7 @@ import { useI18n } from "@/components/LocaleProvider";
 import { useLocaleNavigation } from "@/hooks/useLocaleNavigation";
 import { useClientAuth } from "@/lib/auth-client";
 import { getLocalizedRoleLabel } from "@/lib/roles";
-import type { ProfileUser } from "@/profile/types";
+import type { ProfileUserView } from "@/profile/types";
 import SocialLinks from "./SocialLinks";
 
 const roleStyles: Record<string, { color: string; icon: IconType }> = {
@@ -28,13 +29,25 @@ const roleStyles: Record<string, { color: string; icon: IconType }> = {
 	owner: { color: "bg-indigo-600", icon: FaBolt },
 };
 
-export default function Header({ user, onEdit }: { user: ProfileUser; onEdit?: () => void }) {
+const Header = memo(function Header({
+	user,
+	onEdit,
+	onEditIntent,
+}: {
+	user: ProfileUserView;
+	onEdit?: () => void;
+	onEditIntent?: () => void;
+}) {
 	const { locale, messages } = useI18n();
 	const { push } = useLocaleNavigation();
 	const { logout } = useClientAuth();
 	const role = (user.role || "member").toLowerCase();
 	const { color, icon: RoleIcon } = roleStyles[role] || roleStyles.member;
 	const roleLabel = getLocalizedRoleLabel(role, locale);
+
+	const handleLogout = useCallback(() => {
+		void logout().then(() => push("/"));
+	}, [logout, push]);
 
 	const stats = [
 		{
@@ -67,6 +80,11 @@ export default function Header({ user, onEdit }: { user: ProfileUser; onEdit?: (
 							className="h-full w-full object-cover"
 							src={user.profilePicture}
 							alt={messages.profile.profileAlt(user.name)}
+							width={128}
+							height={128}
+							loading="eager"
+							fetchPriority="high"
+							decoding="async"
 						/>
 					</div>
 
@@ -99,6 +117,8 @@ export default function Header({ user, onEdit }: { user: ProfileUser; onEdit?: (
 									<button
 										type="button"
 										onClick={onEdit}
+										onPointerEnter={onEditIntent}
+										onFocus={onEditIntent}
 										className="inline-flex h-9 items-center gap-2 rounded-xl border border-purpleContrast/50 bg-purpleContrast/18 px-3.5 text-xs font-semibold text-wheat transition-colors hover:bg-purpleContrast/28"
 									>
 										<FaPenToSquare aria-hidden="true" className="h-3.5 w-3.5" />
@@ -106,9 +126,7 @@ export default function Header({ user, onEdit }: { user: ProfileUser; onEdit?: (
 									</button>
 									<button
 										type="button"
-										onClick={() => {
-											void logout().then(() => push("/"));
-										}}
+										onClick={handleLogout}
 										className="inline-flex h-9 items-center gap-2 rounded-xl border border-zinc-700/70 bg-darkBg/65 px-3.5 text-xs font-semibold text-zinc-200 transition-colors hover:border-zinc-500/80 hover:text-wheat"
 									>
 										<FaArrowRightFromBracket aria-hidden="true" className="h-3.5 w-3.5" />
@@ -141,4 +159,6 @@ export default function Header({ user, onEdit }: { user: ProfileUser; onEdit?: (
 			</div>
 		</section>
 	);
-}
+});
+
+export default Header;

@@ -1,17 +1,54 @@
+import { memo, useMemo } from "react";
 import type { IconType } from "react-icons";
 import { FaGithub, FaLinkedin, FaXTwitter, FaYoutube } from "react-icons/fa6";
+import { isValidHttpUrl, type SocialProvider } from "@/lib/social-links";
 
-type SocialLink = {
+type SocialLinkConfig = {
+	key: SocialProvider;
 	provider: string;
 	icon: IconType;
 	bgColor: string;
 	hoverBgColor: string;
+};
+
+type SocialLink = SocialLinkConfig & {
 	url: string;
 };
 
 type SocialLinksProps = {
 	links: Record<string, string>;
 };
+
+const SOCIAL_LINK_CONFIG: readonly SocialLinkConfig[] = [
+	{
+		key: "linkedin",
+		provider: "LinkedIn",
+		icon: FaLinkedin,
+		bgColor: "bg-blue-500/15 border-blue-400/30",
+		hoverBgColor: "hover:bg-blue-500/25",
+	},
+	{
+		key: "github",
+		provider: "GitHub",
+		icon: FaGithub,
+		bgColor: "bg-zinc-800/80 border-zinc-600/40",
+		hoverBgColor: "hover:bg-zinc-700/80",
+	},
+	{
+		key: "youtube",
+		provider: "YouTube",
+		icon: FaYoutube,
+		bgColor: "bg-red-500/15 border-red-400/30",
+		hoverBgColor: "hover:bg-red-500/25",
+	},
+	{
+		key: "twitter",
+		provider: "X",
+		icon: FaXTwitter,
+		bgColor: "bg-zinc-800/80 border-zinc-600/45",
+		hoverBgColor: "hover:bg-zinc-700/80",
+	},
+];
 
 function SocialLinkItem({ link }: { link: SocialLink }) {
 	const Icon = link.icon;
@@ -29,49 +66,17 @@ function SocialLinkItem({ link }: { link: SocialLink }) {
 	);
 }
 
-function isValidHttpUrl(s?: string) {
-	if (!s) return false;
-	try {
-		const u = new URL(s);
-		return u.protocol === "http:" || u.protocol === "https:";
-	} catch {
-		return false;
-	}
-}
-
-export default function SocialLinks({ links }: SocialLinksProps) {
-	const socialLinks: SocialLink[] = [
-		{
-			provider: "LinkedIn",
-			icon: FaLinkedin,
-			bgColor: "bg-blue-500/15 border-blue-400/30",
-			hoverBgColor: "hover:bg-blue-500/25",
-			url: links.linkedin,
-		},
-		{
-			provider: "GitHub",
-			icon: FaGithub,
-			bgColor: "bg-zinc-800/80 border-zinc-600/40",
-			hoverBgColor: "hover:bg-zinc-700/80",
-			url: links.github,
-		},
-		{
-			provider: "YouTube",
-			icon: FaYoutube,
-			bgColor: "bg-red-500/15 border-red-400/30",
-			hoverBgColor: "hover:bg-red-500/25",
-			url: links.youtube,
-		},
-		{
-			provider: "X",
-			icon: FaXTwitter,
-			bgColor: "bg-zinc-800/80 border-zinc-600/45",
-			hoverBgColor: "hover:bg-zinc-700/80",
-			url: links.twitter,
-		},
-	];
-
-	const active = socialLinks.filter((link) => isValidHttpUrl(link.url));
+const SocialLinks = memo(function SocialLinks({ links }: SocialLinksProps) {
+	const active = useMemo(() => {
+		const result: SocialLink[] = [];
+		for (const config of SOCIAL_LINK_CONFIG) {
+			const url = links[config.key];
+			if (isValidHttpUrl(url)) {
+				result.push({ ...config, url });
+			}
+		}
+		return result;
+	}, [links.github, links.linkedin, links.twitter, links.youtube]);
 
 	if (active.length === 0) {
 		return null;
@@ -84,4 +89,6 @@ export default function SocialLinks({ links }: SocialLinksProps) {
 			))}
 		</div>
 	);
-}
+});
+
+export default SocialLinks;

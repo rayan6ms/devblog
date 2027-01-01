@@ -1,31 +1,33 @@
-import { type ReactNode, useEffect, useState } from "react";
+import { lazy, memo, type ReactNode, Suspense, useCallback, useEffect, useState } from "react";
 import { apiFetchJson } from "@/api/client";
 import Footer from "@/components/Footer";
 import { useI18n } from "@/components/LocaleProvider";
 import LocalizedLink from "@/components/LocalizedLink";
 import { useLocaleNavigation } from "@/hooks/useLocaleNavigation";
 import { useClientAuth } from "@/lib/auth-client";
-import type { ProfileAvatarMode, ProfileUser } from "@/profile/types";
+import {
+	type ProfileUpdatePayload,
+	type ProfileUser,
+	type ProfileUserView,
+	toProfileUserView,
+} from "@/profile/types";
 import Comments from "./Comments";
 import Header from "./Header";
-import ProfileEditModal from "./ProfileEditModal";
 import Slider from "./Slider";
 
-type ProfileUpdatePayload = {
-	name: string;
-	handle: string;
-	description: string;
-	avatarMode: ProfileAvatarMode;
-	profilePicture: string;
-	socialLinks: ProfileUser["socialLinks"];
-	password: {
-		currentPassword: string;
-		newPassword: string;
-		confirmPassword: string;
-	};
-};
+const loadProfileEditModal = () => import("./ProfileEditModal");
+const ProfileEditModal = lazy(loadProfileEditModal);
 
-function MetaCard({
+let editModalPreloaded = false;
+function preloadProfileEditModal() {
+	if (editModalPreloaded) {
+		return;
+	}
+	editModalPreloaded = true;
+	void loadProfileEditModal();
+}
+
+const MetaCard = memo(function MetaCard({
 	label,
 	value,
 	children,
@@ -44,7 +46,7 @@ function MetaCard({
 			)}
 		</div>
 	);
-}
+});
 
 function resolveStatusError(
 	status: number | undefined,
@@ -62,6 +64,21 @@ function resolveStatusError(
 	return messages.profile.loadError;
 }
 
+function collectExistingTagSlugs(user: ProfileUserView | null): Map<string, string> {
+	const slugs = new Map<string, string>();
+	if (!user) {
+		return slugs;
+	}
+	for (const list of [user.bookmarks, user.viewedPosts, user.draftPosts]) {
+		for (const item of list) {
+			if (item.mainTag && item.mainTagSlug) {
+				slugs.set(item.mainTag, item.mainTagSlug);
+			}
+		}
+	}
+	return slugs;
+}
+
 export default function Profile({
 	profileId,
 	initialStatus,
@@ -69,13 +86,14 @@ export default function Profile({
 }: {
 	profileId: string;
 	initialStatus?: number;
-	initialUser?: ProfileUser | null;
+	initialUser?: ProfileUserView | null;
 }) {
 	const { locale, messages } = useI18n();
 	const { refreshAuth } = useClientAuth();
 	const hasResolvedInitial = Boolean(initialUser) || initialStatus !== undefined;
-	const [user, setUser] = useState<ProfileUser | null>(initialUser);
+	const [user, setUser] = useState<ProfileUserView | null>(initialUser);
 	const [isEditOpen, setIsEditOpen] = useState(false);
+	const [hasOpenedEdit, setHasOpenedEdit] = useState(false);
 	const [isLoading, setIsLoading] = useState(!hasResolvedInitial);
 	const [error, setError] = useState<string | null>(() =>
 		initialUser ? null : resolveStatusError(initialStatus, messages),
@@ -90,6 +108,8 @@ export default function Profile({
 			setError(null);
 			setStatusCode(200);
 			setIsLoading(false);
+			setIsEditOpen(false);
+			setHasOpenedEdit(false);
 			return;
 		}
 
@@ -98,6 +118,8 @@ export default function Profile({
 			setStatusCode(initialStatus);
 			setError(resolveStatusError(initialStatus, messages));
 			setIsLoading(false);
+			setIsEditOpen(false);
+			setHasOpenedEdit(false);
 			return;
 		}
 
@@ -126,7 +148,7 @@ export default function Profile({
 					return;
 				}
 
-				setUser(result.data);
+				setUser(toProfileUserView(result.data, locale));
 			} catch {
 				if (!cancelled) {
 					setError(messages.profile.loadError);
@@ -146,26 +168,48 @@ export default function Profile({
 		};
 	}, [initialStatus, initialUser, locale, messages, profileId]);
 
-	async function handleSaveProfile(updated: ProfileUpdatePayload) {
-		const result = await apiFetchJson<ProfileUser>(`/api/user?lang=${encodeURIComponent(locale)}`, {
-			method: "PATCH",
-			body: JSON.stringify(updated),
-		});
+	const handleOpenEdit = useCallback(() => {
+		preloadProfileEditModal();
+		setHasOpenedEdit(true);
+		setIsEditOpen(true);
+	}, []);
 
-		if (!result.ok || !result.data) {
-			throw new Error(result.error || messages.profile.saveError);
-		}
+	const handleCloseEdit = useCallback(() => {
+		setIsEditOpen(false);
+	}, []);
 
-		const nextUser = result.data;
-		setUser(nextUser);
-		await refreshAuth();
+	const handleSaveProfile = useCallback(
+		async (updated: ProfileUpdatePayload) => {
+			const result = await apiFetchJson<ProfileUser>(
+				`/api/user?lang=${encodeURIComponent(locale)}`,
+				{
+					method: "PATCH",
+					body: JSON.stringify(updated),
+				},
+			);
 
-		if (profileId !== "me" && profileId !== nextUser.slug) {
-			replace(`/profile/${nextUser.slug}`);
-		}
-	}
+			if (!result.ok || !result.data) {
+				throw new Error(result.error || messages.profile.saveError);
+			}
+
+			const nextUser = toProfileUserView(result.data, locale, {
+				existingTagSlugs: collectExistingTagSlugs(user),
+			});
+			setUser(nextUser);
+			await refreshAuth();
+
+			if (profileId !== "me" && profileId !== nextUser.slug) {
+				replace(`/profile/${nextUser.slug}`);
+			}
+		},
+		[locale, messages.profile.saveError, profileId, refreshAuth, replace, user],
+	);
 
 	const showLoginCta = profileId === "me" || statusCode === 401;
+	const bookmarksHaveLcp = Boolean(user && user.bookmarks.length > 0);
+	const viewedPostsHaveLcp = Boolean(
+		user && user.bookmarks.length === 0 && user.viewedPosts.length > 0,
+	);
 
 	return (
 		<>
@@ -195,7 +239,8 @@ export default function Profile({
 						<div className="grid grid-cols-1 gap-6">
 							<Header
 								user={user}
-								onEdit={user.isCurrentUser ? () => setIsEditOpen(true) : undefined}
+								onEdit={user.isCurrentUser ? handleOpenEdit : undefined}
+								onEditIntent={user.isCurrentUser ? preloadProfileEditModal : undefined}
 							/>
 
 							{user.isCurrentUser ? (
@@ -235,11 +280,15 @@ export default function Profile({
 									title={messages.profile.bookmarks}
 									iconKey="bookmarks"
 									items={user.bookmarks}
+									aboveFold
+									priorityFirstImage={bookmarksHaveLcp}
 								/>
 								<Slider
 									title={messages.profile.viewedPosts}
 									iconKey="viewedPosts"
 									items={user.viewedPosts}
+									aboveFold
+									priorityFirstImage={viewedPostsHaveLcp}
 								/>
 							</div>
 
@@ -256,13 +305,15 @@ export default function Profile({
 					)}
 				</section>
 			</main>
-			{user?.isCurrentUser ? (
-				<ProfileEditModal
-					isOpen={isEditOpen}
-					onClose={() => setIsEditOpen(false)}
-					initialUser={user}
-					onSave={handleSaveProfile}
-				/>
+			{user?.isCurrentUser && hasOpenedEdit ? (
+				<Suspense fallback={null}>
+					<ProfileEditModal
+						isOpen={isEditOpen}
+						onClose={handleCloseEdit}
+						initialUser={user}
+						onSave={handleSaveProfile}
+					/>
+				</Suspense>
 			) : null}
 			<Footer />
 		</>

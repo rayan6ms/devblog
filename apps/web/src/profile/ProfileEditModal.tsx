@@ -3,7 +3,7 @@ import { useI18n } from "@/components/LocaleProvider";
 import ModalDialog from "@/components/ModalDialog";
 import { buildLetterAvatar } from "@/lib/avatar";
 import { hostOkFor, SOCIAL_PROVIDERS, type SocialProvider } from "@/lib/social-links";
-import { getPasswordUpdateErrors, type PasswordUpdateValues } from "@/lib/validation/auth";
+import { getPasswordUpdateErrors } from "@/lib/validation/auth";
 import {
 	getHandleError,
 	getProfileUploadError,
@@ -11,22 +11,12 @@ import {
 	PROFILE_UPLOAD_ACCEPT,
 	PROFILE_UPLOAD_MAX_BYTES,
 } from "@/lib/validation/profile";
-import type { ProfileAvatarMode, ProfileUser } from "@/profile/types";
-
-type ProfileUpdatePayload = {
-	name: string;
-	handle: string;
-	description: string;
-	avatarMode: ProfileAvatarMode;
-	profilePicture: string;
-	socialLinks: ProfileUser["socialLinks"];
-	password: PasswordUpdateValues;
-};
+import type { ProfileAvatarMode, ProfileUpdatePayload, ProfileUserView } from "@/profile/types";
 
 type Props = {
 	isOpen: boolean;
 	onClose: () => void;
-	initialUser: ProfileUser;
+	initialUser: ProfileUserView;
 	onSave: (payload: ProfileUpdatePayload) => Promise<void> | void;
 };
 
@@ -93,7 +83,7 @@ function ProfileEditModalBody({
 	onSave,
 }: {
 	titleId: string;
-	initialUser: ProfileUser;
+	initialUser: ProfileUserView;
 	confirmDiscard: boolean;
 	onCancelDiscard: () => void;
 	onDirtyChange: (dirty: boolean) => void;
@@ -124,9 +114,14 @@ function ProfileEditModalBody({
 	const [newPassword, setNewPassword] = useState("");
 	const [confirmPassword, setConfirmPassword] = useState("");
 
+	const needsGeneratedAvatar =
+		avatarMode === "generated" ||
+		(avatarMode === "provider" && !initialUser.providerPicture) ||
+		(avatarMode === "custom" && !uploadedAvatarData && !initialUser.profilePicture);
+
 	const generatedAvatar = useMemo(
-		() => buildLetterAvatar(name || initialUser.name || "User"),
-		[name, initialUser.name],
+		() => (needsGeneratedAvatar ? buildLetterAvatar(name || initialUser.name || "User") : ""),
+		[name, initialUser.name, needsGeneratedAvatar],
 	);
 	const normalizedHandle = useMemo(() => normalizeHandle(handle), [handle]);
 	const customAvatarValue = uploadedAvatarData;
@@ -349,6 +344,9 @@ function ProfileEditModalBody({
 						<img
 							src={avatarPreview}
 							alt={messages.profileEdit.previewAlt}
+							width={144}
+							height={144}
+							decoding="async"
 							className="h-full w-full object-cover"
 						/>
 					</div>
@@ -428,6 +426,7 @@ function ProfileEditModalBody({
 								value={name}
 								onChange={(event) => setName(event.target.value)}
 								maxLength={MAX_NAME}
+								autoComplete="name"
 								aria-invalid={errors.name ? "true" : "false"}
 								className="w-full rounded-2xl border border-zinc-600/60 bg-zinc-900/60 px-4 py-3 text-zinc-100 outline-none transition-colors focus:border-purpleContrast"
 							/>
@@ -456,6 +455,7 @@ function ProfileEditModalBody({
 										onChange={(event) => setHandle(event.target.value)}
 										aria-invalid={errors.handle ? "true" : "false"}
 										className="w-full bg-transparent text-zinc-100 outline-none"
+										autoComplete="username"
 										autoCapitalize="none"
 										autoCorrect="off"
 										spellCheck={false}
@@ -566,6 +566,7 @@ function ProfileEditModalBody({
 									<input
 										id="profile-current-password"
 										type="password"
+										autoComplete="current-password"
 										value={currentPassword}
 										onChange={(event) => setCurrentPassword(event.target.value)}
 										aria-invalid={errors.currentPassword ? "true" : "false"}
@@ -586,6 +587,7 @@ function ProfileEditModalBody({
 								<input
 									id="profile-new-password"
 									type="password"
+									autoComplete="new-password"
 									value={newPassword}
 									onChange={(event) => setNewPassword(event.target.value)}
 									aria-invalid={errors.newPassword ? "true" : "false"}
@@ -608,6 +610,7 @@ function ProfileEditModalBody({
 								<input
 									id="profile-confirm-password"
 									type="password"
+									autoComplete="new-password"
 									value={confirmPassword}
 									onChange={(event) => setConfirmPassword(event.target.value)}
 									aria-invalid={errors.confirmPassword ? "true" : "false"}

@@ -34,61 +34,98 @@ func New() *Store {
 	}
 }
 
-// GetOrLoad returns a cached value or loads it once across concurrent callers.
-func GetOrLoad[T any](ctx context.Context, s *Store, key string, ttl time.Duration, tags []string, loader func(context.Context) (T, error)) (T, error) {
+// Get returns a cached value if present and unexpired.
+func Get[T any](s *Store, key string) (T, bool) {
+	var zero T
 	if s == nil {
-		return loader(ctx)
+		return zero, false
 	}
-
 	now := time.Now()
 	s.mu.RLock()
-	if item, ok := s.entries[key]; ok && now.Before(item.expiresAt) {
-		if typed, valid := item.value.(T); valid {
-			s.mu.RUnlock()
-			return typed, nil
+	item, ok := s.entries[key]
+	s.mu.RUnlock()
+	if !ok || !now.Before(item.expiresAt) {
+		return zero, false
+	}
+	typed, valid := item.value.(T)
+	if !valid {
+		return zero, false
+	}
+	return typed, true
+}
+
+// Set stores a value in the cache with the given TTL and invalidation tags.
+func Set[T any](s *Store, key string, val T, ttl time.Duration, tags []string) {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	s.setLocked(key, val, time.Now(), ttl, tags)
+	s.mu.Unlock()
+}
+
+func (s *Store) setLocked(key string, val any, now time.Time, ttl time.Duration, tags []string) {
+	if len(s.entries) >= maxCacheEntries {
+		for k, item := range s.entries {
+			if !now.Before(item.expiresAt) {
+				delete(s.entries, k)
+			}
+		}
+		// If still at capacity, evict the soonest-to-expire entry.
+		if len(s.entries) >= maxCacheEntries {
+			var oldestKey string
+			var oldestExp time.Time
+			first := true
+			for k, item := range s.entries {
+				if first || item.expiresAt.Before(oldestExp) {
+					oldestKey = k
+					oldestExp = item.expiresAt
+					first = false
+				}
+			}
+			if oldestKey != "" {
+				delete(s.entries, oldestKey)
+			}
 		}
 	}
-	s.mu.RUnlock()
+	s.entries[key] = entry{
+		value:     val,
+		expiresAt: now.Add(ttl),
+		tags:      append([]string(nil), tags...),
+	}
+}
+
+// GetOrLoad returns a cached value or loads it once across concurrent callers.
+func GetOrLoad[T any](ctx context.Context, s *Store, key string, ttl time.Duration, tags []string, loader func(context.Context) (T, error)) (T, error) {
+	return GetOrLoadWithTags(ctx, s, key, ttl, func(loadCtx context.Context) (T, []string, error) {
+		val, err := loader(loadCtx)
+		return val, tags, err
+	})
+}
+
+// GetOrLoadWithTags returns a cached value or loads it once across concurrent callers,
+// storing the entry under dynamic invalidation tags derived from the loaded value.
+func GetOrLoadWithTags[T any](ctx context.Context, s *Store, key string, ttl time.Duration, loader func(context.Context) (T, []string, error)) (T, error) {
+	if s == nil {
+		val, _, err := loader(ctx)
+		return val, err
+	}
+
+	if cached, ok := Get[T](s, key); ok {
+		return cached, nil
+	}
 
 	val, err, _ := s.group.Do(key, func() (any, error) {
 		// Detach from caller #1's cancellation so one client disconnect does not fail coalesced callers.
 		loadCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), singleflightBudget)
 		defer cancel()
 
-		loaded, loadErr := loader(loadCtx)
+		loaded, tags, loadErr := loader(loadCtx)
 		if loadErr != nil {
 			return nil, loadErr
 		}
-		nowStore := time.Now()
 		s.mu.Lock()
-		if len(s.entries) >= maxCacheEntries {
-			for k, item := range s.entries {
-				if !nowStore.Before(item.expiresAt) {
-					delete(s.entries, k)
-				}
-			}
-			// If still at capacity, evict the soonest-to-expire entry.
-			if len(s.entries) >= maxCacheEntries {
-				var oldestKey string
-				var oldestExp time.Time
-				first := true
-				for k, item := range s.entries {
-					if first || item.expiresAt.Before(oldestExp) {
-						oldestKey = k
-						oldestExp = item.expiresAt
-						first = false
-					}
-				}
-				if oldestKey != "" {
-					delete(s.entries, oldestKey)
-				}
-			}
-		}
-		s.entries[key] = entry{
-			value:     loaded,
-			expiresAt: nowStore.Add(ttl),
-			tags:      append([]string(nil), tags...),
-		}
+		s.setLocked(key, loaded, time.Now(), ttl, tags)
 		s.mu.Unlock()
 		return loaded, nil
 	})

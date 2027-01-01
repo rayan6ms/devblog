@@ -1112,6 +1112,7 @@ func (s *Store) ToggleBookmark(ctx context.Context, userID, slug string) (bookma
 		return false, 0, fmt.Errorf("commit bookmark tx: %w", err)
 	}
 	s.InvalidatePostCaches(slug)
+	s.InvalidateUserProfileCaches(userID)
 	return bookmarked, count, nil
 }
 
@@ -1152,6 +1153,7 @@ func (s *Store) TrackView(ctx context.Context, userID, slug string) (tracked boo
 	if err = tx.Commit(ctx); err != nil {
 		return false, 0, fmt.Errorf("commit view tx: %w", err)
 	}
+	s.InvalidateUserProfileCaches(userID)
 	return true, views, nil
 }
 
@@ -1243,6 +1245,7 @@ func (s *Store) CreateComment(ctx context.Context, authorID, postID, text string
 	}
 
 	s.InvalidateCommentCaches(postID)
+	s.InvalidateUserProfileCaches(authorID)
 	return &PostComment{
 		ID:        id,
 		Text:      strings.TrimSpace(text),

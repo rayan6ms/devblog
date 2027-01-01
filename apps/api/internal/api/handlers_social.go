@@ -205,7 +205,9 @@ func (s *Server) registerSocialRoutes() {
 		Lang string `query:"lang" doc:"Target display locale"`
 	}
 	type UserProfileOutput struct {
-		Body store.ProfileUser
+		CacheControl string `header:"Cache-Control"`
+		Vary         string `header:"Vary"`
+		Body         store.ProfileUser
 	}
 	huma.Register(s.humaAPI, huma.Operation{
 		OperationID: "getCurrentUserProfile",
@@ -228,7 +230,11 @@ func (s *Server) registerSocialRoutes() {
 			}
 			return nil, s.internalError("Unable to load profile.", err)
 		}
-		return &UserProfileOutput{Body: *profile}, nil
+		return &UserProfileOutput{
+			CacheControl: "private, no-store",
+			Vary:         "Cookie",
+			Body:         *profile,
+		}, nil
 	})
 
 	// PATCH /api/user
@@ -379,7 +385,15 @@ func (s *Server) registerSocialRoutes() {
 			}
 			return nil, s.internalError("Unable to load user profile.", err)
 		}
-		return &UserProfileOutput{Body: *profile}, nil
+		cc := "public, s-maxage=300, stale-while-revalidate=600"
+		if viewerID != "" {
+			cc = "private, no-store"
+		}
+		return &UserProfileOutput{
+			CacheControl: cc,
+			Vary:         "Cookie",
+			Body:         *profile,
+		}, nil
 	})
 
 	// GET /api/admin/users
