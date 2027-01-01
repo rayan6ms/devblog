@@ -1304,22 +1304,23 @@ const FROST_SHARD_GRID = [
 	".....kkk.....",
 ];
 
-// Executioner's Axe (14x14): heavy dark-steel double-beveled gothic war-axe with gleaming silver edge
+// Executioner's Axe (15x15): heavy bearded dark-steel gothic war-axe with gilded collar & back-spike
 const AXE_GRID = [
-	"....kkkkkk....",
-	"..kkwwSSsskk..",
-	".kwwSSssddgsk.",
-	"kwwSssddkkgssk",
-	"kwwSsdskk.kssk",
-	".kwwSsk.k..kk.",
-	"..kkkk.kdk....",
-	"......kdk.....",
-	".....kdk......",
-	"....kdk.......",
-	"...kdk........",
-	"..kggk........",
-	"..kGgk........",
-	"...kk.........",
+	"....kkkkk......",
+	"..kkwwSSskk..kk",
+	".kwwSSssmmkkSwk",
+	"kwSSssmmmmkSgk.",
+	"kwSssmmkkggGkk.",
+	"kwSsmk..kGggSk.",
+	"kwSsk..kbuGkSwk",
+	".kwk..kbuk..kkk",
+	"..k..kbuk......",
+	"....kbuk.......",
+	"...kbuk........",
+	"..kbuk.........",
+	".kGgk..........",
+	".kggk..........",
+	"..kk...........",
 ];
 
 // Evolved Death Spiral Reaper Axe (16x16, 2-frame blazing gothic double-bitted crimson & gold battle-axe)
@@ -2495,13 +2496,15 @@ export function getSurvivalAtlas(): SurvivalAtlas {
 			w: "#ffffff",
 		}),
 		axe: renderPixelGrid(AXE_GRID, {
-			k: "#0c0d14",
-			d: "#543b24",
+			k: "#0b0d14",
+			u: "#4a301d",
+			b: "#855836",
 			g: "#c9963e",
-			G: "#f7dc88",
+			G: "#fde047",
+			m: "#334155",
 			s: "#64748b",
 			S: "#cbd5e1",
-			w: "#f8fafc",
+			w: "#ffffff",
 		}),
 		deathAxe: [
 			renderPixelGrid(DEATH_AXE_FRAME_1, {
