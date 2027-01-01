@@ -18,11 +18,19 @@ const D_ORD: readonly (readonly [number, number, number, number])[] = [
 	[3, 2, 1, 0],
 ];
 
-const PROF_WH = [0, 180, 300, 120, 120, 220, 0, 200, 120, 0] as const;
-const PROF_WT = [15, 15, 10, 0, 0, 30, 0, 0, 10, 0] as const;
-const PROF_WR = [0, 0, 0, 200, 0, 220, 350, 180, 0, 0] as const;
-const PROF_WL = [0, 0, 0, 0, 200, 0, 0, 180, 0, 0] as const;
-const PROF_HB = [0, 0, 0, 0, 0, 0, 0, 0, 250, 450] as const;
+const PROF_WH = [
+	0, 180, 520, 120, 120, 180, 150, 120, 300, 220, 0, 200, 120, 0, 650, 650, 820, 350, 0, 0, 250,
+] as const;
+const PROF_WT = [
+	15, 15, 10, 0, 0, 0, 10, 15, 10, 30, 0, 0, 10, 0, 25, 25, 15, 10, 10, 15, 10,
+] as const;
+const PROF_WR = [0, 0, 0, 200, 0, 0, 0, 0, 0, 220, 350, 180, 0, 0, 180, 0, 0, 0, 0, 0, 0] as const;
+const PROF_WL = [0, 0, 0, 0, 200, 0, 0, 0, 0, 0, 0, 180, 0, 0, 0, 180, 0, 0, 0, 0, 200] as const;
+const PROF_HB = [0, 0, 0, 0, 0, 700, 0, 0, 0, 0, 0, 0, 250, 450, 0, 0, 0, 500, 0, 0, 0] as const;
+const PROF_WZIP = [0, 0, 0, 0, 0, 0, 450, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 300, 0, 0] as const;
+const PROF_WPEEL = [0, 0, 0, 0, 0, 0, 0, 900, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 550, 700] as const;
+
+const POOL_CAP = 16;
 
 const WAIT_GO_STEPS = [1, 2, 4, 7, 11, 16, 24, 34, 48] as const;
 const TAIL_WG_STEPS = [2, 5, 9, 15, 23, 33] as const;
@@ -199,6 +207,31 @@ export class CertifiedSnakeAutoplay {
 	private readonly nbs: Int32Array;
 	private readonly nbd: Int32Array;
 
+	// Pareto-frontier CRN 2-apple Bellman pool & scratch buffers (zero GC)
+	private readonly poolSc: Float64Array;
+	private readonly poolEv: Float64Array;
+	private readonly poolLen: Int32Array;
+	private readonly poolL: Int32Array;
+	private readonly poolSig1: Int32Array;
+	private readonly poolSig2: Int32Array;
+	private readonly poolPlan: Int32Array[];
+	private readonly poolBody: Int32Array[];
+	private readonly poolOcc: Uint8Array[];
+	private readonly poolH: HamCycle[];
+	private readonly bellHt: HamCycle;
+	private readonly bellHc: HamCycle;
+	private readonly bellQpath: Int32Array;
+	private readonly bellMpath: Int32Array;
+	private readonly bellPbuf: Int32Array;
+	private readonly bellNb: Int32Array;
+	private readonly bellNo: Uint8Array;
+	private readonly bellPen: Int32Array;
+	private readonly bellFw: FailWitness;
+	private readonly bellCommon: Int32Array;
+	private readonly bellProbes: Int32Array;
+	private readonly bellOrd: Int32Array;
+	private readonly bellActive: Int32Array;
+
 	constructor(boardSize: number) {
 		this.n = boardSize;
 		this.size = boardSize * boardSize;
@@ -339,6 +372,30 @@ export class CertifiedSnakeAutoplay {
 		this.wds = new Int32Array(3);
 		this.nbs = new Int32Array(4);
 		this.nbd = new Int32Array(4);
+
+		this.poolSc = new Float64Array(POOL_CAP);
+		this.poolEv = new Float64Array(POOL_CAP);
+		this.poolLen = new Int32Array(POOL_CAP);
+		this.poolL = new Int32Array(POOL_CAP);
+		this.poolSig1 = new Int32Array(POOL_CAP);
+		this.poolSig2 = new Int32Array(POOL_CAP);
+		this.poolPlan = Array.from({ length: POOL_CAP }, () => new Int32Array(s + 2));
+		this.poolBody = Array.from({ length: POOL_CAP }, () => new Int32Array(s));
+		this.poolOcc = Array.from({ length: POOL_CAP }, () => new Uint8Array(s));
+		this.poolH = Array.from({ length: POOL_CAP }, () => createHamCycle(s));
+		this.bellHt = createHamCycle(s);
+		this.bellHc = createHamCycle(s);
+		this.bellQpath = new Int32Array(s + 2);
+		this.bellMpath = new Int32Array(s + 2);
+		this.bellPbuf = new Int32Array(s + 2);
+		this.bellNb = new Int32Array(s);
+		this.bellNo = new Uint8Array(s);
+		this.bellPen = new Int32Array(s);
+		this.bellFw = { failType: 0, badMask: new Uint8Array(s) };
+		this.bellCommon = new Int32Array(s);
+		this.bellProbes = new Int32Array(s);
+		this.bellOrd = new Int32Array(POOL_CAP);
+		this.bellActive = new Int32Array(8);
 
 		this.reset();
 	}
@@ -2044,6 +2101,8 @@ export class CertifiedSnakeAutoplay {
 		penCell: Int32Array | null,
 		hGuide: HamCycle | null,
 		hBonus: number,
+		wZip: number,
+		wPeel: number,
 		outPath: Int32Array,
 	): number {
 		const bidx = this.aBidx;
@@ -2061,8 +2120,8 @@ export class CertifiedSnakeAutoplay {
 		bidx.fill(-1);
 		for (let i = 0; i < L; i++) bidx[snake[i]] = i;
 
-		let minStep = 1000 - (wHug > 0 ? 3 * wHug : 0) - namp - hBonus;
-		if (minStep < 200) minStep = 200;
+		let minStep = 1000 - (wHug > 0 ? 3 * wHug : 0) - (wZip > 0 ? 3 * wZip : 0) - namp - hBonus;
+		if (minStep < 60) minStep = 60;
 
 		const gx = cellX[goal];
 		const gy = cellY[goal];
@@ -2077,6 +2136,7 @@ export class CertifiedSnakeAutoplay {
 
 		const hNext = hGuide ? hGuide.next : null;
 		const noiseSpan = 2 * namp + 1;
+		const halfL = L >> 1;
 
 		while (this.heapSize > 0) {
 			const u = this.heapPop();
@@ -2100,7 +2160,7 @@ export class CertifiedSnakeAutoplay {
 
 				let sc = 1000;
 				if (wTurn !== 0 && nd !== pd) sc += wTurn;
-				if (wHug !== 0) {
+				if (wHug !== 0 || wPeel !== 0) {
 					const vcnt = nbrCnt[v];
 					let solid = 4 - vcnt;
 					const vbase = v * 4;
@@ -2110,7 +2170,20 @@ export class CertifiedSnakeAutoplay {
 						if (wbi >= 0 && tt + 1 < L - wbi) solid++;
 					}
 					if (solid > 3) solid = 3;
-					sc -= solid * wHug;
+					if (wHug !== 0) sc -= solid * wHug;
+					if (wPeel !== 0 && solid === 0) sc += wPeel;
+				}
+				if (wZip !== 0) {
+					const vcnt = nbrCnt[v];
+					let zip = 4 - vcnt;
+					const vbase = v * 4;
+					for (let k = 0; k < vcnt; k++) {
+						const w = nbr[vbase + k];
+						const wbi = bidx[w];
+						if (wbi >= halfL && tt + 1 < L - wbi) zip++;
+					}
+					if (zip > 3) zip = 3;
+					sc -= zip * wZip;
 				}
 				if (wOpenR !== 0) {
 					const rsq = nbrD[v * 4 + ((nd + 1) & 3)];
@@ -2409,6 +2482,230 @@ export class CertifiedSnakeAutoplay {
 	}
 
 	// ============================================================
+	// CRN 2-Apple Bellman Lookahead (Pareto Frontier Evaluation)
+	// ============================================================
+
+	private bellmanCrnPareto(
+		body: Int32Array,
+		L: number,
+		occ: Uint8Array,
+		hc: HamCycle,
+		probes: Int32Array,
+		nprobes: number,
+	): number {
+		const s = this.size;
+		if (nprobes <= 0 || L >= s) return 0;
+
+		const head = body[0];
+		const nextL = L + 1;
+		const nfrac = nextL / s;
+		let nAlpha = nfrac < 0.04 ? 0.0 : nfrac < 0.32 ? 0.55 : nfrac < 0.84 ? 1.0 : 0.25;
+		const nLam = nfrac < 0.08 ? 0.0 : nfrac < 0.3 ? 0.12 : nfrac < 0.8 ? 0.32 : 0.08;
+		const nGapLin = nfrac < 0.45 ? 0.02 : 0.12 + 0.55 * nfrac * nfrac;
+		const nGapQuad = nfrac < 0.55 ? 0.0 : (0.65 * (nfrac - 0.55)) / 0.45;
+		let nStaticW = 0.0;
+		if (nfrac >= 0.6 && nfrac < 0.88) {
+			nStaticW = 0.25;
+			nAlpha *= 0.82;
+		}
+		const nMinBi = nfrac <= 0.45 ? 1 : nfrac <= 0.625 ? L >> 1 : Math.trunc((L * 2) / 3);
+		const evSc = nfrac >= 0.64 && nfrac < 0.9 ? 0.75 : 1.0;
+
+		const dir2 = L >= 2 ? this.dirFromIds(body[1], body[0]) : 1;
+		const jr2 = L === 1;
+
+		const ht = this.bellHt;
+		const hCert = this.bellHc;
+		const qpath = this.bellQpath;
+		const mpath = this.bellMpath;
+		const pbuf = this.bellPbuf;
+		const nb = this.bellNb;
+		const no = this.bellNo;
+		const penIn = this.bellPen;
+		const fwi = this.bellFw;
+
+		let sumQ = 0;
+		let validCnt = 0;
+
+		for (let m = 0; m < nprobes; m++) {
+			const app = probes[m];
+			if (occ[app] !== 0) continue;
+			let bestMq = 1e18;
+
+			// 1) Fast optimizeCycleSuper + walk H2
+			copyHamCycle(ht, hc);
+			this.optimizeCycleSuper(ht, body, L, occ, app, 10);
+			let ql = 0;
+			let c = head;
+			while (c !== app && ql < s) {
+				c = ht.next[c];
+				qpath[ql++] = c;
+			}
+			const nL1 = this.simPath(body, L, occ, dir2, jr2, app, qpath, 0, ql, nb, no);
+			if (nL1 > 0) {
+				const sc1 =
+					ql +
+					evSc * this.evalState(nb, nL1, no, ht, nAlpha, nLam, nGapLin, nGapQuad, 0.18, nStaticW);
+				if (sc1 < bestMq) bestMq = sc1;
+			}
+
+			// 2) Ultra-fast O(freeCnt) MonoDAG shortcut on ht
+			const ml = this.planMonotonicOnH(body, L, dir2, jr2, app, ht, mpath);
+			if (ml > 0 && ml < ql) {
+				const nLm = this.simPath(body, L, occ, dir2, jr2, app, mpath, 0, ml, nb, no);
+				if (nLm > 0 && (nLm === s || this.isMonotonic(ht, nb, nLm))) {
+					const scm =
+						ml +
+						evSc * this.evalState(nb, nLm, no, ht, nAlpha, nLam, nGapLin, nGapQuad, 0.18, nStaticW);
+					if (scm < bestMq) bestMq = scm;
+				}
+			}
+
+			// 3) A*(wh=180) with 1-round Dinic witness unsealing + alt (wh=520 or wh=0)
+			let sh1 = 0;
+			let sh2 = 0;
+			let sl1 = -1;
+			let gotShort = false;
+			penIn.fill(0);
+			for (let ur = 0; ur < 2; ur++) {
+				const pl = this.astar4Way(
+					body,
+					L,
+					dir2,
+					jr2,
+					head,
+					app,
+					180,
+					15,
+					0,
+					0,
+					0,
+					0,
+					ur > 0 ? penIn : null,
+					null,
+					0,
+					0,
+					0,
+					pbuf,
+				);
+				if (pl <= 0 || pl >= ql) break;
+				if (ur === 0) {
+					let h1 = (2166136261 ^ pl) | 0;
+					let h2 = (0x9e3779b9 ^ pl) | 0;
+					for (let k = 0; k < pl; k++) {
+						const v = pbuf[k] + 1;
+						h1 = Math.imul(h1 ^ v, 16777619);
+						h2 = Math.imul(h2 ^ (v + k * 31), 0x85ebca6b);
+					}
+					sh1 = h1;
+					sh2 = h2;
+					sl1 = pl;
+				}
+				const nL2 = this.simPath(body, L, occ, dir2, jr2, app, pbuf, 0, pl, nb, no);
+				if (nL2 <= 0) break;
+				let ok = false;
+				let hUse = hCert;
+				if (nL2 === s) {
+					ok = true;
+					hUse = ht;
+				} else if (this.isContiguous(ht, nb, nL2)) {
+					ok = true;
+					hUse = ht;
+				} else if (this.certifyBodyFast(nb, nL2, no, nMinBi, -1, hCert, fwi)) {
+					ok = true;
+				}
+				if (ok) {
+					gotShort = true;
+					const sc2 =
+						pl +
+						evSc *
+							this.evalState(nb, nL2, no, hUse, nAlpha, nLam, nGapLin, nGapQuad, 0.18, nStaticW);
+					if (sc2 < bestMq) bestMq = sc2;
+					break;
+				}
+				if (ur === 0) {
+					if (!this.applyWitnessPenalties(pbuf, pl, fwi, penIn)) break;
+				}
+			}
+
+			const whAlt = gotShort ? 520 : 0;
+			const pl2 = this.astar4Way(
+				body,
+				L,
+				dir2,
+				jr2,
+				head,
+				app,
+				whAlt,
+				15,
+				0,
+				0,
+				0,
+				0,
+				null,
+				null,
+				0,
+				0,
+				0,
+				pbuf,
+			);
+			if (pl2 > 0 && pl2 < ql) {
+				let dup = false;
+				if (pl2 === sl1) {
+					let h1 = (2166136261 ^ pl2) | 0;
+					let h2 = (0x9e3779b9 ^ pl2) | 0;
+					for (let k = 0; k < pl2; k++) {
+						const v = pbuf[k] + 1;
+						h1 = Math.imul(h1 ^ v, 16777619);
+						h2 = Math.imul(h2 ^ (v + k * 31), 0x85ebca6b);
+					}
+					if (h1 === sh1 && h2 === sh2) dup = true;
+				}
+				if (!dup) {
+					const nL2 = this.simPath(body, L, occ, dir2, jr2, app, pbuf, 0, pl2, nb, no);
+					if (nL2 > 0) {
+						let ok = false;
+						let hUse = hCert;
+						if (nL2 === s) {
+							ok = true;
+							hUse = ht;
+						} else if (this.isContiguous(ht, nb, nL2)) {
+							ok = true;
+							hUse = ht;
+						} else if (this.certifyBodyFast(nb, nL2, no, nMinBi, -1, hCert, null)) {
+							ok = true;
+						}
+						if (ok) {
+							const sc2 =
+								pl2 +
+								evSc *
+									this.evalState(
+										nb,
+										nL2,
+										no,
+										hUse,
+										nAlpha,
+										nLam,
+										nGapLin,
+										nGapQuad,
+										0.18,
+										nStaticW,
+									);
+							if (sc2 < bestMq) bestMq = sc2;
+						}
+					}
+				}
+			}
+
+			if (bestMq < 1e17) {
+				sumQ += bestMq;
+				validCnt++;
+			}
+		}
+		return validCnt > 0 ? sumQ / validCnt : 0;
+	}
+
+	// ============================================================
 	// Public Move Entry Point & Full Apple Planner
 	// ============================================================
 
@@ -2518,6 +2815,20 @@ export class CertifiedSnakeAutoplay {
 		const bestPlan = this.bestPlan;
 		copyHamCycle(this.bestH, this.h);
 
+		const mainEvSc = frac >= 0.64 && frac < 0.9 ? 0.75 : 1.0;
+		const useBellman = (needInit || !isLarge) && L >= Math.trunc((s * 13) / 100) && L <= s - 6;
+		let poolN = 0;
+		const poolSc = this.poolSc;
+		const poolEv = this.poolEv;
+		const poolLen = this.poolLen;
+		const poolL = this.poolL;
+		const poolSig1 = this.poolSig1;
+		const poolSig2 = this.poolSig2;
+		const poolPlan = this.poolPlan;
+		const poolBody = this.poolBody;
+		const poolOcc = this.poolOcc;
+		const poolH = this.poolH;
+
 		const consider = (
 			pbuf: Int32Array,
 			poff: number,
@@ -2527,14 +2838,102 @@ export class CertifiedSnakeAutoplay {
 			occ2: Uint8Array,
 			hCand: HamCycle,
 		): void => {
-			const sc =
-				plen +
+			const ev =
+				mainEvSc *
 				this.evalState(body2, L2, occ2, hCand, alpha, lam, gapLin, gapQuad, gapBlend, staticW);
+			const sc = plen + ev;
 			if (sc < bestSc - 1e-9) {
 				bestSc = sc;
 				bestLen = plen;
 				for (let i = 0; i < plen; i++) bestPlan[i] = pbuf[poff + i];
 				copyHamCycle(this.bestH, hCand);
+			}
+			if (useBellman) {
+				const hlim = L2 < 16 ? L2 : 16;
+				let sig1 = (2166136261 ^ hlim ^ (plen * 2654435761)) | 0;
+				let sig2 = (0x9e3779b9 ^ plen) | 0;
+				for (let i = 0; i < hlim; i++) {
+					const v = body2[i] + 1;
+					sig1 = Math.imul(sig1 ^ v, 16777619);
+					sig2 = Math.imul(sig2 ^ (v + i * 31), 0x85ebca6b);
+				}
+				let slot = -1;
+				for (let ti = 0; ti < poolN; ti++) {
+					if (poolSig1[ti] === sig1 && poolSig2[ti] === sig2 && poolLen[ti] === plen) {
+						slot = ti;
+						break;
+					}
+				}
+				if (slot >= 0) {
+					if (sc < poolSc[slot] - 1e-9) {
+						poolSc[slot] = sc;
+						poolEv[slot] = ev;
+						poolLen[slot] = plen;
+						poolL[slot] = L2;
+						const dstP = poolPlan[slot];
+						for (let i = 0; i < plen; i++) dstP[i] = pbuf[poff + i];
+						const dstB = poolBody[slot];
+						for (let i = 0; i < L2; i++) dstB[i] = body2[i];
+						poolOcc[slot].set(occ2);
+						copyHamCycle(poolH[slot], hCand);
+					}
+					return;
+				}
+				let sameL = -1;
+				for (let ti = 0; ti < poolN; ti++) {
+					if (poolLen[ti] === plen) {
+						sameL = ti;
+						break;
+					}
+				}
+				if (sameL >= 0) {
+					if (ev < poolEv[sameL] - 1e-9) {
+						poolSig1[sameL] = sig1;
+						poolSig2[sameL] = sig2;
+						poolSc[sameL] = sc;
+						poolEv[sameL] = ev;
+						poolL[sameL] = L2;
+						const dstP = poolPlan[sameL];
+						for (let i = 0; i < plen; i++) dstP[i] = pbuf[poff + i];
+						const dstB = poolBody[sameL];
+						for (let i = 0; i < L2; i++) dstB[i] = body2[i];
+						poolOcc[sameL].set(occ2);
+						copyHamCycle(poolH[sameL], hCand);
+					}
+				} else if (poolN < POOL_CAP) {
+					const t = poolN++;
+					poolSig1[t] = sig1;
+					poolSig2[t] = sig2;
+					poolSc[t] = sc;
+					poolEv[t] = ev;
+					poolLen[t] = plen;
+					poolL[t] = L2;
+					const dstP = poolPlan[t];
+					for (let i = 0; i < plen; i++) dstP[i] = pbuf[poff + i];
+					const dstB = poolBody[t];
+					for (let i = 0; i < L2; i++) dstB[i] = body2[i];
+					poolOcc[t].set(occ2);
+					copyHamCycle(poolH[t], hCand);
+				} else {
+					let w = 0;
+					for (let ti = 1; ti < POOL_CAP; ti++) {
+						if (poolSc[ti] > poolSc[w]) w = ti;
+					}
+					if (sc < poolSc[w] - 1e-9) {
+						poolSig1[w] = sig1;
+						poolSig2[w] = sig2;
+						poolSc[w] = sc;
+						poolEv[w] = ev;
+						poolLen[w] = plen;
+						poolL[w] = L2;
+						const dstP = poolPlan[w];
+						for (let i = 0; i < plen; i++) dstP[i] = pbuf[poff + i];
+						const dstB = poolBody[w];
+						for (let i = 0; i < L2; i++) dstB[i] = body2[i];
+						poolOcc[w].set(occ2);
+						copyHamCycle(poolH[w], hCand);
+					}
+				}
 			}
 		};
 
@@ -2837,7 +3236,7 @@ export class CertifiedSnakeAutoplay {
 					}
 					if (ok) {
 						consider(cp, 0, cpl, this.b2, L2c, this.o2, h2c);
-						if (cpl > man + 4) {
+						for (let js = 0; js < 3 && cpl > man + 4; js++) {
 							const cpos = this.cpos;
 							cpos.fill(-1);
 							cpos[head] = 0;
@@ -2858,32 +3257,34 @@ export class CertifiedSnakeAutoplay {
 									}
 								}
 							}
-							if (bestG2 > 0) {
-								let cpl2 = 0;
-								for (let k = 0; k < bu2; k++) cp2[cpl2++] = cp[k];
-								for (let k = bv2 - 1; k < cpl; k++) cp2[cpl2++] = cp[k];
-								const L22 = this.simPath(
-									snake,
-									L,
-									occ,
-									curDir,
-									justReset,
-									apple,
-									cp2,
-									0,
-									cpl2,
-									this.b2,
-									this.o2,
-								);
-								if (L22 > 0) {
-									if (L22 === s) {
-										consider(cp2, 0, cpl2, this.b2, L22, this.o2, this.h);
-									} else if (
-										this.certifyBodyFast(this.b2, L22, this.o2, minBi, -1, this.h2, null)
-									) {
-										consider(cp2, 0, cpl2, this.b2, L22, this.o2, this.h2);
-									}
-								}
+							if (bestG2 <= 0) break;
+							let cpl2 = 0;
+							for (let k = 0; k < bu2; k++) cp2[cpl2++] = cp[k];
+							for (let k = bv2 - 1; k < cpl; k++) cp2[cpl2++] = cp[k];
+							const L22 = this.simPath(
+								snake,
+								L,
+								occ,
+								curDir,
+								justReset,
+								apple,
+								cp2,
+								0,
+								cpl2,
+								this.b2,
+								this.o2,
+							);
+							if (L22 <= 0) break;
+							if (L22 === s) {
+								consider(cp2, 0, cpl2, this.b2, L22, this.o2, this.h);
+								for (let k = 0; k < cpl2; k++) cp[k] = cp2[k];
+								cpl = cpl2;
+							} else if (this.certifyBodyFast(this.b2, L22, this.o2, minBi, -1, this.h2, null)) {
+								consider(cp2, 0, cpl2, this.b2, L22, this.o2, this.h2);
+								for (let k = 0; k < cpl2; k++) cp[k] = cp2[k];
+								cpl = cpl2;
+							} else {
+								break;
 							}
 						}
 					}
@@ -2891,8 +3292,8 @@ export class CertifiedSnakeAutoplay {
 			}
 		}
 
-		// 1) Diverse 4-way A* profiles + Follow-H bias + Dinic Min-Cut Unsealing + Ensemble
-		const nprofs = needInit ? (isLarge ? 12 : 15) : isLarge ? 3 : 5;
+		// 1) Diverse 4-way A* profiles + Wall/Zipper/Peeler/Follow-H + Dinic Min-Cut Unsealing + Ensemble
+		const nprofs = needInit ? (isLarge ? 18 : 25) : isLarge ? 4 : 8;
 		let haveSealed = false;
 		let nSeenOk = 0;
 		let nSeenBad = 0;
@@ -2907,17 +3308,19 @@ export class CertifiedSnakeAutoplay {
 		const fw = this.fwOuter;
 
 		for (let p = 0; p < nprofs; p++) {
-			const wh = p < 10 ? PROF_WH[p] : 150;
-			const wt = p < 10 ? PROF_WT[p] : 10;
-			const wor = p < 10 ? PROF_WR[p] : 100;
-			const wol = p < 10 ? PROF_WL[p] : 0;
-			const hb = p < 10 && curMono ? PROF_HB[p] : 0;
-			const ns = p < 10 ? 0 : hash32((Math.imul(p, 2654435761) ^ (stepCount * 97 + apple)) >>> 0);
-			const na = p < 10 ? 0 : 280;
+			const wh = p < 21 ? PROF_WH[p] : 150;
+			const wt = p < 21 ? PROF_WT[p] : 10;
+			const wor = p < 21 ? PROF_WR[p] : 100;
+			const wol = p < 21 ? PROF_WL[p] : 0;
+			const hb = p < 21 && curMono ? PROF_HB[p] : 0;
+			const wz = p < 21 ? PROF_WZIP[p] : 0;
+			const wp = p < 21 ? PROF_WPEEL[p] : 0;
+			const ns = p < 21 ? 0 : hash32((Math.imul(p, 2654435761) ^ (stepCount * 97 + apple)) >>> 0);
+			const na = p < 21 ? 0 : 280;
 
 			pen.fill(0);
 			const maxR = isLarge ? 4 : 6;
-			const rounds = needInit && (p < 5 || (p >= 8 && p < 10)) ? maxR : p < 2 ? 2 : 1;
+			const rounds = needInit && (p < 8 || (p >= 12 && p < 21)) ? maxR : p < 2 ? 2 : 1;
 
 			for (let r = 0; r < rounds; r++) {
 				const cl = this.astar4Way(
@@ -2936,6 +3339,8 @@ export class CertifiedSnakeAutoplay {
 					r > 0 ? pen : null,
 					hb > 0 ? this.h : null,
 					hb,
+					wz,
+					wp,
 					cand,
 				);
 				if (cl <= 0) break;
@@ -3165,6 +3570,8 @@ export class CertifiedSnakeAutoplay {
 						null,
 						null,
 						0,
+						0,
+						0,
 						p1,
 					);
 					if (l1 <= 0 || l1 >= bestLen - 2) continue;
@@ -3208,6 +3615,8 @@ export class CertifiedSnakeAutoplay {
 							0,
 							ur > 0 ? pen2 : null,
 							null,
+							0,
+							0,
 							0,
 							p2,
 						);
@@ -3340,6 +3749,8 @@ export class CertifiedSnakeAutoplay {
 						ur > 0 ? pen2 : null,
 						null,
 						0,
+						0,
+						0,
 						p2,
 					);
 					if (l2 <= 0 || w + l2 >= bestLen + 8) break;
@@ -3396,6 +3807,8 @@ export class CertifiedSnakeAutoplay {
 					null,
 					null,
 					0,
+					0,
+					0,
 					tpath,
 				);
 				if (tl >= 2) {
@@ -3444,6 +3857,8 @@ export class CertifiedSnakeAutoplay {
 							0,
 							null,
 							null,
+							0,
+							0,
 							0,
 							p2,
 						);
@@ -3495,6 +3910,8 @@ export class CertifiedSnakeAutoplay {
 							null,
 							null,
 							0,
+							0,
+							0,
 							p1,
 						);
 						if (l1 <= 0 || l1 >= bestLen - 2) continue;
@@ -3537,6 +3954,8 @@ export class CertifiedSnakeAutoplay {
 							null,
 							null,
 							0,
+							0,
+							0,
 							p2,
 						);
 						if (l2 <= 0 || l1 + l2 >= bestLen + 6) continue;
@@ -3561,6 +3980,97 @@ export class CertifiedSnakeAutoplay {
 						} else if (this.certifyBodyFast(this.b2, L2, this.o2, minBi, -1, this.h2, null)) {
 							consider(fp, 0, l1 + l2, this.b2, L2, this.o2, this.h2);
 						}
+					}
+				}
+			}
+		}
+
+		// 3) Pareto-Frontier CRN 2-Apple Bellman Lookahead
+		if (useBellman && poolN >= 2) {
+			const ordP = this.bellOrd;
+			for (let i = 0; i < poolN; i++) ordP[i] = i;
+			for (let i = 0; i < poolN; i++) {
+				for (let j = i + 1; j < poolN; j++) {
+					if (poolSc[ordP[j]] < poolSc[ordP[i]]) {
+						const t = ordP[i];
+						ordP[i] = ordP[j];
+						ordP[j] = t;
+					}
+				}
+			}
+			const activeIdx = this.bellActive;
+			let na = 0;
+			const maxAct = needInit ? (isLarge ? 4 : 6) : 3;
+			const win = needInit ? 16.0 : 6.0;
+			for (let oi = 0; oi < poolN && na < maxAct; oi++) {
+				const ti = ordP[oi];
+				if (poolSc[ti] > bestSc + win) break;
+				let dom = false;
+				for (let j = 0; j < poolN; j++) {
+					if (j === ti) continue;
+					if (poolLen[j] <= poolLen[ti] && poolEv[j] <= poolEv[ti] - 1e-9) {
+						dom = true;
+						break;
+					}
+					if (poolLen[j] < poolLen[ti] && poolEv[j] <= poolEv[ti] + 1e-9) {
+						dom = true;
+						break;
+					}
+				}
+				if (!dom) activeIdx[na++] = ti;
+			}
+			if (na >= 2) {
+				const common = this.bellCommon;
+				let nc = 0;
+				for (let u = 0; u < s; u++) {
+					let okC = true;
+					for (let ai = 0; ai < na; ai++) {
+						if (poolOcc[activeIdx[ai]][u] !== 0) {
+							okC = false;
+							break;
+						}
+					}
+					if (okC) common[nc++] = u;
+				}
+				const probes = this.bellProbes;
+				let nprobes = 0;
+				let targetM = needInit ? (isLarge ? 10 : 18) : 8;
+				if (nc <= 24 && needInit) {
+					for (let i = 0; i < nc; i++) probes[nprobes++] = common[i];
+				} else if (nc > 0) {
+					if (targetM > nc) targetM = nc;
+					for (let m = 0; m < targetM; m++) {
+						let idx = Math.trunc(((m * 2 + 1) * nc) / (2 * targetM));
+						if (idx >= nc) idx = nc - 1;
+						probes[nprobes++] = common[idx];
+					}
+				}
+				if (nprobes >= 2) {
+					let bestQ = 1e18;
+					let pick = -1;
+					for (let ai = 0; ai < na; ai++) {
+						const ti = activeIdx[ai];
+						const qb =
+							poolLen[ti] +
+							this.bellmanCrnPareto(
+								poolBody[ti],
+								poolL[ti],
+								poolOcc[ti],
+								poolH[ti],
+								probes,
+								nprobes,
+							);
+						const comb = 0.22 * poolSc[ti] + 0.78 * qb;
+						if (comb < bestQ - 1e-9) {
+							bestQ = comb;
+							pick = ti;
+						}
+					}
+					if (pick >= 0) {
+						bestLen = poolLen[pick];
+						const srcP = poolPlan[pick];
+						for (let i = 0; i < bestLen; i++) bestPlan[i] = srcP[i];
+						copyHamCycle(this.bestH, poolH[pick]);
 					}
 				}
 			}
