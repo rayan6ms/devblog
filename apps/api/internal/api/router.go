@@ -44,6 +44,7 @@ func NewServer(cfg config.Config, dbStore *store.Store, authMgr *auth.Manager, m
 	r.Use(middleware.RequestID)
 	r.Use(middleware.Recoverer)
 	r.Use(middleware.Timeout(30 * time.Second))
+	r.Use(gzipMiddleware)
 	r.Use(corsMiddleware(cfg.CORSAllowedOrigins))
 	r.Use(csrfOriginMiddleware(cfg.CORSAllowedOrigins))
 	r.Use(clientIPMiddleware)

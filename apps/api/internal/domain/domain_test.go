@@ -57,8 +57,24 @@ func TestRBACRules(t *testing.T) {
 }
 
 func TestSlugifyAndDescription(t *testing.T) {
-	if got := domain.Slugify("Olá Mundo! Rust & Go 2026"); got != "ola-mundo-rust-go-2026" {
-		t.Fatalf("Slugify = %q", got)
+	slugCases := map[string]string{
+		"":                              "",
+		"   ":                           "",
+		"---":                           "",
+		"go":                            "go",
+		"web-dev":                       "web-dev",
+		"  Web--Dev!  ":                 "web-dev",
+		"Go & Rust 2026":                "go-rust-2026",
+		"Olá Mundo! Rust & Go 2026":     "ola-mundo-rust-go-2026",
+		"Café Über Naïve résumé":        "cafe-uber-naive-resume",
+		"leading-and-trailing-":         "leading-and-trailing",
+		"-leading-and-trailing":         "leading-and-trailing",
+		"C++ / Node.js / TanStack_v1.2": "c-node-js-tanstack-v1-2",
+	}
+	for input, want := range slugCases {
+		if got := domain.Slugify(input); got != want {
+			t.Errorf("Slugify(%q) = %q, want %q", input, got, want)
+		}
 	}
 	md := "# Title\n\n```go\nfmt.Println(\"hi\")\n```\n\nThis article explains how to migrate a full-stack web application cleanly into TanStack Start and Go."
 	desc := domain.BuildPostDescription(md, "")

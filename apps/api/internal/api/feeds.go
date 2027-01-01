@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/yuin/goldmark"
@@ -24,12 +25,31 @@ const (
 	sitemapCacheTTL = 5 * time.Minute
 )
 
-var feedMarkdown = goldmark.New(
-	goldmark.WithExtensions(
-		extension.GFM,
-		highlighting.NewHighlighting(highlighting.WithStyle("dracula")),
-	),
+var (
+	feedMarkdownOnce sync.Once
+	feedMarkdownInst goldmark.Markdown
+
+	xmlEscaper = strings.NewReplacer(
+		"&", "&amp;",
+		"<", "&lt;",
+		">", "&gt;",
+		`"`, "&quot;",
+		"'", "&apos;",
+	)
 )
+
+// getFeedMarkdown lazily initializes goldmark + chroma syntax highlighting only when /feed.xml is requested.
+func getFeedMarkdown() goldmark.Markdown {
+	feedMarkdownOnce.Do(func() {
+		feedMarkdownInst = goldmark.New(
+			goldmark.WithExtensions(
+				extension.GFM,
+				highlighting.NewHighlighting(highlighting.WithStyle("dracula")),
+			),
+		)
+	})
+	return feedMarkdownInst
+}
 
 func (s *Server) registerFeedRoutes() {
 	s.router.Get("/feed.xml", s.handleRSSFeed)
@@ -76,6 +96,7 @@ func (s *Server) renderRSSFeed(ctx context.Context) ([]byte, error) {
 	}
 
 	var buf strings.Builder
+	buf.Grow(4096 + len(posts)*2048)
 	buf.WriteString(`<?xml version="1.0" encoding="UTF-8"?>` + "\n")
 	buf.WriteString(`<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:media="http://search.yahoo.com/mrss/">` + "\n")
 	buf.WriteString("<channel>\n")
@@ -87,11 +108,13 @@ func (s *Server) renderRSSFeed(ctx context.Context) ([]byte, error) {
 	fmt.Fprintf(&buf, "<lastBuildDate>%s</lastBuildDate>\n", lastBuild.Format(time.RFC1123Z))
 	buf.WriteString("<generator>DevBlog Go API</generator>\n")
 
+	md := getFeedMarkdown()
+	var htmlBuf bytes.Buffer
 	for i := range posts {
 		post := &posts[i]
 		postURL := buildLocalizedSiteURL(siteURL, "/post/"+post.Slug, post.OriginalLocale)
-		var htmlBuf bytes.Buffer
-		if err := feedMarkdown.Convert([]byte(post.Content), &htmlBuf); err != nil {
+		htmlBuf.Reset()
+		if err := md.Convert([]byte(post.Content), &htmlBuf); err != nil {
 			htmlBuf.WriteString("<p>" + html.EscapeString(post.Description) + "</p>")
 		}
 		var featured string
@@ -171,6 +194,7 @@ func (s *Server) renderSitemap(ctx context.Context) []byte {
 	}
 
 	var buf strings.Builder
+	buf.Grow(8192)
 	buf.WriteString(`<?xml version="1.0" encoding="UTF-8"?>` + "\n")
 	buf.WriteString(`<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">` + "\n")
 
@@ -244,12 +268,5 @@ func resolveAbsoluteURL(siteURL, raw string) string {
 }
 
 func escapeXML(value string) string {
-	replacer := strings.NewReplacer(
-		"&", "&amp;",
-		"<", "&lt;",
-		">", "&gt;",
-		`"`, "&quot;",
-		"'", "&apos;",
-	)
-	return replacer.Replace(value)
+	return xmlEscaper.Replace(value)
 }

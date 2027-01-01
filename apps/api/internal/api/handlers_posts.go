@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/danielgtaylor/huma/v2"
+	"golang.org/x/sync/errgroup"
 
 	"github.com/rayan6ms/devblog/apps/api/internal/auth"
 	"github.com/rayan6ms/devblog/apps/api/internal/domain"
@@ -203,7 +204,8 @@ func (s *Server) registerPostRoutes() {
 
 	// GET /api/post/main-tags
 	type MainTagsOutput struct {
-		Body struct {
+		CacheControl string `header:"Cache-Control"`
+		Body         struct {
 			MainTags []string `json:"mainTags"`
 		}
 	}
@@ -221,7 +223,9 @@ func (s *Server) registerPostRoutes() {
 		if err != nil {
 			return nil, s.internalError("Unable to load main tags.", err)
 		}
-		out := &MainTagsOutput{}
+		out := &MainTagsOutput{
+			CacheControl: "public, s-maxage=300, stale-while-revalidate=600",
+		}
 		out.Body.MainTags = tags
 		return out, nil
 	})
@@ -257,7 +261,9 @@ func (s *Server) registerPostRoutes() {
 		Lang string `query:"lang"`
 	}
 	type GetPostOutput struct {
-		Body store.PostPageData
+		CacheControl string `header:"Cache-Control"`
+		Vary         string `header:"Vary"`
+		Body         store.PostPageData
 	}
 	huma.Register(s.humaAPI, huma.Operation{
 		OperationID: "getPostBySlug",
@@ -287,7 +293,15 @@ func (s *Server) registerPostRoutes() {
 		if !domain.CanViewPost(post.Status, post.AuthorID, viewerID, viewerRole) {
 			return nil, huma.Error404NotFound("Post not found")
 		}
-		return &GetPostOutput{Body: *post}, nil
+		cc := "public, s-maxage=300, stale-while-revalidate=600"
+		if post.Status != domain.PostStatusPublished {
+			cc = "private, no-store"
+		}
+		return &GetPostOutput{
+			CacheControl: cc,
+			Vary:         "Cookie",
+			Body:         *post,
+		}, nil
 	})
 
 	// GET /api/post/{slug}/bundle (article + related + comments for SSR page loader)
@@ -336,7 +350,8 @@ func (s *Server) registerPostRoutes() {
 		Slug string `path:"slug"`
 	}
 	type GetPostEditOutput struct {
-		Body store.PostEditBundle
+		CacheControl string `header:"Cache-Control"`
+		Body         store.PostEditBundle
 	}
 	huma.Register(s.humaAPI, huma.Operation{
 		OperationID: "getPostEditBundle",
@@ -365,15 +380,28 @@ func (s *Server) registerPostRoutes() {
 		if !domain.CanEditPost(post.AuthorID, user.ID, user.Role) {
 			return nil, huma.Error403Forbidden("You do not have permission to edit this post.")
 		}
-		translations, err := s.store.GetPostTranslations(ctx, post.ID)
-		if err != nil {
-			return nil, s.internalError("Unable to load translations.", err)
+
+		var (
+			translations []store.PostTranslationRecord
+			mainTags     []string
+		)
+		g, gctx := errgroup.WithContext(ctx)
+		g.Go(func() error {
+			var qErr error
+			translations, qErr = s.store.GetPostTranslations(gctx, post.ID)
+			return qErr
+		})
+		g.Go(func() error {
+			var qErr error
+			mainTags, qErr = s.store.GetPostEditorMainTags(gctx)
+			return qErr
+		})
+		if err := g.Wait(); err != nil {
+			return nil, s.internalError("Unable to load editor data.", err)
 		}
-		mainTags, err := s.store.GetPostEditorMainTags(ctx)
-		if err != nil {
-			return nil, s.internalError("Unable to load main tags.", err)
-		}
+
 		return &GetPostEditOutput{
+			CacheControl: "private, no-store",
 			Body: store.PostEditBundle{
 				Post:         *post,
 				Translations: translations,

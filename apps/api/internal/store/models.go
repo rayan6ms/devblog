@@ -38,6 +38,7 @@ type PostListItem struct {
 	PercentRead       int      `json:"percentRead"`
 	Description       string   `json:"description"`
 	AuthorID          string   `json:"-"`
+	postedAt          time.Time
 }
 
 // PostCatalogResponse is the paginated list payload returned by GET /api/post.

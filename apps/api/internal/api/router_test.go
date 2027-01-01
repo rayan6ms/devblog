@@ -1,7 +1,10 @@
 package api_test
 
 import (
+	"bytes"
+	"context"
 	"encoding/json"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -11,6 +14,7 @@ import (
 	"github.com/rayan6ms/devblog/apps/api/internal/auth"
 	"github.com/rayan6ms/devblog/apps/api/internal/config"
 	"github.com/rayan6ms/devblog/apps/api/internal/domain"
+	"github.com/rayan6ms/devblog/apps/api/internal/storage"
 )
 
 func TestOpenAPIAndHealthAndSession(t *testing.T) {
@@ -121,5 +125,91 @@ func TestOpenAPIAndHealthAndSession(t *testing.T) {
 	srv.Handler().ServeHTTP(feedbackRec, feedbackReq)
 	if feedbackRec.Code != http.StatusNotFound {
 		t.Fatalf("POST /api/feedback = %d, want 404", feedbackRec.Code)
+	}
+}
+
+type stubMediaStore struct {
+	lastName        string
+	lastContentType string
+	lastSize        int
+}
+
+func (m *stubMediaStore) Upload(_ context.Context, originalName, contentType string, data []byte) (*storage.UploadResult, error) {
+	m.lastName = originalName
+	m.lastContentType = contentType
+	m.lastSize = len(data)
+	return &storage.UploadResult{
+		URL:  "https://cdn.example/posts/" + originalName,
+		Name: originalName,
+		Size: len(data),
+	}, nil
+}
+
+func (*stubMediaStore) Delete(_ context.Context, _ []string) (int, error) {
+	return 0, nil
+}
+
+func TestStreamingUploadImage(t *testing.T) {
+	cfg := config.Config{
+		Port:               "8080",
+		SiteURL:            "http://localhost:3000",
+		PublicAPIURL:       "http://localhost:3000",
+		AuthSecret:         "test-secret-key-for-unit-tests-only",
+		CORSAllowedOrigins: []string{"http://localhost:3000"},
+	}
+	authMgr := auth.NewManager(cfg)
+	media := &stubMediaStore{}
+	srv := api.NewServer(cfg, nil, authMgr, media, nil)
+
+	token, err := authMgr.SignSession(auth.SessionUser{
+		ID:   "writer-1",
+		Name: "Writer",
+		Slug: "writer",
+		Role: domain.RoleWriter,
+	})
+	if err != nil {
+		t.Fatalf("SignSession failed: %v", err)
+	}
+
+	makeMultipartReq := func(fieldName, fileName string, content []byte) *http.Request {
+		var body bytes.Buffer
+		mw := multipart.NewWriter(&body)
+		fw, createErr := mw.CreateFormFile(fieldName, fileName)
+		if createErr != nil {
+			t.Fatalf("CreateFormFile: %v", createErr)
+		}
+		_, _ = fw.Write(content)
+		_ = mw.Close()
+
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/upload", &body)
+		req.Header.Set("Content-Type", mw.FormDataContentType())
+		req.Header.Set("Origin", "http://localhost:3000")
+		req.AddCookie(&http.Cookie{Name: auth.SessionCookieName, Value: token})
+		return req
+	}
+
+	// Minimal valid PNG header bytes.
+	pngBytes := []byte{0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n', 0x00, 0x00, 0x00, 0x0d, 'I', 'H', 'D', 'R'}
+	okRec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(okRec, makeMultipartReq("file", "diagram.png", pngBytes))
+	if okRec.Code != http.StatusOK {
+		t.Fatalf("valid PNG upload = %d (%s), want 200", okRec.Code, okRec.Body.String())
+	}
+	if media.lastName != "diagram.png" || media.lastContentType != "image/png" || media.lastSize != len(pngBytes) {
+		t.Fatalf("unexpected media store call: %+v", media)
+	}
+
+	// Reject non-image magic bytes even with .png extension.
+	badRec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(badRec, makeMultipartReq("file", "fake.png", []byte("<svg></svg>")))
+	if badRec.Code != http.StatusBadRequest {
+		t.Fatalf("spoofed SVG upload = %d, want 400", badRec.Code)
+	}
+
+	// Reject missing "file" field.
+	missRec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(missRec, makeMultipartReq("other", "diagram.png", pngBytes))
+	if missRec.Code != http.StatusBadRequest {
+		t.Fatalf("missing file field = %d, want 400", missRec.Code)
 	}
 }

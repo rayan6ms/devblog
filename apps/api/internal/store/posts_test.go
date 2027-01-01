@@ -23,6 +23,10 @@ func TestApplyPoolConfigDefaults(t *testing.T) {
 		t.Fatalf("unexpected serverless pool config: max=%d min=%d idle=%v",
 			serverlessCfg.MaxConns, serverlessCfg.MinConns, serverlessCfg.MaxConnIdleTime)
 	}
+	if serverlessCfg.ConnConfig.StatementCacheCapacity != 64 || serverlessCfg.ConnConfig.DescriptionCacheCapacity != 64 {
+		t.Fatalf("expected bounded statement/description caches (64), got stmt=%d desc=%d",
+			serverlessCfg.ConnConfig.StatementCacheCapacity, serverlessCfg.ConnConfig.DescriptionCacheCapacity)
+	}
 
 	serverCfg := base.Copy()
 	applyPoolConfig(serverCfg, Options{})
@@ -221,5 +225,103 @@ func TestLoadPostWithPublishedCache(t *testing.T) {
 	}
 	if draftCalls != 2 {
 		t.Fatalf("drafts must bypass published cache, got %d calls", draftCalls)
+	}
+}
+
+func TestLoadEditorMainTagsWithCache(t *testing.T) {
+	c := cache.New()
+	calls := 0
+	loader := func(context.Context) ([]string, error) {
+		calls++
+		return []string{"go", "react"}, nil
+	}
+
+	first, err := loadEditorMainTagsWithCache(t.Context(), c, loader)
+	if err != nil {
+		t.Fatalf("first main tags load: %v", err)
+	}
+	first[0] = "mutated"
+
+	second, err := loadEditorMainTagsWithCache(t.Context(), c, loader)
+	if err != nil {
+		t.Fatalf("second main tags load: %v", err)
+	}
+	if calls != 1 {
+		t.Fatalf("expected 1 loader call for cached main tags, got %d", calls)
+	}
+	if second[0] != "go" {
+		t.Fatalf("caller mutation leaked into cache: got %q", second[0])
+	}
+
+	c.InvalidateTags(cacheTagMainTags)
+	if _, err := loadEditorMainTagsWithCache(t.Context(), c, loader); err != nil {
+		t.Fatalf("reload after main tags invalidation: %v", err)
+	}
+	if calls != 2 {
+		t.Fatalf("expected reload after main tags invalidation, got %d calls", calls)
+	}
+}
+
+func TestContainsLowerAndSearchHelpers(t *testing.T) {
+	post := PostListItem{
+		Title:       "High-Throughput Go Backends",
+		Author:      "Rayan Medeiros",
+		MainTag:     "Go",
+		Tags:        []string{"PostgreSQL", "Café & Código"},
+		Description: "Tuning connection pools and memory.",
+	}
+	if !matchesQuery(&post, "throughput") {
+		t.Fatal("expected ASCII case-insensitive title match")
+	}
+	if !matchesQuery(&post, "postgresql") {
+		t.Fatal("expected ASCII case-insensitive tag match")
+	}
+	if !matchesQuery(&post, "café") {
+		t.Fatal("expected Unicode case-insensitive tag match")
+	}
+	if matchesQuery(&post, "kubernetes") {
+		t.Fatal("unexpected match for absent query")
+	}
+
+	wanted := map[string]struct{}{"cafe-codigo": {}}
+	if !matchesTagSlugSet(&post, wanted) {
+		t.Fatal("expected normalized tag slug match")
+	}
+	if matchesTagSlugSet(&post, map[string]struct{}{"rust": {}}) {
+		t.Fatal("unexpected tag slug match for rust")
+	}
+}
+
+func TestTruncatedSortsClipBackingArray(t *testing.T) {
+	posts := make([]PostListItem, 20)
+	for i := range posts {
+		posts[i] = PostListItem{ID: string(rune('a' + i)), Views: i * 10}
+	}
+	pop := sortPopularPosts(posts, 3)
+	if len(pop) != 3 || cap(pop) != 3 {
+		t.Fatalf("expected clipped popular slice len=3 cap=3, got len=%d cap=%d", len(pop), cap(pop))
+	}
+	trend := sortTrendingPosts(posts, map[string]int{"a": 50, "b": 40, "c": 30, "d": 20}, 3)
+	if len(trend) != 3 || cap(trend) != 3 {
+		t.Fatalf("expected clipped trending slice len=3 cap=3, got len=%d cap=%d", len(trend), cap(trend))
+	}
+}
+
+func TestApplyPostUserStateSlicesDoesNotMutateSource(t *testing.T) {
+	src := []PostListItem{
+		{ID: "p1", Title: "One"},
+		{ID: "p2", Title: "Two"},
+	}
+	shelf := src
+	applyPostUserStateSlices(
+		map[string]struct{}{"p1": {}},
+		map[string]int{"p2": 55},
+		&shelf,
+	)
+	if src[0].IsBookmarked || src[1].HasStartedReading {
+		t.Fatal("applyPostUserStateSlices mutated cached source slice")
+	}
+	if !shelf[0].IsBookmarked || !shelf[1].HasStartedReading || shelf[1].PercentRead != 55 {
+		t.Fatalf("unexpected hydrated shelf state: %+v", shelf)
 	}
 }

@@ -33,6 +33,19 @@ func TestAuthRateLimiter(t *testing.T) {
 	if !allowed {
 		t.Fatal("attempt after window expiry should be allowed")
 	}
+
+	// Periodic lazy sweep prunes expired buckets once threshold is met.
+	for i := range rateLimiterSweepMin + 2 {
+		limiter.Allow("stale:"+string(rune('a'+i%26))+string(rune('0'+i/26)), 3, time.Minute)
+	}
+	now = now.Add(rateLimiterSweepEvery + time.Minute)
+	limiter.Allow("fresh:key", 3, time.Minute)
+	limiter.mu.Lock()
+	remaining := len(limiter.buckets)
+	limiter.mu.Unlock()
+	if remaining != 1 {
+		t.Fatalf("expected lazy sweep to prune stale buckets leaving 1, got %d", remaining)
+	}
 }
 
 func TestExtractClientIPPrefersProxyHop(t *testing.T) {

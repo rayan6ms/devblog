@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+	"sync"
 	"unicode"
 
 	"golang.org/x/text/runes"
@@ -40,7 +41,6 @@ var FallbackPostImage = "data:image/svg+xml;charset=UTF-8," + strings.ReplaceAll
 `)), "+", "%20")
 
 var (
-	nonSlugRe        = regexp.MustCompile(`[^a-z0-9]+`)
 	codeFenceRe      = regexp.MustCompile("(?s)```.*?```|~~~.*?~~~")
 	htmlCommentRe    = regexp.MustCompile(`(?s)<!--.*?-->`)
 	frontmatterRe    = regexp.MustCompile(`(?s)^---\s*\n.*?\n---\s*(?:\n|$)`)
@@ -57,6 +57,11 @@ var (
 		"image/png":  "png",
 		"image/webp": "webp",
 		"image/gif":  "gif",
+	}
+	slugNormalizerPool = sync.Pool{
+		New: func() any {
+			return transform.Chain(norm.NFD, runes.Remove(runes.In(unicode.Mn)), norm.NFC)
+		},
 	}
 )
 
@@ -75,14 +80,76 @@ func AllowedImageExtension(mimeType string) (string, bool) {
 
 // Slugify converts a string into a strict lowercase ASCII URL slug.
 func Slugify(input string) string {
-	t := transform.Chain(norm.NFD, runes.Remove(runes.In(unicode.Mn)), norm.NFC)
-	normalized, _, err := transform.String(t, strings.TrimSpace(input))
-	if err != nil {
-		normalized = strings.TrimSpace(input)
+	trimmed := strings.TrimSpace(input)
+	if trimmed == "" {
+		return ""
 	}
-	lower := strings.ToLower(normalized)
-	slug := nonSlugRe.ReplaceAllString(lower, "-")
-	return strings.Trim(slug, "-")
+	if isASCII(trimmed) {
+		if isNormalizedSlug(trimmed) {
+			return trimmed
+		}
+		return slugifyBytes(trimmed)
+	}
+
+	t, _ := slugNormalizerPool.Get().(transform.Transformer) //nolint:errcheck // pool only stores transform.Transformer
+	t.Reset()
+	normalized, _, err := transform.String(t, trimmed)
+	slugNormalizerPool.Put(t)
+	if err != nil {
+		normalized = trimmed
+	}
+	return slugifyBytes(strings.ToLower(normalized))
+}
+
+func isASCII(s string) bool {
+	for i := range len(s) {
+		if s[i] >= 0x80 {
+			return false
+		}
+	}
+	return true
+}
+
+func isNormalizedSlug(s string) bool {
+	if s == "" || s[0] == '-' || s[len(s)-1] == '-' {
+		return false
+	}
+	prevDash := false
+	for i := range len(s) {
+		c := s[i]
+		if (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') {
+			prevDash = false
+			continue
+		}
+		if c == '-' && !prevDash {
+			prevDash = true
+			continue
+		}
+		return false
+	}
+	return true
+}
+
+func slugifyBytes(s string) string {
+	var b strings.Builder
+	b.Grow(len(s))
+	pendingDash := false
+	for i := range len(s) {
+		c := s[i]
+		if c >= 'A' && c <= 'Z' {
+			c += 'a' - 'A'
+		}
+		if (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') {
+			if pendingDash && b.Len() > 0 {
+				b.WriteByte('-')
+			}
+			b.WriteByte(c)
+			pendingDash = false
+		} else if b.Len() > 0 {
+			pendingDash = true
+		}
+	}
+	return b.String()
 }
 
 // NormalizeHandle normalizes a user handle/slug.
@@ -136,10 +203,19 @@ func BuildPostDescription(content, description string) string {
 	if trimmed := strings.TrimSpace(description); trimmed != "" {
 		return trimmed
 	}
-	cleaned := strings.ReplaceAll(content, "\r", "")
-	cleaned = frontmatterRe.ReplaceAllString(cleaned, "")
-	cleaned = htmlCommentRe.ReplaceAllString(cleaned, "\n\n")
-	cleaned = codeFenceRe.ReplaceAllString(cleaned, "\n\n")
+	cleaned := content
+	if strings.ContainsRune(cleaned, '\r') {
+		cleaned = strings.ReplaceAll(cleaned, "\r", "")
+	}
+	if strings.HasPrefix(cleaned, "---") {
+		cleaned = frontmatterRe.ReplaceAllString(cleaned, "")
+	}
+	if strings.Contains(cleaned, "<!--") {
+		cleaned = htmlCommentRe.ReplaceAllString(cleaned, "\n\n")
+	}
+	if strings.Contains(cleaned, "```") || strings.Contains(cleaned, "~~~") {
+		cleaned = codeFenceRe.ReplaceAllString(cleaned, "\n\n")
+	}
 
 	blocks := strings.Split(cleaned, "\n\n")
 	var best string
@@ -151,9 +227,15 @@ func BuildPostDescription(content, description string) string {
 		block = headingPrefixRe.ReplaceAllString(block, "")
 		block = quotePrefixRe.ReplaceAllString(block, "")
 		block = listPrefixRe.ReplaceAllString(block, "")
-		block = mdImageRe.ReplaceAllString(block, " ")
-		block = mdLinkRe.ReplaceAllString(block, " $1 ")
-		block = mdInlineCodeRe.ReplaceAllString(block, " $1 ")
+		if strings.Contains(block, "![") {
+			block = mdImageRe.ReplaceAllString(block, " ")
+		}
+		if strings.Contains(block, "](") {
+			block = mdLinkRe.ReplaceAllString(block, " $1 ")
+		}
+		if strings.ContainsRune(block, '`') {
+			block = mdInlineCodeRe.ReplaceAllString(block, " $1 ")
+		}
 		block = mdSyntaxRe.ReplaceAllString(block, " ")
 		block = strings.TrimSpace(multiSpaceRe.ReplaceAllString(block, " "))
 		if len(block) >= 48 {

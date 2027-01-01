@@ -46,7 +46,7 @@ func (s *Store) GetPublishedPostSummaries(ctx context.Context, locale string) ([
 			JOIN "User" u ON u."id" = p."authorId"
 			LEFT JOIN "PostTranslation" t ON t."postId" = p."id" AND t."locale" = $1
 			WHERE p."status" = 'published'
-			ORDER BY p."postedAt" DESC, p."createdAt" DESC`
+			ORDER BY p."postedAt" DESC, COALESCE(p."lastEditedAt", p."updatedAt") DESC`
 
 		rows, err := s.pool.Query(loadCtx, q, resolved)
 		if err != nil {
@@ -126,6 +126,7 @@ func (s *Store) GetPublishedPostSummaries(ctx context.Context, locale string) ([
 				Bookmarks:      bookmarks,
 				Description:    strings.TrimSpace(effDesc),
 				AuthorID:       authorID,
+				postedAt:       postedAt.UTC(),
 			})
 		}
 		if err := rows.Err(); err != nil {
@@ -173,31 +174,35 @@ func (s *Store) GetRecentViewCountMap(ctx context.Context) (map[string]int, erro
 	})
 }
 
+func (s *Store) getAnonymousHomeCatalogs(ctx context.Context, resolved string) (HomeCatalogsResponse, error) {
+	return cache.GetOrLoad(ctx, s.cache, "home-catalogs:"+resolved, postCacheTTL, []string{cacheTagPosts, cacheTagTrending}, func(loadCtx context.Context) (HomeCatalogsResponse, error) {
+		var (
+			posts       []PostListItem
+			recentViews map[string]int
+		)
+		g, gctx := errgroup.WithContext(loadCtx)
+		g.Go(func() error {
+			var qErr error
+			posts, qErr = s.GetPublishedPostSummaries(gctx, resolved)
+			return qErr
+		})
+		g.Go(func() error {
+			var qErr error
+			recentViews, qErr = s.GetRecentViewCountMap(gctx)
+			return qErr
+		})
+		if err := g.Wait(); err != nil {
+			return HomeCatalogsResponse{}, err
+		}
+		return buildHomePageCatalogs(posts, recentViews, nil), nil
+	})
+}
+
 // GetHomePageCatalogs builds the 4 home page shelves with optional user hydration.
 func (s *Store) GetHomePageCatalogs(ctx context.Context, locale, userID string) (*HomeCatalogsResponse, error) {
 	resolved := domain.NormalizeLocale(locale)
 	if userID == "" {
-		res, err := cache.GetOrLoad(ctx, s.cache, "home-catalogs:"+resolved, postCacheTTL, []string{cacheTagPosts, cacheTagTrending}, func(loadCtx context.Context) (HomeCatalogsResponse, error) {
-			var (
-				posts       []PostListItem
-				recentViews map[string]int
-			)
-			g, gctx := errgroup.WithContext(loadCtx)
-			g.Go(func() error {
-				var qErr error
-				posts, qErr = s.GetPublishedPostSummaries(gctx, resolved)
-				return qErr
-			})
-			g.Go(func() error {
-				var qErr error
-				recentViews, qErr = s.GetRecentViewCountMap(gctx)
-				return qErr
-			})
-			if err := g.Wait(); err != nil {
-				return HomeCatalogsResponse{}, err
-			}
-			return buildHomePageCatalogs(posts, recentViews, nil), nil
-		})
+		res, err := s.getAnonymousHomeCatalogs(ctx, resolved)
 		if err != nil {
 			return nil, err
 		}
@@ -205,35 +210,95 @@ func (s *Store) GetHomePageCatalogs(ctx context.Context, locale, userID string) 
 	}
 
 	var (
-		posts       []PostListItem
-		recentViews map[string]int
-		sig         *recommendationSignals
+		anon  HomeCatalogsResponse
+		posts []PostListItem
+		sig   *recommendationSignals
 	)
-	g, gctx := errgroup.WithContext(ctx)
-	g.Go(func() error {
-		var qErr error
-		posts, qErr = s.GetPublishedPostSummaries(gctx, resolved)
-		return qErr
-	})
-	g.Go(func() error {
-		var qErr error
-		recentViews, qErr = s.GetRecentViewCountMap(gctx)
-		return qErr
-	})
-	g.Go(func() error {
-		var qErr error
-		sig, qErr = s.getRecommendationSignals(gctx, userID)
-		return qErr
-	})
-	if err := g.Wait(); err != nil {
-		return nil, err
+
+	cachedAnon, anonWarm := cache.Get[HomeCatalogsResponse](s.cache, "home-catalogs:"+resolved)
+	cachedPosts, postsWarm := cache.Get[[]PostListItem](s.cache, "published-summaries:"+resolved)
+	if anonWarm && postsWarm {
+		anon = cachedAnon
+		posts = cachedPosts
+		var err error
+		sig, err = s.getRecommendationSignals(ctx, userID)
+		if err != nil {
+			return nil, err
+		}
+	} else {
+		g, gctx := errgroup.WithContext(ctx)
+		g.Go(func() error {
+			var qErr error
+			anon, qErr = s.getAnonymousHomeCatalogs(gctx, resolved)
+			return qErr
+		})
+		g.Go(func() error {
+			var qErr error
+			posts, qErr = s.GetPublishedPostSummaries(gctx, resolved)
+			return qErr
+		})
+		g.Go(func() error {
+			var qErr error
+			sig, qErr = s.getRecommendationSignals(gctx, userID)
+			return qErr
+		})
+		if err := g.Wait(); err != nil {
+			return nil, err
+		}
 	}
 
-	res := buildHomePageCatalogs(posts, recentViews, sig)
-	if err := s.hydratePostUserStateSlices(ctx, userID, &res.Recent, &res.Trending, &res.Popular, &res.Recommended); err != nil {
-		return nil, err
+	res := anon
+	if sig != nil && sig.hasSignals {
+		res.Recommended = buildHomeRecommended(posts, anon.Recent, sig)
 	}
+	applyPostUserStateSlices(sig.bookmarkedIDs, sig.progressByPost, &res.Recent, &res.Trending, &res.Popular, &res.Recommended)
 	return &res, nil
+}
+
+func buildHomeRecommended(posts, recent []PostListItem, sig *recommendationSignals) []PostListItem {
+	excluded := make(map[string]struct{}, len(recent))
+	for i := range recent {
+		excluded[recent[i].ID] = struct{}{}
+	}
+	recCandidates := make([]PostListItem, 0, len(posts))
+	for i := range posts {
+		if _, skip := excluded[posts[i].ID]; !skip {
+			recCandidates = append(recCandidates, posts[i])
+		}
+	}
+	if sig == nil || !sig.hasSignals {
+		return sortFallbackRecommendedPosts(recCandidates, 5)
+	}
+
+	type scoredPost struct {
+		post  PostListItem
+		score float64
+	}
+	now := time.Now()
+	scored := make([]scoredPost, 0, len(recCandidates))
+	for i := range recCandidates {
+		if _, seen := sig.excludedIDs[recCandidates[i].ID]; !seen {
+			scored = append(scored, scoredPost{
+				post:  recCandidates[i],
+				score: scoreRecommendedPost(&recCandidates[i], sig, now),
+			})
+		}
+	}
+	sort.SliceStable(scored, func(i, j int) bool {
+		return scored[i].score > scored[j].score
+	})
+	limit := min(len(scored), 5)
+	top := make([]PostListItem, limit)
+	for i := range limit {
+		top[i] = scored[i].post
+	}
+	if len(top) < 5 {
+		return mergeUniquePostLists([][]PostListItem{
+			top,
+			sortFallbackRecommendedPosts(recCandidates, 5),
+		}, 5)
+	}
+	return top
 }
 
 func buildHomePageCatalogs(posts []PostListItem, recentViews map[string]int, sig *recommendationSignals) HomeCatalogsResponse {
@@ -243,46 +308,10 @@ func buildHomePageCatalogs(posts []PostListItem, recentViews map[string]int, sig
 	} else {
 		recent = slices.Clone(recent)
 	}
-	excluded := make(map[string]struct{}, len(recent))
-	for i := range recent {
-		excluded[recent[i].ID] = struct{}{}
-	}
 
 	trending := sortTrendingPosts(posts, recentViews, 6)
 	popular := sortPopularPosts(posts, 3)
-
-	recCandidates := make([]PostListItem, 0, len(posts))
-	for i := range posts {
-		if _, skip := excluded[posts[i].ID]; !skip {
-			recCandidates = append(recCandidates, posts[i])
-		}
-	}
-
-	var recommended []PostListItem
-	if sig != nil && sig.hasSignals {
-		scored := make([]PostListItem, 0, len(recCandidates))
-		for i := range recCandidates {
-			if _, seen := sig.excludedIDs[recCandidates[i].ID]; !seen {
-				scored = append(scored, recCandidates[i])
-			}
-		}
-		sort.SliceStable(scored, func(i, j int) bool {
-			return scoreRecommendedPost(&scored[i], sig) > scoreRecommendedPost(&scored[j], sig)
-		})
-		if len(scored) > 5 {
-			scored = scored[:5]
-		}
-		if len(scored) < 5 {
-			recommended = mergeUniquePostLists([][]PostListItem{
-				scored,
-				sortFallbackRecommendedPosts(recCandidates, 5),
-			}, 5)
-		} else {
-			recommended = scored
-		}
-	} else {
-		recommended = sortFallbackRecommendedPosts(recCandidates, 5)
-	}
+	recommended := buildHomeRecommended(posts, recent, sig)
 
 	return HomeCatalogsResponse{
 		Popular:     popular,
@@ -310,56 +339,108 @@ func (s *Store) GetPostCatalog(ctx context.Context, opts PostCatalogOptions) (*P
 		return s.GetRecommendedPostCatalog(ctx, opts)
 	}
 
-	var (
-		posts       []PostListItem
-		recentViews map[string]int
-	)
-	if opts.Sort == "trending" {
-		g, gctx := errgroup.WithContext(ctx)
-		g.Go(func() error {
-			var qErr error
-			posts, qErr = s.GetPublishedPostSummaries(gctx, opts.Locale)
-			return qErr
-		})
-		g.Go(func() error {
-			var qErr error
-			recentViews, qErr = s.GetRecentViewCountMap(gctx)
-			return qErr
-		})
-		if waitErr := g.Wait(); waitErr != nil {
-			return nil, waitErr
-		}
-	} else {
+	resolvedLocale := domain.NormalizeLocale(opts.Locale)
+	q := strings.ToLower(strings.TrimSpace(opts.Query))
+
+	var sorted []PostListItem
+	if q == "" && len(opts.TagSlugs) == 0 {
 		var err error
-		posts, err = s.GetPublishedPostSummaries(ctx, opts.Locale)
+		switch opts.Sort {
+		case "trending":
+			sorted, err = cache.GetOrLoad(ctx, s.cache, "catalog-trending:"+resolvedLocale, postCacheTTL, []string{cacheTagPosts, cacheTagTrending}, func(loadCtx context.Context) ([]PostListItem, error) {
+				var (
+					posts       []PostListItem
+					recentViews map[string]int
+				)
+				g, gctx := errgroup.WithContext(loadCtx)
+				g.Go(func() error {
+					var qErr error
+					posts, qErr = s.GetPublishedPostSummaries(gctx, resolvedLocale)
+					return qErr
+				})
+				g.Go(func() error {
+					var qErr error
+					recentViews, qErr = s.GetRecentViewCountMap(gctx)
+					return qErr
+				})
+				if waitErr := g.Wait(); waitErr != nil {
+					return nil, waitErr
+				}
+				return sortTrendingPosts(posts, recentViews, 0), nil
+			})
+		case "popular":
+			sorted, err = cache.GetOrLoad(ctx, s.cache, "catalog-popular:"+resolvedLocale, postCacheTTL, []string{cacheTagPosts}, func(loadCtx context.Context) ([]PostListItem, error) {
+				posts, qErr := s.GetPublishedPostSummaries(loadCtx, resolvedLocale)
+				if qErr != nil {
+					return nil, qErr
+				}
+				return sortPopularPosts(posts, 0), nil
+			})
+		default:
+			var posts []PostListItem
+			posts, err = s.GetPublishedPostSummaries(ctx, resolvedLocale)
+			if err == nil {
+				sorted = sortRecentPosts(posts)
+			}
+		}
 		if err != nil {
 			return nil, err
 		}
-	}
+	} else {
+		var (
+			posts       []PostListItem
+			recentViews map[string]int
+		)
+		if opts.Sort == "trending" {
+			g, gctx := errgroup.WithContext(ctx)
+			g.Go(func() error {
+				var qErr error
+				posts, qErr = s.GetPublishedPostSummaries(gctx, resolvedLocale)
+				return qErr
+			})
+			g.Go(func() error {
+				var qErr error
+				recentViews, qErr = s.GetRecentViewCountMap(gctx)
+				return qErr
+			})
+			if waitErr := g.Wait(); waitErr != nil {
+				return nil, waitErr
+			}
+		} else {
+			var err error
+			posts, err = s.GetPublishedPostSummaries(ctx, resolvedLocale)
+			if err != nil {
+				return nil, err
+			}
+		}
 
-	q := strings.ToLower(strings.TrimSpace(opts.Query))
-	filtered := posts
-	if q != "" || len(opts.TagSlugs) > 0 {
-		filtered = make([]PostListItem, 0, len(posts))
+		var wantedTags map[string]struct{}
+		if len(opts.TagSlugs) > 0 {
+			wantedTags = make(map[string]struct{}, len(opts.TagSlugs))
+			for _, slug := range opts.TagSlugs {
+				wantedTags[slug] = struct{}{}
+			}
+		}
+
+		filtered := make([]PostListItem, 0, len(posts))
 		for i := range posts {
 			if q != "" && !matchesQuery(&posts[i], q) {
 				continue
 			}
-			if len(opts.TagSlugs) > 0 && !matchesTagSlugs(&posts[i], opts.TagSlugs) {
+			if len(wantedTags) > 0 && !matchesTagSlugSet(&posts[i], wantedTags) {
 				continue
 			}
 			filtered = append(filtered, posts[i])
 		}
-	}
 
-	var sorted []PostListItem
-	switch opts.Sort {
-	case "trending":
-		sorted = sortTrendingPosts(filtered, recentViews, 0)
-	case "popular":
-		sorted = sortPopularPosts(filtered, 0)
-	default:
-		sorted = sortRecentPosts(filtered)
+		switch opts.Sort {
+		case "trending":
+			sorted = sortTrendingPosts(filtered, recentViews, 0)
+		case "popular":
+			sorted = sortPopularPosts(filtered, 0)
+		default:
+			sorted = sortRecentPosts(filtered)
+		}
 	}
 
 	total := len(sorted)
@@ -381,9 +462,40 @@ func (s *Store) GetRecommendedPostCatalog(ctx context.Context, opts PostCatalogO
 	if limit <= 0 {
 		limit = 10
 	}
-	allPosts, err := s.GetPublishedPostSummaries(ctx, opts.Locale)
-	if err != nil {
-		return nil, err
+	var (
+		allPosts []PostListItem
+		signals  *recommendationSignals
+	)
+	if opts.UserID == "" {
+		var err error
+		allPosts, err = s.GetPublishedPostSummaries(ctx, opts.Locale)
+		if err != nil {
+			return nil, err
+		}
+	} else {
+		if cached, warm := cache.Get[[]PostListItem](s.cache, "published-summaries:"+domain.NormalizeLocale(opts.Locale)); warm {
+			allPosts = cached
+			var err error
+			signals, err = s.getRecommendationSignals(ctx, opts.UserID)
+			if err != nil {
+				return nil, err
+			}
+		} else {
+			g, gctx := errgroup.WithContext(ctx)
+			g.Go(func() error {
+				var qErr error
+				allPosts, qErr = s.GetPublishedPostSummaries(gctx, opts.Locale)
+				return qErr
+			})
+			g.Go(func() error {
+				var qErr error
+				signals, qErr = s.getRecommendationSignals(gctx, opts.UserID)
+				return qErr
+			})
+			if err := g.Wait(); err != nil {
+				return nil, err
+			}
+		}
 	}
 
 	excludeSet := make(map[string]struct{}, len(opts.ExcludeIDs))
@@ -405,28 +517,22 @@ func (s *Store) GetRecommendedPostCatalog(ctx context.Context, opts PostCatalogO
 		return &PostCatalogResponse{Posts: fallback, Total: len(fallback)}, nil
 	}
 
-	signals, err := s.getRecommendationSignals(ctx, opts.UserID)
-	if err != nil {
-		return nil, err
-	}
 	if !signals.hasSignals {
-		hydrated, hydErr := s.hydratePostUserState(ctx, fallback, opts.UserID)
-		if hydErr != nil {
-			return nil, hydErr
-		}
-		return &PostCatalogResponse{Posts: hydrated, Total: len(hydrated)}, nil
+		applyPostUserStateSlices(signals.bookmarkedIDs, signals.progressByPost, &fallback)
+		return &PostCatalogResponse{Posts: fallback, Total: len(fallback)}, nil
 	}
 
 	type scoredItem struct {
 		post  PostListItem
 		score float64
 	}
+	now := time.Now()
 	scored := make([]scoredItem, 0, len(candidates))
 	for i := range candidates {
 		if _, seen := signals.excludedIDs[candidates[i].ID]; seen {
 			continue
 		}
-		sc := scoreRecommendedPost(&candidates[i], signals)
+		sc := scoreRecommendedPost(&candidates[i], signals, now)
 		if sc > 0 {
 			scored = append(scored, scoredItem{post: candidates[i], score: sc})
 		}
@@ -446,11 +552,8 @@ func (s *Store) GetRecommendedPostCatalog(ctx context.Context, opts PostCatalogO
 		ranked = append(ranked, scored[i].post)
 	}
 	merged := mergeUniquePostLists([][]PostListItem{ranked, fallback}, limit)
-	hydrated, err := s.hydratePostUserState(ctx, merged, opts.UserID)
-	if err != nil {
-		return nil, err
-	}
-	return &PostCatalogResponse{Posts: hydrated, Total: len(hydrated)}, nil
+	applyPostUserStateSlices(signals.bookmarkedIDs, signals.progressByPost, &merged)
+	return &PostCatalogResponse{Posts: merged, Total: len(merged)}, nil
 }
 
 // GetPostTagCatalog aggregates mainTags and otherTags with counts.
@@ -554,26 +657,40 @@ func (s *Store) ListPendingReviewPosts(ctx context.Context) ([]AdminPendingPost,
 	return out, rows.Err()
 }
 
+func loadEditorMainTagsWithCache(
+	ctx context.Context,
+	c *cache.Store,
+	loader func(context.Context) ([]string, error),
+) ([]string, error) {
+	tags, err := cache.GetOrLoad(ctx, c, "editor-main-tags", postCacheTTL, []string{cacheTagPosts, cacheTagMainTags}, loader)
+	if err != nil {
+		return nil, err
+	}
+	return slices.Clone(tags), nil
+}
+
 // GetPostEditorMainTags returns sorted distinct main tags across all posts.
 func (s *Store) GetPostEditorMainTags(ctx context.Context) ([]string, error) {
-	rows, err := s.pool.Query(ctx, `SELECT DISTINCT "mainTag" FROM "Post" WHERE TRIM("mainTag") <> '' ORDER BY "mainTag" ASC`)
-	if err != nil {
-		return nil, fmt.Errorf("query main tags: %w", err)
-	}
-	defer rows.Close()
-
-	tags := make([]string, 0)
-	for rows.Next() {
-		var tag string
-		if err := rows.Scan(&tag); err != nil {
-			return nil, fmt.Errorf("scan main tag: %w", err)
+	return loadEditorMainTagsWithCache(ctx, s.cache, func(loadCtx context.Context) ([]string, error) {
+		rows, err := s.pool.Query(loadCtx, `SELECT DISTINCT "mainTag" FROM "Post" WHERE TRIM("mainTag") <> '' ORDER BY "mainTag" ASC`)
+		if err != nil {
+			return nil, fmt.Errorf("query main tags: %w", err)
 		}
-		tags = append(tags, strings.TrimSpace(tag))
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterate main tags: %w", err)
-	}
-	return tags, nil
+		defer rows.Close()
+
+		tags := make([]string, 0)
+		for rows.Next() {
+			var tag string
+			if err := rows.Scan(&tag); err != nil {
+				return nil, fmt.Errorf("scan main tag: %w", err)
+			}
+			tags = append(tags, strings.TrimSpace(tag))
+		}
+		if err := rows.Err(); err != nil {
+			return nil, fmt.Errorf("iterate main tags: %w", err)
+		}
+		return tags, nil
+	})
 }
 
 // GetPublishedPostSlugs returns every published post slug ordered newest-first.
@@ -778,19 +895,41 @@ func (s *Store) GetPostPageBundle(ctx context.Context, slug, locale, viewerID st
 		comments = []PostComment{}
 	)
 	if post.Status == domain.PostStatusPublished {
-		g, gctx := errgroup.WithContext(ctx)
-		g.Go(func() error {
-			var qErr error
-			related, qErr = s.GetRelatedPostsSummary(gctx, post, resolved, 3)
-			return qErr
-		})
-		g.Go(func() error {
-			var qErr error
-			comments, qErr = s.getPublishedPostComments(gctx, post.ID)
-			return qErr
-		})
-		if waitErr := g.Wait(); waitErr != nil {
-			return nil, waitErr
+		relKey := relatedPostsCacheKey(post.ID, resolved, 3)
+		commKey := commentsCacheKey(post.ID)
+		cachedRel, relWarm := cache.Get[[]RelatedPostSummary](s.cache, relKey)
+		cachedComm, commWarm := cache.Get[[]PostComment](s.cache, commKey)
+		switch {
+		case relWarm && commWarm:
+			related = cachedRel
+			comments = cachedComm
+		case relWarm:
+			related = cachedRel
+			comments, err = s.getPublishedPostComments(ctx, post.ID)
+			if err != nil {
+				return nil, err
+			}
+		case commWarm:
+			comments = cachedComm
+			related, err = s.GetRelatedPostsSummary(ctx, post, resolved, 3)
+			if err != nil {
+				return nil, err
+			}
+		default:
+			g, gctx := errgroup.WithContext(ctx)
+			g.Go(func() error {
+				var qErr error
+				related, qErr = s.GetRelatedPostsSummary(gctx, post, resolved, 3)
+				return qErr
+			})
+			g.Go(func() error {
+				var qErr error
+				comments, qErr = s.getPublishedPostComments(gctx, post.ID)
+				return qErr
+			})
+			if waitErr := g.Wait(); waitErr != nil {
+				return nil, waitErr
+			}
 		}
 	} else {
 		related, err = s.GetRelatedPostsSummary(ctx, post, resolved, 3)
@@ -806,6 +945,14 @@ func (s *Store) GetPostPageBundle(ctx context.Context, slug, locale, viewerID st
 	}, nil
 }
 
+func relatedPostsCacheKey(postID, resolved string, limit int) string {
+	return fmt.Sprintf("related:%s:%s:%d", postID, resolved, limit)
+}
+
+func commentsCacheKey(postID string) string {
+	return "comments:" + postID
+}
+
 // GetRelatedPostsSummary returns up to limit related published posts for the sidebar.
 func (s *Store) GetRelatedPostsSummary(ctx context.Context, post *PostPageData, locale string, limit int) ([]RelatedPostSummary, error) {
 	if limit <= 0 {
@@ -815,7 +962,7 @@ func (s *Store) GetRelatedPostsSummary(ctx context.Context, post *PostPageData, 
 	if post.Status != domain.PostStatusPublished {
 		return s.queryRelatedPostsSummary(ctx, post, resolved, limit)
 	}
-	key := fmt.Sprintf("related:%s:%s:%d", post.ID, resolved, limit)
+	key := relatedPostsCacheKey(post.ID, resolved, limit)
 	return cache.GetOrLoad(ctx, s.cache, key, postCacheTTL, []string{cacheTagPosts}, func(loadCtx context.Context) ([]RelatedPostSummary, error) {
 		return s.queryRelatedPostsSummary(loadCtx, post, resolved, limit)
 	})
@@ -948,6 +1095,8 @@ func (s *Store) CreatePost(ctx context.Context, authorID string, in PostMutation
 
 	if in.Status == domain.PostStatusPublished {
 		s.InvalidatePostCaches(slug)
+	} else if strings.TrimSpace(in.MainTag) != "" {
+		s.InvalidateMainTagsCache()
 	}
 	return id, slug, in.Status, nil
 }
@@ -1012,6 +1161,11 @@ func (s *Store) UpdatePost(ctx context.Context, existing *PostPageData, editorID
 
 	if existing.Status == domain.PostStatusPublished || in.Status == domain.PostStatusPublished {
 		s.InvalidatePostCaches(existing.Slug, slug)
+		if existing.Status == domain.PostStatusPublished && in.Status != domain.PostStatusPublished {
+			s.InvalidateCommentCaches(existing.ID)
+		}
+	} else if strings.TrimSpace(in.MainTag) != strings.TrimSpace(existing.MainTag) {
+		s.InvalidateMainTagsCache()
 	}
 	return slug, in.Status, nil
 }
@@ -1064,200 +1218,221 @@ func (s *Store) UpsertPostTranslation(ctx context.Context, postID, postSlug stri
 	return now.Format(time.RFC3339), nil
 }
 
-// ToggleBookmark toggles a user's bookmark on a published post atomically.
+// ToggleBookmark toggles a user's bookmark on a published post atomically in a single DB round-trip.
 func (s *Store) ToggleBookmark(ctx context.Context, userID, slug string) (bookmarked bool, count int, err error) {
-	var postID, status string
-	err = s.pool.QueryRow(ctx, `SELECT "id", "status"::text FROM "Post" WHERE "slug" = $1`, slug).Scan(&postID, &status)
-	if errors.Is(err, pgx.ErrNoRows) || status != string(domain.PostStatusPublished) {
+	const q = `
+		WITH target AS (
+			SELECT "id" FROM "Post" WHERE "slug" = $2 AND "status" = 'published'
+		),
+		deleted AS (
+			DELETE FROM "UserBookmark"
+			WHERE "userId" = $1 AND "postId" IN (SELECT "id" FROM target)
+			RETURNING "postId"
+		),
+		inserted AS (
+			INSERT INTO "UserBookmark" ("userId", "postId", "createdAt")
+			SELECT $1, target."id", $3
+			FROM target
+			WHERE NOT EXISTS (SELECT 1 FROM deleted)
+			ON CONFLICT DO NOTHING
+			RETURNING "postId"
+		),
+		updated AS (
+			UPDATE "Post"
+			SET "bookmarks" = CASE
+				WHEN EXISTS (SELECT 1 FROM deleted) THEN GREATEST("bookmarks" - 1, 0)
+				WHEN EXISTS (SELECT 1 FROM inserted) THEN "bookmarks" + 1
+				ELSE "bookmarks"
+			END
+			WHERE "id" IN (SELECT "id" FROM target)
+			RETURNING "bookmarks"
+		)
+		SELECT
+			EXISTS(SELECT 1 FROM target) AS found,
+			NOT EXISTS(SELECT 1 FROM deleted) AS bookmarked,
+			COALESCE((SELECT "bookmarks" FROM updated), 0) AS bookmarks`
+
+	var found bool
+	if err = s.pool.QueryRow(ctx, q, userID, slug, time.Now().UTC()).Scan(&found, &bookmarked, &count); err != nil {
+		return false, 0, fmt.Errorf("toggle bookmark: %w", err)
+	}
+	if !found {
 		return false, 0, ErrNotFound
-	}
-	if err != nil {
-		return false, 0, fmt.Errorf("lookup post for bookmark: %w", err)
-	}
-
-	tx, err := s.pool.Begin(ctx)
-	if err != nil {
-		return false, 0, fmt.Errorf("begin bookmark tx: %w", err)
-	}
-	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }() //nolint:errcheck // rollback after commit is a no-op
-
-	delTag, err := tx.Exec(ctx, `DELETE FROM "UserBookmark" WHERE "userId" = $1 AND "postId" = $2`, userID, postID)
-	if err != nil {
-		return false, 0, fmt.Errorf("delete bookmark: %w", err)
-	}
-
-	if delTag.RowsAffected() > 0 {
-		if err = tx.QueryRow(ctx, `UPDATE "Post" SET "bookmarks" = GREATEST("bookmarks" - 1, 0) WHERE "id" = $1 RETURNING "bookmarks"`, postID).Scan(&count); err != nil {
-			return false, 0, fmt.Errorf("decrement bookmarks: %w", err)
-		}
-		bookmarked = false
-	} else {
-		insTag, insErr := tx.Exec(ctx, `INSERT INTO "UserBookmark" ("userId", "postId", "createdAt") VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`, userID, postID, time.Now().UTC())
-		if insErr != nil {
-			return false, 0, fmt.Errorf("insert bookmark: %w", insErr)
-		}
-		if insTag.RowsAffected() > 0 {
-			if err = tx.QueryRow(ctx, `UPDATE "Post" SET "bookmarks" = "bookmarks" + 1 WHERE "id" = $1 RETURNING "bookmarks"`, postID).Scan(&count); err != nil {
-				return false, 0, fmt.Errorf("increment bookmarks: %w", err)
-			}
-		} else {
-			if err = tx.QueryRow(ctx, `SELECT "bookmarks" FROM "Post" WHERE "id" = $1`, postID).Scan(&count); err != nil {
-				return false, 0, fmt.Errorf("read bookmarks: %w", err)
-			}
-		}
-		bookmarked = true
-	}
-
-	if err = tx.Commit(ctx); err != nil {
-		return false, 0, fmt.Errorf("commit bookmark tx: %w", err)
 	}
 	s.InvalidatePostCaches(slug)
 	s.InvalidateUserProfileCaches(userID)
 	return bookmarked, count, nil
 }
 
-// TrackView records a post view (deduped per authenticated user in UserView).
+// TrackView records a post view (deduped per authenticated user in UserView) in a single DB round-trip.
 func (s *Store) TrackView(ctx context.Context, userID, slug string) (tracked bool, views int, err error) {
-	var postID, status string
-	err = s.pool.QueryRow(ctx, `SELECT "id", "status"::text FROM "Post" WHERE "slug" = $1`, slug).Scan(&postID, &status)
-	if errors.Is(err, pgx.ErrNoRows) || status != string(domain.PostStatusPublished) {
-		return false, 0, ErrNotFound
-	}
-	if err != nil {
-		return false, 0, fmt.Errorf("lookup post for view: %w", err)
-	}
-
 	if userID == "" {
-		if err = s.pool.QueryRow(ctx, `UPDATE "Post" SET "views" = "views" + 1 WHERE "id" = $1 RETURNING "views"`, postID).Scan(&views); err != nil {
+		err = s.pool.QueryRow(
+			ctx,
+			`UPDATE "Post" SET "views" = "views" + 1 WHERE "slug" = $1 AND "status" = 'published' RETURNING "views"`,
+			slug,
+		).Scan(&views)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return false, 0, ErrNotFound
+		}
+		if err != nil {
 			return false, 0, fmt.Errorf("increment anon views: %w", err)
 		}
 		return true, views, nil
 	}
 
-	tx, err := s.pool.Begin(ctx)
-	if err != nil {
-		return false, 0, fmt.Errorf("begin view tx: %w", err)
-	}
-	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }() //nolint:errcheck // rollback after commit is a no-op
+	const q = `
+		WITH target AS (
+			SELECT "id" FROM "Post" WHERE "slug" = $2 AND "status" = 'published'
+		),
+		inserted AS (
+			INSERT INTO "UserView" ("userId", "postId", "createdAt")
+			SELECT $1, target."id", $3
+			FROM target
+			ON CONFLICT DO NOTHING
+			RETURNING "postId"
+		),
+		updated AS (
+			UPDATE "Post"
+			SET "views" = "views" + 1
+			WHERE "id" IN (SELECT "postId" FROM inserted)
+			RETURNING "views"
+		)
+		SELECT
+			EXISTS(SELECT 1 FROM target) AS found,
+			EXISTS(SELECT 1 FROM inserted) AS tracked,
+			COALESCE((SELECT "views" FROM updated), 0) AS views`
 
-	tag, err := tx.Exec(ctx, `INSERT INTO "UserView" ("userId", "postId", "createdAt") VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`, userID, postID, time.Now().UTC())
-	if err != nil {
-		return false, 0, fmt.Errorf("insert user view: %w", err)
+	var found bool
+	if err = s.pool.QueryRow(ctx, q, userID, slug, time.Now().UTC()).Scan(&found, &tracked, &views); err != nil {
+		return false, 0, fmt.Errorf("track user view: %w", err)
 	}
-	if tag.RowsAffected() == 0 {
+	if !found {
+		return false, 0, ErrNotFound
+	}
+	if !tracked {
 		return false, 0, nil
-	}
-	if err = tx.QueryRow(ctx, `UPDATE "Post" SET "views" = "views" + 1 WHERE "id" = $1 RETURNING "views"`, postID).Scan(&views); err != nil {
-		return false, 0, fmt.Errorf("increment user views: %w", err)
-	}
-	if err = tx.Commit(ctx); err != nil {
-		return false, 0, fmt.Errorf("commit view tx: %w", err)
 	}
 	s.InvalidateUserProfileCaches(userID)
 	return true, views, nil
 }
 
-// GetCommentsForPost loads comments for a published post (cached).
+// GetCommentsForPost loads comments for a published post (0 DB queries on warm cache hit).
 func (s *Store) GetCommentsForPost(ctx context.Context, postID string) ([]PostComment, error) {
-	var status string
-	err := s.pool.QueryRow(ctx, `SELECT "status"::text FROM "Post" WHERE "id" = $1`, postID).Scan(&status)
-	if errors.Is(err, pgx.ErrNoRows) || status != string(domain.PostStatusPublished) {
-		return nil, ErrNotFound
+	key := commentsCacheKey(postID)
+	if cached, ok := cache.Get[[]PostComment](s.cache, key); ok {
+		return cached, nil
 	}
-	if err != nil {
-		return nil, fmt.Errorf("check post for comments: %w", err)
-	}
-
-	return s.getPublishedPostComments(ctx, postID)
-}
-
-func (s *Store) getPublishedPostComments(ctx context.Context, postID string) ([]PostComment, error) {
-	key := "comments:" + postID
-	return cache.GetOrLoad(ctx, s.cache, key, postCacheTTL, []string{cacheTagCommPrefix + postID}, func(loadCtx context.Context) ([]PostComment, error) {
-		const q = `
-			SELECT c."id", c."text", c."postedAt", c."updatedAt", c."upvotes", c."downvotes",
-			       u."id", COALESCE(u."name", ''), COALESCE(u."email", ''), COALESCE(u."image", ''),
-			       COALESCE(u."profilePic", ''), COALESCE(u."username", ''), COALESCE(u."slug", '')
-			FROM "Comment" c
-			JOIN "User" u ON u."id" = c."authorId"
-			WHERE c."postId" = $1
-			ORDER BY c."postedAt" DESC, c."createdAt" DESC`
-
-		rows, err := s.pool.Query(loadCtx, q, postID)
+	return cache.GetOrLoad(ctx, s.cache, key, postCacheTTL, []string{cacheTagComments, cacheTagCommPrefix + postID}, func(loadCtx context.Context) ([]PostComment, error) {
+		var status string
+		err := s.pool.QueryRow(loadCtx, `SELECT "status"::text FROM "Post" WHERE "id" = $1`, postID).Scan(&status)
+		if errors.Is(err, pgx.ErrNoRows) || status != string(domain.PostStatusPublished) {
+			return nil, ErrNotFound
+		}
 		if err != nil {
-			return nil, fmt.Errorf("query post comments: %w", err)
+			return nil, fmt.Errorf("check post for comments: %w", err)
 		}
-		defer rows.Close()
-
-		out := make([]PostComment, 0)
-		for rows.Next() {
-			var (
-				id, text                                        string
-				postedAt, updatedAt                             time.Time
-				upvotes, downvotes                              int
-				aID, aName, aEmail, aImg, aPic, aUsername, aSlg string
-			)
-			if err := rows.Scan(&id, &text, &postedAt, &updatedAt, &upvotes, &downvotes, &aID, &aName, &aEmail, &aImg, &aPic, &aUsername, &aSlg); err != nil {
-				return nil, fmt.Errorf("scan comment: %w", err)
-			}
-			out = append(out, PostComment{
-				ID:        id,
-				Text:      text,
-				PostedAt:  postedAt.UTC().Format(time.RFC3339),
-				UpdatedAt: updatedAt.UTC().Format(time.RFC3339),
-				Edited:    !updatedAt.Equal(postedAt),
-				Score:     upvotes - downvotes,
-				Author: PostCommentAuthor{
-					ID:             aID,
-					Name:           firstNonEmptyString(aName, aUsername, aSlg, "User"),
-					Slug:           firstNonEmptyString(aSlg, aID),
-					ProfilePicture: domain.ResolveProfilePicture(aName, aEmail, aUsername, aImg, aPic),
-				},
-			})
-		}
-		return out, rows.Err()
+		return s.queryPublishedPostComments(loadCtx, postID)
 	})
 }
 
-// CreateComment inserts a comment on a published post and returns the serialized PostComment.
+func (s *Store) getPublishedPostComments(ctx context.Context, postID string) ([]PostComment, error) {
+	key := commentsCacheKey(postID)
+	return cache.GetOrLoad(ctx, s.cache, key, postCacheTTL, []string{cacheTagComments, cacheTagCommPrefix + postID}, func(loadCtx context.Context) ([]PostComment, error) {
+		return s.queryPublishedPostComments(loadCtx, postID)
+	})
+}
+
+func (s *Store) queryPublishedPostComments(ctx context.Context, postID string) ([]PostComment, error) {
+	const q = `
+		SELECT c."id", c."text", c."postedAt", c."updatedAt", c."upvotes", c."downvotes",
+		       u."id", COALESCE(u."name", ''), COALESCE(u."email", ''), COALESCE(u."image", ''),
+		       COALESCE(u."profilePic", ''), COALESCE(u."username", ''), COALESCE(u."slug", '')
+		FROM "Comment" c
+		JOIN "User" u ON u."id" = c."authorId"
+		WHERE c."postId" = $1
+		ORDER BY c."postedAt" DESC, c."createdAt" DESC`
+
+	rows, err := s.pool.Query(ctx, q, postID)
+	if err != nil {
+		return nil, fmt.Errorf("query post comments: %w", err)
+	}
+	defer rows.Close()
+
+	out := make([]PostComment, 0)
+	for rows.Next() {
+		var (
+			id, text                                        string
+			postedAt, updatedAt                             time.Time
+			upvotes, downvotes                              int
+			aID, aName, aEmail, aImg, aPic, aUsername, aSlg string
+		)
+		if err := rows.Scan(&id, &text, &postedAt, &updatedAt, &upvotes, &downvotes, &aID, &aName, &aEmail, &aImg, &aPic, &aUsername, &aSlg); err != nil {
+			return nil, fmt.Errorf("scan comment: %w", err)
+		}
+		out = append(out, PostComment{
+			ID:        id,
+			Text:      text,
+			PostedAt:  postedAt.UTC().Format(time.RFC3339),
+			UpdatedAt: updatedAt.UTC().Format(time.RFC3339),
+			Edited:    !updatedAt.Equal(postedAt),
+			Score:     upvotes - downvotes,
+			Author: PostCommentAuthor{
+				ID:             aID,
+				Name:           firstNonEmptyString(aName, aUsername, aSlg, "User"),
+				Slug:           firstNonEmptyString(aSlg, aID),
+				ProfilePicture: domain.ResolveProfilePicture(aName, aEmail, aUsername, aImg, aPic),
+			},
+		})
+	}
+	return out, rows.Err()
+}
+
+// CreateComment inserts a comment on a published post and returns the serialized PostComment in one round-trip.
 func (s *Store) CreateComment(ctx context.Context, authorID, postID, text string) (*PostComment, error) {
-	var slug, status string
-	err := s.pool.QueryRow(ctx, `SELECT "slug", "status"::text FROM "Post" WHERE "id" = $1`, postID).Scan(&slug, &status)
-	if errors.Is(err, pgx.ErrNoRows) || status != string(domain.PostStatusPublished) {
+	id := domain.NewID()
+	trimmedText := strings.TrimSpace(text)
+	now := time.Now().UTC()
+
+	const q = `
+		WITH inserted AS (
+			INSERT INTO "Comment" ("id", "text", "authorId", "postId", "postedAt", "createdAt", "updatedAt")
+			SELECT $1, $2, $3, p."id", $5, $5, $5
+			FROM "Post" p
+			WHERE p."id" = $4 AND p."status" = 'published'
+			RETURNING "id"
+		)
+		SELECT u."id", COALESCE(u."name", ''), COALESCE(u."email", ''),
+		       COALESCE(u."image", ''), COALESCE(u."profilePic", ''),
+		       COALESCE(u."username", ''), COALESCE(u."slug", '')
+		FROM inserted
+		JOIN "User" u ON u."id" = $3`
+
+	var aID, aName, aEmail, aImg, aPic, aUsername, aSlug string
+	err := s.pool.QueryRow(ctx, q, id, trimmedText, authorID, postID, now).Scan(
+		&aID, &aName, &aEmail, &aImg, &aPic, &aUsername, &aSlug,
+	)
+	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
 	}
 	if err != nil {
-		return nil, fmt.Errorf("lookup post for comment: %w", err)
-	}
-
-	id := domain.NewID()
-	now := time.Now().UTC()
-	const insertQ = `
-		INSERT INTO "Comment" ("id", "text", "authorId", "postId", "postedAt", "createdAt", "updatedAt")
-		VALUES ($1, $2, $3, $4, $5, $5, $5)`
-	if _, execErr := s.pool.Exec(ctx, insertQ, id, strings.TrimSpace(text), authorID, postID, now); execErr != nil {
-		return nil, fmt.Errorf("insert comment: %w", execErr)
-	}
-
-	author, err := s.FindAuthUserByID(ctx, authorID)
-	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("insert comment: %w", err)
 	}
 
 	s.InvalidateCommentCaches(postID)
 	s.InvalidateUserProfileCaches(authorID)
 	return &PostComment{
 		ID:        id,
-		Text:      strings.TrimSpace(text),
+		Text:      trimmedText,
 		PostedAt:  now.Format(time.RFC3339),
 		UpdatedAt: now.Format(time.RFC3339),
 		Edited:    false,
 		Score:     0,
 		Author: PostCommentAuthor{
-			ID:             author.ID,
-			Name:           firstNonEmptyString(author.Name, author.Username, author.Slug, "User"),
-			Slug:           firstNonEmptyString(author.Slug, author.ID),
-			ProfilePicture: domain.ResolveProfilePicture(author.Name, author.Email, author.Username, author.Image, author.ProfilePic),
+			ID:             aID,
+			Name:           firstNonEmptyString(aName, aUsername, aSlug, "User"),
+			Slug:           firstNonEmptyString(aSlug, aID),
+			ProfilePicture: domain.ResolveProfilePicture(aName, aEmail, aUsername, aImg, aPic),
 		},
 	}, nil
 }
@@ -1387,67 +1562,91 @@ func (s *Store) GetPublishedPostsForFeed(ctx context.Context) ([]PostPageData, e
 
 // GetSitemapData returns published posts and authors with published posts for sitemap.xml.
 func (s *Store) GetSitemapData(ctx context.Context) ([]SitemapPostRow, []SitemapAuthorRow, error) {
-	const postQ = `
-		SELECT p."slug", p."locale", p."postedAt", p."updatedAt", p."lastEditedAt",
-		       COALESCE(ARRAY_AGG(t."locale") FILTER (WHERE t."locale" IS NOT NULL), ARRAY[]::text[])
-		FROM "Post" p
-		LEFT JOIN "PostTranslation" t ON t."postId" = p."id"
-		WHERE p."status" = 'published'
-		GROUP BY p."id"
-		ORDER BY p."postedAt" DESC, p."updatedAt" DESC`
+	var (
+		posts   []SitemapPostRow
+		authors []SitemapAuthorRow
+	)
 
-	pRows, err := s.pool.Query(ctx, postQ)
-	if err != nil {
-		return nil, nil, fmt.Errorf("query sitemap posts: %w", err)
-	}
-	defer pRows.Close()
+	g, gctx := errgroup.WithContext(ctx)
+	g.Go(func() error {
+		const postQ = `
+			SELECT p."slug", p."locale", p."postedAt", p."updatedAt", p."lastEditedAt",
+			       COALESCE(ARRAY_AGG(t."locale") FILTER (WHERE t."locale" IS NOT NULL), ARRAY[]::text[])
+			FROM "Post" p
+			LEFT JOIN "PostTranslation" t ON t."postId" = p."id"
+			WHERE p."status" = 'published'
+			GROUP BY p."id"
+			ORDER BY p."postedAt" DESC, p."updatedAt" DESC`
 
-	posts := make([]SitemapPostRow, 0)
-	for pRows.Next() {
-		var row SitemapPostRow
-		var transLocales []string
-		if scanErr := pRows.Scan(&row.Slug, &row.Locale, &row.PostedAt, &row.UpdatedAt, &row.LastEditedAt, &transLocales); scanErr != nil {
-			return nil, nil, fmt.Errorf("scan sitemap post: %w", scanErr)
+		pRows, err := s.pool.Query(gctx, postQ)
+		if err != nil {
+			return fmt.Errorf("query sitemap posts: %w", err)
 		}
-		seen := make(map[string]struct{})
-		allLocales := make([]string, 0, 1+len(transLocales))
-		for _, raw := range append([]string{row.Locale}, transLocales...) {
-			norm := domain.NormalizeLocale(raw)
-			if _, ok := seen[norm]; !ok {
-				seen[norm] = struct{}{}
-				allLocales = append(allLocales, norm)
+		defer pRows.Close()
+
+		rows := make([]SitemapPostRow, 0)
+		for pRows.Next() {
+			var row SitemapPostRow
+			var transLocales []string
+			if scanErr := pRows.Scan(&row.Slug, &row.Locale, &row.PostedAt, &row.UpdatedAt, &row.LastEditedAt, &transLocales); scanErr != nil {
+				return fmt.Errorf("scan sitemap post: %w", scanErr)
 			}
+			seen := make(map[string]struct{}, 1+len(transLocales))
+			allLocales := make([]string, 0, 1+len(transLocales))
+			normOrig := domain.NormalizeLocale(row.Locale)
+			seen[normOrig] = struct{}{}
+			allLocales = append(allLocales, normOrig)
+			for _, raw := range transLocales {
+				norm := domain.NormalizeLocale(raw)
+				if _, ok := seen[norm]; !ok {
+					seen[norm] = struct{}{}
+					allLocales = append(allLocales, norm)
+				}
+			}
+			row.Locales = allLocales
+			rows = append(rows, row)
 		}
-		row.Locales = allLocales
-		posts = append(posts, row)
-	}
-	if iterErr := pRows.Err(); iterErr != nil {
-		return nil, nil, fmt.Errorf("iterate sitemap posts: %w", iterErr)
-	}
-
-	const authorQ = `
-		SELECT u."id", COALESCE(u."slug", ''),
-		       COALESCE(MAX(COALESCE(p."lastEditedAt", p."updatedAt", p."postedAt")), u."updatedAt")
-		FROM "User" u
-		JOIN "Post" p ON p."authorId" = u."id" AND p."status" = 'published'
-		GROUP BY u."id"
-		ORDER BY u."updatedAt" DESC`
-
-	aRows, err := s.pool.Query(ctx, authorQ)
-	if err != nil {
-		return nil, nil, fmt.Errorf("query sitemap authors: %w", err)
-	}
-	defer aRows.Close()
-
-	authors := make([]SitemapAuthorRow, 0)
-	for aRows.Next() {
-		var row SitemapAuthorRow
-		if err := aRows.Scan(&row.ID, &row.Slug, &row.UpdatedAt); err != nil {
-			return nil, nil, fmt.Errorf("scan sitemap author: %w", err)
+		if iterErr := pRows.Err(); iterErr != nil {
+			return fmt.Errorf("iterate sitemap posts: %w", iterErr)
 		}
-		authors = append(authors, row)
+		posts = rows
+		return nil
+	})
+
+	g.Go(func() error {
+		const authorQ = `
+			SELECT u."id", COALESCE(u."slug", ''),
+			       COALESCE(MAX(COALESCE(p."lastEditedAt", p."updatedAt", p."postedAt")), u."updatedAt")
+			FROM "User" u
+			JOIN "Post" p ON p."authorId" = u."id" AND p."status" = 'published'
+			GROUP BY u."id"
+			ORDER BY u."updatedAt" DESC`
+
+		aRows, err := s.pool.Query(gctx, authorQ)
+		if err != nil {
+			return fmt.Errorf("query sitemap authors: %w", err)
+		}
+		defer aRows.Close()
+
+		rows := make([]SitemapAuthorRow, 0)
+		for aRows.Next() {
+			var row SitemapAuthorRow
+			if err := aRows.Scan(&row.ID, &row.Slug, &row.UpdatedAt); err != nil {
+				return fmt.Errorf("scan sitemap author: %w", err)
+			}
+			rows = append(rows, row)
+		}
+		if iterErr := aRows.Err(); iterErr != nil {
+			return fmt.Errorf("iterate sitemap authors: %w", iterErr)
+		}
+		authors = rows
+		return nil
+	})
+
+	if err := g.Wait(); err != nil {
+		return nil, nil, err
 	}
-	return posts, authors, aRows.Err()
+	return posts, authors, nil
 }
 
 // --- Internal sorting, filtering, hydration & recommendation helpers ---
@@ -1456,61 +1655,32 @@ func (s *Store) hydratePostUserState(ctx context.Context, posts []PostListItem, 
 	if len(posts) == 0 || userID == "" {
 		return posts, nil
 	}
-	ids := make([]string, len(posts))
-	for i := range posts {
-		ids[i] = posts[i].ID
+	out := posts
+	if err := s.hydratePostUserStateSlices(ctx, userID, &out); err != nil {
+		return nil, err
 	}
+	return out, nil
+}
 
-	progressByPost := make(map[string]int)
-	pRows, err := s.pool.Query(ctx, `SELECT "postId", "percentageRead" FROM "Progress" WHERE "userId" = $1 AND "postId" = ANY($2::text[])`, userID, ids)
-	if err != nil {
-		return nil, fmt.Errorf("query progress hydration: %w", err)
-	}
-	defer pRows.Close()
-	for pRows.Next() {
-		var postID string
-		var pct int
-		if scanErr := pRows.Scan(&postID, &pct); scanErr != nil {
-			return nil, fmt.Errorf("scan progress hydration: %w", scanErr)
+func applyPostUserStateSlices(bookmarked map[string]struct{}, progressByPost map[string]int, slicesList ...*[]PostListItem) {
+	for _, sp := range slicesList {
+		if sp == nil || len(*sp) == 0 {
+			continue
 		}
-		if domain.ShouldPersistReadingProgress(pct) {
-			progressByPost[postID] = domain.ClampReadingProgress(pct)
+		next := make([]PostListItem, len(*sp))
+		for i := range *sp {
+			post := (*sp)[i]
+			_, isBookmarked := bookmarked[post.ID]
+			pct, hasStarted := progressByPost[post.ID]
+			post.IsBookmarked = isBookmarked
+			post.HasStartedReading = hasStarted
+			if hasStarted {
+				post.PercentRead = pct
+			}
+			next[i] = post
 		}
+		*sp = next
 	}
-	if iterErr := pRows.Err(); iterErr != nil {
-		return nil, iterErr
-	}
-
-	bookmarked := make(map[string]struct{})
-	bRows, err := s.pool.Query(ctx, `SELECT "postId" FROM "UserBookmark" WHERE "userId" = $1 AND "postId" = ANY($2::text[])`, userID, ids)
-	if err != nil {
-		return nil, fmt.Errorf("query bookmark hydration: %w", err)
-	}
-	defer bRows.Close()
-	for bRows.Next() {
-		var postID string
-		if scanErr := bRows.Scan(&postID); scanErr != nil {
-			return nil, fmt.Errorf("scan bookmark hydration: %w", scanErr)
-		}
-		bookmarked[postID] = struct{}{}
-	}
-	if iterErr := bRows.Err(); iterErr != nil {
-		return nil, iterErr
-	}
-
-	hydrated := make([]PostListItem, len(posts))
-	for i := range posts {
-		post := posts[i]
-		_, isBookmarked := bookmarked[post.ID]
-		pct, hasStarted := progressByPost[post.ID]
-		post.IsBookmarked = isBookmarked
-		post.HasStartedReading = hasStarted
-		if hasStarted {
-			post.PercentRead = pct
-		}
-		hydrated[i] = post
-	}
-	return hydrated, nil
 }
 
 // hydratePostUserStateSlices hydrates bookmark and reading progress across multiple post slices in 1 query.
@@ -1574,51 +1744,48 @@ func (s *Store) hydratePostUserStateSlices(ctx context.Context, userID string, s
 		return iterErr
 	}
 
-	for _, sp := range slicesList {
-		if sp == nil || len(*sp) == 0 {
-			continue
-		}
-		next := make([]PostListItem, len(*sp))
-		for i := range *sp {
-			post := (*sp)[i]
-			_, isBookmarked := bookmarked[post.ID]
-			pct, hasStarted := progressByPost[post.ID]
-			post.IsBookmarked = isBookmarked
-			post.HasStartedReading = hasStarted
-			if hasStarted {
-				post.PercentRead = pct
-			}
-			next[i] = post
-		}
-		*sp = next
-	}
+	applyPostUserStateSlices(bookmarked, progressByPost, slicesList...)
 	return nil
 }
 
 // FilterUnreferencedImageURLs returns only URLs that are not referenced by any Post thumbnail, Post content, or PostTranslation content.
 func (s *Store) FilterUnreferencedImageURLs(ctx context.Context, urls []string) ([]string, error) {
-	if len(urls) == 0 {
+	cleaned := make([]string, 0, len(urls))
+	for _, raw := range urls {
+		if trimmed := strings.TrimSpace(raw); trimmed != "" {
+			cleaned = append(cleaned, trimmed)
+		}
+	}
+	if len(cleaned) == 0 {
 		return nil, nil
 	}
-	unreferenced := make([]string, 0, len(urls))
+
 	const q = `
-		SELECT EXISTS(
-			SELECT 1 FROM "Post" WHERE "thumbnail" = $1 OR strpos("content", $1) > 0
-		) OR EXISTS(
-			SELECT 1 FROM "PostTranslation" WHERE strpos("content", $1) > 0
-		)`
-	for _, raw := range urls {
-		trimmed := strings.TrimSpace(raw)
-		if trimmed == "" {
-			continue
+		SELECT u.url
+		FROM UNNEST($1::text[]) WITH ORDINALITY AS u(url, ord)
+		WHERE NOT EXISTS (
+			SELECT 1 FROM "Post" p WHERE p."thumbnail" = u.url OR strpos(p."content", u.url) > 0
+		) AND NOT EXISTS (
+			SELECT 1 FROM "PostTranslation" t WHERE strpos(t."content", u.url) > 0
+		)
+		ORDER BY u.ord`
+
+	rows, err := s.pool.Query(ctx, q, cleaned)
+	if err != nil {
+		return nil, fmt.Errorf("check image references: %w", err)
+	}
+	defer rows.Close()
+
+	unreferenced := make([]string, 0, len(cleaned))
+	for rows.Next() {
+		var u string
+		if scanErr := rows.Scan(&u); scanErr != nil {
+			return nil, fmt.Errorf("scan unreferenced image URL: %w", scanErr)
 		}
-		var referenced bool
-		if err := s.pool.QueryRow(ctx, q, trimmed).Scan(&referenced); err != nil {
-			return nil, fmt.Errorf("check image references: %w", err)
-		}
-		if !referenced {
-			unreferenced = append(unreferenced, trimmed)
-		}
+		unreferenced = append(unreferenced, u)
+	}
+	if iterErr := rows.Err(); iterErr != nil {
+		return nil, fmt.Errorf("iterate unreferenced image URLs: %w", iterErr)
 	}
 	return unreferenced, nil
 }
@@ -1629,17 +1796,21 @@ func (s *Store) CachedPostBytes(ctx context.Context, key string, ttl time.Durati
 }
 
 type recommendationSignals struct {
-	authorWeights map[string]float64
-	tagWeights    map[string]float64
-	excludedIDs   map[string]struct{}
-	hasSignals    bool
+	authorWeights  map[string]float64
+	tagWeights     map[string]float64
+	excludedIDs    map[string]struct{}
+	bookmarkedIDs  map[string]struct{}
+	progressByPost map[string]int
+	hasSignals     bool
 }
 
 func (s *Store) getRecommendationSignals(ctx context.Context, userID string) (*recommendationSignals, error) {
 	sig := &recommendationSignals{
-		authorWeights: make(map[string]float64),
-		tagWeights:    make(map[string]float64),
-		excludedIDs:   make(map[string]struct{}),
+		authorWeights:  make(map[string]float64),
+		tagWeights:     make(map[string]float64),
+		excludedIDs:    make(map[string]struct{}),
+		bookmarkedIDs:  make(map[string]struct{}),
+		progressByPost: make(map[string]int),
 	}
 
 	const q = `
@@ -1650,7 +1821,10 @@ func (s *Store) getRecommendationSignals(ctx context.Context, userID string) (*r
 		FROM "Feedback" f JOIN "Post" p ON p."id" = f."postId" WHERE f."userId" = $1
 		UNION ALL
 		SELECT 'view' AS kind, 0 AS score, p."id", p."authorId", p."mainTag", p."tags"
-		FROM "UserView" v JOIN "Post" p ON p."id" = v."postId" WHERE v."userId" = $1`
+		FROM "UserView" v JOIN "Post" p ON p."id" = v."postId" WHERE v."userId" = $1
+		UNION ALL
+		SELECT 'progress' AS kind, pr."percentageRead" AS score, pr."postId", '', '', ARRAY[]::text[]
+		FROM "Progress" pr WHERE pr."userId" = $1 AND pr."percentageRead" > 10 AND pr."percentageRead" < 100`
 
 	rows, err := s.pool.Query(ctx, q, userID)
 	if err != nil {
@@ -1667,10 +1841,17 @@ func (s *Store) getRecommendationSignals(ctx context.Context, userID string) (*r
 		if err := rows.Scan(&kind, &score, &postID, &authorID, &mainTag, &tags); err != nil {
 			return nil, fmt.Errorf("scan recommendation signal: %w", err)
 		}
+		if kind == "progress" {
+			if domain.ShouldPersistReadingProgress(score) {
+				sig.progressByPost[postID] = domain.ClampReadingProgress(score)
+			}
+			continue
+		}
 		sig.excludedIDs[postID] = struct{}{}
 		switch kind {
 		case "bookmark":
 			sig.hasSignals = true
+			sig.bookmarkedIDs[postID] = struct{}{}
 			sig.authorWeights[authorID] += 5
 			sig.tagWeights[mainTag] += 4
 			for _, t := range tags {
@@ -1699,11 +1880,16 @@ func (s *Store) getRecommendationSignals(ctx context.Context, userID string) (*r
 	return sig, rows.Err()
 }
 
-func scoreRecommendedPost(post *PostListItem, sig *recommendationSignals) float64 {
-	postedAt, err := time.Parse(time.RFC3339, post.Date)
+func scoreRecommendedPost(post *PostListItem, sig *recommendationSignals, now time.Time) float64 {
+	postedAt := post.postedAt
+	if postedAt.IsZero() && post.Date != "" {
+		if parsed, err := time.Parse(time.RFC3339, post.Date); err == nil {
+			postedAt = parsed
+		}
+	}
 	ageDays := 0.0
-	if err == nil {
-		ageDays = math.Max(0, time.Since(postedAt).Hours()/24)
+	if !postedAt.IsZero() {
+		ageDays = math.Max(0, now.Sub(postedAt).Hours()/24)
 	}
 	recencyScore := math.Max(0, 6-ageDays/10)
 	popularityScore := float64(post.Views)*0.02 + float64(post.Bookmarks)*0.35
@@ -1751,7 +1937,7 @@ func sortPopularPosts(posts []PostListItem, limit int) []PostListItem {
 		return out[i].Date > out[j].Date
 	})
 	if limit > 0 && len(out) > limit {
-		return out[:limit]
+		return slices.Clone(out[:limit])
 	}
 	return out
 }
@@ -1785,7 +1971,7 @@ func sortTrendingPosts(posts []PostListItem, recentViews map[string]int, limit i
 		return out[i].Date > out[j].Date
 	})
 	if limit > 0 && len(out) > limit {
-		return out[:limit]
+		return slices.Clone(out[:limit])
 	}
 	return out
 }
@@ -1802,8 +1988,8 @@ func sortFallbackRecommendedPosts(posts []PostListItem, limit int) []PostListIte
 }
 
 func mergeUniquePostLists(lists [][]PostListItem, limit int) []PostListItem {
-	seen := make(map[string]struct{})
-	merged := make([]PostListItem, 0)
+	seen := make(map[string]struct{}, max(limit, 8))
+	merged := make([]PostListItem, 0, max(limit, 0))
 	for _, list := range lists {
 		for i := range list {
 			if _, dup := seen[list[i].ID]; dup {
@@ -1819,30 +2005,74 @@ func mergeUniquePostLists(lists [][]PostListItem, limit int) []PostListItem {
 	return merged
 }
 
-func matchesQuery(post *PostListItem, q string) bool {
-	if strings.Contains(strings.ToLower(post.Title), q) ||
-		strings.Contains(strings.ToLower(post.Author), q) ||
-		strings.Contains(strings.ToLower(post.MainTag), q) ||
-		strings.Contains(strings.ToLower(post.Description), q) {
+func matchesQuery(post *PostListItem, lowerQuery string) bool {
+	if containsLower(post.Title, lowerQuery) ||
+		containsLower(post.Author, lowerQuery) ||
+		containsLower(post.MainTag, lowerQuery) ||
+		containsLower(post.Description, lowerQuery) {
 		return true
 	}
 	for _, tag := range post.Tags {
-		if strings.Contains(strings.ToLower(tag), q) {
+		if containsLower(tag, lowerQuery) {
 			return true
 		}
 	}
 	return false
 }
 
-func matchesTagSlugs(post *PostListItem, tagSlugs []string) bool {
-	mainSlug := domain.Slugify(post.MainTag)
-	tagSlugSet := make(map[string]struct{}, 1+len(post.Tags))
-	tagSlugSet[mainSlug] = struct{}{}
-	for _, t := range post.Tags {
-		tagSlugSet[domain.Slugify(t)] = struct{}{}
+// containsLower reports whether haystack contains lowerNeedle case-insensitively without allocating for ASCII inputs.
+func containsLower(haystack, lowerNeedle string) bool {
+	if lowerNeedle == "" {
+		return true
 	}
-	for _, wanted := range tagSlugs {
-		if _, hit := tagSlugSet[wanted]; hit {
+	if len(haystack) < len(lowerNeedle) {
+		return false
+	}
+	for i := range len(lowerNeedle) {
+		if lowerNeedle[i] >= 0x80 {
+			return strings.Contains(strings.ToLower(haystack), lowerNeedle)
+		}
+	}
+	for i := range len(haystack) {
+		if haystack[i] >= 0x80 {
+			return strings.Contains(strings.ToLower(haystack), lowerNeedle)
+		}
+	}
+	n := len(lowerNeedle)
+	limit := len(haystack) - n
+	first := lowerNeedle[0]
+	for i := 0; i <= limit; i++ {
+		c := haystack[i]
+		if c >= 'A' && c <= 'Z' {
+			c += 'a' - 'A'
+		}
+		if c != first {
+			continue
+		}
+		match := true
+		for j := 1; j < n; j++ {
+			hc := haystack[i+j]
+			if hc >= 'A' && hc <= 'Z' {
+				hc += 'a' - 'A'
+			}
+			if hc != lowerNeedle[j] {
+				match = false
+				break
+			}
+		}
+		if match {
+			return true
+		}
+	}
+	return false
+}
+
+func matchesTagSlugSet(post *PostListItem, wanted map[string]struct{}) bool {
+	if _, hit := wanted[domain.Slugify(post.MainTag)]; hit {
+		return true
+	}
+	for _, t := range post.Tags {
+		if _, hit := wanted[domain.Slugify(t)]; hit {
 			return true
 		}
 	}

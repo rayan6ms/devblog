@@ -11,10 +11,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"hash"
 	"io"
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"golang.org/x/oauth2"
@@ -86,6 +88,7 @@ type OAuthProfile struct {
 // Manager signs/verifies cookies and handles OAuth2 exchanges.
 type Manager struct {
 	secret           []byte
+	macPool          sync.Pool
 	secureCookies    bool
 	siteURL          string
 	publicAPIURL     string
@@ -112,6 +115,11 @@ func NewManager(cfg config.Config) *Manager {
 		publicAPIURL:  cfg.PublicAPIURL,
 		httpClient: &http.Client{
 			Timeout: 10 * time.Second,
+		},
+	}
+	m.macPool = sync.Pool{
+		New: func() any {
+			return hmac.New(sha256.New, m.secret)
 		},
 	}
 
@@ -158,10 +166,13 @@ func (m *Manager) PasswordVersion(passwordHash string) string {
 	if passwordHash == "" {
 		return NoPasswordVersion
 	}
-	mac := hmac.New(sha256.New, m.secret)
+	mac := m.getMAC()
 	_, _ = mac.Write([]byte("pw:"))        //nolint:errcheck // hash.Hash.Write never fails
 	_, _ = mac.Write([]byte(passwordHash)) //nolint:errcheck // hash.Hash.Write never fails
-	return hex.EncodeToString(mac.Sum(nil)[:8])
+	var sum [sha256.Size]byte
+	mac.Sum(sum[:0])
+	m.putMAC(mac)
+	return hex.EncodeToString(sum[:8])
 }
 
 // SignSession encodes and HMAC-signs a SessionUser into a compact cookie token.
@@ -188,8 +199,7 @@ func (m *Manager) ParseSession(token string) (*SessionUser, error) {
 	if !ok || encoded == "" || sig == "" {
 		return nil, errors.New("malformed session token")
 	}
-	expected := m.sign(encoded)
-	if !hmac.Equal([]byte(sig), []byte(expected)) {
+	if !m.verifySig(encoded, sig) {
 		return nil, errors.New("invalid session signature")
 	}
 	raw, err := base64.RawURLEncoding.DecodeString(encoded)
@@ -356,7 +366,7 @@ func (m *Manager) ValidateOAuthState(w http.ResponseWriter, r *http.Request, sta
 		return OAuthState{}, errors.New("missing oauth state cookie")
 	}
 	encoded, sig, ok := strings.Cut(cookie.Value, ".")
-	if !ok || !hmac.Equal([]byte(sig), []byte(m.sign(encoded))) {
+	if !ok || !m.verifySig(encoded, sig) {
 		return OAuthState{}, errors.New("invalid oauth state signature")
 	}
 	raw, err := base64.RawURLEncoding.DecodeString(encoded)
@@ -583,8 +593,38 @@ func (m *Manager) fetchGoogleProfile(ctx context.Context, accessToken string) (*
 	}, nil
 }
 
+func (m *Manager) getMAC() hash.Hash {
+	mac, _ := m.macPool.Get().(hash.Hash) //nolint:errcheck // pool only stores hash.Hash
+	mac.Reset()
+	return mac
+}
+
+func (m *Manager) putMAC(mac hash.Hash) {
+	m.macPool.Put(mac)
+}
+
 func (m *Manager) sign(payload string) string {
-	mac := hmac.New(sha256.New, m.secret)
+	mac := m.getMAC()
 	_, _ = mac.Write([]byte(payload)) //nolint:errcheck // hash.Hash.Write never fails
-	return base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
+	var sum [sha256.Size]byte
+	mac.Sum(sum[:0])
+	m.putMAC(mac)
+	return base64.RawURLEncoding.EncodeToString(sum[:])
+}
+
+func (m *Manager) verifySig(payload, sig string) bool {
+	if len(sig) != base64.RawURLEncoding.EncodedLen(sha256.Size) {
+		return false
+	}
+	var got [sha256.Size]byte
+	n, err := base64.RawURLEncoding.Decode(got[:], []byte(sig))
+	if err != nil || n != sha256.Size {
+		return false
+	}
+	mac := m.getMAC()
+	_, _ = mac.Write([]byte(payload)) //nolint:errcheck // hash.Hash.Write never fails
+	var expected [sha256.Size]byte
+	mac.Sum(expected[:0])
+	m.putMAC(mac)
+	return hmac.Equal(got[:], expected[:])
 }

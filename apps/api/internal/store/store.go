@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"golang.org/x/sync/errgroup"
+	"golang.org/x/sync/singleflight"
 
 	"github.com/rayan6ms/devblog/apps/api/internal/auth"
 	"github.com/rayan6ms/devblog/apps/api/internal/cache"
@@ -23,17 +24,21 @@ const (
 	postCacheTTL          = 5 * time.Minute
 	trendingWindow        = 30 * 24 * time.Hour
 	cacheTagPosts         = "posts"
+	cacheTagMainTags      = "editor-main-tags"
 	cacheTagTrending      = "trending-views"
+	cacheTagComments      = "comments"
 	cacheTagPostPrefix    = "post:"
 	cacheTagCommPrefix    = "comments:"
 	cacheTagProfilePrefix = "profile:"
+	authRefreshBudget     = 10 * time.Second
 )
 
 // Store wraps the PostgreSQL pool and read cache.
 type Store struct {
-	pool       *pgxpool.Pool
-	cache      *cache.Store
-	ownerEmail string
+	pool             *pgxpool.Pool
+	cache            *cache.Store
+	ownerEmail       string
+	authRefreshGroup singleflight.Group
 }
 
 // Options tunes PostgreSQL connection pooling for long-lived servers, serverless functions, or CLI commands.
@@ -76,6 +81,9 @@ func NewWithOptions(ctx context.Context, databaseURL, ownerEmail string, opts Op
 
 func applyPoolConfig(cfg *pgxpool.Config, opts Options) {
 	cfg.MinConns = 0
+	// Bound per-connection prepared statement & description caches to keep both Go heap and Postgres backend memory lean.
+	cfg.ConnConfig.StatementCacheCapacity = 64
+	cfg.ConnConfig.DescriptionCacheCapacity = 64
 	switch {
 	case opts.MaxConns > 0:
 		cfg.MaxConns = opts.MaxConns
@@ -87,10 +95,12 @@ func applyPoolConfig(cfg *pgxpool.Config, opts Options) {
 	if opts.Serverless {
 		cfg.MaxConnIdleTime = 15 * time.Second
 		cfg.MaxConnLifetime = 5 * time.Minute
+		cfg.MaxConnLifetimeJitter = 15 * time.Second
 		cfg.HealthCheckPeriod = 30 * time.Second
 	} else {
 		cfg.MaxConnIdleTime = 2 * time.Minute
 		cfg.MaxConnLifetime = 15 * time.Minute
+		cfg.MaxConnLifetimeJitter = 30 * time.Second
 	}
 }
 
@@ -131,16 +141,21 @@ func (s *Store) Ping(ctx context.Context) error {
 	return s.pool.Ping(ctx)
 }
 
-// InvalidatePostCaches invalidates cached post lists, trending counters, and specific slugs.
+// InvalidatePostCaches invalidates cached post lists, trending counters, editor main tags, and specific slugs.
 func (s *Store) InvalidatePostCaches(slugs ...string) {
-	tags := make([]string, 0, 2+len(slugs))
-	tags = append(tags, cacheTagPosts, cacheTagTrending)
+	tags := make([]string, 0, 3+len(slugs))
+	tags = append(tags, cacheTagPosts, cacheTagMainTags, cacheTagTrending)
 	for _, slug := range slugs {
 		if trimmed := strings.TrimSpace(slug); trimmed != "" {
 			tags = append(tags, cacheTagPostPrefix+trimmed)
 		}
 	}
 	s.cache.InvalidateTags(tags...)
+}
+
+// InvalidateMainTagsCache invalidates cached editor main-tag suggestions (e.g. when drafts add new tags).
+func (s *Store) InvalidateMainTagsCache() {
+	s.cache.InvalidateTags(cacheTagMainTags)
 }
 
 // InvalidateCommentCaches invalidates cached comments for postID.
@@ -183,29 +198,42 @@ func (s *Store) FindAuthUserByEmail(ctx context.Context, email string) (*AuthUse
 	return &row, nil
 }
 
-// FindAuthUserByID fetches session fields by user ID.
+// FindAuthUserByID fetches session fields by user ID, coalescing simultaneous in-flight lookups for the same user.
 func (s *Store) FindAuthUserByID(ctx context.Context, id string) (*AuthUserRow, error) {
-	const q = `
-		SELECT "id", COALESCE("name", ''), COALESCE("email", ''), "emailVerified",
-		       COALESCE("passwordHash", ''), COALESCE("image", ''), COALESCE("profilePic", ''),
-		       COALESCE("username", ''), COALESCE("slug", ''), "role"::text
-		FROM "User"
-		WHERE "id" = $1
-		LIMIT 1`
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	val, err, _ := s.authRefreshGroup.Do(id, func() (any, error) {
+		queryCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), authRefreshBudget)
+		defer cancel()
 
-	var row AuthUserRow
-	var roleStr string
-	err := s.pool.QueryRow(ctx, q, id).Scan(
-		&row.ID, &row.Name, &row.Email, &row.EmailVerified, &row.PasswordHash,
-		&row.Image, &row.ProfilePic, &row.Username, &row.Slug, &roleStr,
-	)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, ErrNotFound
-	}
+		const q = `
+			SELECT "id", COALESCE("name", ''), COALESCE("email", ''), "emailVerified",
+			       COALESCE("passwordHash", ''), COALESCE("image", ''), COALESCE("profilePic", ''),
+			       COALESCE("username", ''), COALESCE("slug", ''), "role"::text
+			FROM "User"
+			WHERE "id" = $1
+			LIMIT 1`
+
+		var row AuthUserRow
+		var roleStr string
+		err := s.pool.QueryRow(queryCtx, q, id).Scan(
+			&row.ID, &row.Name, &row.Email, &row.EmailVerified, &row.PasswordHash,
+			&row.Image, &row.ProfilePic, &row.Username, &row.Slug, &roleStr,
+		)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, ErrNotFound
+		}
+		if err != nil {
+			return nil, fmt.Errorf("find user by id: %w", err)
+		}
+		row.Role = domain.ResolveRole(roleStr)
+		return row, nil
+	})
 	if err != nil {
-		return nil, fmt.Errorf("find user by id: %w", err)
+		return nil, err
 	}
-	row.Role = domain.ResolveRole(roleStr)
+	row, _ := val.(AuthUserRow) //nolint:errcheck // singleflight only returns AuthUserRow
 	return &row, nil
 }
 
@@ -559,17 +587,12 @@ func (s *Store) loadUserProfile(ctx context.Context, profileKey, viewerID, resol
 	g.SetLimit(2)
 	g.Go(func() error {
 		var qErr error
-		stats, qErr = s.getUserProfileStats(gctx, id)
+		stats, accounts, qErr = s.getUserProfileStatsAndAccounts(gctx, id, isCurrentUser)
 		return qErr
 	})
 	g.Go(func() error {
 		var qErr error
-		bookmarks, qErr = s.getUserBookmarkedPosts(gctx, id, resolvedLocale)
-		return qErr
-	})
-	g.Go(func() error {
-		var qErr error
-		viewedPosts, qErr = s.getUserViewedPosts(gctx, id, resolvedLocale)
+		bookmarks, viewedPosts, draftPosts, qErr = s.getUserProfilePosts(gctx, id, resolvedLocale, isCurrentUser)
 		return qErr
 	})
 	g.Go(func() error {
@@ -577,18 +600,6 @@ func (s *Store) loadUserProfile(ctx context.Context, profileKey, viewerID, resol
 		comments, qErr = s.getUserRecentComments(gctx, id, resolvedLocale)
 		return qErr
 	})
-	if isCurrentUser {
-		g.Go(func() error {
-			var qErr error
-			draftPosts, qErr = s.getUserDraftPosts(gctx, id, resolvedLocale)
-			return qErr
-		})
-		g.Go(func() error {
-			var qErr error
-			accounts, qErr = s.getUserAccounts(gctx, id)
-			return qErr
-		})
-	}
 	if err := g.Wait(); err != nil {
 		return nil, err
 	}
@@ -656,18 +667,6 @@ type UpdateProfileInput struct {
 // UpdateUserProfile updates the authenticated user's profile and invalidates caches.
 func (s *Store) UpdateUserProfile(ctx context.Context, userID string, in UpdateProfileInput) (*ProfileUser, error) {
 	normalizedHandle := domain.NormalizeHandle(in.Handle)
-	var conflictID string
-	err := s.pool.QueryRow(
-		ctx,
-		`SELECT "id" FROM "User" WHERE "id" <> $1 AND ("slug" = $2 OR "username" = $2) LIMIT 1`,
-		userID, normalizedHandle,
-	).Scan(&conflictID)
-	if err == nil {
-		return nil, ErrConflict
-	}
-	if !errors.Is(err, pgx.ErrNoRows) {
-		return nil, fmt.Errorf("check handle conflict: %w", err)
-	}
 
 	var picVal *string
 	switch in.AvatarMode {
@@ -689,28 +688,33 @@ func (s *Store) UpdateUserProfile(ctx context.Context, userID string, in UpdateP
 	}
 
 	now := time.Now().UTC()
+	var execErr error
 	if in.NewPasswordHash != nil {
 		const q = `
 			UPDATE "User"
 			SET "name" = $2, "username" = $3, "slug" = $3, "bio" = $4, "profilePic" = $5,
 			    "socialLinks" = $6::jsonb, "passwordHash" = $7, "updatedAt" = $8
 			WHERE "id" = $1`
-		if _, err := s.pool.Exec(ctx, q, userID, in.Name, normalizedHandle, in.Description, picVal, socialJSON, *in.NewPasswordHash, now); err != nil {
-			return nil, fmt.Errorf("update profile with password: %w", err)
-		}
+		_, execErr = s.pool.Exec(ctx, q, userID, in.Name, normalizedHandle, in.Description, picVal, socialJSON, *in.NewPasswordHash, now)
 	} else {
 		const q = `
 			UPDATE "User"
 			SET "name" = $2, "username" = $3, "slug" = $3, "bio" = $4, "profilePic" = $5,
 			    "socialLinks" = $6::jsonb, "updatedAt" = $7
 			WHERE "id" = $1`
-		if _, err := s.pool.Exec(ctx, q, userID, in.Name, normalizedHandle, in.Description, picVal, socialJSON, now); err != nil {
-			return nil, fmt.Errorf("update profile: %w", err)
+		_, execErr = s.pool.Exec(ctx, q, userID, in.Name, normalizedHandle, in.Description, picVal, socialJSON, now)
+	}
+	if execErr != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(execErr, &pgErr) && pgErr.Code == "23505" {
+			return nil, ErrConflict
 		}
+		return nil, fmt.Errorf("update profile: %w", execErr)
 	}
 
 	s.InvalidatePostCaches()
 	s.InvalidateUserProfileCaches(userID)
+	s.cache.InvalidateTags(cacheTagComments)
 	return s.FindUserProfile(ctx, userID, userID, in.Locale)
 }
 
@@ -790,92 +794,116 @@ func (s *Store) UpdateUserRole(ctx context.Context, targetID string, nextRole do
 	}, nil
 }
 
-func (s *Store) getUserProfileStats(ctx context.Context, userID string) (ProfileStats, error) {
-	var stats ProfileStats
+func (s *Store) getUserProfileStatsAndAccounts(ctx context.Context, userID string, includeAccounts bool) (ProfileStats, []ConnectedAccount, error) {
+	var (
+		stats       ProfileStats
+		accountsRaw []byte
+	)
 	const q = `
 		SELECT
 			(SELECT COUNT(*) FROM "UserBookmark" b JOIN "Post" p ON p."id" = b."postId" WHERE b."userId" = $1 AND p."status" = 'published'),
 			(SELECT COUNT(*) FROM "UserView" v JOIN "Post" p ON p."id" = v."postId" WHERE v."userId" = $1 AND p."status" = 'published'),
-			(SELECT COUNT(*) FROM "Comment" c JOIN "Post" p ON p."id" = c."postId" WHERE c."authorId" = $1 AND p."status" = 'published')`
-	if err := s.pool.QueryRow(ctx, q, userID).Scan(&stats.Bookmarks, &stats.Views, &stats.Comments); err != nil {
-		return ProfileStats{}, fmt.Errorf("query profile stats: %w", err)
+			(SELECT COUNT(*) FROM "Comment" c JOIN "Post" p ON p."id" = c."postId" WHERE c."authorId" = $1 AND p."status" = 'published'),
+			CASE WHEN $2 THEN
+				COALESCE(
+					(SELECT json_agg(json_build_object('provider', a."provider", 'type', a."type") ORDER BY a."provider" ASC)
+					 FROM (SELECT DISTINCT "provider", "type" FROM "Account" WHERE "userId" = $1) a),
+					'[]'::json
+				)
+			ELSE '[]'::json
+			END`
+	if err := s.pool.QueryRow(ctx, q, userID, includeAccounts).Scan(&stats.Bookmarks, &stats.Views, &stats.Comments, &accountsRaw); err != nil {
+		return ProfileStats{}, nil, fmt.Errorf("query profile stats and accounts: %w", err)
 	}
-	return stats, nil
+	accounts := []ConnectedAccount{}
+	if includeAccounts && len(accountsRaw) > 2 {
+		if err := json.Unmarshal(accountsRaw, &accounts); err != nil {
+			return ProfileStats{}, nil, fmt.Errorf("decode connected accounts: %w", err)
+		}
+	}
+	return stats, accounts, nil
 }
 
-func (s *Store) getUserBookmarkedPosts(ctx context.Context, userID, locale string) ([]ProfilePost, error) {
+func (s *Store) getUserProfilePosts(ctx context.Context, userID, locale string, includeDrafts bool) (bookmarks, viewed, drafts []ProfilePost, err error) {
 	const q = `
-		SELECT p."id", p."locale", p."title", p."slug",
-		       COALESCE(p."thumbnail", ''), COALESCE(p."thumbnailAlt", ''),
-		       p."mainTag", p."tags", COALESCE(p."description", ''),
-		       COALESCE(u."name", ''), COALESCE(u."username", ''), COALESCE(u."slug", ''),
-		       COALESCE(t."locale", ''), COALESCE(t."title", ''), COALESCE(t."description", ''), COALESCE(t."thumbnailAlt", '')
-		FROM "UserBookmark" b
-		JOIN "Post" p ON p."id" = b."postId"
-		JOIN "User" u ON u."id" = p."authorId"
-		LEFT JOIN "PostTranslation" t ON t."postId" = p."id" AND t."locale" = $2
-		WHERE b."userId" = $1 AND p."status" = 'published'
-		ORDER BY b."createdAt" DESC
-		LIMIT 12`
-	return s.scanProfilePosts(ctx, q, userID, locale)
-}
+		SELECT kind, id, locale, title, slug, thumbnail, thumbnailAlt,
+		       mainTag, tags, description,
+		       authorName, authorUsername, authorSlug,
+		       tLocale, tTitle, tDesc, tThumbAlt
+		FROM (
+			(
+				SELECT 'bookmark'::text AS kind, 0 AS ord_group, b."createdAt" AS sort_ts, p."createdAt" AS sort_ts2,
+				       p."id" AS id, p."locale" AS locale, p."title" AS title, p."slug" AS slug,
+				       COALESCE(p."thumbnail", '') AS thumbnail, COALESCE(p."thumbnailAlt", '') AS thumbnailAlt,
+				       p."mainTag" AS mainTag, p."tags" AS tags, COALESCE(p."description", '') AS description,
+				       COALESCE(u."name", '') AS authorName, COALESCE(u."username", '') AS authorUsername, COALESCE(u."slug", '') AS authorSlug,
+				       COALESCE(t."locale", '') AS tLocale, COALESCE(t."title", '') AS tTitle, COALESCE(t."description", '') AS tDesc, COALESCE(t."thumbnailAlt", '') AS tThumbAlt
+				FROM "UserBookmark" b
+				JOIN "Post" p ON p."id" = b."postId"
+				JOIN "User" u ON u."id" = p."authorId"
+				LEFT JOIN "PostTranslation" t ON t."postId" = p."id" AND t."locale" = $2
+				WHERE b."userId" = $1 AND p."status" = 'published'
+				ORDER BY b."createdAt" DESC
+				LIMIT 12
+			)
+			UNION ALL
+			(
+				SELECT 'view'::text AS kind, 1 AS ord_group, v."createdAt" AS sort_ts, p."createdAt" AS sort_ts2,
+				       p."id", p."locale", p."title", p."slug",
+				       COALESCE(p."thumbnail", ''), COALESCE(p."thumbnailAlt", ''),
+				       p."mainTag", p."tags", COALESCE(p."description", ''),
+				       COALESCE(u."name", ''), COALESCE(u."username", ''), COALESCE(u."slug", ''),
+				       COALESCE(t."locale", ''), COALESCE(t."title", ''), COALESCE(t."description", ''), COALESCE(t."thumbnailAlt", '')
+				FROM "UserView" v
+				JOIN "Post" p ON p."id" = v."postId"
+				JOIN "User" u ON u."id" = p."authorId"
+				LEFT JOIN "PostTranslation" t ON t."postId" = p."id" AND t."locale" = $2
+				WHERE v."userId" = $1 AND p."status" = 'published'
+				ORDER BY v."createdAt" DESC
+				LIMIT 12
+			)
+			UNION ALL
+			(
+				SELECT 'draft'::text AS kind, 2 AS ord_group, p."updatedAt" AS sort_ts, p."createdAt" AS sort_ts2,
+				       p."id", p."locale", p."title", p."slug",
+				       COALESCE(p."thumbnail", ''), COALESCE(p."thumbnailAlt", ''),
+				       p."mainTag", p."tags", COALESCE(p."description", ''),
+				       COALESCE(u."name", ''), COALESCE(u."username", ''), COALESCE(u."slug", ''),
+				       COALESCE(t."locale", ''), COALESCE(t."title", ''), COALESCE(t."description", ''), COALESCE(t."thumbnailAlt", '')
+				FROM "Post" p
+				JOIN "User" u ON u."id" = p."authorId"
+				LEFT JOIN "PostTranslation" t ON t."postId" = p."id" AND t."locale" = $2
+				WHERE $3 AND p."authorId" = $1 AND p."status" = 'draft'
+				ORDER BY p."updatedAt" DESC, p."createdAt" DESC
+				LIMIT 12
+			)
+		) combined
+		ORDER BY ord_group ASC, sort_ts DESC, sort_ts2 DESC`
 
-func (s *Store) getUserViewedPosts(ctx context.Context, userID, locale string) ([]ProfilePost, error) {
-	const q = `
-		SELECT p."id", p."locale", p."title", p."slug",
-		       COALESCE(p."thumbnail", ''), COALESCE(p."thumbnailAlt", ''),
-		       p."mainTag", p."tags", COALESCE(p."description", ''),
-		       COALESCE(u."name", ''), COALESCE(u."username", ''), COALESCE(u."slug", ''),
-		       COALESCE(t."locale", ''), COALESCE(t."title", ''), COALESCE(t."description", ''), COALESCE(t."thumbnailAlt", '')
-		FROM "UserView" v
-		JOIN "Post" p ON p."id" = v."postId"
-		JOIN "User" u ON u."id" = p."authorId"
-		LEFT JOIN "PostTranslation" t ON t."postId" = p."id" AND t."locale" = $2
-		WHERE v."userId" = $1 AND p."status" = 'published'
-		ORDER BY v."createdAt" DESC
-		LIMIT 12`
-	return s.scanProfilePosts(ctx, q, userID, locale)
-}
-
-func (s *Store) getUserDraftPosts(ctx context.Context, userID, locale string) ([]ProfilePost, error) {
-	const q = `
-		SELECT p."id", p."locale", p."title", p."slug",
-		       COALESCE(p."thumbnail", ''), COALESCE(p."thumbnailAlt", ''),
-		       p."mainTag", p."tags", COALESCE(p."description", ''),
-		       COALESCE(u."name", ''), COALESCE(u."username", ''), COALESCE(u."slug", ''),
-		       COALESCE(t."locale", ''), COALESCE(t."title", ''), COALESCE(t."description", ''), COALESCE(t."thumbnailAlt", '')
-		FROM "Post" p
-		JOIN "User" u ON u."id" = p."authorId"
-		LEFT JOIN "PostTranslation" t ON t."postId" = p."id" AND t."locale" = $2
-		WHERE p."authorId" = $1 AND p."status" = 'draft'
-		ORDER BY p."updatedAt" DESC, p."createdAt" DESC
-		LIMIT 12`
-	return s.scanProfilePosts(ctx, q, userID, locale)
-}
-
-func (s *Store) scanProfilePosts(ctx context.Context, query, userID, locale string) ([]ProfilePost, error) {
-	rows, err := s.pool.Query(ctx, query, userID, locale)
+	rows, err := s.pool.Query(ctx, q, userID, locale, includeDrafts)
 	if err != nil {
-		return nil, fmt.Errorf("query profile posts: %w", err)
+		return nil, nil, nil, fmt.Errorf("query profile posts: %w", err)
 	}
 	defer rows.Close()
 
-	posts := make([]ProfilePost, 0)
+	bookmarks = []ProfilePost{}
+	viewed = []ProfilePost{}
+	drafts = []ProfilePost{}
 	for rows.Next() {
 		var (
-			id, origLocale, title, slug, thumb, thumbAlt, mainTag, desc string
-			tags                                                        []string
-			authorName, authorUsername, authorSlug                      string
-			tLocale, tTitle, tDesc, tThumbAlt                           string
+			kind, id, origLocale, title, slug, thumb, thumbAlt, mainTag, desc string
+			tags                                                              []string
+			authorName, authorUsername, authorSlug                            string
+			tLocale, tTitle, tDesc, tThumbAlt                                 string
 		)
-		if err := rows.Scan(
-			&id, &origLocale, &title, &slug,
+		if scanErr := rows.Scan(
+			&kind, &id, &origLocale, &title, &slug,
 			&thumb, &thumbAlt,
 			&mainTag, &tags, &desc,
 			&authorName, &authorUsername, &authorSlug,
 			&tLocale, &tTitle, &tDesc, &tThumbAlt,
-		); err != nil {
-			return nil, fmt.Errorf("scan profile post: %w", err)
+		); scanErr != nil {
+			return nil, nil, nil, fmt.Errorf("scan profile post: %w", scanErr)
 		}
 
 		normOrig := domain.NormalizeLocale(origLocale)
@@ -923,7 +951,7 @@ func (s *Store) scanProfilePosts(ctx context.Context, query, userID, locale stri
 			authorSlugPtr = &resolvedAuthorSlug
 		}
 
-		posts = append(posts, ProfilePost{
+		item := ProfilePost{
 			ID:           id,
 			Title:        effTitle,
 			Slug:         slug,
@@ -934,12 +962,20 @@ func (s *Store) scanProfilePosts(ctx context.Context, query, userID, locale stri
 			Description:  descPtr,
 			AuthorName:   authorNamePtr,
 			AuthorSlug:   authorSlugPtr,
-		})
+		}
+		switch kind {
+		case "bookmark":
+			bookmarks = append(bookmarks, item)
+		case "view":
+			viewed = append(viewed, item)
+		case "draft":
+			drafts = append(drafts, item)
+		}
 	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterate profile posts: %w", err)
+	if iterErr := rows.Err(); iterErr != nil {
+		return nil, nil, nil, fmt.Errorf("iterate profile posts: %w", iterErr)
 	}
-	return posts, nil
+	return bookmarks, viewed, drafts, nil
 }
 
 func (s *Store) getUserRecentComments(ctx context.Context, userID, locale string) ([]ProfileComment, error) {
@@ -993,28 +1029,6 @@ func (s *Store) getUserRecentComments(ctx context.Context, userID, locale string
 		return nil, fmt.Errorf("iterate profile comments: %w", err)
 	}
 	return out, nil
-}
-
-func (s *Store) getUserAccounts(ctx context.Context, userID string) ([]ConnectedAccount, error) {
-	const q = `SELECT DISTINCT "provider", "type" FROM "Account" WHERE "userId" = $1 ORDER BY "provider" ASC`
-	rows, err := s.pool.Query(ctx, q, userID)
-	if err != nil {
-		return nil, fmt.Errorf("query user accounts: %w", err)
-	}
-	defer rows.Close()
-
-	accounts := make([]ConnectedAccount, 0)
-	for rows.Next() {
-		var acc ConnectedAccount
-		if err := rows.Scan(&acc.Provider, &acc.Type); err != nil {
-			return nil, fmt.Errorf("scan account: %w", err)
-		}
-		accounts = append(accounts, acc)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterate user accounts: %w", err)
-	}
-	return accounts, nil
 }
 
 func (s *Store) ensureUniqueSlug(ctx context.Context, base, excludeUserID string) (string, error) {

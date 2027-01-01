@@ -12,6 +12,7 @@ import (
 const (
 	maxCacheEntries    = 512
 	singleflightBudget = 15 * time.Second
+	sweepInterval      = 1 * time.Minute
 )
 
 type entry struct {
@@ -22,9 +23,10 @@ type entry struct {
 
 // Store is a bounded in-memory TTL cache supporting tag-based invalidation.
 type Store struct {
-	mu      sync.RWMutex
-	entries map[string]entry
-	group   singleflight.Group
+	mu        sync.RWMutex
+	entries   map[string]entry
+	lastSweep time.Time
+	group     singleflight.Group
 }
 
 // New creates an empty cache Store.
@@ -35,6 +37,7 @@ func New() *Store {
 }
 
 // Get returns a cached value if present and unexpired.
+// Expired entries are lazily removed so stale payloads do not linger on the heap.
 func Get[T any](s *Store, key string) (T, bool) {
 	var zero T
 	if s == nil {
@@ -44,7 +47,15 @@ func Get[T any](s *Store, key string) (T, bool) {
 	s.mu.RLock()
 	item, ok := s.entries[key]
 	s.mu.RUnlock()
-	if !ok || !now.Before(item.expiresAt) {
+	if !ok {
+		return zero, false
+	}
+	if !now.Before(item.expiresAt) {
+		s.mu.Lock()
+		if cur, exists := s.entries[key]; exists && !now.Before(cur.expiresAt) {
+			delete(s.entries, key)
+		}
+		s.mu.Unlock()
 		return zero, false
 	}
 	typed, valid := item.value.(T)
@@ -65,12 +76,11 @@ func Set[T any](s *Store, key string, val T, ttl time.Duration, tags []string) {
 }
 
 func (s *Store) setLocked(key string, val any, now time.Time, ttl time.Duration, tags []string) {
-	if len(s.entries) >= maxCacheEntries {
-		for k, item := range s.entries {
-			if !now.Before(item.expiresAt) {
-				delete(s.entries, k)
-			}
-		}
+	if len(s.entries) > 0 && (s.lastSweep.IsZero() || now.Sub(s.lastSweep) >= sweepInterval) {
+		s.sweepExpiredLocked(now)
+	}
+	if _, exists := s.entries[key]; !exists && len(s.entries) >= maxCacheEntries {
+		s.sweepExpiredLocked(now)
 		// If still at capacity, evict the soonest-to-expire entry.
 		if len(s.entries) >= maxCacheEntries {
 			var oldestKey string
@@ -95,6 +105,15 @@ func (s *Store) setLocked(key string, val any, now time.Time, ttl time.Duration,
 	}
 }
 
+func (s *Store) sweepExpiredLocked(now time.Time) {
+	for k, item := range s.entries {
+		if !now.Before(item.expiresAt) {
+			delete(s.entries, k)
+		}
+	}
+	s.lastSweep = now
+}
+
 // GetOrLoad returns a cached value or loads it once across concurrent callers.
 func GetOrLoad[T any](ctx context.Context, s *Store, key string, ttl time.Duration, tags []string, loader func(context.Context) (T, error)) (T, error) {
 	return GetOrLoadWithTags(ctx, s, key, ttl, func(loadCtx context.Context) (T, []string, error) {
@@ -114,8 +133,15 @@ func GetOrLoadWithTags[T any](ctx context.Context, s *Store, key string, ttl tim
 	if cached, ok := Get[T](s, key); ok {
 		return cached, nil
 	}
+	if err := ctx.Err(); err != nil {
+		var zero T
+		return zero, err
+	}
 
 	val, err, _ := s.group.Do(key, func() (any, error) {
+		if cached, ok := Get[T](s, key); ok {
+			return cached, nil
+		}
 		// Detach from caller #1's cancellation so one client disconnect does not fail coalesced callers.
 		loadCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), singleflightBudget)
 		defer cancel()
@@ -142,11 +168,26 @@ func (s *Store) InvalidateTags(tags ...string) {
 	if s == nil || len(tags) == 0 {
 		return
 	}
+	// Fast path for small tag lists: avoid allocating a map for 1-4 tags.
+	if len(tags) <= 4 {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		for key, item := range s.entries {
+			if hasAnyTag(item.tags, tags) {
+				delete(s.entries, key)
+			}
+		}
+		return
+	}
+
 	tagSet := make(map[string]struct{}, len(tags))
 	for _, tag := range tags {
 		if tag != "" {
 			tagSet[tag] = struct{}{}
 		}
+	}
+	if len(tagSet) == 0 {
+		return
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -158,4 +199,18 @@ func (s *Store) InvalidateTags(tags ...string) {
 			}
 		}
 	}
+}
+
+func hasAnyTag(entryTags, targetTags []string) bool {
+	for _, target := range targetTags {
+		if target == "" {
+			continue
+		}
+		for _, tag := range entryTags {
+			if tag == target {
+				return true
+			}
+		}
+	}
+	return false
 }

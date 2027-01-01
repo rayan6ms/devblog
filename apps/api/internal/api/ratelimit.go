@@ -11,7 +11,11 @@ import (
 
 type clientIPCtxKey struct{}
 
-const maxRateLimiterBuckets = 4096
+const (
+	maxRateLimiterBuckets = 4096
+	rateLimiterSweepEvery = 5 * time.Minute
+	rateLimiterSweepMin   = 64
+)
 
 type rateBucket struct {
 	count   int
@@ -20,9 +24,10 @@ type rateBucket struct {
 
 // authRateLimiter is a bounded, goroutine-free in-memory rate limiter for auth endpoints.
 type authRateLimiter struct {
-	mu      sync.Mutex
-	buckets map[string]rateBucket
-	now     func() time.Time
+	mu        sync.Mutex
+	buckets   map[string]rateBucket
+	lastSweep time.Time
+	now       func() time.Time
 }
 
 func newAuthRateLimiter() *authRateLimiter {
@@ -42,12 +47,22 @@ func (l *authRateLimiter) Allow(key string, limit int, window time.Duration) (al
 	l.mu.Lock()
 	defer l.mu.Unlock()
 
-	if len(l.buckets) >= maxRateLimiterBuckets {
+	if len(l.buckets) >= rateLimiterSweepMin && (l.lastSweep.IsZero() || now.Sub(l.lastSweep) >= rateLimiterSweepEvery) {
 		for k, b := range l.buckets {
 			if !now.Before(b.resetAt) {
 				delete(l.buckets, k)
 			}
 		}
+		l.lastSweep = now
+	}
+
+	if _, exists := l.buckets[key]; !exists && len(l.buckets) >= maxRateLimiterBuckets {
+		for k, b := range l.buckets {
+			if !now.Before(b.resetAt) {
+				delete(l.buckets, k)
+			}
+		}
+		l.lastSweep = now
 		// Never wipe active rate-limit buckets wholesale; evict only the soonest-expiring entry if still full.
 		if len(l.buckets) >= maxRateLimiterBuckets {
 			var oldestKey string

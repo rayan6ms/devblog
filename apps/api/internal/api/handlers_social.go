@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/danielgtaylor/huma/v2"
+	"golang.org/x/sync/errgroup"
 
 	"github.com/rayan6ms/devblog/apps/api/internal/auth"
 	"github.com/rayan6ms/devblog/apps/api/internal/domain"
@@ -420,13 +421,23 @@ func (s *Server) registerSocialRoutes() {
 		if !domain.CanManageUsers(user.Role) {
 			return nil, huma.Error403Forbidden("You do not have permission to manage users.")
 		}
-		users, err := s.store.ListAdminManagedUsers(ctx)
-		if err != nil {
-			return nil, s.internalError("Unable to load users.", err)
-		}
-		pendingPosts, err := s.store.ListPendingReviewPosts(ctx)
-		if err != nil {
-			return nil, s.internalError("Unable to load pending review posts.", err)
+		var (
+			users        []store.AdminManagedUser
+			pendingPosts []store.AdminPendingPost
+		)
+		g, gctx := errgroup.WithContext(ctx)
+		g.Go(func() error {
+			var qErr error
+			users, qErr = s.store.ListAdminManagedUsers(gctx)
+			return qErr
+		})
+		g.Go(func() error {
+			var qErr error
+			pendingPosts, qErr = s.store.ListPendingReviewPosts(gctx)
+			return qErr
+		})
+		if err := g.Wait(); err != nil {
+			return nil, s.internalError("Unable to load administration data.", err)
 		}
 		out := &AdminUsersListOutput{}
 		out.Body.Users = users
@@ -566,24 +577,41 @@ func (s *Server) handleUploadImage(w http.ResponseWriter, r *http.Request) {
 	}
 
 	r.Body = http.MaxBytesReader(w, r.Body, domain.MaxUploadBytes+512*1024)
-	if err := r.ParseMultipartForm(domain.MaxUploadBytes + 256*1024); err != nil { //nolint:gosec // r.Body is strictly bounded above by http.MaxBytesReader
+	mr, err := r.MultipartReader()
+	if err != nil {
 		writeJSONError(w, http.StatusBadRequest, "Image file is required and must be 4MB or smaller.")
 		return
 	}
 
-	file, header, err := r.FormFile("file")
-	if err != nil {
-		writeJSONError(w, http.StatusBadRequest, "Image file is required.")
-		return
+	var (
+		fileName string
+		data     []byte
+		found    bool
+	)
+	for {
+		part, partErr := mr.NextPart()
+		if errors.Is(partErr, io.EOF) {
+			break
+		}
+		if partErr != nil {
+			writeJSONError(w, http.StatusBadRequest, "Image file is required and must be 4MB or smaller.")
+			return
+		}
+		if part.FormName() != "file" {
+			_ = part.Close() //nolint:errcheck // best-effort close of unused multipart section
+			continue
+		}
+		fileName = part.FileName()
+		data, err = io.ReadAll(io.LimitReader(part, domain.MaxUploadBytes+1))
+		_ = part.Close() //nolint:errcheck // best-effort close
+		if err != nil {
+			writeJSONError(w, http.StatusBadRequest, "Unable to read uploaded file.")
+			return
+		}
+		found = true
+		break
 	}
-	defer func() { _ = file.Close() }() //nolint:errcheck // best-effort close
-
-	data, err := io.ReadAll(io.LimitReader(file, domain.MaxUploadBytes+1))
-	if err != nil {
-		writeJSONError(w, http.StatusBadRequest, "Unable to read uploaded file.")
-		return
-	}
-	if len(data) == 0 {
+	if !found || len(data) == 0 {
 		writeJSONError(w, http.StatusBadRequest, "Image file is required.")
 		return
 	}
@@ -599,7 +627,7 @@ func (s *Server) handleUploadImage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	uploaded, err := s.storage.Upload(r.Context(), header.Filename, contentType, data)
+	uploaded, err := s.storage.Upload(r.Context(), fileName, contentType, data)
 	if err != nil {
 		s.logger.Error("media upload failed", "error", err)
 		writeJSONError(w, http.StatusInternalServerError, "Unable to upload image right now.")
