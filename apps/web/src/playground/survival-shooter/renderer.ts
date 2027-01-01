@@ -86,7 +86,7 @@ const sceneryPool: SceneryProp[] = [];
 const sceneryActive: SceneryProp[] = [];
 const drawQueuePool: DrawEntry[] = [];
 const drawQueueActive: DrawEntry[] = [];
-const offscreenTargets: Array<{ x: number; y: number; color: string }> = [];
+const offscreenTargets: Array<{ kind: "boss" | "chest"; x: number; y: number }> = [];
 
 // Cached floor pattern & static vignette per canvas context
 const floorPatternCache = new WeakMap<CanvasRenderingContext2D, CanvasPattern | null>();
@@ -1229,6 +1229,64 @@ export function renderSurvivalWorld(input: RenderWorldInput): void {
 	// Always-readable under-hero HP bar above swarms
 	drawHeroHpBar(ctx, player);
 
+	// 8b. Vampire Survivors–style Onscreen Chest Beacons (drawn ABOVE enemies so swarms never hide chests!)
+	for (let i = 0; i < pickups.length; i += 1) {
+		const pk = pickups[i];
+		if (pk.kind !== "chest") continue;
+		if (
+			pk.x < viewX - 48 ||
+			pk.x > viewRight + 48 ||
+			pk.y < viewY - 120 ||
+			pk.y > viewBottom + 48
+		) {
+			continue;
+		}
+		const cx = Math.round(pk.x);
+		const cy = Math.round(pk.y);
+		const shimmer = 0.72 + 0.28 * Math.sin(clock * 6 + pk.id);
+
+		// Subtle vertical golden light pillar rising above the swarm
+		const pillarH = 76;
+		const segs = 6;
+		for (let sIdx = 0; sIdx < segs; sIdx += 1) {
+			const frac = sIdx / segs;
+			const segH = Math.ceil(pillarH / segs);
+			const sy = cy - 6 - Math.round((sIdx + 1) * (pillarH / segs));
+			const alpha = (1 - frac) * 0.24 * shimmer;
+			ctx.fillStyle = `rgba(245, 200, 92, ${alpha.toFixed(3)})`;
+			ctx.fillRect(cx - 8, sy, 16, segH);
+			ctx.fillStyle = `rgba(255, 244, 196, ${(alpha * 1.15).toFixed(3)})`;
+			ctx.fillRect(cx - 3, sy, 6, segH);
+		}
+
+		// Rising pixel gold sparkles inside the beacon
+		ctx.fillStyle = "#fff4bd";
+		for (let sp = 0; sp < 3; sp += 1) {
+			const phase = (clock * 0.95 + pk.id * 0.31 + sp * 0.33) % 1;
+			const sx = Math.round(cx + Math.sin(clock * 4 + sp * 2.3 + pk.id) * 6);
+			const sy = Math.round(cy - 8 - phase * 62);
+			ctx.globalAlpha = (1 - phase) * 0.9;
+			ctx.fillRect(sx, sy, 2, 2);
+		}
+		ctx.globalAlpha = 1;
+
+		// Bouncing crisp pixel-art downward arrow above the chest
+		const arrowY = Math.round(cy - 26 + Math.sin(clock * 7.5 + pk.id) * 3.5);
+		ctx.fillStyle = "#0e080c";
+		ctx.fillRect(cx - 7, arrowY - 7, 14, 4);
+		ctx.fillRect(cx - 5, arrowY - 3, 10, 3);
+		ctx.fillRect(cx - 3, arrowY, 6, 3);
+		ctx.fillRect(cx - 1, arrowY + 3, 2, 2);
+
+		ctx.fillStyle = "#e5b85c";
+		ctx.fillRect(cx - 5, arrowY - 5, 10, 2);
+		ctx.fillRect(cx - 3, arrowY - 3, 6, 3);
+		ctx.fillRect(cx - 1, arrowY, 2, 3);
+
+		ctx.fillStyle = "#fff4c2";
+		ctx.fillRect(cx - 3, arrowY - 5, 4, 2);
+	}
+
 	// 9. Orbiting Pixel-Art Solar Scythes / Evolved Crimson Halberds with stepped pixel trail dots
 	for (let i = 0; i < blades.length; i += 1) {
 		const blade = blades[i];
@@ -1434,42 +1492,113 @@ export function renderSurvivalWorld(input: RenderWorldInput): void {
 		ctx.fillRect(0, 0, width, height);
 	}
 
-	// 16. Offscreen Boss & Golden Chest pointer chevrons
+	// 16. Vampire Survivors–style Offscreen Chest (mini chest + directional arrow) & Boss Edge Indicators
 	offscreenTargets.length = 0;
 	for (let i = 0; i < enemies.length; i += 1) {
 		const e = enemies[i];
-		if (e.kind === "boss") offscreenTargets.push({ x: e.x, y: e.y, color: "#d9485b" });
+		if (e.kind === "boss") offscreenTargets.push({ kind: "boss", x: e.x, y: e.y });
 	}
 	for (let i = 0; i < pickups.length; i += 1) {
 		const pk = pickups[i];
-		if (pk.kind === "chest") offscreenTargets.push({ x: pk.x, y: pk.y, color: "#e5b85c" });
+		if (pk.kind === "chest") offscreenTargets.push({ kind: "chest", x: pk.x, y: pk.y });
 	}
-	for (let i = 0; i < offscreenTargets.length; i += 1) {
-		const t = offscreenTargets[i];
-		const sx = t.x - viewX;
-		const sy = t.y - viewY;
-		if (sx >= 24 && sx <= width - 24 && sy >= 24 && sy <= height - 24) continue;
-		const ang = Math.atan2(sy - height * 0.5, sx - width * 0.5);
-		const ex = clamp(width * 0.5 + Math.cos(ang) * (width * 0.44), 24, width - 24);
-		const ey = clamp(height * 0.5 + Math.sin(ang) * (height * 0.42), 52, height - 28);
-		ctx.save();
-		ctx.translate(ex, ey);
-		ctx.rotate(ang);
-		ctx.fillStyle = "#0b0912";
-		ctx.beginPath();
-		ctx.moveTo(11, 0);
-		ctx.lineTo(-6.5, -7);
-		ctx.lineTo(-6.5, 7);
-		ctx.closePath();
-		ctx.fill();
-		ctx.fillStyle = t.color;
-		ctx.beginPath();
-		ctx.moveTo(8.5, 0);
-		ctx.lineTo(-4.5, -4.8);
-		ctx.lineTo(-4.5, 4.8);
-		ctx.closePath();
-		ctx.fill();
-		ctx.restore();
+	if (offscreenTargets.length > 0) {
+		const halfW = width * 0.5;
+		const halfH = height * 0.5;
+		const padX = 34;
+		const padTop = 58;
+		const padBottom = 38;
+
+		for (let i = 0; i < offscreenTargets.length; i += 1) {
+			const t = offscreenTargets[i];
+			const sx = t.x - viewX;
+			const sy = t.y - viewY;
+			if (sx >= 24 && sx <= width - 24 && sy >= 24 && sy <= height - 24) continue;
+
+			const dx = sx - halfW;
+			const dy = sy - halfH;
+			const ang = Math.atan2(dy, dx);
+
+			// Exact ray-to-viewport-box intersection so indicators sit cleanly along the edge
+			const maxRx = Math.max(24, halfW - padX);
+			const maxRyTop = Math.max(24, halfH - padTop);
+			const maxRyBot = Math.max(24, halfH - padBottom);
+			const scaleX = Math.abs(dx) > 0.001 ? maxRx / Math.abs(dx) : Infinity;
+			const scaleY =
+				Math.abs(dy) > 0.001 ? (dy < 0 ? maxRyTop : maxRyBot) / Math.abs(dy) : Infinity;
+			const edgeScale = Math.min(scaleX, scaleY);
+			const ex = clamp(halfW + dx * edgeScale, padX, width - padX);
+			const ey = clamp(halfH + dy * edgeScale, padTop, height - padBottom);
+
+			if (t.kind === "chest") {
+				const pulse = 0.85 + 0.15 * Math.sin(clock * 6.5 + i);
+				const bobY = Math.sin(clock * 5.5 + i) * 2;
+				const dirX = Math.cos(ang);
+				const dirY = Math.sin(ang);
+
+				// Soft dark shadow + golden glow backing behind the offscreen chest icon
+				ctx.save();
+				ctx.globalAlpha = 0.65 * pulse;
+				ctx.drawImage(chestGlow, Math.round(ex - 26), Math.round(ey - 26), 52, 52);
+				ctx.restore();
+
+				// Crisp pixel-art mini chest right at the screen edge
+				ctx.save();
+				ctx.imageSmoothingEnabled = false;
+				drawPixelSprite(ctx, atlas.chest, ex, ey + bobY, 2.0);
+				ctx.restore();
+
+				// Crisp pixel-outlined golden directional arrow pointing outward toward the chest
+				const ax = ex + dirX * 19;
+				const ay = ey + dirY * 19;
+				ctx.save();
+				ctx.translate(Math.round(ax), Math.round(ay));
+				ctx.rotate(ang);
+				ctx.fillStyle = "#0e080c";
+				ctx.beginPath();
+				ctx.moveTo(9, 0);
+				ctx.lineTo(-5, -6.5);
+				ctx.lineTo(-2.5, 0);
+				ctx.lineTo(-5, 6.5);
+				ctx.closePath();
+				ctx.fill();
+				ctx.fillStyle = "#f2c65e";
+				ctx.beginPath();
+				ctx.moveTo(6.5, 0);
+				ctx.lineTo(-3.2, -4.2);
+				ctx.lineTo(-1.2, 0);
+				ctx.lineTo(-3.2, 4.2);
+				ctx.closePath();
+				ctx.fill();
+				ctx.fillStyle = "#fff6cc";
+				ctx.fillRect(0, -1, 4, 2);
+				ctx.restore();
+			} else {
+				// Dread Warden Boss crimson edge pointer
+				ctx.save();
+				ctx.translate(Math.round(ex), Math.round(ey));
+				ctx.rotate(ang);
+				ctx.fillStyle = "#0b0912";
+				ctx.beginPath();
+				ctx.moveTo(12, 0);
+				ctx.lineTo(-7, -7.5);
+				ctx.lineTo(-4, 0);
+				ctx.lineTo(-7, 7.5);
+				ctx.closePath();
+				ctx.fill();
+				ctx.fillStyle = "#e63956";
+				ctx.beginPath();
+				ctx.moveTo(9, 0);
+				ctx.lineTo(-4.5, -5);
+				ctx.lineTo(-2, 0);
+				ctx.lineTo(-4.5, 5);
+				ctx.closePath();
+				ctx.fill();
+				ctx.fillStyle = "#fae08c";
+				ctx.fillRect(-1, -1, 4, 2);
+				ctx.restore();
+			}
+		}
 	}
 
 	// 17. Pointer steering feedback
