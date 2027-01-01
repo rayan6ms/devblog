@@ -131,6 +131,12 @@ func (s *Store) GetPublishedPostSummaries(ctx context.Context, locale string) ([
 		if err := rows.Err(); err != nil {
 			return nil, fmt.Errorf("iterate published post summaries: %w", err)
 		}
+		sort.SliceStable(items, func(i, j int) bool {
+			if items[i].Date != items[j].Date {
+				return items[i].Date > items[j].Date
+			}
+			return items[i].UpdatedAt > items[j].UpdatedAt
+		})
 		return items, nil
 	})
 }
@@ -290,15 +296,18 @@ func (s *Store) GetPostCatalog(ctx context.Context, opts PostCatalogOptions) (*P
 	}
 
 	q := strings.ToLower(strings.TrimSpace(opts.Query))
-	filtered := make([]PostListItem, 0, len(posts))
-	for i := range posts {
-		if q != "" && !matchesQuery(&posts[i], q) {
-			continue
+	filtered := posts
+	if q != "" || len(opts.TagSlugs) > 0 {
+		filtered = make([]PostListItem, 0, len(posts))
+		for i := range posts {
+			if q != "" && !matchesQuery(&posts[i], q) {
+				continue
+			}
+			if len(opts.TagSlugs) > 0 && !matchesTagSlugs(&posts[i], opts.TagSlugs) {
+				continue
+			}
+			filtered = append(filtered, posts[i])
 		}
-		if len(opts.TagSlugs) > 0 && !matchesTagSlugs(&posts[i], opts.TagSlugs) {
-			continue
-		}
-		filtered = append(filtered, posts[i])
 	}
 
 	var sorted []PostListItem
@@ -1527,7 +1536,20 @@ func scoreRecommendedPost(post *PostListItem, sig *recommendationSignals) float6
 	return tagScore + authorScore + popularityScore + recencyScore
 }
 
+func isSortedRecent(posts []PostListItem) bool {
+	for i := 1; i < len(posts); i++ {
+		if posts[i-1].Date < posts[i].Date ||
+			(posts[i-1].Date == posts[i].Date && posts[i-1].UpdatedAt < posts[i].UpdatedAt) {
+			return false
+		}
+	}
+	return true
+}
+
 func sortRecentPosts(posts []PostListItem) []PostListItem {
+	if isSortedRecent(posts) {
+		return posts
+	}
 	out := slices.Clone(posts)
 	sort.SliceStable(out, func(i, j int) bool {
 		if out[i].Date != out[j].Date {

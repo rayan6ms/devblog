@@ -63,4 +63,16 @@ func TestSortRecentPostsUsesPublishDateFirst(t *testing.T) {
 			t.Fatalf("index %d: got %q, want %q", i, sorted[i].Slug, slug)
 		}
 	}
+	if posts[0].Slug != "camlet" {
+		t.Fatalf("sortRecentPosts mutated input slice: got %q at index 0", posts[0].Slug)
+	}
+	if !isSortedRecent(sorted) {
+		t.Fatalf("expected sorted slice to pass isSortedRecent")
+	}
+	alreadySorted := sortRecentPosts(sorted)
+	for i, slug := range want {
+		if alreadySorted[i].Slug != slug {
+			t.Fatalf("already-sorted index %d: got %q, want %q", i, alreadySorted[i].Slug, slug)
+		}
+	}
 }

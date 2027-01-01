@@ -30,6 +30,7 @@ import { getAuthorHref, getPostHref } from "@/lib/post-catalog";
 import { slugifyPostValue } from "@/lib/post-shared";
 import type { IPost } from "@/lib/posts-client";
 import { renderArticleMarkdownHtml } from "@/lib/render-markdown.server";
+import type { RecentPageData, RecentPostItem } from "@/recent/types";
 import type { TrendingPageData, TrendingPostItem } from "@/trending/types";
 
 function getServerFetchOptions(options?: { includeCookies?: boolean }) {
@@ -163,9 +164,104 @@ export const getPostCatalogServerFn = createServerFn({ method: "GET" })
 		};
 	});
 
+const longDateFormatters = new Map<string, Intl.DateTimeFormat>();
+const shortDateFormatters = new Map<string, Intl.DateTimeFormat>();
+
+function getLongDateFormatter(intlLocale: string) {
+	let formatter = longDateFormatters.get(intlLocale);
+	if (!formatter) {
+		formatter = new Intl.DateTimeFormat(intlLocale, {
+			month: "short",
+			day: "numeric",
+			year: "numeric",
+			timeZone: "UTC",
+		});
+		longDateFormatters.set(intlLocale, formatter);
+	}
+	return formatter;
+}
+
+function getShortDateFormatter(intlLocale: string) {
+	let formatter = shortDateFormatters.get(intlLocale);
+	if (!formatter) {
+		formatter = new Intl.DateTimeFormat(intlLocale, {
+			month: "short",
+			day: "numeric",
+			timeZone: "UTC",
+		});
+		shortDateFormatters.set(intlLocale, formatter);
+	}
+	return formatter;
+}
+
 function formatTrendingViews(views: number) {
 	return views >= 1000 ? `${(views / 1000).toFixed(1)}k` : `${views}`;
 }
+
+export const getRecentPageServerFn = createServerFn({ method: "GET" })
+	.validator((input: { lang: Locale }) => input)
+	.handler(async ({ data }): Promise<RecentPageData> => {
+		const res = await apiFetchJson<PostCatalogResponse>(
+			`/api/post?lang=${encodeURIComponent(data.lang)}&sort=recent`,
+			getServerFetchOptions({ includeCookies: false }),
+		);
+		const rawPosts = res.data?.posts ?? [];
+		const intlLocale = getIntlLocale(data.lang);
+		const longDateFormatter = getLongDateFormatter(intlLocale);
+		const tagSlugCache = new Map<string, string>();
+		const topicCounts = new Map<string, number>();
+
+		const resolveTagSlug = (tag: string) => {
+			const cached = tagSlugCache.get(tag);
+			if (cached !== undefined) {
+				return cached;
+			}
+			const slug = slugifyPostValue(tag);
+			tagSlugCache.set(tag, slug);
+			return slug;
+		};
+
+		const posts: RecentPostItem[] = rawPosts.map((post, index) => {
+			if (index < 18) {
+				topicCounts.set(post.mainTag, (topicCounts.get(post.mainTag) ?? 0) + 1);
+			}
+			const rawTags = post.tags ?? [];
+			const visibleTags =
+				index === 0
+					? []
+					: rawTags.slice(0, 4).map((label) => ({
+							label,
+							slug: resolveTagSlug(label),
+						}));
+			return {
+				id: post.id,
+				title: post.title,
+				description: post.description,
+				mainTag: post.mainTag,
+				tagSlug: resolveTagSlug(post.mainTag),
+				author: post.author,
+				date: post.date,
+				formattedDate: longDateFormatter.format(new Date(post.date)),
+				image: post.image,
+				imageAlt: post.imageAlt,
+				postHref: getPostHref(post),
+				authorHref: getAuthorHref(post),
+				tagCount: rawTags.length,
+				tags: visibleTags,
+			};
+		});
+
+		const recentTopics = [...topicCounts.entries()]
+			.map(([label, count]) => ({
+				count,
+				label,
+				slug: resolveTagSlug(label),
+			}))
+			.sort((a, b) => b.count - a.count || a.label.localeCompare(b.label))
+			.slice(0, 6);
+
+		return { posts, recentTopics };
+	});
 
 export const getTrendingPageServerFn = createServerFn({ method: "GET" })
 	.validator((input: { lang: Locale }) => input)
@@ -176,17 +272,8 @@ export const getTrendingPageServerFn = createServerFn({ method: "GET" })
 		);
 		const rawPosts = res.data?.posts ?? [];
 		const intlLocale = getIntlLocale(data.lang);
-		const longDateFormatter = new Intl.DateTimeFormat(intlLocale, {
-			month: "short",
-			day: "numeric",
-			year: "numeric",
-			timeZone: "UTC",
-		});
-		const shortDateFormatter = new Intl.DateTimeFormat(intlLocale, {
-			month: "short",
-			day: "numeric",
-			timeZone: "UTC",
-		});
+		const longDateFormatter = getLongDateFormatter(intlLocale);
+		const shortDateFormatter = getShortDateFormatter(intlLocale);
 		const tagSlugCache = new Map<string, string>();
 		const topicCounts = new Map<string, number>();
 
