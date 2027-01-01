@@ -1,9 +1,10 @@
+import { memo } from "react";
 import type { IconType } from "react-icons";
 import { FaGithub, FaLinkedin, FaTwitter, FaYoutube } from "react-icons/fa6";
 import { useI18n } from "@/components/LocaleProvider";
 import LocalizedLink from "@/components/LocalizedLink";
 import type { Locale } from "@/lib/i18n-shared";
-import { type PostPageData, slugifyPostValue } from "@/lib/post-shared";
+import type { PostPageViewData } from "./types";
 
 const SOCIAL_ICON_MAP: Record<string, { icon: IconType; label: string }> = {
 	twitter: { icon: FaTwitter, label: "Twitter" },
@@ -12,15 +13,7 @@ const SOCIAL_ICON_MAP: Record<string, { icon: IconType; label: string }> = {
 	github: { icon: FaGithub, label: "GitHub" },
 };
 
-function getInitials(name: string) {
-	return name
-		.split(" ")
-		.slice(0, 2)
-		.map((part) => part.charAt(0).toUpperCase())
-		.join("");
-}
-
-export default function PostFooter({ post }: { post: PostPageData; locale?: Locale }) {
+const PostFooter = memo(function PostFooter({ post }: { post: PostPageViewData; locale?: Locale }) {
 	const { messages } = useI18n();
 	const relatedTopics = post.tags.slice(0, 2);
 	const authorDescription = messages.post.authorDescription(
@@ -38,13 +31,15 @@ export default function PostFooter({ post }: { post: PostPageData; locale?: Loca
 						<img
 							src={post.author.profilePicture}
 							alt={post.author.name}
+							width={80}
+							height={80}
 							loading="lazy"
 							decoding="async"
 							className="h-20 w-20 rounded-[24px] border border-zinc-700/60 object-cover"
 						/>
 					) : (
 						<div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-[24px] border border-zinc-700/60 bg-greyBg/75 text-lg font-semibold text-wheat">
-							{getInitials(post.author.name)}
+							{post.authorInitials}
 						</div>
 					)}
 
@@ -72,7 +67,7 @@ export default function PostFooter({ post }: { post: PostPageData; locale?: Loca
 					</LocalizedLink>
 					<LocalizedLink
 						className="rounded-full border border-zinc-700/60 bg-darkBg/60 px-3 py-2 text-xs font-semibold uppercase tracking-[0.14em] text-zinc-300 transition-colors hover:border-zinc-500/70 hover:text-wheat"
-						href={`/tag?selected=${slugifyPostValue(post.mainTag)}`}
+						href={`/tag?selected=${post.mainTagSlug}`}
 					>
 						{messages.post.moreIn(post.mainTag)}
 					</LocalizedLink>
@@ -109,4 +104,6 @@ export default function PostFooter({ post }: { post: PostPageData; locale?: Loca
 			</div>
 		</section>
 	);
-}
+});
+
+export default PostFooter;

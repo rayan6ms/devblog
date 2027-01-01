@@ -520,6 +520,7 @@ body:has([data-not-found-page]) [data-site-chrome] {
 
 .markdown-article .markdown-table-wrap {
 	-webkit-overflow-scrolling: touch;
+	contain: layout style;
 }
 
 .markdown-article .markdown-table-wrap table {
@@ -545,6 +546,7 @@ body:has([data-not-found-page]) [data-site-chrome] {
 	width: 100%;
 	max-width: 100%;
 	overflow: hidden;
+	contain: layout style;
 	border: 1px solid #44475a;
 	border-radius: 22px;
 	background: #282a36;
@@ -819,6 +821,11 @@ dialog::backdrop {
 .home-section--deferred {
 	content-visibility: auto;
 	contain-intrinsic-size: auto none auto 46rem;
+}
+
+.post-comments--deferred {
+	content-visibility: auto;
+	contain-intrinsic-size: auto none auto 28rem;
 }
 
 @media (prefers-reduced-motion: no-preference) {

@@ -1,5 +1,5 @@
 import { useMutation } from "@tanstack/react-query";
-import { useState } from "react";
+import { memo, useCallback, useState } from "react";
 import { FaSpinner } from "react-icons/fa6";
 import { apiFetchJson } from "@/api/client";
 import { useI18n } from "@/components/LocaleProvider";
@@ -7,23 +7,34 @@ import { useClientAuth } from "@/lib/auth-client";
 import type { PostComment } from "@/lib/comments";
 import Comment from "./Comment";
 import LoginModal from "./LoginModal";
+import { type PostCommentItem, toPostCommentItem } from "./types";
 
-export default function CommentSection({
+const CommentSection = memo(function CommentSection({
 	postId,
 	initialComments,
 }: {
 	postId: string;
-	initialComments: PostComment[];
+	initialComments: PostCommentItem[];
 }) {
-	const { messages } = useI18n();
+	const { locale, messages } = useI18n();
 	const { isAuthed, profile } = useClientAuth({ includeProfile: true });
 	const [isLoginOpen, setIsLoginOpen] = useState(false);
-	const [comments, setComments] = useState<PostComment[]>(initialComments);
+	const [hasOpenedLogin, setHasOpenedLogin] = useState(false);
+	const [comments, setComments] = useState<PostCommentItem[]>(initialComments);
 	const [draft, setDraft] = useState("");
 	const [submitError, setSubmitError] = useState("");
 	const currentUser = profile?.name || "Guest";
 	const avatarLetter = currentUser.charAt(0).toUpperCase() || "G";
 	const avatarSrc = profile?.profilePicture || "";
+
+	const openLogin = useCallback(() => {
+		setHasOpenedLogin(true);
+		setIsLoginOpen(true);
+	}, []);
+
+	const closeLogin = useCallback(() => {
+		setIsLoginOpen(false);
+	}, []);
 
 	const commentMutation = useMutation({
 		mutationFn: async (text: string) => {
@@ -40,13 +51,13 @@ export default function CommentSection({
 			return result.data;
 		},
 		onSuccess: (comment) => {
-			setComments((current) => [comment, ...current]);
+			setComments((current) => [toPostCommentItem(comment, locale), ...current]);
 			setDraft("");
 			setSubmitError("");
 		},
 		onError: (err) => {
 			if (err instanceof Error && err.message === "UNAUTHORIZED") {
-				setIsLoginOpen(true);
+				openLogin();
 				return;
 			}
 			setSubmitError(
@@ -57,7 +68,7 @@ export default function CommentSection({
 
 	const handleComment = () => {
 		if (!isAuthed) {
-			setIsLoginOpen(true);
+			openLogin();
 			return;
 		}
 		const text = draft.trim();
@@ -71,7 +82,7 @@ export default function CommentSection({
 	const isSubmitting = commentMutation.isPending;
 
 	return (
-		<section className="mt-10">
+		<section className="post-comments--deferred mt-10">
 			<h2 className="text-2xl font-somerton uppercase text-wheat">
 				{messages.post.commentSection}
 			</h2>
@@ -81,6 +92,10 @@ export default function CommentSection({
 					<img
 						src={avatarSrc}
 						alt={currentUser}
+						width={48}
+						height={48}
+						loading="lazy"
+						decoding="async"
 						className="h-12 w-12 shrink-0 rounded-full border border-zinc-700/60 object-cover"
 					/>
 				) : (
@@ -102,7 +117,7 @@ export default function CommentSection({
 						placeholder={messages.post.commentPlaceholder}
 						onChange={(event) => setDraft(event.target.value)}
 						onClick={() => {
-							if (!isAuthed) setIsLoginOpen(true);
+							if (!isAuthed) openLogin();
 						}}
 					/>
 					<div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
@@ -136,7 +151,7 @@ export default function CommentSection({
 			) : null}
 
 			{comments.map((comment) => (
-				<Comment key={comment.id} {...comment} />
+				<Comment key={comment.id} comment={comment} />
 			))}
 			{comments.length === 0 ? (
 				<div className="rounded-[24px] border border-dashed border-zinc-700/60 bg-greyBg/40 px-5 py-6 text-sm text-zinc-400">
@@ -144,7 +159,9 @@ export default function CommentSection({
 				</div>
 			) : null}
 
-			<LoginModal isOpen={isLoginOpen} onClose={() => setIsLoginOpen(false)} />
+			{hasOpenedLogin ? <LoginModal isOpen={isLoginOpen} onClose={closeLogin} /> : null}
 		</section>
 	);
-}
+});
+
+export default CommentSection;

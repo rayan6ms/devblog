@@ -1,9 +1,9 @@
-import { useEffect, useRef } from "react";
+import { memo, useEffect, useRef } from "react";
 import { useI18n } from "@/components/LocaleProvider";
 import { MARKDOWN_ARTICLE_CLASS } from "@/lib/markdown-styles";
 import PostImageGallery from "@/post/[slug]/PostImageGallery";
 
-export default function PostBody({ html }: { html: string }) {
+const PostBody = memo(function PostBody({ html }: { html: string }) {
 	const { messages } = useI18n();
 	const articleRef = useRef<HTMLElement>(null);
 
@@ -66,4 +66,6 @@ export default function PostBody({ html }: { html: string }) {
 			/>
 		</PostImageGallery>
 	);
-}
+});
+
+export default PostBody;

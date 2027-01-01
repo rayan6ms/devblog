@@ -1,10 +1,14 @@
 package store
 
 import (
+	"context"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/rayan6ms/devblog/apps/api/internal/cache"
+	"github.com/rayan6ms/devblog/apps/api/internal/domain"
 )
 
 func TestApplyPoolConfigDefaults(t *testing.T) {
@@ -154,5 +158,68 @@ func TestBuildTagCatalogCountsAndOrdersTags(t *testing.T) {
 	}
 	if catalog.OtherTags[1].Slug != "go" || catalog.OtherTags[1].Count != 2 {
 		t.Fatalf("expected go second in other tags with count 2, got %+v", catalog.OtherTags[1])
+	}
+}
+
+func TestLoadPostWithPublishedCache(t *testing.T) {
+	c := cache.New()
+
+	pubCalls := 0
+	pubLoader := func(context.Context) (PostPageData, error) {
+		pubCalls++
+		return PostPageData{
+			ID:     "post-1",
+			Slug:   "hello-world",
+			Title:  "Hello World",
+			Status: domain.PostStatusPublished,
+		}, nil
+	}
+
+	first, err := loadPostWithPublishedCache(t.Context(), c, "hello-world", "en", pubLoader)
+	if err != nil {
+		t.Fatalf("first published load: %v", err)
+	}
+	first.Title = "mutated caller copy"
+
+	second, err := loadPostWithPublishedCache(t.Context(), c, "hello-world", "en", pubLoader)
+	if err != nil {
+		t.Fatalf("second published load: %v", err)
+	}
+	if pubCalls != 1 {
+		t.Fatalf("expected 1 loader call for cached published post, got %d", pubCalls)
+	}
+	if second.Title != "Hello World" {
+		t.Fatalf("caller mutation leaked into cache: got %q", second.Title)
+	}
+
+	c.InvalidateTags(cacheTagPostPrefix + "hello-world")
+	if _, err := loadPostWithPublishedCache(t.Context(), c, "hello-world", "en", pubLoader); err != nil {
+		t.Fatalf("reload after slug invalidation: %v", err)
+	}
+	if pubCalls != 2 {
+		t.Fatalf("expected reload after slug invalidation, got %d calls", pubCalls)
+	}
+
+	draftCalls := 0
+	draftLoader := func(context.Context) (PostPageData, error) {
+		draftCalls++
+		return PostPageData{
+			ID:     "post-draft",
+			Slug:   "wip-post",
+			Title:  "WIP",
+			Status: domain.PostStatusDraft,
+		}, nil
+	}
+	for range 2 {
+		draft, draftErr := loadPostWithPublishedCache(t.Context(), c, "wip-post", "en", draftLoader)
+		if draftErr != nil {
+			t.Fatalf("draft load: %v", draftErr)
+		}
+		if draft.Status != domain.PostStatusDraft {
+			t.Fatalf("unexpected draft status: %q", draft.Status)
+		}
+	}
+	if draftCalls != 2 {
+		t.Fatalf("drafts must bypass published cache, got %d calls", draftCalls)
 	}
 }

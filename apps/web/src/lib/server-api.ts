@@ -34,9 +34,17 @@ import {
 	resolveLocale,
 } from "@/lib/i18n-shared";
 import { getAuthorHref, getPostHref } from "@/lib/post-catalog";
-import { slugifyPostValue } from "@/lib/post-shared";
+import { getReadingTimeMinutes, slugifyPostValue } from "@/lib/post-shared";
 import type { IPost } from "@/lib/posts-client";
 import { renderArticleMarkdownHtml } from "@/lib/render-markdown.server";
+import {
+	formatPostShortDate,
+	getNameInitials,
+	type PostPageViewData,
+	type RelatedPostItem,
+	type RenderedPostPageBundle,
+	toPostCommentItem,
+} from "@/post/[slug]/types";
 import type { RecentPageData, RecentPostItem } from "@/recent/types";
 import {
 	dedupeTagOptions,
@@ -606,30 +614,98 @@ export const getPostMainTagsServerFn = createServerFn({ method: "GET" }).handler
 	},
 );
 
-export type RenderedPostPageBundle = PostPageBundle & {
-	renderedHtml: string;
-};
+export type { RenderedPostPageBundle } from "@/post/[slug]/types";
 
 export const getPostBundleServerFn = createServerFn({ method: "GET" })
 	.validator((input: { slug: string; lang: Locale }) => input)
 	.handler(async ({ data }): Promise<RenderedPostPageBundle | null> => {
+		const hasSessionCookie = Boolean(getCookie(SESSION_COOKIE_NAME));
 		const [res, messages] = await Promise.all([
 			apiFetchJson<PostPageBundle>(
 				`/api/post/${encodeURIComponent(data.slug)}/bundle?lang=${encodeURIComponent(data.lang)}`,
-				getServerFetchOptions(),
+				getServerFetchOptions({ includeCookies: hasSessionCookie }),
 			),
 			loadMessages(data.lang),
 		]);
 		if (!res.ok || !res.data) {
 			return null;
 		}
+		const { post: rawPost, relatedPosts: rawRelated, comments: rawComments } = res.data;
 		const renderedHtml = await renderArticleMarkdownHtml(
-			res.data.post.content,
+			rawPost.content,
 			messages.post.galleryOpenImage,
 			messages.common.copyCode,
 		);
+
+		const tagSlugCache = new Map<string, string>();
+		const resolveTagSlug = (tag: string) => {
+			const cached = tagSlugCache.get(tag);
+			if (cached !== undefined) {
+				return cached;
+			}
+			const slug = slugifyPostValue(tag);
+			tagSlugCache.set(tag, slug);
+			return slug;
+		};
+
+		const tags = rawPost.tags ?? [];
+		const formattedDate = formatPostShortDate(rawPost.postedAt, data.lang);
+		const formattedEditedDate =
+			rawPost.edited && rawPost.lastEditedAt
+				? formatPostShortDate(rawPost.lastEditedAt, data.lang)
+				: null;
+		const showEditedDate = Boolean(formattedEditedDate) && formattedEditedDate !== formattedDate;
+
+		const post: PostPageViewData = {
+			id: rawPost.id,
+			title: rawPost.title,
+			slug: rawPost.slug,
+			locale: rawPost.locale as Locale,
+			originalLocale: rawPost.originalLocale as Locale,
+			isTranslated: rawPost.isTranslated,
+			thumbnail: rawPost.thumbnail ?? null,
+			thumbnailAlt: rawPost.thumbnailAlt,
+			mainTag: rawPost.mainTag,
+			mainTagSlug: resolveTagSlug(rawPost.mainTag),
+			tags,
+			tagItems: tags.map((label) => ({
+				label,
+				slug: resolveTagSlug(label),
+			})),
+			description: rawPost.description,
+			views: rawPost.views,
+			bookmarks: rawPost.bookmarks,
+			edited: rawPost.edited,
+			postedAt: rawPost.postedAt,
+			lastEditedAt: rawPost.lastEditedAt ?? null,
+			updatedAt: rawPost.updatedAt,
+			status: rawPost.status as PostPageViewData["status"],
+			authorId: rawPost.authorId,
+			author: rawPost.author,
+			authorInitials: getNameInitials(rawPost.author.name),
+			readTimeMinutes: getReadingTimeMinutes(rawPost.content),
+			formattedDate,
+			formattedEditedDate,
+			showEditedDate,
+		};
+
+		const relatedPosts: RelatedPostItem[] = (rawRelated ?? []).map((item) => ({
+			id: item.id,
+			slug: item.slug,
+			title: item.title,
+			description: item.description,
+			thumbnail: item.thumbnail ?? null,
+			thumbnailAlt: item.thumbnailAlt,
+			mainTag: item.mainTag,
+			mainTagSlug: resolveTagSlug(item.mainTag),
+		}));
+
+		const comments = (rawComments ?? []).map((comment) => toPostCommentItem(comment, data.lang));
+
 		return {
-			...res.data,
+			post,
+			relatedPosts,
+			comments,
 			renderedHtml,
 		};
 	});

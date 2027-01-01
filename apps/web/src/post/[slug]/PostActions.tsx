@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { FaBookmark, FaCheck, FaShareNodes } from "react-icons/fa6";
 import { apiFetchJson } from "@/api/client";
 import { useI18n } from "@/components/LocaleProvider";
@@ -10,7 +10,7 @@ function formatCount(value: number) {
 	return value >= 1000 ? `${(value / 1000).toFixed(1)}k` : `${value}`;
 }
 
-export default function PostActions({
+const PostActions = memo(function PostActions({
 	postId,
 	slug,
 	title,
@@ -25,12 +25,22 @@ export default function PostActions({
 	const { isAuthed, profile } = useClientAuth({ includeProfile: true });
 	const queryClient = useQueryClient();
 	const [isLoginOpen, setIsLoginOpen] = useState(false);
+	const [hasOpenedLogin, setHasOpenedLogin] = useState(false);
 	const [copied, setCopied] = useState(false);
 	const [bookmarkState, setBookmarkState] = useState<{
 		bookmarked: boolean;
 		count: number;
 	} | null>(null);
 	const copyTimerRef = useRef<number | null>(null);
+
+	const openLogin = useCallback(() => {
+		setHasOpenedLogin(true);
+		setIsLoginOpen(true);
+	}, []);
+
+	const closeLogin = useCallback(() => {
+		setIsLoginOpen(false);
+	}, []);
 
 	const profileBookmarked = Boolean(
 		isAuthed && profile?.bookmarks?.some((item) => item.id === postId || item.slug === slug),
@@ -84,14 +94,14 @@ export default function PostActions({
 		onError: (err, _vars, ctx) => {
 			setBookmarkState(ctx?.previous ?? null);
 			if (err instanceof Error && err.message === "UNAUTHORIZED") {
-				setIsLoginOpen(true);
+				openLogin();
 			}
 		},
 	});
 
 	function handleBookmark() {
 		if (!isAuthed) {
-			setIsLoginOpen(true);
+			openLogin();
 			return;
 		}
 		if (bookmarkMutation.isPending) return;
@@ -160,7 +170,9 @@ export default function PostActions({
 				</button>
 			</div>
 
-			<LoginModal isOpen={isLoginOpen} onClose={() => setIsLoginOpen(false)} />
+			{hasOpenedLogin ? <LoginModal isOpen={isLoginOpen} onClose={closeLogin} /> : null}
 		</>
 	);
-}
+});
+
+export default PostActions;

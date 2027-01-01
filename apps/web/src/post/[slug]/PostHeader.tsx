@@ -1,54 +1,29 @@
-import type { ReactNode } from "react";
+import { memo, type ReactNode } from "react";
 import { FaClock, FaEye } from "react-icons/fa6";
 import { useI18n } from "@/components/LocaleProvider";
 import LocalizedLink from "@/components/LocalizedLink";
-import { getIntlLocale, getLocaleLabel, type Locale } from "@/lib/i18n-shared";
-import { getReadingTimeMinutes, type PostPageData, slugifyPostValue } from "@/lib/post-shared";
+import { getLocaleLabel } from "@/lib/i18n-shared";
 import PostActions from "./PostActions";
+import type { PostPageViewData } from "./types";
 
 function formatViews(value: number) {
 	return value >= 1000 ? `${(value / 1000).toFixed(1)}k` : `${value}`;
 }
 
-function getInitials(name: string) {
-	return name
-		.split(" ")
-		.slice(0, 2)
-		.map((part) => part.charAt(0).toUpperCase())
-		.join("");
-}
-
-export default function PostHeader({
+const PostHeader = memo(function PostHeader({
 	post,
-	locale,
 	editAction,
 }: {
-	post: PostPageData;
-	locale: Locale;
+	post: PostPageViewData;
 	editAction?: ReactNode;
 }) {
 	const { messages } = useI18n();
-	const dateFormat: Intl.DateTimeFormatOptions = {
-		day: "2-digit",
-		month: "short",
-		year: "numeric",
-	};
-	const formattedDate = new Date(post.postedAt).toLocaleDateString(
-		getIntlLocale(locale),
-		dateFormat,
-	);
-	const formattedEditedDate =
-		post.edited && post.lastEditedAt
-			? new Date(post.lastEditedAt).toLocaleDateString(getIntlLocale(locale), dateFormat)
-			: null;
-	const showEditedDate = Boolean(formattedEditedDate) && formattedEditedDate !== formattedDate;
 	const statusLabel =
 		post.status === "pending_review"
 			? messages.post.statusPendingReview
 			: post.status === "draft"
 				? messages.post.statusDraft
 				: null;
-	const readTime = getReadingTimeMinutes(post.content);
 
 	return (
 		<section className="min-w-0 overflow-hidden rounded-2xl border border-zinc-800/90 bg-lessDarkBg/90">
@@ -56,18 +31,18 @@ export default function PostHeader({
 				<div className="flex flex-wrap items-center justify-between gap-3">
 					<div className="flex flex-wrap items-center gap-1.5">
 						<LocalizedLink
-							href={`/tag?selected=${slugifyPostValue(post.mainTag)}`}
+							href={`/tag?selected=${post.mainTagSlug}`}
 							className="rounded-lg border border-purpleContrast/40 bg-purpleContrast/15 px-2.5 py-1 text-xs font-semibold uppercase tracking-[0.14em] text-wheat transition-colors hover:bg-purpleContrast/25"
 						>
 							{post.mainTag}
 						</LocalizedLink>
-						{post.tags.map((tag) => (
+						{post.tagItems.map((tag) => (
 							<LocalizedLink
-								key={tag}
-								href={`/tag?selected=${slugifyPostValue(tag)}`}
+								key={tag.label}
+								href={`/tag?selected=${tag.slug}`}
 								className="rounded-lg border border-zinc-800 bg-darkBg/65 px-2.5 py-1 text-xs font-medium text-zinc-400 transition-colors hover:border-zinc-600 hover:text-wheat"
 							>
-								{tag}
+								{tag.label}
 							</LocalizedLink>
 						))}
 						{statusLabel ? (
@@ -105,27 +80,29 @@ export default function PostHeader({
 								<img
 									src={post.author.profilePicture}
 									alt={post.author.name}
+									width={28}
+									height={28}
 									loading="lazy"
 									decoding="async"
 									className="h-7 w-7 rounded-full border border-zinc-700 object-cover"
 								/>
 							) : (
 								<span className="flex h-7 w-7 items-center justify-center rounded-full border border-zinc-700 bg-greyBg text-[11px] font-semibold text-wheat">
-									{getInitials(post.author.name)}
+									{post.authorInitials}
 								</span>
 							)}
 							<span className="font-semibold">{post.author.name}</span>
 						</LocalizedLink>
 
 						<span className="h-1 w-1 rounded-full bg-zinc-700" aria-hidden="true" />
-						<time dateTime={post.postedAt}>{formattedDate}</time>
+						<time dateTime={post.postedAt}>{post.formattedDate}</time>
 
-						{showEditedDate && post.lastEditedAt ? (
+						{post.showEditedDate && post.lastEditedAt && post.formattedEditedDate ? (
 							<>
 								<span className="h-1 w-1 rounded-full bg-zinc-700" aria-hidden="true" />
 								<span>
 									{messages.common.edited}{" "}
-									<time dateTime={post.lastEditedAt}>{formattedEditedDate}</time>
+									<time dateTime={post.lastEditedAt}>{post.formattedEditedDate}</time>
 								</span>
 							</>
 						) : null}
@@ -133,7 +110,7 @@ export default function PostHeader({
 						<span className="h-1 w-1 rounded-full bg-zinc-700" aria-hidden="true" />
 						<span className="inline-flex items-center gap-1.5 tabular-nums">
 							<FaClock className="h-3.5 w-3.5 text-zinc-500" aria-hidden="true" />
-							{readTime} {messages.common.minutesShort}
+							{post.readTimeMinutes} {messages.common.minutesShort}
 						</span>
 
 						<span className="inline-flex items-center gap-1.5 tabular-nums">
@@ -165,4 +142,6 @@ export default function PostHeader({
 			) : null}
 		</section>
 	);
-}
+});
+
+export default PostHeader;

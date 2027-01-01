@@ -1,7 +1,6 @@
 import { createFileRoute, notFound } from "@tanstack/react-router";
 import Footer from "@/components/Footer";
 import { DEFAULT_LOCALE, type Locale } from "@/lib/i18n-shared";
-import type { PostPageData } from "@/lib/post-shared";
 import { buildPageHead } from "@/lib/seo";
 import { getPostBundleServerFn } from "@/lib/server-api";
 import PostBody from "@/post/[slug]/PostBody";
@@ -36,7 +35,7 @@ export const Route = createFileRoute("/post/$slug/preview")({
 
 function PostPreviewPage() {
 	const { locale, slug, bundle } = Route.useLoaderData();
-	const post = bundle.post as unknown as PostPageData;
+	const { post, renderedHtml } = bundle;
 
 	return (
 		<>
@@ -45,12 +44,11 @@ function PostPreviewPage() {
 					<div className="grid grid-cols-1 gap-6">
 						<PostHeader
 							post={post}
-							locale={locale as Locale}
 							editAction={<PostEditButton slug={slug} authorId={post.authorId} />}
 						/>
 						<div className="grid min-w-0 grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
 							<div className="min-w-0 w-full max-w-full rounded-[30px] border border-zinc-700/50 bg-lessDarkBg/90 px-4 py-6 shadow-xl shadow-zinc-950/20 sm:px-7 sm:py-7">
-								<PostBody html={bundle.renderedHtml} />
+								<PostBody html={renderedHtml} />
 							</div>
 							<aside className="grid min-w-0 grid-cols-1 gap-6 xl:sticky xl:top-28 xl:self-start">
 								<PostFooter post={post} locale={locale as Locale} />

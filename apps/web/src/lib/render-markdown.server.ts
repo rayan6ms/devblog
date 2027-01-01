@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { Element, ElementContent, Root, RootContent } from "hast";
 import rehypeHighlight from "rehype-highlight";
 import rehypeStringify from "rehype-stringify";
@@ -441,19 +442,103 @@ function rehypeDevblogArticle(openImageLabel: string, copyCodeLabel: string) {
 	};
 }
 
-export async function renderArticleMarkdownHtml(
-	markdown: string,
-	openImageLabel = "Open image in gallery",
-	copyCodeLabel = "Copy",
-): Promise<string> {
-	const file = await unified()
+const MAX_PROCESSOR_CACHE = 24;
+const MAX_RENDERED_HTML_CACHE = 128;
+
+const processorCache = new Map<string, ReturnType<typeof createArticleProcessor>>();
+const renderedHtmlCache = new Map<string, string>();
+const inFlightRenders = new Map<string, Promise<string>>();
+
+function createArticleProcessor(openImageLabel: string, copyCodeLabel: string) {
+	return unified()
 		.use(remarkParse)
 		.use(remarkGfm)
 		.use(remarkRehype)
 		.use(rehypeHighlight, { detect: true })
 		.use(() => rehypeDevblogArticle(openImageLabel, copyCodeLabel))
 		.use(rehypeStringify)
-		.process(markdown);
+		.freeze();
+}
 
-	return String(file);
+function getArticleProcessor(openImageLabel: string, copyCodeLabel: string) {
+	const key = `${openImageLabel}\0${copyCodeLabel}`;
+	const cached = processorCache.get(key);
+	if (cached) {
+		return cached;
+	}
+	const processor = createArticleProcessor(openImageLabel, copyCodeLabel);
+	if (processorCache.size >= MAX_PROCESSOR_CACHE) {
+		const oldestKey = processorCache.keys().next().value;
+		if (oldestKey !== undefined) {
+			processorCache.delete(oldestKey);
+		}
+	}
+	processorCache.set(key, processor);
+	return processor;
+}
+
+function buildHtmlCacheKey(markdown: string, openImageLabel: string, copyCodeLabel: string) {
+	return createHash("sha256")
+		.update(openImageLabel)
+		.update("\0")
+		.update(copyCodeLabel)
+		.update("\0")
+		.update(String(markdown.length))
+		.update("\0")
+		.update(markdown)
+		.digest("base64url");
+}
+
+function setCachedHtml(key: string, html: string) {
+	renderedHtmlCache.delete(key);
+	renderedHtmlCache.set(key, html);
+	if (renderedHtmlCache.size > MAX_RENDERED_HTML_CACHE) {
+		const oldestKey = renderedHtmlCache.keys().next().value;
+		if (oldestKey !== undefined) {
+			renderedHtmlCache.delete(oldestKey);
+		}
+	}
+}
+
+export function clearRenderedArticleCacheForTests() {
+	renderedHtmlCache.clear();
+	inFlightRenders.clear();
+}
+
+export function getRenderedArticleCacheSizeForTests() {
+	return renderedHtmlCache.size;
+}
+
+export async function renderArticleMarkdownHtml(
+	markdown: string,
+	openImageLabel = "Open image in gallery",
+	copyCodeLabel = "Copy",
+): Promise<string> {
+	const cacheKey = buildHtmlCacheKey(markdown, openImageLabel, copyCodeLabel);
+	const cached = renderedHtmlCache.get(cacheKey);
+	if (cached !== undefined) {
+		// Promote recently used article in LRU order.
+		renderedHtmlCache.delete(cacheKey);
+		renderedHtmlCache.set(cacheKey, cached);
+		return cached;
+	}
+
+	const pending = inFlightRenders.get(cacheKey);
+	if (pending) {
+		return pending;
+	}
+
+	const renderPromise = getArticleProcessor(openImageLabel, copyCodeLabel)
+		.process(markdown)
+		.then((file) => {
+			const html = String(file);
+			setCachedHtml(cacheKey, html);
+			return html;
+		})
+		.finally(() => {
+			inFlightRenders.delete(cacheKey);
+		});
+
+	inFlightRenders.set(cacheKey, renderPromise);
+	return renderPromise;
 }

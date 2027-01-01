@@ -313,42 +313,21 @@ func (s *Server) registerPostRoutes() {
 			viewerRole = user.Role
 		}
 		locale := domain.NormalizeLocale(input.Lang)
-		post, err := s.store.GetPostBySlug(ctx, input.Slug, locale, true)
+		bundle, err := s.store.GetPostPageBundle(ctx, input.Slug, locale, viewerID, viewerRole)
 		if err != nil {
 			if errors.Is(err, store.ErrNotFound) {
 				return nil, huma.Error404NotFound("Post not found")
 			}
-			return nil, s.internalError("Unable to load post.", err)
-		}
-		if !domain.CanViewPost(post.Status, post.AuthorID, viewerID, viewerRole) {
-			return nil, huma.Error404NotFound("Post not found")
-		}
-
-		related, err := s.store.GetRelatedPostsSummary(ctx, post, locale, 3)
-		if err != nil {
-			return nil, s.internalError("Unable to load related posts.", err)
-		}
-		var comments []store.PostComment
-		if post.Status == domain.PostStatusPublished {
-			comments, err = s.store.GetCommentsForPost(ctx, post.ID)
-			if err != nil {
-				return nil, s.internalError("Unable to load comments.", err)
-			}
-		} else {
-			comments = []store.PostComment{}
+			return nil, s.internalError("Unable to load post bundle.", err)
 		}
 
 		cc := "public, s-maxage=300, stale-while-revalidate=600"
-		if post.Status != domain.PostStatusPublished {
+		if bundle.Post.Status != domain.PostStatusPublished {
 			cc = "private, no-store"
 		}
 		return &GetPostBundleOutput{
 			CacheControl: cc,
-			Body: store.PostPageBundle{
-				Post:         *post,
-				RelatedPosts: related,
-				Comments:     comments,
-			},
+			Body:         *bundle,
 		}, nil
 	})
 

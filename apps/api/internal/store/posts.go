@@ -326,8 +326,8 @@ func (s *Store) GetPostCatalog(ctx context.Context, opts PostCatalogOptions) (*P
 			recentViews, qErr = s.GetRecentViewCountMap(gctx)
 			return qErr
 		})
-		if err := g.Wait(); err != nil {
-			return nil, err
+		if waitErr := g.Wait(); waitErr != nil {
+			return nil, waitErr
 		}
 	} else {
 		var err error
@@ -597,9 +597,59 @@ func (s *Store) GetPublishedPostSlugs(ctx context.Context) ([]string, error) {
 	})
 }
 
+type uncachedPostError struct {
+	post PostPageData
+}
+
+func (e *uncachedPostError) Error() string { return "uncached post" }
+
+func loadPostWithPublishedCache(
+	ctx context.Context,
+	c *cache.Store,
+	slug, resolvedLocale string,
+	loader func(context.Context) (PostPageData, error),
+) (*PostPageData, error) {
+	key := "post-published:" + slug + ":" + resolvedLocale
+	tags := []string{cacheTagPosts, cacheTagPostPrefix + slug}
+	post, err := cache.GetOrLoad(ctx, c, key, postCacheTTL, tags, func(loadCtx context.Context) (PostPageData, error) {
+		loaded, loadErr := loader(loadCtx)
+		if loadErr != nil {
+			return PostPageData{}, loadErr
+		}
+		if loaded.Status != domain.PostStatusPublished {
+			return PostPageData{}, &uncachedPostError{post: loaded}
+		}
+		return loaded, nil
+	})
+	if err != nil {
+		var uncached *uncachedPostError
+		if errors.As(err, &uncached) {
+			copyPost := uncached.post
+			return &copyPost, nil
+		}
+		return nil, err
+	}
+	copyPost := post
+	return &copyPost, nil
+}
+
 // GetPostBySlug loads a post with optional locale translation applied.
+// Published translated reads are cached in memory and invalidated on post/profile updates.
 func (s *Store) GetPostBySlug(ctx context.Context, slug, locale string, applyTranslation bool) (*PostPageData, error) {
 	resolved := domain.NormalizeLocale(locale)
+	if !applyTranslation {
+		loaded, err := s.queryPostBySlug(ctx, slug, resolved, false)
+		if err != nil {
+			return nil, err
+		}
+		return &loaded, nil
+	}
+	return loadPostWithPublishedCache(ctx, s.cache, slug, resolved, func(loadCtx context.Context) (PostPageData, error) {
+		return s.queryPostBySlug(loadCtx, slug, resolved, true)
+	})
+}
+
+func (s *Store) queryPostBySlug(ctx context.Context, slug, resolved string, applyTranslation bool) (PostPageData, error) {
 	const q = `
 		SELECT p."id", p."locale", p."title", p."slug", p."content",
 		       p."thumbnail", COALESCE(p."thumbnailAlt", ''), p."mainTag", p."tags",
@@ -636,10 +686,10 @@ func (s *Store) GetPostBySlug(ctx context.Context, slug, locale string, applyTra
 		&tLocale, &tTitle, &tContent, &tDesc, &tThumbAlt,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, ErrNotFound
+		return PostPageData{}, ErrNotFound
 	}
 	if err != nil {
-		return nil, fmt.Errorf("query post by slug: %w", err)
+		return PostPageData{}, fmt.Errorf("query post by slug: %w", err)
 	}
 
 	normOrig := domain.NormalizeLocale(origLocale)
@@ -680,7 +730,7 @@ func (s *Store) GetPostBySlug(ctx context.Context, slug, locale string, applyTra
 		authorPic = aImage
 	}
 
-	return &PostPageData{
+	return PostPageData{
 		ID:             id,
 		Title:          effTitle,
 		Slug:           postSlug,
@@ -711,12 +761,67 @@ func (s *Store) GetPostBySlug(ctx context.Context, slug, locale string, applyTra
 	}, nil
 }
 
+// GetPostPageBundle loads the article, related posts, and comments for a post page.
+// Related posts and comments are fetched in parallel and cached for published posts.
+func (s *Store) GetPostPageBundle(ctx context.Context, slug, locale, viewerID string, viewerRole domain.Role) (*PostPageBundle, error) {
+	resolved := domain.NormalizeLocale(locale)
+	post, err := s.GetPostBySlug(ctx, slug, resolved, true)
+	if err != nil {
+		return nil, err
+	}
+	if !domain.CanViewPost(post.Status, post.AuthorID, viewerID, viewerRole) {
+		return nil, ErrNotFound
+	}
+
+	var (
+		related  []RelatedPostSummary
+		comments = []PostComment{}
+	)
+	if post.Status == domain.PostStatusPublished {
+		g, gctx := errgroup.WithContext(ctx)
+		g.Go(func() error {
+			var qErr error
+			related, qErr = s.GetRelatedPostsSummary(gctx, post, resolved, 3)
+			return qErr
+		})
+		g.Go(func() error {
+			var qErr error
+			comments, qErr = s.getPublishedPostComments(gctx, post.ID)
+			return qErr
+		})
+		if waitErr := g.Wait(); waitErr != nil {
+			return nil, waitErr
+		}
+	} else {
+		related, err = s.GetRelatedPostsSummary(ctx, post, resolved, 3)
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	return &PostPageBundle{
+		Post:         *post,
+		RelatedPosts: related,
+		Comments:     comments,
+	}, nil
+}
+
 // GetRelatedPostsSummary returns up to limit related published posts for the sidebar.
 func (s *Store) GetRelatedPostsSummary(ctx context.Context, post *PostPageData, locale string, limit int) ([]RelatedPostSummary, error) {
 	if limit <= 0 {
 		limit = 3
 	}
 	resolved := domain.NormalizeLocale(locale)
+	if post.Status != domain.PostStatusPublished {
+		return s.queryRelatedPostsSummary(ctx, post, resolved, limit)
+	}
+	key := fmt.Sprintf("related:%s:%s:%d", post.ID, resolved, limit)
+	return cache.GetOrLoad(ctx, s.cache, key, postCacheTTL, []string{cacheTagPosts}, func(loadCtx context.Context) ([]RelatedPostSummary, error) {
+		return s.queryRelatedPostsSummary(loadCtx, post, resolved, limit)
+	})
+}
+
+func (s *Store) queryRelatedPostsSummary(ctx context.Context, post *PostPageData, resolved string, limit int) ([]RelatedPostSummary, error) {
 	const q = `
 		SELECT p."id", p."slug", p."locale", p."title", COALESCE(p."description", ''),
 		       p."thumbnail", COALESCE(p."thumbnailAlt", ''), p."mainTag",
@@ -1061,6 +1166,10 @@ func (s *Store) GetCommentsForPost(ctx context.Context, postID string) ([]PostCo
 		return nil, fmt.Errorf("check post for comments: %w", err)
 	}
 
+	return s.getPublishedPostComments(ctx, postID)
+}
+
+func (s *Store) getPublishedPostComments(ctx context.Context, postID string) ([]PostComment, error) {
 	key := "comments:" + postID
 	return cache.GetOrLoad(ctx, s.cache, key, postCacheTTL, []string{cacheTagCommPrefix + postID}, func(loadCtx context.Context) ([]PostComment, error) {
 		const q = `

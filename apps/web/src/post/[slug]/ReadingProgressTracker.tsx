@@ -1,6 +1,6 @@
 import { useDebouncedCallback } from "@tanstack/react-pacer";
 import { useRouter } from "@tanstack/react-router";
-import { useCallback, useEffect, useRef } from "react";
+import { memo, useCallback, useEffect, useRef } from "react";
 import { useClientAuth } from "@/lib/auth-client";
 import {
 	clampReadingProgress,
@@ -12,31 +12,41 @@ const AUTOSAVE_DELAY_MS = 4000;
 const ARTICLE_SELECTOR = '[data-reading-progress-root="true"]';
 const VIEWED_POSTS_STORAGE_PREFIX = "devblog:tracked-post-views:";
 
+type ArticleMetrics = {
+	articleTop: number;
+	articleHeight: number;
+	viewportHeight: number;
+};
+
 function getArticleElement() {
 	return document.querySelector<HTMLElement>(ARTICLE_SELECTOR);
 }
 
-function getReadingProgress(article: HTMLElement) {
+function measureArticleMetrics(article: HTMLElement): ArticleMetrics {
 	const rect = article.getBoundingClientRect();
 	const articleTop = window.scrollY + rect.top;
-	const articleHeight = Math.max(article.scrollHeight, article.offsetHeight, rect.height, 1);
+	const articleHeight = Math.max(article.scrollHeight, rect.height, 1);
 	const viewportHeight = window.innerHeight || document.documentElement.clientHeight;
+	return { articleTop, articleHeight, viewportHeight };
+}
+
+function computeReadingProgress(metrics: ArticleMetrics, scrollY: number) {
+	const { articleTop, articleHeight, viewportHeight } = metrics;
 
 	if (articleHeight <= viewportHeight) {
 		const articleBottom = articleTop + articleHeight;
-		const viewportBottom = window.scrollY + viewportHeight;
+		const viewportBottom = scrollY + viewportHeight;
 		if (viewportBottom >= articleBottom) return 100;
 		if (viewportBottom <= articleTop) return 0;
 		return clampReadingProgress(((viewportBottom - articleTop) / Math.max(articleHeight, 1)) * 100);
 	}
 
-	const rawProgress =
-		((window.scrollY - articleTop) / Math.max(articleHeight - viewportHeight, 1)) * 100;
+	const rawProgress = ((scrollY - articleTop) / Math.max(articleHeight - viewportHeight, 1)) * 100;
 
 	return clampReadingProgress(rawProgress);
 }
 
-export default function ReadingProgressTracker({
+const ReadingProgressTracker = memo(function ReadingProgressTracker({
 	postId,
 	postSlug,
 }: {
@@ -108,26 +118,44 @@ export default function ReadingProgressTracker({
 
 		const viewerKey = user?.id || "anon";
 		const storageKey = `${VIEWED_POSTS_STORAGE_PREFIX}${viewerKey}`;
+		let cancelled = false;
 
-		try {
-			const storedIds = new Set<string>(
-				JSON.parse(localStorage.getItem(storageKey) || "[]") as string[],
-			);
-			if (storedIds.has(postId)) {
-				return;
-			}
+		const trackView = () => {
+			if (cancelled) return;
+			try {
+				const storedIds = new Set<string>(
+					JSON.parse(localStorage.getItem(storageKey) || "[]") as string[],
+				);
+				if (storedIds.has(postId)) {
+					return;
+				}
 
-			void fetch(`/api/post/${encodeURIComponent(postSlug)}/view`, {
-				method: "POST",
-				credentials: "include",
-			})
-				.then((response) => {
-					if (!response.ok) return;
-					storedIds.add(postId);
-					localStorage.setItem(storageKey, JSON.stringify(Array.from(storedIds)));
+				void fetch(`/api/post/${encodeURIComponent(postSlug)}/view`, {
+					method: "POST",
+					credentials: "include",
 				})
-				.catch(() => {});
-		} catch {}
+					.then((response) => {
+						if (!response.ok) return;
+						storedIds.add(postId);
+						localStorage.setItem(storageKey, JSON.stringify(Array.from(storedIds)));
+					})
+					.catch(() => {});
+			} catch {}
+		};
+
+		if (typeof window.requestIdleCallback === "function") {
+			const idleId = window.requestIdleCallback(trackView, { timeout: 1500 });
+			return () => {
+				cancelled = true;
+				window.cancelIdleCallback(idleId);
+			};
+		}
+
+		const timerId = window.setTimeout(trackView, 250);
+		return () => {
+			cancelled = true;
+			window.clearTimeout(timerId);
+		};
 	}, [isLoading, postId, postSlug, user?.id]);
 
 	useEffect(() => {
@@ -142,9 +170,15 @@ export default function ReadingProgressTracker({
 
 		const progressUrl = `/api/progress?postId=${encodeURIComponent(postId)}`;
 		const abortController = new AbortController();
+		let metrics: ArticleMetrics | null = null;
+		let needsMeasure = true;
 
 		const updateProgress = () => {
-			const nextProgress = getReadingProgress(article);
+			if (needsMeasure || !metrics) {
+				metrics = measureArticleMetrics(article);
+				needsMeasure = false;
+			}
+			const nextProgress = computeReadingProgress(metrics, window.scrollY);
 			if (nextProgress <= maxProgressRef.current) {
 				return;
 			}
@@ -163,11 +197,19 @@ export default function ReadingProgressTracker({
 		};
 
 		const scheduleProgressUpdate = () => {
+			if (maxProgressRef.current >= 100 && lastSyncedRef.current === 100) {
+				return;
+			}
 			if (frameRef.current) return;
 			frameRef.current = window.requestAnimationFrame(() => {
 				frameRef.current = null;
 				updateProgress();
 			});
+		};
+
+		const handleLayoutChange = () => {
+			needsMeasure = true;
+			scheduleProgressUpdate();
 		};
 
 		const handleVisibilityChange = () => {
@@ -192,17 +234,18 @@ export default function ReadingProgressTracker({
 			})
 			.catch(() => {})
 			.finally(() => {
-				scheduleProgressUpdate();
+				handleLayoutChange();
 			});
 
 		const resizeObserver =
-			typeof ResizeObserver === "function"
-				? new ResizeObserver(() => scheduleProgressUpdate())
-				: null;
+			typeof ResizeObserver === "function" ? new ResizeObserver(() => handleLayoutChange()) : null;
 
 		resizeObserver?.observe(article);
-		article.addEventListener("load", scheduleProgressUpdate, true);
-		window.addEventListener("resize", scheduleProgressUpdate, { passive: true });
+		if (document.documentElement) {
+			resizeObserver?.observe(document.documentElement);
+		}
+		article.addEventListener("load", handleLayoutChange, true);
+		window.addEventListener("resize", handleLayoutChange, { passive: true });
 		updateProgress();
 		window.addEventListener("scroll", scheduleProgressUpdate, { passive: true });
 		window.addEventListener("pagehide", flushProgress);
@@ -211,14 +254,16 @@ export default function ReadingProgressTracker({
 		return () => {
 			abortController.abort();
 			window.removeEventListener("scroll", scheduleProgressUpdate);
-			window.removeEventListener("resize", scheduleProgressUpdate);
+			window.removeEventListener("resize", handleLayoutChange);
 			window.removeEventListener("pagehide", flushProgress);
 			document.removeEventListener("visibilitychange", handleVisibilityChange);
-			article.removeEventListener("load", scheduleProgressUpdate, true);
+			article.removeEventListener("load", handleLayoutChange, true);
 			resizeObserver?.disconnect();
 			flushProgress();
 		};
 	}, [debouncedSync, isAuthed, postId, syncProgress, user?.id]);
 
 	return null;
-}
+});
+
+export default ReadingProgressTracker;
