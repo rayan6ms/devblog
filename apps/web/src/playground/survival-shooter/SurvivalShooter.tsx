@@ -702,12 +702,12 @@ function HeroEmblem() {
 		);
 	}, []);
 	return (
-		<div className="mx-auto mb-3 inline-flex h-12 w-12 items-center justify-center rounded-xl bg-white/[0.04] [@media(max-height:460px)]:hidden">
+		<div className="mx-auto mb-3 inline-flex h-14 w-14 items-center justify-center rounded-xl bg-white/[0.04] [@media(max-height:460px)]:hidden">
 			<canvas
 				ref={ref}
 				width={44}
-				height={44}
-				className="h-11 w-11 [image-rendering:pixelated]"
+				height={48}
+				className="h-12 w-11 [image-rendering:pixelated]"
 				aria-hidden="true"
 			/>
 		</div>
@@ -1431,7 +1431,7 @@ export default function SurvivalShooter({ className = "" }: { className?: string
 											title={`Innate Level Bonus: +${getPlayerLevelBonuses(hud.level).bonusMaxHp} Max HP, +${getPlayerLevelBonuses(hud.level).mightBonusPct}% Might`}
 											className="hidden font-mono text-[11px] text-emerald-300/80 @[460px]:inline"
 										>
-											+{HP_PER_LEVEL} HP · +{hud.level <= 30 ? MIGHT_PCT_PER_LEVEL : 1}% Might
+											+{HP_PER_LEVEL} HP · +{hud.level <= 30 ? MIGHT_PCT_PER_LEVEL : 0.75}% Might
 										</span>
 									) : null}
 								</div>
@@ -1856,7 +1856,7 @@ export default function SurvivalShooter({ className = "" }: { className?: string
 									title={
 										hud.skips <= 0
 											? "No skips left"
-											: "Skip this draft for +20% next-level XP & +12 HP (S)"
+											: "Skip this draft for +20% next-level XP & +8 HP (S)"
 									}
 									className="inline-flex h-9 cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-white/[0.045] px-2.5 text-xs font-medium text-zinc-200 transition-colors hover:bg-sky-400/[0.14] hover:text-sky-200 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-white/[0.045] disabled:hover:text-zinc-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a99bff] [@media(max-height:460px)]:h-7.5"
 								>

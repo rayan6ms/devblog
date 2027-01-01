@@ -69,14 +69,16 @@ import {
 
 export const MAX_DT = 0.05;
 export const SPATIAL_CELL = 36;
-export const MAX_ENEMIES = 115;
-export const MAX_LATE_ENEMIES = 160;
+export const MAX_ENEMIES = 120;
+export const MAX_LATE_ENEMIES = 185;
 export const MAX_POOLS = 84;
 export const MAX_PARTICLES = 220;
 export const MAX_SCORCHES = 48;
 export const MAX_TEXTS = 60;
 export const MAX_GEMS = 150;
-export const BOSS_INTERVALS = [75, 150, 225, 300] as const;
+/** 7-minute Vampire Survivors–style chapter cadence with Bosses at 1:45, 3:30, 5:15, and Final Overlord at 7:00. */
+export const VICTORY_BOSS_TIME = 420;
+export const BOSS_INTERVALS = [105, 210, 315, 420] as const;
 
 export type WaveProfile = {
 	waveIndex: number;
@@ -96,133 +98,144 @@ export function pickWaveEnemyKind(wave: WaveProfile, roll: number): EnemyKind {
 	return table[table.length - 1]?.[0] ?? "ghoul";
 }
 
+/**
+ * 7 distinct 60-second themed chapters (plus Endless) modeled after Vampire Survivors' Mad Forest:
+ * Each minute spotlights 1-2 new enemy archetypes so players genuinely learn each mob's rhythm
+ * and feel real escalating horde pressure rather than rushing through an instant 9-mob soup.
+ */
 export function getWaveProfile(elapsed: number): WaveProfile {
 	const t = Math.max(0, elapsed);
-	if (t < 45) {
-		const p = t / 45;
+	if (t < 60) {
+		const p = t / 60;
 		return {
 			waveIndex: 1,
-			title: "Wave 1 · First Swarm",
-			spawnRate: 1.45 + p * 0.85,
-			maxEnemies: 85,
-			eliteInterval: 50,
-			spawnTable:
-				t >= 25
-					? [
-							["swarmer", 0.48],
-							["ghoul", 0.86],
-							["wraith", 1.0],
-						]
-					: [
-							["swarmer", 0.56],
-							["ghoul", 1.0],
-						],
-		};
-	}
-	if (t < 105) {
-		const p = (t - 45) / 60;
-		const allowSpitter = t >= 55;
-		return {
-			waveIndex: 2,
-			title: "Wave 2 · Pack Hunt",
-			spawnRate: 2.3 + p * 1.4,
-			maxEnemies: 110,
-			eliteInterval: 38,
-			spawnTable: allowSpitter
-				? [
-						["swarmer", 0.28],
-						["ghoul", 0.56],
-						["wraith", 0.74],
-						["charger", 0.88],
-						["spitter", 1.0],
-					]
-				: [
-						["swarmer", 0.34],
-						["ghoul", 0.68],
-						["wraith", 0.86],
-						["charger", 1.0],
-					],
-		};
-	}
-	if (t < 180) {
-		const p = (t - 105) / 75;
-		return {
-			waveIndex: 3,
-			title: "Wave 3 · Cult & Iron",
-			spawnRate: 3.7 + p * 1.5,
-			maxEnemies: 130,
-			eliteInterval: 34,
+			title: "Min 1 · Crypt Awakening",
+			spawnRate: 1.55 + p * 0.95,
+			maxEnemies: 95,
+			eliteInterval: 55,
 			spawnTable: [
-				["swarmer", 0.16],
-				["ghoul", 0.34],
-				["wraith", 0.5],
-				["charger", 0.64],
-				["spitter", 0.74],
-				["bloater", 0.84],
-				["knight", 0.94],
-				["golem", 1.0],
+				["swarmer", 0.44],
+				["ghoul", 1.0],
 			],
 		};
 	}
-	if (t < 255) {
-		const p = (t - 180) / 75;
+	if (t < 120) {
+		const p = (t - 60) / 60;
+		return {
+			waveIndex: 2,
+			title: "Min 2 · Phantom Fog",
+			spawnRate: 2.5 + p * 1.15,
+			maxEnemies: 115,
+			eliteInterval: 46,
+			spawnTable: [
+				["wraith", 0.44],
+				["ghoul", 0.78],
+				["swarmer", 1.0],
+			],
+		};
+	}
+	if (t < 180) {
+		const p = (t - 120) / 60;
+		return {
+			waveIndex: 3,
+			title: "Min 3 · The Wild Hunt",
+			spawnRate: 3.65 + p * 1.25,
+			maxEnemies: 132,
+			eliteInterval: 42,
+			spawnTable: [
+				["charger", 0.36],
+				["spitter", 0.64],
+				["wraith", 0.84],
+				["ghoul", 1.0],
+			],
+		};
+	}
+	if (t < 240) {
+		const p = (t - 180) / 60;
 		return {
 			waveIndex: 4,
-			title: "Wave 4 · Crimson Tide",
-			spawnRate: 5.2 + p * 1.5,
-			maxEnemies: 145,
-			eliteInterval: 30,
+			title: "Min 4 · Cinder & Steel",
+			spawnRate: 4.9 + p * 1.2,
+			maxEnemies: 148,
+			eliteInterval: 38,
 			spawnTable: [
-				["swarmer", 0.12],
-				["ghoul", 0.25],
-				["wraith", 0.39],
-				["charger", 0.52],
-				["spitter", 0.62],
-				["bloater", 0.73],
-				["knight", 0.84],
-				["necromancer", 0.92],
-				["golem", 1.0],
+				["knight", 0.36],
+				["bloater", 0.64],
+				["charger", 0.82],
+				["spitter", 1.0],
 			],
 		};
 	}
 	if (t < 300) {
-		const p = (t - 255) / 45;
+		const p = (t - 240) / 60;
 		return {
 			waveIndex: 5,
-			title: "Wave 5 · Abyssal Reckoning",
-			spawnRate: 6.7 + p * 1.2,
-			maxEnemies: MAX_LATE_ENEMIES,
-			eliteInterval: 28,
+			title: "Min 5 · Stone & Sorcery",
+			spawnRate: 6.1 + p * 1.2,
+			maxEnemies: 162,
+			eliteInterval: 36,
 			spawnTable: [
-				["swarmer", 0.1],
-				["ghoul", 0.21],
-				["wraith", 0.34],
-				["charger", 0.47],
-				["spitter", 0.57],
-				["bloater", 0.69],
-				["knight", 0.81],
-				["necromancer", 0.9],
+				["golem", 0.24],
+				["necromancer", 0.48],
+				["knight", 0.72],
+				["wraith", 0.88],
+				["bloater", 1.0],
+			],
+		};
+	}
+	if (t < 360) {
+		const p = (t - 300) / 60;
+		return {
+			waveIndex: 6,
+			title: "Min 6 · Crimson Siege",
+			spawnRate: 7.3 + p * 1.2,
+			maxEnemies: 175,
+			eliteInterval: 34,
+			spawnTable: [
+				["knight", 0.2],
+				["charger", 0.38],
+				["bloater", 0.54],
+				["spitter", 0.68],
+				["necromancer", 0.8],
+				["wraith", 0.9],
 				["golem", 1.0],
 			],
 		};
 	}
-	const endlessMin = (t - 300) / 60;
+	if (t < VICTORY_BOSS_TIME) {
+		const p = (t - 360) / 60;
+		return {
+			waveIndex: 7,
+			title: "Min 7 · Abyssal Reckoning",
+			spawnRate: 8.5 + p * 1.3,
+			maxEnemies: MAX_LATE_ENEMIES,
+			eliteInterval: 32,
+			spawnTable: [
+				["knight", 0.22],
+				["bloater", 0.38],
+				["necromancer", 0.52],
+				["golem", 0.66],
+				["charger", 0.8],
+				["spitter", 0.9],
+				["wraith", 1.0],
+			],
+		};
+	}
+	const endlessMin = (t - VICTORY_BOSS_TIME) / 60;
 	return {
-		waveIndex: 6,
+		waveIndex: 8,
 		title: "Endless Onslaught",
-		spawnRate: clamp(7.9 + endlessMin * 0.9, 7.9, 11.0),
+		spawnRate: clamp(9.8 + endlessMin * 0.95, 9.8, 12.8),
 		maxEnemies: MAX_LATE_ENEMIES,
-		eliteInterval: 26,
+		eliteInterval: 30,
 		spawnTable: [
-			["swarmer", 0.08],
-			["ghoul", 0.18],
-			["wraith", 0.31],
-			["charger", 0.44],
-			["spitter", 0.54],
-			["bloater", 0.67],
-			["knight", 0.8],
-			["necromancer", 0.9],
-			["golem", 1.0],
+			["knight", 0.2],
+			["bloater", 0.36],
+			["necromancer", 0.5],
+			["golem", 0.66],
+			["charger", 0.8],
+			["spitter", 0.9],
+			["wraith", 1.0],
 		],
 	};
 }
@@ -232,8 +245,9 @@ export function waveTitleForTime(elapsed: number): string {
 }
 
 /**
- * Single-source-of-truth enemy stat scaling across the 5-minute arc + Endless mode.
- * Calibrated directly against player innate per-level growth + weapon DPS curves.
+ * Single-source-of-truth Vampire Survivors–inspired enemy stat scaling across the 7-minute arc + Endless.
+ * Mobs have enough durability to march onto screen, form threatening hordes, and force real positioning
+ * & build decisions — no more vaporizing entire waves offscreen!
  */
 export function computeEnemyStats(
 	kind: EnemyKind,
@@ -249,101 +263,101 @@ export function computeEnemyStats(
 } {
 	const t = Math.max(0, elapsed);
 	const m = t / 60; // elapsed minutes
-	const endlessMin = endless || t > 300 ? Math.max(0, (t - 300) / 60) : 0;
+	const endlessMin =
+		endless || t > VICTORY_BOSS_TIME ? Math.max(0, (t - VICTORY_BOSS_TIME) / 60) : 0;
 
-	// Smooth Vampire-Survivors-style HP progression:
-	// 0m: 1.0x | 1m: 1.39x | 2m: 2.15x | 3m: 3.44x | 4m: 5.42x | 5m: 8.25x | Endless: *1.44^min
-	const baseMinutes = Math.min(m, 5);
+	// True Vampire Survivors–style durability curve across 7 chapters:
+	// 0m: 1.0x | 1m: 1.55x | 2m: 2.55x | 3m: 4.15x | 4m: 6.5x | 5m: 9.7x | 6m: 14.0x | 7m: 19.5x
+	// Endless scales *1.48^min so Endless eventually overwhelms even god builds.
+	const bm = Math.min(m, 7);
 	const hpTimeScale =
-		(1 + 0.25 * baseMinutes + 0.11 * baseMinutes * baseMinutes + 0.026 * Math.pow(baseMinutes, 3)) *
-		Math.pow(1.44, endlessMin);
+		(1 + 0.34 * bm + 0.18 * bm * bm + 0.021 * bm * bm * bm) * Math.pow(1.48, endlessMin);
 
-	// Gentle, readable speed scaling (+0% -> +30% by 5:00, cap +52% in deep Endless)
-	// Always keeps regular mobs below player base speed (182 px/s) so active kiting always works!
-	const speedScale = 1 + Math.min(0.3, t / 1000) + Math.min(0.22, endlessMin * 0.045);
+	// Readable escalating speed (+0% -> +36% by 7:00, cap +56% in Endless)
+	// Still keeps all non-dashing enemies below BASE_MOVE_SPEED (182 px/s) across the 7-minute run!
+	const speedScale = 1 + Math.min(0.36, t / 1166) + Math.min(0.2, endlessMin * 0.045);
 
-	// Enemy damage scaling (5-9 hits to die in mid/late game, faster if standing still)
-	const dmgScale = (1 + m * 0.22 + Math.max(0, m - 2.5) * 0.08) * Math.pow(1.2, endlessMin);
+	// Real incoming damage pressure: sloppy hits hurt, forcing dodging & defensive passives
+	const dmgScale = (1 + m * 0.25 + Math.max(0, m - 3) * 0.09) * Math.pow(1.22, endlessMin);
 
-	let baseHp = 24;
-	let baseSpeed = 68;
+	let baseHp = 30;
+	let baseSpeed = 70;
 	let radius = 14;
-	let baseDamage = 10;
+	let baseDamage = 11;
 	let xpValue = 2;
 
 	if (kind === "swarmer") {
-		baseHp = 12;
+		baseHp = 15;
 		baseSpeed = 94;
 		radius = 11;
-		baseDamage = 7;
-		xpValue = t >= 225 ? 3 : t >= 95 ? 2 : 1;
+		baseDamage = 8;
+		xpValue = t >= 300 ? 4 : t >= 150 ? 2 : 1;
 	} else if (kind === "ghoul") {
-		baseHp = 24;
-		baseSpeed = 68;
-		radius = 14;
-		baseDamage = 10;
-		xpValue = t >= 225 ? 4 : t >= 95 ? 3 : 2;
-	} else if (kind === "wraith") {
-		baseHp = 18;
-		baseSpeed = 88;
-		radius = 13;
-		baseDamage = 9;
-		xpValue = t >= 225 ? 4 : t >= 105 ? 3 : 2;
-	} else if (kind === "charger") {
-		baseHp = 38;
-		baseSpeed = 84;
-		radius = 15;
-		baseDamage = 14;
-		xpValue = t >= 180 ? 6 : 4;
-	} else if (kind === "spitter") {
-		baseHp = 28;
-		baseSpeed = 64;
+		baseHp = 30;
+		baseSpeed = 70;
 		radius = 14;
 		baseDamage = 11;
-		xpValue = t >= 180 ? 7 : 5;
-	} else if (kind === "bloater") {
-		baseHp = 42;
-		baseSpeed = 60;
-		radius = 16;
+		xpValue = t >= 300 ? 5 : t >= 150 ? 3 : 2;
+	} else if (kind === "wraith") {
+		baseHp = 26;
+		baseSpeed = 89;
+		radius = 13;
+		baseDamage = 11;
+		xpValue = t >= 300 ? 6 : t >= 180 ? 4 : 3;
+	} else if (kind === "charger") {
+		baseHp = 50;
+		baseSpeed = 84;
+		radius = 15;
+		baseDamage = 15;
+		xpValue = t >= 240 ? 7 : 5;
+	} else if (kind === "spitter") {
+		baseHp = 40;
+		baseSpeed = 66;
+		radius = 14;
 		baseDamage = 13;
-		xpValue = t >= 225 ? 8 : 6;
-	} else if (kind === "knight") {
-		baseHp = 58;
+		xpValue = t >= 240 ? 8 : 6;
+	} else if (kind === "bloater") {
+		baseHp = 64;
 		baseSpeed = 62;
 		radius = 16;
-		baseDamage = 14;
-		xpValue = t >= 225 ? 8 : 6;
+		baseDamage = 15;
+		xpValue = t >= 300 ? 10 : 7;
+	} else if (kind === "knight") {
+		baseHp = 86;
+		baseSpeed = 64;
+		radius = 16;
+		baseDamage = 16;
+		xpValue = t >= 300 ? 11 : 8;
 	} else if (kind === "necromancer") {
-		baseHp = 36;
-		baseSpeed = 58;
+		baseHp = 54;
+		baseSpeed = 60;
 		radius = 15;
-		baseDamage = 12;
-		xpValue = t >= 255 ? 10 : 8;
+		baseDamage = 14;
+		xpValue = t >= 360 ? 14 : 10;
 	} else if (kind === "golem") {
-		baseHp = 96;
-		baseSpeed = 52;
+		baseHp = 150;
+		baseSpeed = 54;
 		radius = 20;
-		baseDamage = 18;
-		xpValue = t >= 225 ? 14 : 10;
+		baseDamage = 21;
+		xpValue = t >= 360 ? 18 : 14;
 	} else if (kind === "boss") {
-		// Calibrated Boss HP targets: 1:15 ~1,220 | 2:30 ~3,650 | 3:45 ~8,650 | 5:00 ~17,200
-		const bm = Math.min(m, 5);
+		// Calibrated Boss HP duels: 1:45 ~2.4k | 3:30 ~8.1k | 5:15 ~19.5k | 7:00 Final Overlord ~38k
 		const bossHp =
-			(360 + bm * 280 + bm * bm * 240 + Math.pow(bm, 3) * 75) * Math.pow(1.46, endlessMin);
-		const bossXp = Math.round(36 + bm * 11 + endlessMin * 14);
+			(560 + bm * 420 + bm * bm * 390 + bm * bm * bm * 45) * Math.pow(1.48, endlessMin);
+		const bossXp = Math.round(44 + bm * 12 + endlessMin * 16);
 		return {
 			maxHp: Math.round(bossHp),
-			speed: 78 * (1 + Math.min(0.32, t / 940) + Math.min(0.2, endlessMin * 0.04)),
-			radius: 30,
-			damage: Math.round(20 * dmgScale),
+			speed: 80 * (1 + Math.min(0.35, t / 1200) + Math.min(0.2, endlessMin * 0.04)),
+			radius: 32,
+			damage: Math.round(23 * dmgScale),
 			xpValue: bossXp,
 		};
 	}
 
-	const eliteHpMult = elite ? 2.9 : 1;
+	const eliteHpMult = elite ? 3.2 : 1;
 	const eliteSpeedMult = elite ? 1.1 : 1;
 	const eliteDmgMult = elite ? 1.25 : 1;
-	const eliteXp = elite ? Math.max(16, Math.round(xpValue * 3.5)) : xpValue;
+	const eliteXp = elite ? Math.max(18, Math.round(xpValue * 3.5)) : xpValue;
 
 	return {
 		maxHp: Math.round(baseHp * hpTimeScale * eliteHpMult),
@@ -440,6 +454,7 @@ export type SimState = {
 	spawnAcc: number;
 	ringTimer: number;
 	eliteTimer: number;
+	lastWaveIndex: number;
 	nextBossIdx: number;
 	nextEndlessBossAt: number;
 	// Camera & screen shake
@@ -530,10 +545,11 @@ export function createInitialSim(
 		crossTimer: 0.55,
 		fireballTimer: 0.65,
 		spawnAcc: 0,
-		ringTimer: 44,
-		eliteTimer: 50,
+		ringTimer: 48,
+		eliteTimer: 55,
+		lastWaveIndex: 1,
 		nextBossIdx: 0,
-		nextEndlessBossAt: 355,
+		nextEndlessBossAt: VICTORY_BOSS_TIME + 60,
 		camX: -320,
 		camY: -220,
 		shakeTime: 0,
@@ -585,6 +601,7 @@ export class SurvivalSimEngine {
 	private readonly stormScratch: EnemyState[] = [];
 	private readonly flaskScratch: EnemyState[] = [];
 	private readonly burstScratch: EnemyState[] = [];
+	private readonly deathBurstScratch: EnemyState[] = [];
 	private readonly stormHitSet = new Set<number>();
 	private sepXBuf = new Float32Array(256);
 	private sepYBuf = new Float32Array(256);
@@ -900,7 +917,7 @@ export class SurvivalSimEngine {
 			}
 		}
 
-		const baseHeal = Math.round(p.maxHp * (hasEvolution ? 0.18 : 0.15));
+		const baseHeal = Math.round(p.maxHp * (hasEvolution ? 0.14 : 0.11));
 		const hpBefore = p.hp;
 		p.hp = Math.min(p.maxHp, p.hp + baseHeal + extraHeal);
 		const healed = Math.round(p.hp - hpBefore);
@@ -1058,7 +1075,7 @@ export class SurvivalSimEngine {
 		if (xpGain > 0) p.xp += xpGain;
 
 		const hpBefore = p.hp;
-		p.hp = Math.min(p.maxHp, p.hp + 12);
+		p.hp = Math.min(p.maxHp, p.hp + 8);
 		const healed = Math.round(p.hp - hpBefore);
 
 		callbacks.onSkipSound?.();
@@ -1645,11 +1662,11 @@ export class SurvivalSimEngine {
 					enemy.x,
 					enemy.y,
 					burstR,
-					this.burstScratch,
+					this.deathBurstScratch,
 					false,
 				);
 				for (let bi = 0; bi < nearby; bi += 1) {
-					const other = this.burstScratch[bi];
+					const other = this.deathBurstScratch[bi];
 					if (other.id === enemy.id || other.hp <= 0) continue;
 					this.damageEnemy(other, vStats.burstDamage, 0, 0, false, callbacks, false);
 				}
@@ -1744,14 +1761,14 @@ export class SurvivalSimEngine {
 				}
 				this.addShake(enemy.kind === "boss" ? 9 : 4, 0.22);
 
-				// Defeating the 5:00 Overlord triggers Victory (with Endless option!)
-				if (enemy.kind === "boss" && s.elapsed >= 295 && !s.victoryTriggered) {
+				// Defeating the 7:00 Final Overlord triggers Victory (with Endless option!)
+				if (enemy.kind === "boss" && s.elapsed >= VICTORY_BOSS_TIME - 5 && !s.victoryTriggered) {
 					s.victoryTriggered = true;
 					s.phase = "victory";
 					callbacks.onChestSound?.();
 					callbacks.onPhaseChange?.();
 				}
-			} else if (Math.random() < 0.014 * this.luckMult) {
+			} else if (Math.random() < 0.011 * this.luckMult) {
 				s.pickups.push({
 					id: s.nextId++,
 					x: enemy.x,
@@ -1905,8 +1922,12 @@ export class SurvivalSimEngine {
 		s.camX += (targetCamX - s.camX) * camBlend;
 		s.camY += (targetCamY - s.camY) * camBlend;
 
-		// 2. Structured Vampire-Survivors Wave Director: Escalating Packs, Scheduled Elites, Rings & Bosses
+		// 2. Structured 7-Minute Vampire-Survivors Chapter Director
 		const wave = getWaveProfile(s.elapsed);
+		if (wave.waveIndex !== s.lastWaveIndex) {
+			s.lastWaveIndex = wave.waveIndex;
+			this.showBanner(wave.title, 2.5);
+		}
 		s.spawnAcc += dt * wave.spawnRate;
 		while (s.spawnAcc >= 1) {
 			s.spawnAcc -= 1;
@@ -1914,68 +1935,84 @@ export class SurvivalSimEngine {
 			this.spawnOutsideViewport(kind, vp, false);
 		}
 
-		// Scheduled Elite Mini-Bosses (~8-10 per 5-min run, each drops a Gold XP gem + Golden Chest!)
+		// Scheduled Elite Mini-Bosses matched to the current minute's mob spotlight!
 		s.eliteTimer -= dt;
 		if (s.eliteTimer <= 0) {
 			s.eliteTimer = wave.eliteInterval;
 			const elitePool: EnemyKind[] =
-				s.elapsed < 105
-					? ["ghoul", "wraith", "charger"]
-					: s.elapsed < 180
-						? ["charger", "spitter", "bloater", "knight"]
-						: ["charger", "spitter", "bloater", "knight", "necromancer", "golem"];
+				s.elapsed < 60
+					? ["ghoul"]
+					: s.elapsed < 120
+						? ["wraith", "ghoul"]
+						: s.elapsed < 180
+							? ["charger", "spitter"]
+							: s.elapsed < 240
+								? ["knight", "bloater"]
+								: s.elapsed < 300
+									? ["golem", "necromancer", "knight"]
+									: ["knight", "bloater", "necromancer", "golem", "charger"];
 			const eliteKind = elitePool[Math.floor(Math.random() * elitePool.length)];
 			this.spawnOutsideViewport(eliteKind, vp, true);
 			this.showBanner("Gilded Elite Spotted!", 1.8);
 		}
 
-		// Periodic encircling Swarm Ring (varied gothic formations by wave!)
+		// Periodic encircling Swarm Ring matched to the current minute's theme!
 		s.ringTimer -= dt;
 		if (s.ringTimer <= 0) {
-			s.ringTimer = clamp(38 - s.elapsed * 0.045, 20, 38);
-			const count = clamp(10 + Math.floor(s.elapsed / 38), 10, 18);
+			s.ringTimer = clamp(42 - s.elapsed * 0.035, 22, 42);
+			const count = clamp(12 + Math.floor(s.elapsed / 42), 12, 22);
 			const ringR = Math.max(vp.width, vp.height) * 0.62 + 45;
 			for (let i = 0; i < count; i += 1) {
 				const a = (i / count) * TAU;
 				const ringKind: EnemyKind =
-					s.elapsed >= 210
+					s.elapsed >= 300
 						? i % 4 === 0
 							? "knight"
 							: i % 4 === 2
 								? "bloater"
-								: "wraith"
-						: s.elapsed >= 115
+								: "charger"
+						: s.elapsed >= 180
 							? i % 3 === 0
-								? "wraith"
-								: "swarmer"
-							: i % 4 === 0
-								? "ghoul"
-								: "swarmer";
+								? "knight"
+								: "bloater"
+							: s.elapsed >= 120
+								? i % 3 === 0
+									? "charger"
+									: "wraith"
+								: s.elapsed >= 60
+									? "wraith"
+									: i % 3 === 0
+										? "ghoul"
+										: "swarmer";
 				this.spawnEnemyAt(ringKind, p.x + Math.cos(a) * ringR, p.y + Math.sin(a) * ringR);
 			}
 			this.showBanner(
-				s.elapsed >= 210
-					? "Iron & Cinder Vanguard!"
-					: s.elapsed >= 115
-						? "Phantom Ring Closing In!"
-						: "Swarm Closing In!",
+				s.elapsed >= 300
+					? "Crimson Siege Encirclement!"
+					: s.elapsed >= 180
+						? "Iron & Cinder Phalanx!"
+						: s.elapsed >= 60
+							? "Phantom Ring Closing In!"
+							: "Crypt Swarm Closing In!",
 				1.8,
 			);
 		}
 
-		// Timed Boss Spawns (1:15, 2:30, 3:45, 5:00, then every 55s in Endless)
+		// Timed Boss Spawns (1:45, 3:30, 5:15, 7:00 Final Overlord, then every 60s in Endless)
 		const nextBossTime =
 			s.nextBossIdx < BOSS_INTERVALS.length ? BOSS_INTERVALS[s.nextBossIdx] : s.nextEndlessBossAt;
 		if (s.elapsed >= nextBossTime) {
 			if (s.nextBossIdx < BOSS_INTERVALS.length) {
 				s.nextBossIdx += 1;
 			} else {
-				s.nextEndlessBossAt += 55;
+				s.nextEndlessBossAt += 60;
 			}
 			this.spawnOutsideViewport("boss", vp);
 			callbacks.onBossHornSound?.();
 			this.showBanner(
-				s.elapsed >= 295 && !s.endless ? "Final Overlord Awakens!" : "Dread Warden Approaches!",
+				s.elapsed >= VICTORY_BOSS_TIME - 5 && !s.endless
+					? "Final Overlord Awakens!"
+					: "Dread Warden Approaches!",
 				2.6,
 			);
 			this.addShake(5, 0.3);
@@ -3356,9 +3393,9 @@ export class SurvivalSimEngine {
 			const cdx = e.x - px;
 			const cdy = e.y - py;
 			if (cdx * cdx + cdy * cdy <= contactR * contactR && p.invulnTimer <= 0) {
-				this.hurtPlayer(e.damage, 0.55, callbacks);
+				this.hurtPlayer(e.damage, 0.42, callbacks);
 				// Gentle push away so player isn't glued to enemy center
-				const pushKb = e.kind === "boss" ? 30 : 120;
+				const pushKb = e.kind === "boss" ? 26 : 105;
 				e.kbX -= dirX * pushKb;
 				e.kbY -= dirY * pushKb;
 			}
@@ -3434,7 +3471,7 @@ export class SurvivalSimEngine {
 			}
 
 			if (pk.kind === "heart") {
-				const heal = Math.round(p.maxHp * 0.25);
+				const heal = Math.round(p.maxHp * 0.2);
 				p.hp = Math.min(p.maxHp, p.hp + heal);
 				this.addText(px, py - 20, `+${heal} HP`, "#4ade80", true);
 				callbacks.onGemSound?.();

@@ -13,7 +13,7 @@ export const BASE_PICKUP_RADIUS = 84;
 export const BASE_MAX_HP = 100;
 export const BASE_CRIT_CHANCE = 0.06;
 export const HP_PER_LEVEL = 3;
-export const MIGHT_PCT_PER_LEVEL = 2;
+export const MIGHT_PCT_PER_LEVEL = 1.5;
 
 /** Hard Vampire-Survivors-style loadout limits so every run requires real build choices. */
 export const MAX_WEAPON_SLOTS = 4;
@@ -29,9 +29,9 @@ export function getPlayerLevelBonuses(level: number) {
 	const lv = Math.max(1, Math.floor(level));
 	const gained = lv - 1;
 	const bonusMaxHp = gained * HP_PER_LEVEL;
-	const fastLevels = Math.min(gained, 29); // +2%/lv through Lv 30, +1%/lv in Endless
+	const fastLevels = Math.min(gained, 29); // +1.5%/lv through Lv 30, +0.75%/lv in Endless
 	const endlessLevels = Math.max(0, gained - 29);
-	const mightBonusPct = fastLevels * MIGHT_PCT_PER_LEVEL + endlessLevels;
+	const mightBonusPct = Math.round(fastLevels * MIGHT_PCT_PER_LEVEL + endlessLevels * 0.75);
 	return {
 		bonusMaxHp,
 		mightBonusPct,
@@ -658,8 +658,8 @@ export function getVitalHeartStats(lv: number) {
 	const l = clamp(lv, 0, 5);
 	const bonusMaxHp = l * 20;
 	const maxHp = BASE_MAX_HP + bonusMaxHp;
-	const regenPerSec = [0, 0.35, 0.65, 1.0, 1.4, 1.8][l];
-	const instantHeal = l === 5 ? 40 : l > 0 ? 20 : 0;
+	const regenPerSec = [0, 0.3, 0.55, 0.85, 1.2, 1.55][l];
+	const instantHeal = l === 5 ? 30 : l > 0 ? 15 : 0;
 	return { bonusMaxHp, maxHp, regenPerSec, instantHeal };
 }
 

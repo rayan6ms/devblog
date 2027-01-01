@@ -979,11 +979,11 @@ function drawEnemyEntity(
 
 	if (kind === "swarmer") {
 		set = atlas.swarmer;
-		scale = 2.15 * eliteScale;
+		scale = 1.9 * eliteScale;
 		bobY = Math.sin(clock * 11 + enemy.animPhase) * 3 - 4;
 	} else if (kind === "ghoul") {
 		set = atlas.ghoul;
-		scale = 2.25 * eliteScale;
+		scale = 2.15 * eliteScale;
 		bobY = Math.abs(Math.sin(clock * 7 + enemy.animPhase)) * -2;
 	} else if (kind === "wraith") {
 		set = atlas.wraith;
@@ -991,11 +991,11 @@ function drawEnemyEntity(
 		bobY = Math.sin(clock * 4.5 + enemy.animPhase) * 3.5 - 5;
 	} else if (kind === "charger") {
 		set = atlas.charger;
-		scale = 2.45 * eliteScale;
+		scale = 2.2 * eliteScale;
 		bobY = enemy.dashTime > 0 ? -2 : Math.abs(Math.sin(clock * 11 + enemy.animPhase)) * -2;
 	} else if (kind === "spitter") {
 		set = atlas.spitter;
-		scale = 2.3 * eliteScale;
+		scale = 2.15 * eliteScale;
 		bobY = Math.sin(clock * 5 + enemy.animPhase) * 2 - 2;
 	} else if (kind === "bloater") {
 		set = atlas.bloater;
@@ -1011,11 +1011,11 @@ function drawEnemyEntity(
 		bobY = Math.sin(clock * 4.6 + enemy.animPhase) * 2 - 2;
 	} else if (kind === "golem") {
 		set = atlas.golem;
-		scale = 2.65 * eliteScale;
+		scale = 2.55 * eliteScale;
 		bobY = Math.abs(Math.sin(clock * 4.5 + enemy.animPhase)) * -1.8;
 	} else {
 		set = atlas.boss;
-		scale = 3.25;
+		scale = 3.15;
 		bobY = Math.sin(clock * 3.8 + enemy.animPhase) * 3.5 - 4;
 	}
 
@@ -1118,7 +1118,7 @@ function drawHeroEntity(
 	ctx.save();
 	ctx.globalAlpha = flicker;
 	const heroSprite = pickFrame(atlas.hero, frameIdx, player.hurtFlash > 0.55, false);
-	drawPixelSprite(ctx, heroSprite, x, y - 4 + bobY, 2.55, flipX, player.leanAngle);
+	drawPixelSprite(ctx, heroSprite, x, y - 6 + bobY, 2.35, flipX, player.leanAngle);
 	ctx.restore();
 }
 

@@ -322,7 +322,7 @@ describe("Loadout slot limits & weapon evolutions", () => {
 		expect(eng.state.skips).toBe(STARTING_SKIPS - 1);
 		expect(eng.state.phase).toBe("playing");
 		expect(eng.state.skills).toEqual(skillsBeforeSkip);
-		expect(eng.state.player.hp).toBe(72);
+		expect(eng.state.player.hp).toBe(68);
 		expect(eng.state.player.xp).toBeGreaterThan(0);
 		expect(eng.state.player.xp).toBeLessThan(eng.state.player.xpToNext);
 
@@ -389,7 +389,7 @@ describe("Vampire-Survivors-style balance curves & pacing", () => {
 		// Per-level innate bonuses
 		expect(getPlayerLevelBonuses(1)).toEqual({ bonusMaxHp: 0, mightBonusPct: 0, mightMult: 1 });
 		expect(getPlayerLevelBonuses(11).bonusMaxHp).toBe(10 * HP_PER_LEVEL);
-		expect(getPlayerLevelBonuses(11).mightBonusPct).toBe(20);
+		expect(getPlayerLevelBonuses(11).mightBonusPct).toBe(15);
 		expect(getPlayerMaxHp(11, 2)).toBe(BASE_MAX_HP + 10 * HP_PER_LEVEL + 40);
 
 		// Live gem collection levels up player and increases maxHp + hp automatically
@@ -400,8 +400,8 @@ describe("Vampire-Survivors-style balance curves & pacing", () => {
 		expect(eng.state.player.maxHp).toBe(getPlayerMaxHp(eng.state.player.level, 0));
 	});
 
-	it("keeps enemy speed, HP, XP, boss curve, and wave density well-calibrated through 5:00+", () => {
-		const checkpoints = [0, 60, 120, 180, 240, 300, 360] as const;
+	it("keeps enemy speed, HP, XP, boss curve, and 7-minute chapter density well-calibrated", () => {
+		const checkpoints = [0, 60, 120, 180, 240, 300, 360, 420, 480] as const;
 		let prevGhoulHp = 0;
 		let prevBossHp = 0;
 		let prevRate = 0;
@@ -411,14 +411,14 @@ describe("Vampire-Survivors-style balance curves & pacing", () => {
 			expect(wave.spawnRate).toBeGreaterThan(prevRate);
 			prevRate = wave.spawnRate;
 
-			const swarmer = computeEnemyStats("swarmer", t, false, t > 300);
-			const ghoul = computeEnemyStats("ghoul", t, false, t > 300);
-			const wraith = computeEnemyStats("wraith", t, false, t > 300);
-			const bloater = computeEnemyStats("bloater", t, false, t > 300);
-			const knight = computeEnemyStats("knight", t, false, t > 300);
-			const necromancer = computeEnemyStats("necromancer", t, false, t > 300);
-			const elite = computeEnemyStats("charger", t, true, t > 300);
-			const boss = computeEnemyStats("boss", t, false, t > 300);
+			const swarmer = computeEnemyStats("swarmer", t, false, t > 420);
+			const ghoul = computeEnemyStats("ghoul", t, false, t > 420);
+			const wraith = computeEnemyStats("wraith", t, false, t > 420);
+			const bloater = computeEnemyStats("bloater", t, false, t > 420);
+			const knight = computeEnemyStats("knight", t, false, t > 420);
+			const necromancer = computeEnemyStats("necromancer", t, false, t > 420);
+			const elite = computeEnemyStats("charger", t, true, t > 420);
+			const boss = computeEnemyStats("boss", t, false, t > 420);
 
 			// Monotonic HP scaling
 			expect(ghoul.maxHp).toBeGreaterThan(prevGhoulHp);
@@ -426,8 +426,8 @@ describe("Vampire-Survivors-style balance curves & pacing", () => {
 			prevGhoulHp = ghoul.maxHp;
 			prevBossHp = boss.maxHp;
 
-			// Non-dashing mobs always stay slower than player base move speed across the 5-min run
-			if (t <= 300) {
+			// Non-dashing mobs always stay slower than player base move speed across the 7-min run
+			if (t <= 420) {
 				expect(swarmer.speed).toBeLessThan(BASE_MOVE_SPEED);
 				expect(wraith.speed).toBeLessThan(BASE_MOVE_SPEED);
 				expect(bloater.speed).toBeLessThan(BASE_MOVE_SPEED);
@@ -436,17 +436,17 @@ describe("Vampire-Survivors-style balance curves & pacing", () => {
 				expect(elite.speed).toBeLessThan(BASE_MOVE_SPEED);
 				expect(boss.speed).toBeLessThan(BASE_MOVE_SPEED);
 			}
-			// Elites always drop Tier-3 gold gem XP (>= 14)
+			// Elites always drop Tier-3 Crimson Ruby XP (>= 14)
 			expect(elite.xpValue).toBeGreaterThanOrEqual(14);
 		}
 
-		// Boss HP milestones match our target TTK bands (1:15 ~1.2k, 5:00 ~17k)
-		const boss1 = computeEnemyStats("boss", 75, false, false);
-		const bossFinal = computeEnemyStats("boss", 300, false, false);
-		expect(boss1.maxHp).toBeGreaterThan(950);
-		expect(boss1.maxHp).toBeLessThan(1500);
-		expect(bossFinal.maxHp).toBeGreaterThan(14000);
-		expect(bossFinal.maxHp).toBeLessThan(21000);
+		// Boss HP milestones match our 7-minute duel targets (1:45 ~2.7k, 7:00 Final Overlord ~38k)
+		const boss1 = computeEnemyStats("boss", 105, false, false);
+		const bossFinal = computeEnemyStats("boss", 420, false, false);
+		expect(boss1.maxHp).toBeGreaterThan(2000);
+		expect(boss1.maxHp).toBeLessThan(3600);
+		expect(bossFinal.maxHp).toBeGreaterThan(30000);
+		expect(bossFinal.maxHp).toBeLessThan(48000);
 	});
 });
 
@@ -663,9 +663,11 @@ describe("SurvivalSimEngine gameplay, new abilities & anti-AFK balance", () => {
 	});
 
 	it("exercises Wraith phasing, Bloater cinderBlast chain pop, Knight armor KB resist, and Necromancer summoning", () => {
-		// Wave 4 spawn table surfaces all 9 regular enemy kinds
-		const w4 = getWaveProfile(200);
-		const kindsInWave4 = new Set(w4.spawnTable.map(([k]) => k));
+		// Across the 7 themed chapters, every regular enemy family gets its spotlight and Min 6 combines the full vanguard
+		const allChapterKinds = new Set<string>();
+		for (const t of [0, 60, 120, 180, 240, 300]) {
+			for (const [k] of getWaveProfile(t).spawnTable) allChapterKinds.add(k);
+		}
 		for (const k of [
 			"swarmer",
 			"ghoul",
@@ -677,9 +679,11 @@ describe("SurvivalSimEngine gameplay, new abilities & anti-AFK balance", () => {
 			"necromancer",
 			"golem",
 		] as const) {
-			expect(kindsInWave4.has(k)).toBe(true);
+			expect(allChapterKinds.has(k)).toBe(true);
 		}
-		expect(pickWaveEnemyKind(w4, 0.999)).toBe("golem");
+		// Min 1 spotlights pure Bats & Skeletons so players learn the opening rhythm cleanly
+		expect(getWaveProfile(10).spawnTable.map(([k]) => k)).toEqual(["swarmer", "ghoul"]);
+		expect(pickWaveEnemyKind(getWaveProfile(300), 0.999)).toBe("golem");
 
 		// 1. Cinder Husk (bloater) spawns a telegraphed cinderBlast on death that damages nearby foes & stationary player
 		const eng = new SurvivalSimEngine(0, "playing");

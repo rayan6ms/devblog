@@ -116,348 +116,404 @@ function buildFrameSet(
 	};
 }
 
-// --- 1. HERO: Gothic Vampire Hunter (18x18, 4-frame idle + crisp running stride) ---
-// High figure-ground readability: silver-rimmed wide hat, gleaming antique-gold hatband,
-// crimson-scarlet cloak mantle, charcoal coat with gold clasp, silver flintlock pistol.
+// --- 1. HERO: Gothic Vampire Hunter (20x22, 4-frame idle + crisp running stride) ---
+// Iconic witch-hunter tricorn with scarlet plume, silver-trimmed wide brim, layered crimson mantle,
+// crisscrossed brass-buckled leather bandolier, charcoal tailcoat, and silver gothic flintlock.
 const HERO_PALETTE: Record<string, string> = {
-	k: "#0a0810", // deep outline
-	h: "#242236", // hat/coat shadow
-	m: "#3c3a56", // coat mid
-	l: "#7c7a99", // silver-slate rim highlight
-	W: "#dce2eb", // crisp silver glint (hat rim / pistol barrel)
-	r: "#a82436", // crimson mantle dark
-	R: "#e6495c", // scarlet highlight
-	s: "#e3ccb0", // face parchment
+	k: "#09070f", // deep obsidian outline
+	h: "#211f33", // hat/coat shadow
+	m: "#3c3957", // coat mid
+	l: "#7f7ea1", // silver-slate rim highlight
+	W: "#e6ecf5", // crisp silver glint (hat rim / barrel / pauldron)
+	r: "#9e1f32", // crimson mantle dark
+	R: "#e6455c", // scarlet mantle & feather highlight
+	p: "#ff8c9e", // bright feather tip
+	s: "#e6cfb2", // face parchment
 	e: "#ffea99", // warm lantern-lit eyes
-	g: "#e5b85c", // antique gold hatband / buckle
-	G: "#fff0b8", // bright gold glint
-	b: "#1a1624", // boots
+	g: "#d9a441", // antique gold hatband / buckle / clasp
+	G: "#fff0b8", // bright gold specular
+	u: "#694128", // leather bandolier & grip
+	b: "#171421", // tall hunter boots
 };
 
-// Frame 0: Balanced idle / passing stance
+// Frame 0: Balanced hunter stance (scarlet plume arched, cloak poised, flintlock steady)
 const HERO_FRAME_IDLE = [
-	"......kkkkkk......",
-	".....klhhhhhk.....",
-	"....kllmmmmhhk....",
-	"...kgGGgggggggk...",
-	".kkWllllllllllWkk.",
-	".kkkkkkkkkkkkkkkk.",
-	"....kkksseesskk...",
-	"...krrrRRRRRRrrk..",
-	"..krRRhmgggmmRRrk.",
-	"..krRhhmmGmmhhRrk.",
-	".krrhhmmmmmmhhkWWk",
-	".krrkhhmhhmhhkWggk",
-	"..kk.khhmhmhhk.kk.",
-	".....khhkhhkhhk...",
-	".....kbbk..kbbk...",
-	".....kbbk..kbbk...",
-	"......kk....kk....",
-	"..................",
+	"........kkkkk.......",
+	".....kkkRppRRk......",
+	"....kRRrkllhhhk.....",
+	"....kkkllmmmmhhk....",
+	"....kgGGGgggggggk...",
+	"..kkWlllllllllllWkk.",
+	".kWWkkkkkkkkkkkkkWWk",
+	"..kk..kkssessskk.kk.",
+	"....kkrrRRRRRRrrkk..",
+	"...krrRRWguugmRRrrk.",
+	"..krrRhhmggummhhRrrk",
+	"..krrhhmmmuGmmhhkWWk",
+	".krrkhhmmummmmhkWggk",
+	".krrkhhmhhmmhhhkWuk.",
+	"..kk.khhmhmmhhk..kk.",
+	".....khhmhhhhhk.....",
+	".....khhk..khhk.....",
+	".....kbbk..kbbk.....",
+	".....kbgk..kbgk.....",
+	".....kbbk..kbbk.....",
+	"......kk....kk......",
+	"....................",
 ];
 
-// Frame 1: Left-leg forward stride, crimson cloak streaming back, coat billowing
+// Frame 1: Left-leg forward stride, crimson mantle & tailcoat streaming back, plume trailing
 const HERO_FRAME_RUN_A = [
-	"..................",
-	"......kkkkkk......",
-	".....klhhhhhk.....",
-	"....kllmmmmhhk....",
-	"...kgGGgggggggk...",
-	".kkWllllllllllWkk.",
-	".kkkkkkkkkkkkkkkk.",
-	"....kkksseesskk...",
-	"..krrrrRRRRRRrrk..",
-	".krRRRhmgggmmRRrk.",
-	"krrRRhhmmGmmhhkWWk",
-	"krrk.khhmmmmhkWggk",
-	".kk..khhmhmhhk.kk.",
-	"....khhk.kkhhk....",
-	"...kbbk....kbbk...",
-	"...kkk......kbbk..",
-	".............kk...",
-	"..................",
+	"....................",
+	".......kkkkkk.......",
+	"....kkkRppRRkk......",
+	"...kRRrkllhhhk......",
+	"....kkkllmmmmhhk....",
+	"....kgGGGgggggggk...",
+	"..kkWlllllllllllWkk.",
+	".kWWkkkkkkkkkkkkkWWk",
+	"..kk..kkssessskk.kk.",
+	"...kkrrrRRRRRRrrkk..",
+	"..krrrRRWguugmRRrrk.",
+	".krrrRhhmggummhhkWWk",
+	"krrrhhmmmmuGmmhkWggk",
+	"krrk.khhmummhhhkWuk.",
+	".kk..khhmhmmhhk..kk.",
+	"....khhmhk.khhhk....",
+	"....khhk....khhk....",
+	"...kbgk......kbgk...",
+	"...kbbk......kbbk...",
+	"...kkk........kbbk..",
+	"...............kk...",
+	"....................",
 ];
 
-// Frame 2: Mid-stride passing lift (taller, legs crossing under coat)
+// Frame 2: Mid-stride passing lift (taller silhouette, legs crossing under billowing coat)
 const HERO_FRAME_RUN_PASS = [
-	"......kkkkkk......",
-	".....klhhhhhk.....",
-	"....kllmmmmhhk....",
-	"...kgGGgggggggk...",
-	".kkWllllllllllWkk.",
-	".kkkkkkkkkkkkkkkk.",
-	"....kkksseesskk...",
-	"..krrrrRRRRRRrrk..",
-	".krrRRhmgggmmRRrk.",
-	".krrRhhmmGmmhhRrk.",
-	".krrhhmmmmmmhhkWWk",
-	"..kk.khhmhhmhkWggk",
-	".....khhmhmhhk.kk.",
-	"......khhkhhk.....",
-	"......kbbkbbk.....",
-	".......kbbkk......",
-	"........kk........",
-	"..................",
+	"........kkkkk.......",
+	".....kkkRppRRk......",
+	"....kRRrkllhhhk.....",
+	"....kkkllmmmmhhk....",
+	"....kgGGGgggggggk...",
+	"..kkWlllllllllllWkk.",
+	".kWWkkkkkkkkkkkkkWWk",
+	"..kk..kkssessskk.kk.",
+	"...kkrrrRRRRRRrrkk..",
+	"..krrrRRWguugmRRrrk.",
+	".krrRRhhmggummhhRrrk",
+	".krrkhhmmmuGmmhhkWWk",
+	"..kk.khhmmummmhkWggk",
+	".....khhmhmhhhk.Wuk.",
+	"......khhmhhhk...kk.",
+	"......khhkhhk.......",
+	"......kbgkbgk.......",
+	"......kbbkbbk.......",
+	".......kbbkk........",
+	"........kk..........",
+	"....................",
+	"....................",
 ];
 
-// Frame 3: Right-leg forward stride, cloak flaring, pistol pushed slightly forward
+// Frame 3: Right-leg forward stride, cloak flaring wide, flintlock thrust slightly forward
 const HERO_FRAME_RUN_B = [
-	"..................",
-	"......kkkkkk......",
-	".....klhhhhhk.....",
-	"....kllmmmmhhk....",
-	"...kgGGgggggggk...",
-	".kkWllllllllllWkk.",
-	".kkkkkkkkkkkkkkkk.",
-	"....kkksseesskk...",
-	"..krrrrRRRRRRrrk..",
-	".krrRRhmgggmmRRrk.",
-	"krrRhhmmmGmmhhkWWk",
-	".krrkhhmmmmmhkWggk",
-	"..kk.khhmhmhhk.kk.",
-	".....khhkk.khhk...",
-	"....kbbk....kbbk..",
-	"...kbbk......kkk..",
-	"....kk............",
-	"..................",
+	"....................",
+	".......kkkkkk.......",
+	"....kkkRppRRkk......",
+	"...kRRrkllhhhk......",
+	"....kkkllmmmmhhk....",
+	"....kgGGGgggggggk...",
+	"..kkWlllllllllllWkk.",
+	".kWWkkkkkkkkkkkkkWWk",
+	"..kk..kkssessskk.kk.",
+	"...kkrrrRRRRRRrrkk..",
+	"..krrrRRWguugmRRrrk.",
+	".krrRRhhmggummhhkWWk",
+	"krrrhhmmmmuGmmhkWggk",
+	".krrkhhmmummhhhkWuk.",
+	"..kk.khhmhmmhhk..kk.",
+	".....khhhk.kmhhk....",
+	"....khhk....khhk....",
+	"...kbgk......kbgk...",
+	"...kbbk......kbbk...",
+	"...kbbk.......kkk...",
+	"....kk..............",
+	"....................",
 ];
 
-// --- 2. SWARMER: Crimson Crypt Bat (16x12, 2-frame wingbeat) ---
+// --- 2. SWARMER: Gothic Crypt Bat (20x14, 2-frame wide scalloped wingbeat) ---
+// Leathery rib-boned scalloped wings, deep crimson webbing, tufted ears, blazing amber eyes & twin fangs.
 const BAT_PALETTE: Record<string, string> = {
-	k: "#0e0810",
-	w: "#5e1c2c",
-	m: "#8f273c",
-	b: "#c73c50",
-	e: "#f7d96e",
-	f: "#f2ebe0",
+	k: "#0c0710",
+	d: "#3b1220", // leathery wing bone/shadow
+	w: "#691c30", // wing membrane dark
+	m: "#9c2841", // wing mid crimson
+	b: "#d64559", // body & rim highlight
+	e: "#fde047", // glowing amber eyes
+	f: "#f8fafc", // sharp ivory fangs
 };
 
 const BAT_FRAME_1 = [
-	"................",
-	".kk..........kk.",
-	"kmmk..k..k..kmmk",
-	"kwmmkkbkkbkkmmwk",
-	"kwwmmbbbbbbmmwwk",
-	".kwwmbebbbemwwk.",
-	"..kkwbbffbbwkk..",
-	"....kbbbbbbk....",
-	".....kmmmmk.....",
-	"......kkkk......",
-	"................",
-	"................",
+	".kkk............kkk.",
+	"kdddk..........kdddk",
+	"kdmmdk..k..k..kdmmdk",
+	"kdmmmdkkbkkbkkdmmmdk",
+	".kdwmmdbbbbbbdmmwdk.",
+	".kdwmmbbebbbebbmmwk.",
+	"..kdwwmbbffbbmwwdk..",
+	"...kkdwbbbbbbwdkk...",
+	"....kkdkmmmmkdkk....",
+	".....k.kddddk.k.....",
+	"........kddk........",
+	".........kk.........",
+	"....................",
+	"....................",
 ];
 
 const BAT_FRAME_2 = [
-	"................",
-	"................",
-	"......k..k......",
-	".....kbkkbk.....",
-	"...kkbbbbbbkk...",
-	"..kmmbebbbemmk..",
-	".kwmmbbffbbmmwk.",
-	"kwwmkkbbbbkkmwwk",
-	"kwwk..kmmk..kwwk",
-	".kk....kk....kk.",
-	"................",
-	"................",
+	"....................",
+	"....................",
+	"........k..k........",
+	".......kbkkbk.......",
+	"....kkkbbbbbbkkk....",
+	"..kkddmbbebbbemddkk.",
+	".kddmmwbbffbbwmmddk.",
+	"kddmmwkbbbbbbkwmmddk",
+	"kdwmwk.kmmmmk.kwmwdk",
+	"kdwwk...kddk...kwwdk",
+	".kdk....kddk....kdk.",
+	"..k......kk......k..",
+	"....................",
+	"....................",
 ];
 
-// --- 3. GHOUL: Catacomb Skeleton Warrior (16x18, 2-frame march) ---
-// Tapered gothic skull, hollow dark sockets with ember pinpoints, tattered hood/mantle, rusty blade.
+// --- 3. GHOUL: Catacomb Skeleton Raider (18x20, 2-frame armed march) ---
+// Sculpted cranium, ember eye sockets, ribbed chestplate, tattered violet burial shroud,
+// iron-rimmed round buckler shield & notched broad rusty scimitar!
 const SKELETON_PALETTE: Record<string, string> = {
-	k: "#0d0b14",
-	b: "#dcd4c4", // bone light
-	s: "#9b9387", // bone shadow
-	d: "#46414d", // rib / dark socket
-	e: "#f05c4f", // ember eye pinpoint
-	c: "#3a2942", // tattered crypt cloth dark
-	C: "#593e66", // cloth highlight
-	w: "#8e96a6", // rusty blade steel
-	W: "#c4cbd6", // blade edge
+	k: "#0c0a13",
+	b: "#e0d8c8", // bone bright
+	s: "#9e9689", // bone shadow
+	d: "#433e4c", // rib / dark socket
+	e: "#f25749", // ember eye glow
+	c: "#362540", // tattered shroud dark
+	C: "#5c406e", // shroud highlight
+	u: "#694630", // cracked buckler wood
+	w: "#848e9e", // rusted blade steel
+	W: "#d0d8e4", // honed blade edge
 };
 
 const SKELETON_FRAME_1 = [
-	".....kkkkkk.....",
-	"....kbbbbbbk....",
-	"...kbbbbssbbk...",
-	"...kbdkbbkdbk...",
-	"...kbekbbkebk...",
-	"....kbbdkbbk....",
-	".....kbsbsk..k..",
-	"...kkkcccck.kWk.",
-	"..kCCcbbbbckkWk.",
-	"..kcckdsbdk.kwk.",
-	"..ksk.kbbk..kbk.",
-	"......kdsbk.kk..",
-	".....kcbbcck....",
-	".....kbbkkbk....",
-	"....kbbk..ksk...",
-	"....ksk....kk...",
-	".....k..........",
-	"................",
+	"......kkkkkk......",
+	".....kbbbbbbk.....",
+	"....kbbbbssbbk....",
+	"....kbdkbbkdbk....",
+	"....kbekbbkebk....",
+	".....kbbdkbbk..kk.",
+	".....kbsbsbsk.kWWk",
+	"...kkkcccccck.kWwk",
+	"..kCCcbbbbbbckkWwk",
+	".kwwckdsbdsbckkwk.",
+	"kwuuwk.kbbk.kbbk..",
+	"kwuuwk.kdsbk.kk...",
+	".kwwk.kcbbcck.....",
+	"..kk..kbbkkbbk....",
+	".....kbbk..kbbk...",
+	".....ksk....ksk...",
+	"....kbbk....kbbk..",
+	"....ksk......ksk..",
+	".....k........k...",
+	"..................",
 ];
 
 const SKELETON_FRAME_2 = [
-	".....kkkkkk.....",
-	"....kbbbbbbk....",
-	"...kbbbbssbbk...",
-	"...kbdkbbkdbk...",
-	"...kbekbbkebk...",
-	"....kbbdkbbk....",
-	".....kbsbsk.....",
-	"...kkkcccck..k..",
-	"..kCCcbbbbckkWk.",
-	"..kcckdsbdk.kWk.",
-	"..ksk.kbbk..kwk.",
-	"......kdsbk.kbk.",
-	".....kcbbcck.kk.",
-	".....kbbkkbk....",
-	"....ksk..kbbk...",
-	"....kk....ksk...",
-	"...........k....",
-	"................",
+	"......kkkkkk......",
+	".....kbbbbbbk.....",
+	"....kbbbbssbbk....",
+	"....kbdkbbkdbk....",
+	"....kbekbbkebk....",
+	".....kbbdkbbk.....",
+	".....kbsbsbsk..kk.",
+	"...kkkcccccck.kWWk",
+	"..kCCcbbbbbbckkWwk",
+	".kwwckdsbdsbckkWwk",
+	"kwuuwk.kbbk.kkwk..",
+	"kwuuwk.kdsbk.kbbk.",
+	".kwwk.kcbbcck.kk..",
+	"..kk..kbbkkbbk....",
+	".....ksk..kbbk....",
+	".....kbbk..ksk....",
+	".....ksk..kbbk....",
+	"......k....ksk....",
+	"............k.....",
+	"..................",
 ];
 
-// --- 4. CHARGER: Hellhound (16x12, 2-frame gallop) ---
+// --- 4. CHARGER: Abyssal Hellhound (20x16, 2-frame ferocious flame-maned gallop) ---
+// Horned wolf-skull silhouette, blazing flame-mane along spine, glowing ember-cracked flanks & bared fangs!
 const HOUND_PALETTE: Record<string, string> = {
-	k: "#10080c",
-	d: "#4a1b19",
-	m: "#8a2f22",
-	b: "#c9532b",
-	h: "#e8c88d",
-	e: "#ffe270",
+	k: "#0e070b",
+	d: "#3d1414", // charred hide shadow
+	m: "#7a231c", // crimson-rust hide
+	b: "#c94c24", // fire-lit fur
+	o: "#f58529", // flame-mane orange
+	h: "#e8d2a2", // bone horns & fangs
+	e: "#fef08a", // blazing eyes & flame tips
 };
 
 const HOUND_FRAME_1 = [
-	".........kk..kk.",
-	"........khhkkhhk",
-	".......kbbmmmmk.",
-	"..kkkkkbbmmemmk.",
-	".kddmmmbbmmmmbbk",
-	"kddmmmmmmmmmddkk",
-	"kddmmmmmmmmddk..",
-	".kddmmddddmmk...",
-	"..kddk....kddk..",
-	".kddk......kddk.",
-	".kkk........kkk.",
-	"................",
+	"............kk..kk..",
+	".....kk....khhkkhhk.",
+	"....keokkk.kbbmmmmk.",
+	"...koeobbbkkbmmemmk.",
+	"..kdoobbbbmmmmmmmmhk",
+	".kddmmmbbobmmmmmmmhk",
+	"kddmmmmmmbmmmmmmddkk",
+	"kddmmmmmmmmmmmmmddk.",
+	".kddmmmddddddmmddk..",
+	"..kddmmk....kmmddk..",
+	".kddmmk......kmmddk.",
+	"kddmk..........kmddk",
+	"kddk............kddk",
+	".kk..............kk.",
+	"....................",
+	"....................",
 ];
 
 const HOUND_FRAME_2 = [
-	".........kk..kk.",
-	"........khhkkhhk",
-	".......kbbmmmmk.",
-	"..kkkkkbbmmemmk.",
-	".kddmmmbbmmmmbbk",
-	"kddmmmmmmmmmddkk",
-	"kddmmmmmmmmddk..",
-	".kddmmddddmmk...",
-	"...kddk..kddk...",
-	"...kddk..kddk...",
-	"....kk....kk....",
-	"................",
+	"....................",
+	"............kk..kk..",
+	"......kk...khhkkhhk.",
+	".....keokkkkbbmmmmk.",
+	"...kkoeobbkkbmmemmk.",
+	"..kdoobbbbmmmmmmmmhk",
+	".kddmmmbbobmmmmmmmhk",
+	"kddmmmmmmbmmmmmmddkk",
+	"kddmmmmmmmmmmmmmddk.",
+	".kddmmmddddddmmddk..",
+	"...kddmk....kmddk...",
+	"....kddk....kddk....",
+	"....kddk....kddk....",
+	".....kk......kk.....",
+	"....................",
+	"....................",
 ];
 
-// --- 5. SPITTER: Plague Cultist (16x16, 2-frame sway) ---
+// --- 5. SPITTER: Plague Doctor Cultist (18x20, 2-frame swaying alchemist) ---
+// Pointed hooded plague-doctor beak mask, glowing toxic-lime lenses, brass mantle clasp & dripping blight staff!
 const CULTIST_PALETTE: Record<string, string> = {
-	k: "#0a0e0e",
-	d: "#18332c",
-	m: "#255245",
-	l: "#3a7863",
-	e: "#8df06c",
-	w: "#e8ffd6",
-	g: "#c89a4b",
+	k: "#090e0d",
+	d: "#152e27", // deep cowl shadow
+	m: "#234f42", // emerald alchemist robe
+	l: "#397a63", // robe highlight
+	s: "#9ba8a3", // bone-grey beak mask
+	S: "#d7e3de", // beak highlight
+	e: "#8df06c", // glowing plague lenses & brew
+	w: "#ecffe0", // specular glint
+	g: "#c9963e", // brass clasp & lantern staff
 };
 
 const CULTIST_FRAME_1 = [
-	"......kkkk......",
-	".....kmmmmk.....",
-	"....kmmllmmk....",
-	"...kmkkkkkmmk...",
-	"...kdkekekdkk...",
-	"...kdkkkkkdkk...",
-	"..kddmmggmmddk..",
-	".kddmllmmllmmkk.",
-	".kdm.kmmmmk.kek.",
-	".kk..kdmmdk.kwek",
-	"....kddmmddk.kk.",
-	"...kddmllmddk...",
-	"...kddmmmmddk...",
-	"...kddddddddk...",
-	"....kkkkkkkk....",
-	"................",
+	".......kkkk.......",
+	"......kmmmmk......",
+	".....kmmllmmk.....",
+	"....kmmkkkkmmk....",
+	"....kdkekekdkk.kk.",
+	"....kdkkSSSkkkkeek",
+	"....kddkssSSkkgwek",
+	"...kddmmggmmddkeek",
+	"..kddmllmmllmmkgk.",
+	"..kdm.kmmmmk.kkgk.",
+	"..kk..kdmmdk..kgk.",
+	".....kddmmddk.kgk.",
+	"....kddmllmddkkgk.",
+	"....kddmmmmddkkgk.",
+	"...kddmmllmmddkgk.",
+	"...kddddddddddkk..",
+	"....kddddddddk....",
+	".....kkkkkkkk.....",
+	"..................",
+	"..................",
 ];
 
 const CULTIST_FRAME_2 = [
-	"......kkkk......",
-	".....kmmmmk.....",
-	"....kmmllmmk....",
-	"...kmkkkkkmmk...",
-	"...kdkekekdkk...",
-	"...kdkkkkkdkk...",
-	"..kddmmggmmddk..",
-	".kddmllmmllmmkk.",
-	".kdm.kmmmmk.kwek",
-	".kk..kdmmdk.kek.",
-	"....kddmmddk.kk.",
-	"...kddmllmddk...",
-	"...kddmmmmddk...",
-	"....kddddddk....",
-	".....kkkkkk.....",
-	"................",
+	".......kkkk.......",
+	"......kmmmmk......",
+	".....kmmllmmk..kk.",
+	"....kmmkkkkmmkkeek",
+	"....kdkekekdkkgwek",
+	"....kdkkSSSkkkkeek",
+	"....kddkssSSkkkgk.",
+	"...kddmmggmmddkgk.",
+	"..kddmllmmllmmkgk.",
+	"..kdm.kmmmmk.kkgk.",
+	"..kk..kdmmdk..kgk.",
+	".....kddmmddk.kgk.",
+	"....kddmllmddkkgk.",
+	"....kddmmmmddk.k..",
+	"....kddmllmddk....",
+	"....kddddddddk....",
+	".....kddddddk.....",
+	"......kkkkkk......",
+	"..................",
+	"..................",
 ];
 
-// --- 6. GOLEM: Runed Stone Titan (20x18, 2-frame heavy stomp) ---
+// --- 6. GOLEM: Runed Stone Titan (22x20, 2-frame heavy mossy monolith stomp) ---
 const GOLEM_PALETTE: Record<string, string> = {
-	k: "#0c0c12",
-	d: "#2c313d",
-	m: "#485061",
-	l: "#6d788c",
-	g: "#c9963e",
-	c: "#f0b44c",
-	w: "#fff1c2",
+	k: "#0b0b12",
+	d: "#292e3b", // granite shadow
+	m: "#485164", // stone mid
+	l: "#727e96", // craggy rim highlight
+	v: "#294235", // ancient crypt moss
+	g: "#c9963e", // rune trim
+	c: "#f5b84c", // glowing core rune
+	w: "#fff4cc", // incandescent rune heart
 };
 
 const GOLEM_FRAME_1 = [
-	"......kkkkkkkk......",
-	"....kkllllllllkk....",
-	"...kllmmmmmmmmllk...",
-	"..klmddccmmccddmlk..",
-	"..kmmddddddddddmmk..",
-	".kkgggmmmmmmmmgggkk.",
-	"kllmmgmmmmmmmmgmmllk",
-	"klmmmgmmccccmmgmmmlk",
-	"kmmddgmmcwwcmmgddmmk",
-	"kmmddgmmccccmmgddmmk",
-	"kddddgmmmmmmmmgddddk",
-	".kddk.kggggggk.kddk.",
-	".kddk.kmmmmmmk.kddk.",
-	"..kk..kmmddmmk..kk..",
-	".....kmmk..kmmk.....",
-	".....kddk..kddk.....",
-	"....kdddk..kdddk....",
-	"....kkkk....kkkk....",
+	".......kkkkkkkk.......",
+	".....kkllllllllkk.....",
+	"....kllmmvvmmmmllk....",
+	"...klmmddccmmccddmlk..",
+	"...kmmmddddddddddmmk..",
+	".kkkgggmmmmmmmmmmgggkk",
+	"kllmmmgmmmmmmmmmmgmmlk",
+	"klmmmmgmmmccccmmmgmmlk",
+	"kmmddmgmmcwwwwcmmgdmmk",
+	"kmmddmgmmcwwwwcmmgdmmk",
+	"kddddmgmmmccccmmmgdddk",
+	"kddddkgmmmmmmmmmmgdddk",
+	".kddk..kggggggggk.kddk",
+	".kddk..kmmmmmmmmk.kddk",
+	"..kk...kmmddddmmk..kk.",
+	"......kmmmk..kmmmk....",
+	"......kdddk..kdddk....",
+	".....kddddk..kddddk...",
+	".....kkkkk....kkkkk...",
+	"......................",
 ];
 
 const GOLEM_FRAME_2 = [
-	"......kkkkkkkk......",
-	"....kkllllllllkk....",
-	"...kllmmmmmmmmllk...",
-	"..klmddccmmccddmlk..",
-	"..kmmddddddddddmmk..",
-	".kkgggmmmmmmmmgggkk.",
-	"kllmmgmmmmmmmmgmmllk",
-	"klmmmgmmccccmmgmmmlk",
-	"kmmddgmmcwwcmmgddmmk",
-	"kmmddgmmccccmmgddmmk",
-	"kddddgmmmmmmmmgddddk",
-	".kddk.kggggggk.kddk.",
-	".kddk.kmmmmmmk.kddk.",
-	"..kk..kmmddmmk..kk..",
-	"....kmmk....kmmk....",
-	"....kddk....kddk....",
-	"....kkkk....kkkk....",
-	"....................",
+	"......................",
+	".......kkkkkkkk.......",
+	".....kkllllllllkk.....",
+	"....kllmmvvmmmmllk....",
+	"...klmmddccmmccddmlk..",
+	"...kmmmddddddddddmmk..",
+	".kkkgggmmmmmmmmmmgggkk",
+	"kllmmmgmmmmmmmmmmgmmlk",
+	"klmmmmgmmmccccmmmgmmlk",
+	"kmmddmgmmcwwwwcmmgdmmk",
+	"kmmddmgmmcwwwwcmmgdmmk",
+	"kddddmgmmmccccmmmgdddk",
+	"kddddkgmmmmmmmmmmgdddk",
+	".kddk..kggggggggk.kddk",
+	".kddk..kmmmmmmmmk.kddk",
+	"..kk...kmmddddmmk..kk.",
+	".....kmmmk....kmmmk...",
+	".....kdddk....kdddk...",
+	".....kkkkk....kkkkk...",
+	"......................",
 ];
 
 // --- 6b. WRAITH: Spectral Banshee Phantom (16x18, 2-frame eerie ghostly float) ---
@@ -679,68 +735,77 @@ const NECROMANCER_FRAME_2 = [
 	"................",
 ];
 
-// --- 7. BOSS: Dread Warden Reaper (24x22, 2-frame ominous float) ---
+// --- 7. BOSS: Dread Warden Arch-Reaper (26x26, 2-frame ominous float with giant crimson war-scythe) ---
 const BOSS_PALETTE: Record<string, string> = {
-	k: "#09060c",
-	c: "#221526",
-	m: "#3c2038",
-	r: "#8c1d35",
-	R: "#d63851",
-	g: "#d9a441",
-	G: "#fae08c",
-	b: "#d6cec2",
-	e: "#ff6b6b",
-	w: "#ffffff",
+	k: "#08050b",
+	c: "#1f1324", // obsidian cloak dark
+	m: "#3b1e38", // cloak mid
+	r: "#8c1932", // blood mantle dark
+	R: "#e63956", // crimson highlight
+	g: "#c9963e", // antique iron-gold crown
+	G: "#fde08d", // crown & scythe clasp gold
+	b: "#ddd5c8", // bleached reaper skull
+	e: "#ff5c6c", // burning eye core
+	s: "#94a3b8", // scythe blade steel
+	w: "#ffffff", // razor scythe edge & eye glint
 };
 
 const BOSS_FRAME_1 = [
-	"........k..kk..k........",
-	".......kgkkGGkkgk.......",
-	".......kggggggggk.......",
-	"......kkrrrrrrrrkk......",
-	".....krrccccccccrrk.....",
-	"....krcbbbbbbbbbbcrk....",
-	"....kcbkewkbbkewkbck....",
-	"....kcbbbbkkkkbbbbck....",
-	".....kcbbkbbbbkbbck.....",
-	"...kkccrrrrrrrrrrcckk...",
-	"..kccmmrrggggggrrmmcck..",
-	".kccmmmccrrRRrrccmmmcck.",
-	".kcmcccmccrRRrccmcccmck.",
-	"kcck..kmmccRRccmmk..kcck",
-	"kck...kmmmccccmmmk...kck",
-	".k....kcmccccccmck....k.",
-	".....kccmmccccmmcck.....",
-	".....kccmccccccmcck.....",
-	"....kccmmccccccmmcck....",
-	"....kcck.kcccck.kcck....",
-	"....kkk...kcck...kkk....",
-	"...........kk...........",
+	"..........k..kk..k........",
+	".........kgkkGGkkgk...kkk.",
+	".........kgggrrgggk.kkwwsk",
+	"........kkrrrrrrrrkkwwsssk",
+	".......krrcccccccckwwsskkk",
+	"......krcbbbbbbbbbksskk...",
+	"......kcbkewkbbkewkGgk....",
+	"......kcbbbbkkkkbbkGgk....",
+	".......kcbbkbbbbkckgk.....",
+	"....kkkccrrrrrrrrccgk.....",
+	"...kccmmrrggggggrrmgk.....",
+	"..kccmmmccrrRRrrccmgk.....",
+	".kccmcccmccrRRrccmkgk.....",
+	".kcck..kmmccRRccmmkgk.....",
+	"kcck...kmmmccccmmmkgk.....",
+	"kck....kcmccccccmckgk.....",
+	".k....kccmmccccmmckgk.....",
+	"......kccmccccccmckgk.....",
+	".....kccmmccccccmmkgk.....",
+	".....kccmmccccccmckgk.....",
+	"....kccmmk.kcck.kckGk.....",
+	"....kcck...kcck..kGgk.....",
+	"....kkk....kcck...kk......",
+	"............kk............",
+	"..........................",
+	"..........................",
 ];
 
 const BOSS_FRAME_2 = [
-	"........................",
-	"........k..kk..k........",
-	".......kgkkGGkkgk.......",
-	".......kggggggggk.......",
-	"......kkrrrrrrrrkk......",
-	".....krrccccccccrrk.....",
-	"....krcbbbbbbbbbbcrk....",
-	"....kcbkewkbbkewkbck....",
-	"....kcbbbbkkkkbbbbck....",
-	".....kcbbkbbbbkbbck.....",
-	"...kkccrrrrrrrrrrcckk...",
-	"..kccmmrrggggggrrmmcck..",
-	".kccmmmccrrRRrrccmmmcck.",
-	".kcmcccmccrRRrccmcccmck.",
-	"kcck..kmmccRRccmmk..kcck",
-	"kck...kmmmccccmmmk...kck",
-	".k....kcmccccccmck....k.",
-	".....kccmmccccmmcck.....",
-	"....kccmmccccccmmcck....",
-	"....kcck.kcccck.kcck....",
-	".....kk...kcck...kk.....",
-	"...........kk...........",
+	"..........................",
+	"..........k..kk..k....kkk.",
+	".........kgkkGGkkgk.kkwwsk",
+	".........kgggrrgggkwwssssk",
+	"........kkrrrrrrrrkwwsskkk",
+	".......krrccccccccksskk...",
+	"......krcbbbbbbbbbkGgk....",
+	"......kcbkewkbbkewkGgk....",
+	"......kcbbbbkkkkbbkgk.....",
+	".......kcbbkbbbbkckgk.....",
+	"....kkkccrrrrrrrrccgk.....",
+	"...kccmmrrggggggrrmgk.....",
+	"..kccmmmccrrRRrrccmgk.....",
+	".kccmcccmccrRRrccmkgk.....",
+	".kcck..kmmccRRccmmkgk.....",
+	"kcck...kmmmccccmmmkgk.....",
+	"kck....kcmccccccmckgk.....",
+	".k....kccmmccccmmckgk.....",
+	"......kccmccccccmckgk.....",
+	".....kccmmccccccmmkgk.....",
+	"....kccmmk.kcck.kckGk.....",
+	"....kcck...kcck..kGgk.....",
+	".....kk....kcck...kk......",
+	"............kk............",
+	"..........................",
+	"..........................",
 ];
 
 // --- PICKUPS & WEAPON SPRITES ---
