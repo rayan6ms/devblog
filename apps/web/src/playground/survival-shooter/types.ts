@@ -372,6 +372,7 @@ export type ChestRewardItem = {
 };
 
 export type ChestReveal = {
+	id: number;
 	tier: 1 | 3 | 5;
 	items: ChestRewardItem[];
 	healed: number;

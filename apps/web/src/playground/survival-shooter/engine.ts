@@ -886,8 +886,10 @@ export class SurvivalSimEngine {
 	/**
 	 * Opens a Vampire Survivors–style Treasure Chest gamble (1, 3, or 5 rewards scaled by Luck).
 	 * Weapon Evolutions are exclusively unlocked here and always take priority in the first slot(s).
+	 * When the build is fully maxed with no evolutions or upgrades left (score/gold only),
+	 * auto-collects rewards seamlessly in-world without pausing or rolling the chest modal.
 	 */
-	openTreasureChest(callbacks: SimCallbacks = {}, forcedTier?: 1 | 3 | 5): ChestReveal {
+	openTreasureChest(callbacks: SimCallbacks = {}, forcedTier?: 1 | 3 | 5): ChestReveal | null {
 		const s = this.state;
 		const p = s.player;
 
@@ -898,6 +900,7 @@ export class SurvivalSimEngine {
 
 		const items: ChestRewardItem[] = [];
 		let hasEvolution = false;
+		let hasUpgrade = false;
 		let bonusScore = tier === 5 ? 1000 : tier === 3 ? 500 : 200;
 		const bonusRerolls = tier === 5 ? 1 : 0;
 		let extraHeal = 0;
@@ -941,6 +944,7 @@ export class SurvivalSimEngine {
 				const prevLv = s.skills[chosenId] ?? 0;
 				const nextLv = Math.min(def.maxLevel, prevLv + 1);
 				s.skills[chosenId] = nextLv;
+				hasUpgrade = true;
 
 				if (chosenId === "vitalHeart") {
 					const vStats = getVitalHeartStats(nextLv);
@@ -982,7 +986,32 @@ export class SurvivalSimEngine {
 		}
 
 		this.syncDerivedSkillStats();
+
+		// Late-game QoL: if a chest only grants score/heal/reroll (no evolutions or skill upgrades),
+		// auto-collect it seamlessly in-world instead of interrupting combat with a roulette modal.
+		if (!hasEvolution && !hasUpgrade) {
+			this.spawnParticles(p.x, p.y, "#fde047", tier === 5 ? 24 : 16, 130);
+			this.addText(
+				p.x,
+				p.y - 24,
+				`+${bonusScore} SCORE${healed > 0 ? ` · +${healed} HP` : ""}`,
+				"#fde047",
+				true,
+			);
+			if (bonusRerolls > 0) {
+				this.addText(p.x, p.y - 42, `+${bonusRerolls} REROLL`, "#f59e0b", true);
+			}
+			callbacks.onChestSound?.();
+			const tierPrefix = tier === 5 ? "5× Gold Chest" : tier === 3 ? "3× Gold Chest" : "Gold Chest";
+			const parts = [`+${bonusScore} Score`];
+			if (healed > 0) parts.push(`+${healed} HP`);
+			if (bonusRerolls > 0) parts.push(`+${bonusRerolls} Reroll`);
+			this.showBanner(`${tierPrefix} · ${parts.join(" · ")}`, 2.0);
+			return null;
+		}
+
 		const reveal: ChestReveal = {
+			id: s.nextId++,
 			tier,
 			items,
 			healed,
@@ -1001,11 +1030,11 @@ export class SurvivalSimEngine {
 		const s = this.state;
 		if (s.phase !== "chest") return;
 		s.chestReveal = null;
+		s.phase = "playing";
 
-		if (s.pendingChests > 0) {
+		while (s.pendingChests > 0) {
 			s.pendingChests -= 1;
-			this.openTreasureChest(callbacks);
-			return;
+			if (this.openTreasureChest(callbacks)) return;
 		}
 		this.openNextDraftOrResume(callbacks);
 	}
@@ -3982,10 +4011,9 @@ export class SurvivalSimEngine {
 			return;
 		}
 
-		if (s.pendingChests > 0) {
+		while (s.pendingChests > 0) {
 			s.pendingChests -= 1;
-			this.openTreasureChest(callbacks);
-			return;
+			if (this.openTreasureChest(callbacks)) return;
 		}
 
 		if (s.pendingLevelUps > 0) {

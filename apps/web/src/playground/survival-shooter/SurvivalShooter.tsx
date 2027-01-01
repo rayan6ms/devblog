@@ -114,23 +114,23 @@ function GoldGemPixelSprite({ className = "h-7 w-7" }: { className?: string }) {
 
 /**
  * 60fps Pixel-Art Vampire Survivors–style Chest Jackpot Stage:
- * Rotating sunburst rays, escalating chest tremor -> lid-burst flash into chestOpen,
- * and a fountain of tumbling pixel gold coins & stars scaled to 1x / 3x / 5x / Evolution!
+ * Spoiler-free golden mystery buildup -> lid-burst flash into chestOpen ->
+ * escalating bursts, sunburst rays, and coin fountain driven strictly by revealed items!
  */
 function ChestJackpotStage({
-	tier,
-	hasEvolution,
 	opened,
+	revealedCount,
+	revealedEvolution,
 	buildupProgress,
 }: {
-	tier: 1 | 3 | 5;
-	hasEvolution: boolean;
 	opened: boolean;
+	revealedCount: number;
+	revealedEvolution: boolean;
 	buildupProgress: number;
 }) {
 	const canvasRef = useRef<HTMLCanvasElement | null>(null);
-	const stateRef = useRef({ opened, buildupProgress });
-	stateRef.current = { opened, buildupProgress };
+	const stateRef = useRef({ opened, revealedCount, revealedEvolution, buildupProgress });
+	stateRef.current = { opened, revealedCount, revealedEvolution, buildupProgress };
 
 	useEffect(() => {
 		const canvas = canvasRef.current;
@@ -159,7 +159,7 @@ function ChestJackpotStage({
 
 		const atlas = getSurvivalAtlas();
 		const coins: Coin[] = [];
-		let burstDone = false;
+		let prevRevealed = 0;
 		let flashAlpha = 0;
 		let shockRadius = 0;
 		let coinAcc = 0;
@@ -170,10 +170,10 @@ function ChestJackpotStage({
 		const cx = W * 0.5;
 		const cy = H * 0.62;
 
-		const spawnCoin = (bigBurst: boolean) => {
+		const spawnCoin = (bigBurst: boolean, countNow: number, hasEvoNow: boolean) => {
 			const spreadAngle = -Math.PI * 0.5 + (Math.random() - 0.5) * (bigBurst ? 1.5 : 1.05);
-			const spd = (bigBurst ? 130 : 95) + Math.random() * (tier === 5 ? 145 : 95);
-			const isPrismatic = (tier === 5 || hasEvolution) && Math.random() < 0.35;
+			const spd = (bigBurst ? 130 : 95) + Math.random() * (countNow >= 4 ? 145 : 95);
+			const isPrismatic = (countNow >= 4 || hasEvoNow) && Math.random() < 0.38;
 			const palette: ReadonlyArray<readonly [string, string]> = isPrismatic
 				? [
 						["#e879f9", "#fdf4ff"],
@@ -206,23 +206,44 @@ function ChestJackpotStage({
 			lastNow = now;
 			t += dt;
 
-			const { opened: isOpen, buildupProgress: bp } = stateRef.current;
+			const {
+				opened: isOpen,
+				revealedCount: revCount,
+				revealedEvolution: hasEvoNow,
+				buildupProgress: bp,
+			} = stateRef.current;
 
-			if (isOpen && !burstDone) {
-				burstDone = true;
-				flashAlpha = tier === 5 || hasEvolution ? 0.95 : 0.72;
+			// Trigger an escalating burst each time a new item pops out (or a full burst on Skip!)
+			if (isOpen && revCount > prevRevealed) {
+				const jumped = revCount - prevRevealed;
+				prevRevealed = revCount;
+				flashAlpha =
+					revCount >= 5 || hasEvoNow ? 0.92 : revCount >= 3 ? 0.68 : revCount === 1 ? 0.72 : 0.48;
 				shockRadius = 8;
-				const initialCoins = tier === 5 ? 56 : tier === 3 ? 34 : 18;
-				for (let i = 0; i < initialCoins; i += 1) spawnCoin(true);
+				const burstCoins =
+					jumped >= 4
+						? 56
+						: jumped >= 2
+							? 34
+							: revCount >= 5
+								? 32
+								: revCount >= 4
+									? 24
+									: revCount >= 2
+										? 16
+										: 18;
+				for (let i = 0; i < burstCoins; i += 1) {
+					if (coins.length < 110) spawnCoin(true, revCount, hasEvoNow);
+				}
 			}
 
-			// Continuous celebratory fountain for 3x / 5x / Evolution jackpots
-			if (isOpen) {
-				const rate = tier === 5 ? 32 : tier === 3 || hasEvolution ? 16 : 6;
+			// Continuous celebratory fountain scaled strictly to what has popped so far
+			if (isOpen && revCount > 0) {
+				const rate = revCount >= 4 ? 32 : revCount >= 2 || hasEvoNow ? 16 : 6;
 				coinAcc += dt * rate;
 				while (coinAcc >= 1) {
 					coinAcc -= 1;
-					if (coins.length < 90) spawnCoin(false);
+					if (coins.length < 95) spawnCoin(false, revCount, hasEvoNow);
 				}
 			}
 
@@ -232,10 +253,22 @@ function ChestJackpotStage({
 			ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 			ctx.clearRect(0, 0, W, H);
 
-			// 1. Rotating Vampire Survivors–style sunburst light beams!
-			const rayCount = tier === 5 || hasEvolution ? 14 : tier === 3 ? 10 : 8;
-			const rayIntensity = isOpen ? (tier === 5 ? 0.32 : 0.24) : 0.08 + bp * 0.16;
-			const spinSpeed = isOpen ? (tier === 5 ? 1.15 : 0.72) : 0.45 + bp * 1.4;
+			// 1. Rotating Vampire Survivors–style sunburst light beams (uniform gold before open!)
+			const rayCount = !isOpen ? 10 : revCount >= 4 || hasEvoNow ? 14 : revCount >= 2 ? 10 : 8;
+			const rayIntensity = isOpen
+				? revCount >= 4
+					? 0.32
+					: revCount >= 2
+						? 0.25
+						: 0.2
+				: 0.08 + bp * 0.16;
+			const spinSpeed = isOpen
+				? revCount >= 4
+					? 1.15
+					: revCount >= 2
+						? 0.78
+						: 0.56
+				: 0.45 + bp * 1.35;
 			ctx.save();
 			ctx.translate(cx, cy - 4);
 			ctx.rotate(t * spinSpeed);
@@ -246,11 +279,11 @@ function ChestJackpotStage({
 				ctx.moveTo(0, 0);
 				ctx.arc(0, 0, 175, a0, a1);
 				ctx.closePath();
-				if (hasEvolution && i % 2 === 0) {
+				if (isOpen && hasEvoNow && i % 2 === 0) {
 					ctx.fillStyle = `rgba(232, 121, 249, ${(rayIntensity * 0.85).toFixed(3)})`;
-				} else if (tier === 5 && i % 3 === 1) {
-					ctx.fillStyle = `rgba(56, 189, 248, ${(rayIntensity * 0.7).toFixed(3)})`;
-				} else if (tier === 3 && i % 2 === 1) {
+				} else if (isOpen && revCount >= 4 && i % 3 === 1) {
+					ctx.fillStyle = `rgba(56, 189, 248, ${(rayIntensity * 0.72).toFixed(3)})`;
+				} else if (isOpen && revCount >= 2 && i % 2 === 1) {
 					ctx.fillStyle = `rgba(74, 222, 128, ${(rayIntensity * 0.55).toFixed(3)})`;
 				} else {
 					ctx.fillStyle = `rgba(250, 204, 21, ${rayIntensity.toFixed(3)})`;
@@ -260,21 +293,21 @@ function ChestJackpotStage({
 			ctx.restore();
 
 			// Warm central radial glow behind chest
-			const glowR = isOpen ? (tier === 5 ? 72 : 58) : 34 + bp * 26;
+			const glowR = isOpen ? (revCount >= 4 ? 72 : revCount >= 2 ? 60 : 52) : 34 + bp * 24;
 			const grad = ctx.createRadialGradient(cx, cy - 4, 4, cx, cy - 4, glowR);
 			grad.addColorStop(
 				0,
-				hasEvolution && isOpen ? "rgba(254, 240, 138, 0.72)" : "rgba(253, 224, 71, 0.58)",
+				hasEvoNow && isOpen ? "rgba(254, 240, 138, 0.72)" : "rgba(253, 224, 71, 0.58)",
 			);
 			grad.addColorStop(
 				0.55,
-				hasEvolution && isOpen ? "rgba(192, 132, 252, 0.28)" : "rgba(245, 158, 11, 0.22)",
+				hasEvoNow && isOpen ? "rgba(192, 132, 252, 0.28)" : "rgba(245, 158, 11, 0.22)",
 			);
 			grad.addColorStop(1, "rgba(0, 0, 0, 0)");
 			ctx.fillStyle = grad;
 			ctx.fillRect(0, 0, W, H);
 
-			// 2. Anticipation energy motes pulling INWARD while unopened
+			// 2. Anticipation energy motes pulling INWARD while unopened (always gold — zero spoilers!)
 			if (!isOpen) {
 				for (let i = 0; i < 8; i += 1) {
 					const ph = (t * (1.4 + bp * 1.6) + i * 0.125) % 1;
@@ -282,7 +315,7 @@ function ChestJackpotStage({
 					const ang = i * ((Math.PI * 2) / 8) + t * 2.2;
 					const px = Math.round(cx + Math.cos(ang) * dist);
 					const py = Math.round(cy - 4 + Math.sin(ang) * dist * 0.7);
-					ctx.fillStyle = hasEvolution && i % 2 === 0 ? "#e879f9" : "#fde047";
+					ctx.fillStyle = "#fde047";
 					ctx.globalAlpha = ph * 0.9;
 					ctx.fillRect(px - 1, py - 1, 3, 3);
 				}
@@ -294,7 +327,7 @@ function ChestJackpotStage({
 				const sAlpha = Math.max(0, 1 - shockRadius / 165);
 				ctx.save();
 				ctx.globalAlpha = sAlpha;
-				ctx.fillStyle = hasEvolution ? "#e879f9" : "#fef08a";
+				ctx.fillStyle = hasEvoNow ? "#e879f9" : revCount >= 4 ? "#38bdf8" : "#fef08a";
 				const steps = 32;
 				for (let i = 0; i < steps; i += 1) {
 					const a = (i / steps) * Math.PI * 2;
@@ -305,7 +338,7 @@ function ChestJackpotStage({
 				ctx.restore();
 			}
 
-			// 4. Crisp Pixel-Art Golden Chest (trembles intensely during buildup -> bursts into chestOpen!)
+			// 4. Crisp Pixel-Art Golden Chest (trembles during buildup -> pops open & bounces on each reward!)
 			const sprite = isOpen ? atlas.chestOpen : atlas.chest;
 			const jitterAmp = isOpen ? 0 : 1 + bp * 4.2;
 			const jx = isOpen ? 0 : Math.sin(t * 58) * jitterAmp;
@@ -361,7 +394,7 @@ function ChestJackpotStage({
 
 			// 6. Lid-burst golden flash overlay
 			if (flashAlpha > 0.01) {
-				ctx.fillStyle = `rgba(255, 250, 220, ${(flashAlpha * 0.55).toFixed(3)})`;
+				ctx.fillStyle = `rgba(255, 250, 220, ${(flashAlpha * 0.52).toFixed(3)})`;
 				ctx.fillRect(0, 0, W, H);
 			}
 
@@ -370,7 +403,7 @@ function ChestJackpotStage({
 
 		rafId = window.requestAnimationFrame(drawFrame);
 		return () => window.cancelAnimationFrame(rafId);
-	}, [hasEvolution, tier]);
+	}, []);
 
 	return (
 		<canvas
@@ -395,19 +428,23 @@ function ChestGambleModal({
 	const totalItems = reveal.items.length;
 	const [spinTick, setSpinTick] = useState(0);
 	const [opened, setOpened] = useState(false);
-	const [lockedCount, setLockedCount] = useState(0);
-	const finished = opened && lockedCount >= totalItems;
+	const [revealedCount, setRevealedCount] = useState(0);
+	const finished = opened && revealedCount >= totalItems;
 	const fanfarePlayedRef = useRef(false);
+
+	const revealedItems = reveal.items.slice(0, revealedCount);
+	const revealedEvolution = revealedItems.some((item) => item.kind === "evolution");
 
 	// Roulette pool cycles through owned build skills (plus fallback weapons) for authentic VS slot tension
 	const spinPool = ownedPool.length >= 3 ? ownedPool : ALL_SKILL_IDS;
-	const buildupTicks = reveal.tier === 5 ? 14 : reveal.tier === 3 || reveal.hasEvolution ? 11 : 8;
+	// Uniform buildup duration & sound across 1x / 3x / 5x / Evolution so nothing spoils the reward count!
+	const buildupTicks = 9;
 	const buildupProgress = opened ? 1 : Math.min(1, spinTick / buildupTicks);
 
 	const skipOrCollect = useCallback(() => {
 		if (!finished) {
 			setOpened(true);
-			setLockedCount(totalItems);
+			setRevealedCount(totalItems);
 			if (!fanfarePlayedRef.current) {
 				fanfarePlayedRef.current = true;
 				playChestJackpotSound(soundEnabled, reveal.tier, reveal.hasEvolution);
@@ -417,72 +454,75 @@ function ChestGambleModal({
 		}
 	}, [finished, onCollect, reveal.hasEvolution, reveal.tier, soundEnabled, totalItems]);
 
-	// Two-stage Vampire Survivors reveal:
-	// Stage 1: Escalating drumroll & trembling chest -> BURST OPEN with full jackpot fanfare!
-	// Stage 2: Rewards pop & lock in one by one with ascending chimes!
+	// Spoiler-free Vampire Survivors reveal:
+	// Stage 1: Identical golden drumroll & single roulette spinner (zero count/tier/evo spoilers!)
+	// Stage 2: Chest bursts open with item #1; multi-item chests keep popping #2, #3... #4, #5 in surprise bursts!
 	useEffect(() => {
 		if (finished) return;
 		let cancelled = false;
 		let tick = 0;
-		const lockStepTicks = totalItems === 1 ? 1 : totalItems === 3 ? 3 : 2;
+		let nextIdx = 0;
 		let timerId = 0;
 
-		const stepSpin = () => {
+		const stepReveal = () => {
 			if (cancelled) return;
 			tick += 1;
 			setSpinTick(tick);
 
 			if (tick < buildupTicks) {
-				playChestSpinTick(soundEnabled, tick, reveal.tier);
+				playChestSpinTick(soundEnabled, tick, 1);
 				const p = tick / buildupTicks;
 				const delay = Math.round(92 - p * 34);
-				timerId = window.setTimeout(stepSpin, delay);
+				timerId = window.setTimeout(stepReveal, delay);
 				return;
 			}
 
 			if (tick === buildupTicks) {
 				setOpened(true);
+				nextIdx = 1;
+				setRevealedCount(1);
+				const firstItem = reveal.items[0];
+				if (firstItem) {
+					playChestSlotLockSound(soundEnabled, 0, firstItem.kind === "evolution");
+				}
+				if (totalItems <= 1) {
+					if (!fanfarePlayedRef.current) {
+						fanfarePlayedRef.current = true;
+						playChestJackpotSound(soundEnabled, reveal.tier, reveal.hasEvolution);
+					}
+					return;
+				}
+				timerId = window.setTimeout(stepReveal, 340);
+				return;
+			}
+
+			const idx = nextIdx;
+			nextIdx += 1;
+			const popped = Math.min(totalItems, nextIdx);
+			setRevealedCount(popped);
+			const item = reveal.items[idx];
+			if (item) {
+				playChestSlotLockSound(soundEnabled, idx, item.kind === "evolution");
+			}
+			if (popped >= totalItems) {
 				if (!fanfarePlayedRef.current) {
 					fanfarePlayedRef.current = true;
 					playChestJackpotSound(soundEnabled, reveal.tier, reveal.hasEvolution);
 				}
-				if (totalItems === 1) {
-					setLockedCount(1);
-					return;
-				}
-				timerId = window.setTimeout(stepSpin, 160);
 				return;
 			}
 
-			const postTicks = tick - buildupTicks;
-			if (postTicks % lockStepTicks === 0) {
-				const idx = Math.floor(postTicks / lockStepTicks) - 1;
-				const nextLocked = Math.min(totalItems, idx + 1);
-				setLockedCount(nextLocked);
-				const lockedItem = reveal.items[idx];
-				if (lockedItem) {
-					playChestSlotLockSound(soundEnabled, idx, lockedItem.kind === "evolution");
-				}
-				if (nextLocked >= totalItems) return;
-			}
-
-			timerId = window.setTimeout(stepSpin, 110);
+			// Slightly longer dramatic pause right after #3 before a surprise 5x jackpot keeps going!
+			const nextDelay = popped === 3 ? 400 : 280;
+			timerId = window.setTimeout(stepReveal, nextDelay);
 		};
 
-		timerId = window.setTimeout(stepSpin, 70);
+		timerId = window.setTimeout(stepReveal, 70);
 		return () => {
 			cancelled = true;
 			window.clearTimeout(timerId);
 		};
-	}, [
-		buildupTicks,
-		finished,
-		reveal.hasEvolution,
-		reveal.items,
-		reveal.tier,
-		soundEnabled,
-		totalItems,
-	]);
+	}, [finished, reveal.hasEvolution, reveal.items, reveal.tier, soundEnabled, totalItems]);
 
 	// Keyboard Space / Enter skips straight to full reveal, then collects on second press
 	useEffect(() => {
@@ -498,46 +538,55 @@ function ChestGambleModal({
 
 	const heading = !opened
 		? "Opening Treasure..."
-		: reveal.hasEvolution
-			? reveal.tier === 5
-				? "Mythic 5× Evolution Jackpot!"
-				: reveal.tier === 3
-					? "Triple Evolution Treasure!"
-					: "Weapon Evolved!"
-			: reveal.tier === 5
-				? "5× Grand Jackpot!"
-				: reveal.tier === 3
-					? "3× Treasure Jackpot!"
-					: "Treasure Chest";
+		: !finished
+			? revealedEvolution
+				? "Weapon Evolved!"
+				: revealedCount >= 4
+					? "Grand Jackpot!"
+					: revealedCount >= 2
+						? "Multi-Treasure!"
+						: "Treasure Chest"
+			: reveal.hasEvolution
+				? reveal.tier === 5
+					? "Mythic 5× Evolution Jackpot!"
+					: reveal.tier === 3
+						? "Triple Evolution Treasure!"
+						: "Weapon Evolved!"
+				: reveal.tier === 5
+					? "5× Grand Jackpot!"
+					: reveal.tier === 3
+						? "3× Treasure Jackpot!"
+						: "Treasure Chest";
 
-	const isFive = totalItems >= 5;
+	const useTwoColGrid = opened && revealedCount >= 4;
+	const spinId = spinPool[spinTick % spinPool.length];
 
 	return (
 		<div className="absolute inset-0 z-30 flex items-center justify-center bg-black/80 p-2.5 backdrop-blur-[3px] @[560px]:p-4">
 			<div
-				className={`flex max-h-full w-full flex-col overflow-y-auto rounded-2xl bg-[#12111b]/96 px-4 py-3 text-center shadow-[0_24px_80px_rgba(0,0,0,0.9)] ring-1 ring-inset ${
-					reveal.hasEvolution && opened
+				className={`flex max-h-full w-full max-w-[27rem] flex-col overflow-y-auto rounded-2xl bg-[#12111b]/96 px-4 py-3 text-center shadow-[0_24px_80px_rgba(0,0,0,0.9)] ring-1 ring-inset transition-colors duration-300 ${
+					revealedEvolution && opened
 						? "ring-fuchsia-400/45"
-						: reveal.tier === 5 && opened
+						: revealedCount >= 4 && opened
 							? "ring-amber-300/50"
 							: "ring-amber-400/18"
-				} ${isFive ? "max-w-[30rem]" : "max-w-[25rem]"} @[560px]:px-5 @[560px]:py-3.5 [@media(max-height:460px)]:py-2`}
+				} @[560px]:px-5 @[560px]:py-3.5 [@media(max-height:460px)]:py-2`}
 			>
 				{/* Live 60fps Pixel-Art Sunburst & Coin Fountain Stage */}
 				<div className="cursor-pointer" onClick={() => !finished && skipOrCollect()}>
 					<ChestJackpotStage
-						tier={reveal.tier}
-						hasEvolution={reveal.hasEvolution}
 						opened={opened}
+						revealedCount={revealedCount}
+						revealedEvolution={revealedEvolution}
 						buildupProgress={buildupProgress}
 					/>
 				</div>
 
-				{/* Header & Jackpot Stars */}
+				{/* Header & Spoiler-Free Stars (only light up as rewards pop out!) */}
 				<div className="mt-1 flex flex-col items-center">
 					<h3
 						className={`font-somerton text-lg uppercase tracking-[0.07em] @[560px]:text-xl [@media(max-height:460px)]:text-base ${
-							opened && (reveal.hasEvolution || reveal.tier === 5)
+							opened && (revealedEvolution || revealedCount >= 4)
 								? "text-amber-200"
 								: "text-[#f5e7c4]"
 						}`}
@@ -545,18 +594,10 @@ function ChestGambleModal({
 						{heading}
 					</h3>
 
-					<div className="mt-0.5 flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5 font-mono text-[11px]">
-						<span className="tracking-widest text-amber-300">
-							{"★".repeat(finished ? reveal.tier : opened ? Math.max(1, lockedCount) : 1)}
-							<span className="text-zinc-700">
-								{"★".repeat(
-									Math.max(
-										0,
-										reveal.tier - (finished ? reveal.tier : opened ? Math.max(1, lockedCount) : 1),
-									),
-								)}
-							</span>
-						</span>
+					<div className="mt-0.5 flex min-h-[16px] flex-wrap items-center justify-center gap-x-2 gap-y-0.5 font-mono text-[11px]">
+						{opened && revealedCount > 0 ? (
+							<span className="tracking-widest text-amber-300">{"★".repeat(revealedCount)}</span>
+						) : null}
 						{finished ? (
 							<span className="text-zinc-400">
 								{reveal.healed > 0 ? `+${reveal.healed} HP · ` : ""}+{reveal.bonusScore} Score
@@ -568,95 +609,95 @@ function ChestGambleModal({
 							</span>
 						) : (
 							<span className="text-zinc-500">
-								{opened ? "Revealing loot..." : "Tap or Space to skip"}
+								{opened ? "Tap or Space to skip" : "Unsealing treasure..."}
 							</span>
 						)}
 					</div>
 				</div>
 
-				{/* Roulette / Locked Reward Slots */}
+				{/* Single Mystery Roulette while unopened -> Pop-In Rewards as they burst out! */}
 				<div
 					className={`mt-2.5 ${
-						isFive ? "grid grid-cols-2 gap-2" : "flex flex-col gap-2"
+						useTwoColGrid ? "grid grid-cols-2 gap-2" : "flex flex-col gap-2"
 					} [@media(max-height:460px)]:mt-1.5 [@media(max-height:460px)]:gap-1.5`}
 				>
-					{reveal.items.map((item, idx) => {
-						const isLocked = idx < lockedCount;
-						const spinId = spinPool[(spinTick + idx * 5) % spinPool.length];
-						const isEvo = isLocked && item.kind === "evolution";
-						const isGold = isLocked && item.kind === "gold";
-						const spanFull = isFive && idx === 0;
+					{!opened ? (
+						<div className="flex items-center gap-2.5 rounded-xl bg-white/[0.03] px-3 py-2 text-left ring-1 ring-inset ring-white/[0.05]">
+							<div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-black/30">
+								<SkillPixelIcon id={spinId} className="h-6.5 w-6.5 opacity-85" />
+							</div>
+							<div className="min-w-0 flex-1">
+								<span className="block truncate text-[13px] font-bold leading-tight text-zinc-400">
+									{SKILL_DEFS[spinId].name}
+								</span>
+								<p className="mt-0.5 truncate font-mono text-[11px] leading-tight text-zinc-600">
+									Rolling...
+								</p>
+							</div>
+						</div>
+					) : (
+						revealedItems.map((item, idx) => {
+							const isEvo = item.kind === "evolution";
+							const isGold = item.kind === "gold";
+							const spanFull = useTwoColGrid && idx === 0;
 
-						return (
-							<div
-								key={`chest-slot-${idx}`}
-								className={`flex items-center gap-2.5 rounded-xl px-3 py-2 text-left transition-all duration-200 ${
-									spanFull ? "col-span-2" : ""
-								} ${
-									!isLocked
-										? "bg-white/[0.03] ring-1 ring-inset ring-white/[0.05]"
-										: isEvo
+							return (
+								<div
+									key={`chest-slot-${idx}`}
+									className={`animate-chest-pop flex items-center gap-2.5 rounded-xl px-3 py-2 text-left ${
+										spanFull ? "col-span-2" : ""
+									} ${
+										isEvo
 											? "bg-[#261129] ring-1 ring-inset ring-amber-300/55"
 											: isGold
 												? "bg-[#20190f] ring-1 ring-inset ring-amber-400/20"
 												: "bg-[#181b28] ring-1 ring-inset ring-amber-300/12"
-								}`}
-							>
-								<div
-									className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-black/30"
-									style={
-										isLocked
-											? {
-													backgroundImage: `radial-gradient(circle, ${item.accent}36 0%, transparent 72%)`,
-												}
-											: undefined
-									}
+									}`}
 								>
-									{!isLocked ? (
-										<SkillPixelIcon id={spinId} className="h-6.5 w-6.5 opacity-80" />
-									) : isGold || !item.skillId ? (
-										<GoldGemPixelSprite className="h-6.5 w-6.5" />
-									) : (
-										<SkillPixelIcon
-											id={item.skillId}
-											evolved={Boolean(item.isEvolved)}
-											className="h-6.5 w-6.5"
-										/>
-									)}
-								</div>
+									<div
+										className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-black/30"
+										style={{
+											backgroundImage: `radial-gradient(circle, ${item.accent}36 0%, transparent 72%)`,
+										}}
+									>
+										{isGold || !item.skillId ? (
+											<GoldGemPixelSprite className="h-6.5 w-6.5" />
+										) : (
+											<SkillPixelIcon
+												id={item.skillId}
+												evolved={Boolean(item.isEvolved)}
+												className="h-6.5 w-6.5"
+											/>
+										)}
+									</div>
 
-								<div className="min-w-0 flex-1">
-									<div className="flex items-center justify-between gap-2">
-										<span
-											className={`truncate text-[13px] font-bold leading-tight ${
-												!isLocked ? "text-zinc-500" : isEvo ? "text-amber-200" : "text-[#f5efe2]"
+									<div className="min-w-0 flex-1">
+										<div className="flex items-center justify-between gap-2">
+											<span
+												className={`truncate text-[13px] font-bold leading-tight ${
+													isEvo ? "text-amber-200" : "text-[#f5efe2]"
+												}`}
+											>
+												{item.title}
+											</span>
+											{isEvo ? (
+												<span className="shrink-0 font-mono text-[10px] font-bold uppercase tracking-[0.06em] text-fuchsia-300">
+													EVOLVED
+												</span>
+											) : null}
+										</div>
+										<p
+											className={`mt-0.5 truncate font-mono text-[11px] leading-tight ${
+												isEvo ? "text-amber-300/90" : isGold ? "text-amber-300" : "text-emerald-300"
 											}`}
 										>
-											{isLocked ? item.title : SKILL_DEFS[spinId].name}
-										</span>
-										{isEvo ? (
-											<span className="shrink-0 font-mono text-[10px] font-bold uppercase tracking-[0.06em] text-fuchsia-300">
-												EVOLVED
-											</span>
-										) : null}
+											{item.subtitle}
+										</p>
 									</div>
-									<p
-										className={`mt-0.5 truncate font-mono text-[11px] leading-tight ${
-											!isLocked
-												? "text-zinc-600"
-												: isEvo
-													? "text-amber-300/90"
-													: isGold
-														? "text-amber-300"
-														: "text-emerald-300"
-										}`}
-									>
-										{isLocked ? item.subtitle : "Rolling..."}
-									</p>
 								</div>
-							</div>
-						);
-					})}
+							);
+						})
+					)}
 				</div>
 
 				{/* Skip / Collect Action Button */}
@@ -1950,6 +1991,7 @@ export default function SurvivalShooter({ className = "" }: { className?: string
 				{/* Vampire Survivors–Style Treasure Chest Gamble / Evolution Reveal Modal */}
 				{hud.phase === "chest" && hud.chestReveal ? (
 					<ChestGambleModal
+						key={hud.chestReveal.id}
 						reveal={hud.chestReveal}
 						ownedPool={ownedSkillEntries.map(([id]) => id)}
 						soundEnabled={soundOn}

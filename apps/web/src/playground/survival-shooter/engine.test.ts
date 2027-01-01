@@ -250,12 +250,51 @@ describe("Loadout slot limits & weapon evolutions", () => {
 		eng.state.skills = { arcBolt: 3, chronoHourglass: 4 };
 		const rerollsBefore5 = eng.state.rerolls;
 		const reveal5 = eng.openTreasureChest({}, 5);
-		expect(reveal5.tier).toBe(5);
-		expect(reveal5.bonusRerolls).toBe(1);
+		expect(reveal5).not.toBeNull();
+		expect(reveal5?.tier).toBe(5);
+		expect(reveal5?.bonusRerolls).toBe(1);
 		expect(eng.state.rerolls).toBe(rerollsBefore5 + 1);
-		expect(reveal5.items.length).toBe(5);
-		expect(reveal5.items.some((i) => i.kind === "upgrade")).toBe(true);
-		expect(reveal5.items.some((i) => i.kind === "gold")).toBe(true);
+		expect(reveal5?.items.length).toBe(5);
+		expect(reveal5?.items.some((i) => i.kind === "upgrade")).toBe(true);
+		expect(reveal5?.items.some((i) => i.kind === "gold")).toBe(true);
+		eng.collectChestReveal();
+
+		// When all owned skills are maxed and no evolutions remain, chests auto-collect score/HP without rolling the modal
+		eng.state.skills = { arcBolt: 5, chronoHourglass: 5 };
+		eng.state.evolved = { arcBolt: true };
+		eng.state.player.hp = 40;
+		const scoreBeforeGold = eng.state.player.score;
+		const rerollsBeforeGold = eng.state.rerolls;
+		let chestSoundFired = false;
+		const goldOnlyReveal = eng.openTreasureChest(
+			{
+				onChestSound: () => {
+					chestSoundFired = true;
+				},
+			},
+			5,
+		);
+		expect(goldOnlyReveal).toBeNull();
+		expect(eng.state.phase).toBe("playing");
+		expect(eng.state.chestReveal).toBeNull();
+		expect(eng.state.player.score).toBeGreaterThan(scoreBeforeGold);
+		expect(eng.state.player.hp).toBeGreaterThan(40);
+		expect(eng.state.rerolls).toBe(rerollsBeforeGold + 1);
+		expect(chestSoundFired).toBe(true);
+
+		// Walking over a world chest with a maxed build also stays seamlessly in "playing"
+		eng.state.pickups.push({
+			id: 100,
+			x: eng.state.player.x,
+			y: eng.state.player.y,
+			kind: "chest",
+			age: 0,
+		});
+		const scoreBeforePickup = eng.state.player.score;
+		eng.step(1 / 60, { moveX: 0, moveY: 0 }, { width: 800, height: 600 });
+		expect(eng.state.phase).toBe("playing");
+		expect(eng.state.chestReveal).toBeNull();
+		expect(eng.state.player.score).toBeGreaterThan(scoreBeforePickup);
 	});
 
 	it("starts each new run with a random Lv 1 weapon instead of always locking to Arc Bolt", () => {
