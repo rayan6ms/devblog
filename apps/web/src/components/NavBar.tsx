@@ -1,4 +1,4 @@
-import { useLocation } from "@tanstack/react-router";
+import { useRouterState } from "@tanstack/react-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
 	FaArrowRightFromBracket,
@@ -13,6 +13,7 @@ import { useLocaleNavigation } from "@/hooks/useLocaleNavigation";
 import { canManageUsers } from "@/lib/admin";
 import { useClientAuth } from "@/lib/auth-client";
 import { normalizeAppPathname } from "@/lib/i18n-shared";
+import { isNotFoundMatches } from "@/lib/not-found";
 import HamburgerMenu from "./HamburgerMenu";
 import LanguageSwitcher from "./LanguageSwitcher";
 import { useI18n } from "./LocaleProvider";
@@ -67,12 +68,22 @@ function NavLinkItem({
 }
 
 export default function NavBar() {
-	const rawPathname = useLocation({ select: (location) => location.pathname });
-	const pathname = normalizeAppPathname(rawPathname);
-	if (pathname === "/login" || pathname === "/register" || pathname === "/not-found") {
+	const visiblePathname = useRouterState({
+		select: (state) => {
+			const pathname = normalizeAppPathname(state.location.pathname);
+			if (pathname === "/login" || pathname === "/register" || pathname === "/not-found") {
+				return null;
+			}
+			if (isNotFoundMatches(state.matches)) {
+				return null;
+			}
+			return pathname;
+		},
+	});
+	if (visiblePathname === null) {
 		return null;
 	}
-	return <NavBarContent pathname={pathname} />;
+	return <NavBarContent pathname={visiblePathname} />;
 }
 
 function NavBarContent({ pathname }: { pathname: string }) {

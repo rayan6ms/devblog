@@ -1,8 +1,14 @@
 import "@fontsource-variable/ibm-plex-sans";
 import { HotkeysProvider } from "@tanstack/react-hotkeys";
 import type { QueryClient } from "@tanstack/react-query";
-import { createRootRouteWithContext, HeadContent, Outlet, Scripts } from "@tanstack/react-router";
-import { lazy, Suspense, useEffect, useState } from "react";
+import {
+	createRootRouteWithContext,
+	HeadContent,
+	Outlet,
+	Scripts,
+	useRouterState,
+} from "@tanstack/react-router";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import LocaleProvider from "@/components/LocaleProvider";
 import NavBar from "@/components/NavBar";
 import NotFoundView from "@/components/NotFoundView";
@@ -13,11 +19,12 @@ import {
 } from "@/lib/auth-client";
 import { getLoadedMessages, loadMessages } from "@/lib/i18n-loader";
 import { DEFAULT_LOCALE, LOCALE_COOKIE, type Locale, resolveLocale } from "@/lib/i18n-shared";
+import { isNotFoundMatches } from "@/lib/not-found";
 import { getSiteUrl, SITE_DESCRIPTION, SITE_NAME, serializeJsonLd } from "@/lib/seo";
-import { getSessionServerFn, resolveRequestLocaleServerFn } from "@/lib/server-api";
+import { getRootBootstrapServerFn } from "@/lib/server-api";
 import globalsCss from "@/styles/globals.css?url";
 
-const Devtools = lazy(() => import("@/components/Devtools"));
+const Devtools = import.meta.env.DEV ? lazy(() => import("@/components/Devtools")) : null;
 
 export type RootRouterContext = {
 	queryClient: QueryClient;
@@ -29,17 +36,22 @@ export const Route = createRootRouteWithContext<RootRouterContext>()({
 		const raw = typeof search.lang === "string" ? search.lang : undefined;
 		return raw ? { lang: raw } : {};
 	},
-	beforeLoad: async ({ context, search }) => {
+	beforeLoad: async ({ context, matches, search }) => {
 		const langParam = typeof search?.lang === "string" ? search.lang : undefined;
+		const isGlobalNotFound = isNotFoundMatches(matches);
 
 		if (typeof window === "undefined") {
-			const [resolvedLocale, session] = await Promise.all([
-				resolveRequestLocaleServerFn({ data: { lang: langParam } }),
-				getSessionServerFn(),
-			]);
+			const { locale: resolvedLocale, session } = await getRootBootstrapServerFn({
+				data: {
+					lang: langParam,
+					skipRemoteSession: isGlobalNotFound,
+				},
+			});
 			const locale = resolveLocale(resolvedLocale) || DEFAULT_LOCALE;
 			await loadMessages(locale);
-			context.queryClient.setQueryData(AUTH_SESSION_QUERY_KEY, session);
+			if (session) {
+				context.queryClient.setQueryData(AUTH_SESSION_QUERY_KEY, session);
+			}
 			return {
 				locale,
 			};
@@ -63,7 +75,7 @@ export const Route = createRootRouteWithContext<RootRouterContext>()({
 			context.queryClient.getQueryData<AuthSessionState>(AUTH_SESSION_QUERY_KEY);
 		await Promise.all([
 			loadMessages(locale),
-			cachedSession
+			cachedSession || isGlobalNotFound
 				? Promise.resolve(cachedSession)
 				: context.queryClient.ensureQueryData(authSessionQueryOptions()),
 		]);
@@ -72,16 +84,54 @@ export const Route = createRootRouteWithContext<RootRouterContext>()({
 			locale,
 		};
 	},
-	head: () => {
+	headers: ({ matches }) => {
+		if (isNotFoundMatches(matches)) {
+			return {
+				"Cache-Control": "private, no-cache",
+			};
+		}
+		return undefined;
+	},
+	head: ({ match }) => {
 		const siteUrl = getSiteUrl();
+		const baseMeta = [
+			{ charSet: "utf-8" },
+			{
+				name: "viewport",
+				content:
+					"width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content",
+			},
+		];
+		const baseLinks = [
+			{
+				rel: "preload",
+				href: "/fonts/SomertonDense-Regular.woff2",
+				as: "font",
+				type: "font/woff2",
+				crossOrigin: "anonymous" as const,
+			},
+			{ rel: "stylesheet", href: globalsCss },
+			{ rel: "icon", href: "/favicon.ico" },
+		];
+
+		if (match._notFound) {
+			const locale = match.context.locale ?? DEFAULT_LOCALE;
+			const messages = getLoadedMessages(locale);
+			return {
+				meta: [
+					...baseMeta,
+					{ title: `404 | ${SITE_NAME}` },
+					{ name: "description", content: messages.notFound.description },
+					{ name: "application-name", content: SITE_NAME },
+					{ name: "robots", content: "noindex, follow" },
+				],
+				links: baseLinks,
+			};
+		}
+
 		return {
 			meta: [
-				{ charSet: "utf-8" },
-				{
-					name: "viewport",
-					content:
-						"width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content",
-				},
+				...baseMeta,
 				{ title: SITE_NAME },
 				{ name: "description", content: SITE_DESCRIPTION },
 				{ name: "application-name", content: SITE_NAME },
@@ -96,15 +146,7 @@ export const Route = createRootRouteWithContext<RootRouterContext>()({
 				{ name: "twitter:image", content: `${siteUrl}/og-image.png` },
 			],
 			links: [
-				{
-					rel: "preload",
-					href: "/fonts/SomertonDense-Regular.woff2",
-					as: "font",
-					type: "font/woff2",
-					crossOrigin: "anonymous",
-				},
-				{ rel: "stylesheet", href: globalsCss },
-				{ rel: "icon", href: "/favicon.ico" },
+				...baseLinks,
 				{
 					rel: "alternate",
 					type: "application/rss+xml",
@@ -118,38 +160,62 @@ export const Route = createRootRouteWithContext<RootRouterContext>()({
 	component: RootDocument,
 });
 
-function RootDocument() {
-	const { locale: resolvedLocale } = Route.useRouteContext();
-	const locale = resolvedLocale ?? DEFAULT_LOCALE;
-	const messages = getLoadedMessages(locale);
+function DevtoolsGate() {
 	const [mounted, setMounted] = useState(false);
 
 	useEffect(() => {
 		setMounted(true);
 	}, []);
 
-	const websiteJsonLd = {
-		"@context": "https://schema.org",
-		"@type": "WebSite",
-		name: SITE_NAME,
-		description: SITE_DESCRIPTION,
-		url: getSiteUrl(),
-		inLanguage: locale,
-		potentialAction: {
-			"@type": "SearchAction",
-			target: `${getSiteUrl()}/search?q={search_term_string}`,
-			"query-input": "required name=search_term_string",
-		},
-	};
+	if (!mounted || !Devtools) {
+		return null;
+	}
+
+	return (
+		<Suspense fallback={null}>
+			<Devtools />
+		</Suspense>
+	);
+}
+
+function RootDocument() {
+	const { locale: resolvedLocale } = Route.useRouteContext();
+	const locale = resolvedLocale ?? DEFAULT_LOCALE;
+	const messages = getLoadedMessages(locale);
+	const isNotFound = useRouterState({
+		select: (state) => isNotFoundMatches(state.matches),
+	});
+
+	const websiteJsonLdHtml = useMemo(() => {
+		if (isNotFound) {
+			return null;
+		}
+		const siteUrl = getSiteUrl();
+		return serializeJsonLd({
+			"@context": "https://schema.org",
+			"@type": "WebSite",
+			name: SITE_NAME,
+			description: SITE_DESCRIPTION,
+			url: siteUrl,
+			inLanguage: locale,
+			potentialAction: {
+				"@type": "SearchAction",
+				target: `${siteUrl}/search?q={search_term_string}`,
+				"query-input": "required name=search_term_string",
+			},
+		});
+	}, [isNotFound, locale]);
 
 	return (
 		<html lang={locale} data-scroll-behavior="smooth">
 			<head>
 				<HeadContent />
-				<script
-					type="application/ld+json"
-					dangerouslySetInnerHTML={{ __html: serializeJsonLd(websiteJsonLd) }}
-				/>
+				{websiteJsonLdHtml ? (
+					<script
+						type="application/ld+json"
+						dangerouslySetInnerHTML={{ __html: websiteJsonLdHtml }}
+					/>
+				) : null}
 			</head>
 			<body className="font-sans">
 				<LocaleProvider locale={locale} messages={messages}>
@@ -164,11 +230,7 @@ function RootDocument() {
 						<Outlet />
 					</HotkeysProvider>
 				</LocaleProvider>
-				{import.meta.env.DEV && mounted ? (
-					<Suspense fallback={null}>
-						<Devtools />
-					</Suspense>
-				) : null}
+				{import.meta.env.DEV ? <DevtoolsGate /> : null}
 				<Scripts />
 			</body>
 		</html>

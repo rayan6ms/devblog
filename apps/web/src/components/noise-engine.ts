@@ -11,6 +11,10 @@ const PALETTE_LUT_SIZE = 2048;
 
 export type RGBTuple = readonly [number, number, number];
 export type Palette = readonly [RGBTuple, RGBTuple, RGBTuple, RGBTuple];
+export type NoiseOverlayTint = {
+	readonly color: RGBTuple;
+	readonly alpha: number;
+};
 
 export const CURATED_PALETTES: readonly Palette[] = [
 	[
@@ -41,13 +45,20 @@ export const CURATED_PALETTES: readonly Palette[] = [
 
 /**
  * Builds an endian-safe packed RGBA Uint32 lookup table for a 4-stop palette.
+ * When `overlayTint` is supplied, blends the flat source-over overlay color directly
+ * into the LUT so callers can avoid a separate full-viewport composited overlay layer.
  * Writing via Uint8ClampedArray guarantees identical rounding and byte order
  * to direct ImageData.data writes on any CPU architecture.
  */
-export function buildPaletteLut(palette: Palette): Uint32Array {
+export function buildPaletteLut(palette: Palette, overlayTint?: NoiseOverlayTint): Uint32Array {
 	const [c0, c1, c2, c3] = palette;
 	const bytes = new Uint8ClampedArray(PALETTE_LUT_SIZE * 4);
 	const denom = PALETTE_LUT_SIZE - 1;
+	const tintAlpha = overlayTint ? Math.max(0, Math.min(1, overlayTint.alpha)) : 0;
+	const invTintAlpha = 1 - tintAlpha;
+	const tintR = overlayTint ? overlayTint.color[0] * tintAlpha : 0;
+	const tintG = overlayTint ? overlayTint.color[1] * tintAlpha : 0;
+	const tintB = overlayTint ? overlayTint.color[2] * tintAlpha : 0;
 
 	for (let i = 0; i < PALETTE_LUT_SIZE; i++) {
 		const noiseValue = i / denom;
@@ -69,14 +80,47 @@ export function buildPaletteLut(palette: Palette): Uint32Array {
 			amount = (noiseValue - 0.66) / 0.34;
 		}
 
+		const r = start[0] + (end[0] - start[0]) * amount;
+		const g = start[1] + (end[1] - start[1]) * amount;
+		const b = start[2] + (end[2] - start[2]) * amount;
 		const offset = i * 4;
-		bytes[offset] = start[0] + (end[0] - start[0]) * amount;
-		bytes[offset + 1] = start[1] + (end[1] - start[1]) * amount;
-		bytes[offset + 2] = start[2] + (end[2] - start[2]) * amount;
+		if (tintAlpha > 0) {
+			bytes[offset] = r * invTintAlpha + tintR;
+			bytes[offset + 1] = g * invTintAlpha + tintG;
+			bytes[offset + 2] = b * invTintAlpha + tintB;
+		} else {
+			bytes[offset] = r;
+			bytes[offset + 1] = g;
+			bytes[offset + 2] = b;
+		}
 		bytes[offset + 3] = 255;
 	}
 
 	return new Uint32Array(bytes.buffer);
+}
+
+const paletteLutCache = new Map<string, Uint32Array>();
+
+export function getCachedPaletteLut(
+	paletteIndex: number,
+	overlayTint?: NoiseOverlayTint,
+): Uint32Array {
+	const safeIndex = paletteIndex >= 0 && paletteIndex < CURATED_PALETTES.length ? paletteIndex : 0;
+	const tintAlpha = overlayTint ? Math.max(0, Math.min(1, overlayTint.alpha)) : 0;
+	const key =
+		tintAlpha > 0 && overlayTint
+			? `${safeIndex}:${overlayTint.color[0]},${overlayTint.color[1]},${overlayTint.color[2]},${tintAlpha}`
+			: `${safeIndex}`;
+
+	let cached = paletteLutCache.get(key);
+	if (!cached) {
+		cached = buildPaletteLut(
+			CURATED_PALETTES[safeIndex] ?? CURATED_PALETTES[0],
+			tintAlpha > 0 ? overlayTint : undefined,
+		);
+		paletteLutCache.set(key, cached);
+	}
+	return cached;
 }
 
 export type NoiseGridState = {

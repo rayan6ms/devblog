@@ -146,50 +146,82 @@ async function getAnonymousAuthProviders(): Promise<string[]> {
 	return inFlightAuthProviders;
 }
 
-export const getSessionServerFn = createServerFn({ method: "GET" })
-	.validator((input: { includeProviders?: boolean } | undefined) => input ?? {})
-	.handler(async ({ data }): Promise<AuthSessionState> => {
-		const hasSessionCookie = Boolean(getCookie(SESSION_COOKIE_NAME));
-		if (!hasSessionCookie) {
-			if (!data.includeProviders) {
-				return {
-					authenticated: false,
-					user: null,
-					providers: [],
-					providersLoaded: false,
-				};
-			}
-			const providers = await getAnonymousAuthProviders();
-			return {
-				authenticated: false,
-				user: null,
-				providers,
-				providersLoaded: true,
-			};
-		}
-
-		const res = await apiFetchJson<AuthSessionState>("/api/auth/session", getServerFetchOptions());
-		if (res.setCookieHeaders?.length) {
-			for (const cookie of res.setCookieHeaders) {
-				appendResponseHeader("set-cookie", cookie);
-			}
-		}
-		if (!res.ok || !res.data) {
+async function resolveServerSession(options?: {
+	includeProviders?: boolean;
+	skipRemote?: boolean;
+}): Promise<AuthSessionState | null> {
+	const hasSessionCookie = Boolean(getCookie(SESSION_COOKIE_NAME));
+	if (!hasSessionCookie) {
+		if (!options?.includeProviders) {
 			return {
 				authenticated: false,
 				user: null,
 				providers: [],
-				providersLoaded: true,
+				providersLoaded: false,
 			};
 		}
-		const providers = res.data.providers ?? [];
-		setCachedAuthProviders(providers);
+		const providers = await getAnonymousAuthProviders();
 		return {
-			authenticated: Boolean(res.data.authenticated),
-			user: res.data.user ?? null,
+			authenticated: false,
+			user: null,
 			providers,
 			providersLoaded: true,
 		};
+	}
+
+	if (options?.skipRemote) {
+		return null;
+	}
+
+	const res = await apiFetchJson<AuthSessionState>("/api/auth/session", getServerFetchOptions());
+	if (res.setCookieHeaders?.length) {
+		for (const cookie of res.setCookieHeaders) {
+			appendResponseHeader("set-cookie", cookie);
+		}
+	}
+	if (!res.ok || !res.data) {
+		return {
+			authenticated: false,
+			user: null,
+			providers: [],
+			providersLoaded: true,
+		};
+	}
+	const providers = res.data.providers ?? [];
+	setCachedAuthProviders(providers);
+	return {
+		authenticated: Boolean(res.data.authenticated),
+		user: res.data.user ?? null,
+		providers,
+		providersLoaded: true,
+	};
+}
+
+export const getSessionServerFn = createServerFn({ method: "GET" })
+	.validator((input: { includeProviders?: boolean } | undefined) => input ?? {})
+	.handler(async ({ data }): Promise<AuthSessionState> => {
+		const session = await resolveServerSession({
+			includeProviders: data.includeProviders,
+		});
+		return (
+			session ?? {
+				authenticated: false,
+				user: null,
+				providers: [],
+				providersLoaded: false,
+			}
+		);
+	});
+
+export const getRootBootstrapServerFn = createServerFn({ method: "GET" })
+	.validator((input: { lang?: string; skipRemoteSession?: boolean } | undefined) => input ?? {})
+	.handler(async ({ data }): Promise<{ locale: Locale; session: AuthSessionState | null }> => {
+		const locale =
+			resolveLocale(data.lang) || resolveLocale(getCookie(LOCALE_COOKIE)) || DEFAULT_LOCALE;
+		const session = await resolveServerSession({
+			skipRemote: data.skipRemoteSession,
+		});
+		return { locale, session };
 	});
 
 export const getHomeCatalogsServerFn = createServerFn({ method: "GET" })

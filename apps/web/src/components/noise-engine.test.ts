@@ -5,7 +5,9 @@ import {
 	CURATED_PALETTES,
 	createNoiseGridState,
 	createPerlinTable,
+	getCachedPaletteLut,
 	NOISE_SCALE,
+	type NoiseOverlayTint,
 	type Palette,
 	type RGBTuple,
 	renderNoisePixels,
@@ -138,6 +140,38 @@ describe("noise-engine", () => {
 				// 2048-entry LUT quantization produces at most +/- 1 LSB per channel.
 				expect(maxDiff).toBeLessThanOrEqual(1);
 			}
+		}
+	});
+
+	it("bakes flat overlay tint into the palette LUT matching sRGB source-over compositing within <=1 LSB", () => {
+		const tint: NoiseOverlayTint = { color: [20, 23, 26], alpha: 0.35 };
+		const invAlpha = 1 - tint.alpha;
+
+		for (let i = 0; i < CURATED_PALETTES.length; i++) {
+			const palette = CURATED_PALETTES[i];
+			const untintedBytes = new Uint8ClampedArray(buildPaletteLut(palette).buffer);
+			const tintedBytes = new Uint8ClampedArray(buildPaletteLut(palette, tint).buffer);
+
+			expect(tintedBytes.length).toBe(untintedBytes.length);
+			let maxDiff = 0;
+			for (let offset = 0; offset < untintedBytes.length; offset += 4) {
+				const expR = Math.round(untintedBytes[offset] * invAlpha + tint.color[0] * tint.alpha);
+				const expG = Math.round(untintedBytes[offset + 1] * invAlpha + tint.color[1] * tint.alpha);
+				const expB = Math.round(untintedBytes[offset + 2] * invAlpha + tint.color[2] * tint.alpha);
+				maxDiff = Math.max(
+					maxDiff,
+					Math.abs(tintedBytes[offset] - expR),
+					Math.abs(tintedBytes[offset + 1] - expG),
+					Math.abs(tintedBytes[offset + 2] - expB),
+				);
+				expect(tintedBytes[offset + 3]).toBe(255);
+			}
+			expect(maxDiff).toBeLessThanOrEqual(1);
+
+			// Cached LUT returns the exact same Uint32Array instance for identical inputs
+			expect(getCachedPaletteLut(i, tint)).toBe(getCachedPaletteLut(i, tint));
+			expect(getCachedPaletteLut(i)).toBe(getCachedPaletteLut(i));
+			expect(getCachedPaletteLut(i, tint)).not.toBe(getCachedPaletteLut(i));
 		}
 	});
 });
