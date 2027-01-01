@@ -1361,22 +1361,23 @@ const DEATH_AXE_FRAME_2 = [
 	"......kkkk......",
 ];
 
-// Silver Cross Boomerang (14x14): ornate spinning gothic silver-celestial cross with gold centerpiece
+// Silver Cross Boomerang (15x15 odd-centered): sculpted flared gothic Maltese silver cross with golden diamond heart
 const CROSS_GRID = [
-	".....kkkk.....",
-	"....kSwwSk....",
-	"....kSwcSk....",
-	"....kSscSk....",
-	".kkkkSscSkkkk.",
-	"kSSwwsGGswwSSk",
-	"kwwccGwwGccwwk",
-	"kSSssgGGgssSSk",
-	".kkkkSscSkkkk.",
-	"....kSscSk....",
-	"....kSwcSk....",
-	"....kSwwSk....",
-	".....kkkk.....",
-	"..............",
+	"....kkkkkkk....",
+	"...kwllwllSk...",
+	"....kSwlwSk....",
+	"....kSscsSk....",
+	".kk..kSsSk..kk.",
+	"kwSkkkSGSkkkSsk",
+	"klwwsSGwGSswwlk",
+	"kSclSGwwwGSlcSk",
+	"klsssSGgGSssslk",
+	"ksSkkksgskkkSwk",
+	".kk..kSsSk..kk.",
+	"....kSscsSk....",
+	"....kSwlwSk....",
+	"...kSllwllwk...",
+	"....kkkkkkk....",
 ];
 
 // Evolved Heaven Sword (18x18): colossal gleaming radiant gold-and-white celestial broadsword
@@ -2525,9 +2526,10 @@ export function getSurvivalAtlas(): SurvivalAtlas {
 		cross: renderPixelGrid(CROSS_GRID, {
 			k: "#09111d",
 			s: "#6b829e",
-			S: "#c9d9eb",
-			c: "#7dd3fc",
-			g: "#c9963e",
+			S: "#cbd5e1",
+			c: "#38bdf8",
+			l: "#bae6fd",
+			g: "#d99b29",
 			G: "#fde047",
 			w: "#ffffff",
 		}),
