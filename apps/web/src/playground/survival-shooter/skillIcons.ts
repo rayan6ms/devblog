@@ -381,6 +381,95 @@ const ICON_SPECS: Record<SkillId, IconSpec> = {
 		],
 	},
 
+	// 13. Runetracer — Gleaming sky-blue ricocheting diamond rune prism with motion streak
+	runeChakram: {
+		palette: {
+			k: "#081424",
+			d: "#0369a1",
+			c: "#38bdf8",
+			l: "#bae6fd",
+			w: "#ffffff",
+		},
+		grid: [
+			".......kk.......",
+			"......kcck......",
+			".....kcwwck.....",
+			"....kcwllwck....",
+			"...kcwlkkwlck...",
+			"..kcwlk..kwlck..",
+			".kcwlk.kk.kwlck.",
+			"kcwlk.kwwk.kwlck",
+			"kcwlk.kwwk.kwlck",
+			".kcwlk.kk.kwlck.",
+			"..kcwlk..kwlck..",
+			"...kcwlkkwlck...",
+			"....kcwllwck....",
+			".....kcwwck.....",
+			"......kcck......",
+			".......kk.......",
+		],
+	},
+
+	// 14. Crypt Bone — Spinning crossed ivory catacomb bone with ricochet arcs
+	cryptBone: {
+		palette: {
+			k: "#120f14",
+			s: "#9c9487",
+			b: "#e2dacb",
+			w: "#ffffff",
+			c: "#7dd3fc",
+		},
+		grid: [
+			".........kkkk...",
+			"........kbbwwk..",
+			"....kk..kbbwsk..",
+			"...kcck.kbbwk...",
+			"....kk.kbbwk....",
+			"......kbbwk.....",
+			".....kbbwk......",
+			"....kbbwk.......",
+			"...kbbwk....kk..",
+			"..kbbwk....kcck.",
+			".kbbwsk.....kk..",
+			"kbbwwk..........",
+			"kbbwsk..........",
+			".kkkk...........",
+			"................",
+			"................",
+		],
+	},
+
+	// 15. Dusk Raven — Winged gothic obsidian-violet raven familiar perched with glowing eye
+	duskFamiliar: {
+		palette: {
+			k: "#0a0612",
+			d: "#241838",
+			m: "#5b21b6",
+			v: "#a78bfa",
+			e: "#e879f9",
+			g: "#d9a441",
+			w: "#f5f3ff",
+		},
+		grid: [
+			".kk..........kk.",
+			"kvwk........kwvk",
+			"kmmvk..kkk..kmmk",
+			"kddmmkkdddkkmmmk",
+			".kddmmddeddmddk.",
+			"..kddmddddmddkkk",
+			"...kddmmmmddkggk",
+			"....kddmmddk.kk.",
+			".....kddddk.....",
+			"....kmmkkmmk....",
+			"....kdk..kdk....",
+			".....k....k.....",
+			"................",
+			"................",
+			"................",
+			"................",
+		],
+	},
+
 	// 9. Swift Boots — Winged emerald speed boot with golden trim & speed feather
 	swiftBoots: {
 		palette: {
@@ -755,6 +844,98 @@ const ICON_SPECS: Record<SkillId, IconSpec> = {
 			"................",
 		],
 	},
+
+	// 21. Astral Prism — Faceted gleaming cyan-and-white crystal shard reflecting light
+	mirrorShard: {
+		palette: {
+			k: "#081422",
+			d: "#0369a1",
+			c: "#38bdf8",
+			l: "#bae6fd",
+			p: "#c084fc",
+			w: "#ffffff",
+		},
+		grid: [
+			".......kk.......",
+			"......kwwk......",
+			".....klwwck.....",
+			"....kllwwcck....",
+			"...kllwwwccdk...",
+			"..kllwwwwccddk..",
+			"..klpwwwwccddk..",
+			".klppwwwwccdddk.",
+			".klppwwwcccdddk.",
+			"..klpwwccccddk..",
+			"..kllwcccccddk..",
+			"...kllccccddk...",
+			"....kllccddk....",
+			".....klccdk.....",
+			"......kddk......",
+			".......kk.......",
+		],
+	},
+
+	// 22. Cursed Skull — Menacing violet-and-gold cursed cranium with glowing amethyst eyes
+	cursedSkull: {
+		palette: {
+			k: "#100618",
+			d: "#4c1d95",
+			v: "#9333ea",
+			b: "#e2d9f3",
+			s: "#9b8eb8",
+			g: "#fde047",
+			w: "#ffffff",
+		},
+		grid: [
+			"....kkkkkkkk....",
+			"...kbbbbbbbbk...",
+			"..kbwwbbbbssbk..",
+			".kbbwbbbbbbssbk.",
+			".kbbbbbbbbbbssk.",
+			".kbbkkbbbbkkssk.",
+			".kbbgvkbbkvgssk.",
+			".kbbkkbbbbkkssk.",
+			"..kbbbbkkbbssk..",
+			"..kbbbksskbssk..",
+			"...kbbbbbbbkk...",
+			"...kbkbkbkbk....",
+			"...kbbbbbbbk....",
+			"....kkkkkkk.....",
+			"................",
+			"................",
+		],
+	},
+
+	// 23. Sovereign Crown — Gleaming antique-gold royal crown inset with ruby & sapphire jewels
+	royalCrown: {
+		palette: {
+			k: "#170e06",
+			d: "#a16207",
+			g: "#eab308",
+			G: "#fef08a",
+			r: "#e11d48",
+			c: "#38bdf8",
+			w: "#ffffff",
+		},
+		grid: [
+			"................",
+			"................",
+			"..kk...kk...kk..",
+			".kGwk.kGwk.kGwk.",
+			".kGGk.kGGk.kGGk.",
+			".kGgkkGggGkkGgk.",
+			".kGggGggggGggGk.",
+			".kGggGgrrgGggGk.",
+			".kGgcGgwwgGcgGk.",
+			".kGggGgrrgGggGk.",
+			".kGggggggggggGk.",
+			".kddddddddddddk.",
+			".kGGGGGGGGGGGGk.",
+			"..kkkkkkkkkkkk..",
+			"................",
+			"................",
+		],
+	},
 };
 
 // Mythic 16x16 icons for Evolved Weapons (gleaming gold/crimson/spectral upgrades)
@@ -1124,7 +1305,185 @@ const EVOLVED_ICON_SPECS: Record<WeaponId, IconSpec> = {
 			"................",
 		],
 	},
+
+	// Prism Supernova — Blazing solar-gold, cyan & hot-magenta celestial starburst
+	runeChakram: {
+		palette: {
+			k: "#0b0818",
+			G: "#fde047",
+			c: "#38bdf8",
+			m: "#f43f8e",
+			w: "#ffffff",
+		},
+		grid: [
+			".......kk.......",
+			"......kGwk......",
+			".....kGwwGk.....",
+			"..kk.kGccGk.kk..",
+			".kmmkGcwccGkmmk.",
+			"..kmGccwwccGmk..",
+			".kGGcwwwwwwcGGk.",
+			"kGwwcwwwwwwcwwGk",
+			"kGwwcwwwwwwcwwGk",
+			".kGGcwwwwwwcGGk.",
+			"..kmGccwwccGmk..",
+			".kmmkGcwccGkmmk.",
+			"..kk.kGccGk.kk..",
+			".....kGwwGk.....",
+			"......kGwk......",
+			".......kk.......",
+		],
+	},
+
+	// Ossuary Storm — Flaming emerald-gold cursed phantom skull bursting with bonefire
+	cryptBone: {
+		palette: {
+			k: "#09160d",
+			g: "#22c55e",
+			G: "#fef08a",
+			b: "#e2e8f0",
+			w: "#ffffff",
+		},
+		grid: [
+			".....kk..kk.....",
+			"....kggkkggk....",
+			"...kgGGggGGgk...",
+			"..kgGbbbbbbGgk..",
+			"..kGbwbwwbwbGk..",
+			"..kGbkbkkbkbGk..",
+			"..kGbggbbggbGk..",
+			"...kbbbbbbbbk...",
+			"...kbbkbbkbbk...",
+			"....kbkbbkbk....",
+			"....kbbbbbbk....",
+			".....kkkkkk.....",
+			"................",
+			"................",
+			"................",
+			"................",
+		],
+	},
+
+	// Eclipse Sovereign — Radiant solar-gold & obsidian twin arch-raven wings
+	duskFamiliar: {
+		palette: {
+			k: "#140b05",
+			d: "#92400e",
+			g: "#f59e0b",
+			G: "#fde047",
+			v: "#9333ea",
+			w: "#ffffff",
+		},
+		grid: [
+			".kk..........kk.",
+			"kGwk........kwGk",
+			"kggGk..kkk..kggk",
+			"kddggkkGwwkkgggk",
+			".kddggGwvwGgddk.",
+			"..kddgGGGGgddkkk",
+			"...kddggggddkwwk",
+			"....kddggddk.kk.",
+			".....kddddk.....",
+			"....kggkkggk....",
+			"....kdk..kdk....",
+			".....k....k.....",
+			"................",
+			"................",
+			"................",
+			"................",
+		],
+	},
 };
+
+// Crisp 16x16 category icons (Amber Broadsword for Weapons, Sky-Blue Relic Shield for Passives)
+const CATEGORY_ICON_SPECS: Record<"weapon" | "passive", IconSpec> = {
+	weapon: {
+		palette: {
+			k: "#140d06",
+			d: "#92400e",
+			g: "#f59e0b",
+			G: "#fde047",
+			w: "#fffbeb",
+		},
+		grid: [
+			"...........kkkk.",
+			"..........kGwwwk",
+			".........kGwGwwk",
+			"........kGwGwwGk",
+			".......kGwGwwGk.",
+			"......kGwGwwGk..",
+			".....kGwGwwGk...",
+			"..kkkGwGwwGk....",
+			".kGGgGwwGGk.....",
+			"..kggGGggk......",
+			"...kGGggk.......",
+			"..kddkGGgk......",
+			".kddk..kGGk.....",
+			"kGGk....kk......",
+			"kkk.............",
+			"................",
+		],
+	},
+	passive: {
+		palette: {
+			k: "#081422",
+			d: "#0369a1",
+			c: "#38bdf8",
+			l: "#bae6fd",
+			w: "#ffffff",
+		},
+		grid: [
+			"....kkkkkkkk....",
+			"..kkllwwwwllkk..",
+			".kllccwllwccclk.",
+			".klccclwwlccclk.",
+			".klccclwwlccclk.",
+			".klcwlwwwwlwcclk",
+			".klccclwwlccclk.",
+			".klccclwwlccclk.",
+			"..klccdllldcclk.",
+			"..klccdddddcclk.",
+			"...klcddddcclk..",
+			"...klcddddcclk..",
+			"....klcdddcclk..",
+			".....kllcllk....",
+			"......kkckk.....",
+			"........k.......",
+		],
+	},
+};
+
+const categoryCanvasCache = new Map<"weapon" | "passive", HTMLCanvasElement>();
+
+export function getCategoryIconCanvas(category: "weapon" | "passive"): HTMLCanvasElement | null {
+	const cached = categoryCanvasCache.get(category);
+	if (cached) return cached;
+	if (typeof document === "undefined") return null;
+
+	const spec = CATEGORY_ICON_SPECS[category];
+	const h = spec.grid.length;
+	const w = spec.grid[0]?.length ?? 16;
+	const canvas = document.createElement("canvas");
+	canvas.width = w;
+	canvas.height = h;
+	const ctx = canvas.getContext("2d");
+	if (!ctx) return null;
+
+	for (let y = 0; y < h; y += 1) {
+		const row = spec.grid[y];
+		for (let x = 0; x < w; x += 1) {
+			const ch = row[x];
+			if (!ch || ch === ".") continue;
+			const col = spec.palette[ch];
+			if (!col) continue;
+			ctx.fillStyle = col;
+			ctx.fillRect(x, y, 1, 1);
+		}
+	}
+
+	categoryCanvasCache.set(category, canvas);
+	return canvas;
+}
 
 const iconCanvasCache = new Map<string, HTMLCanvasElement>();
 const iconDataUrlCache = new Map<string, string>();

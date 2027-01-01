@@ -260,6 +260,25 @@ export function playThrowSound(enabled: boolean) {
 	osc.stop(now + 0.1);
 }
 
+export function playRicochetSound(enabled: boolean) {
+	if (!enabled) return;
+	const ctx = getCtx();
+	if (!ctx) return;
+
+	const now = ctx.currentTime;
+	const osc = ctx.createOscillator();
+	const gain = ctx.createGain();
+	osc.type = "sine";
+	osc.frequency.setValueAtTime(720, now);
+	osc.frequency.exponentialRampToValueAtTime(1180, now + 0.055);
+	gain.gain.setValueAtTime(0.032, now);
+	gain.gain.exponentialRampToValueAtTime(0.001, now + 0.065);
+	osc.connect(gain);
+	gain.connect(ctx.destination);
+	osc.start(now);
+	osc.stop(now + 0.07);
+}
+
 export function playFireballSound(enabled: boolean) {
 	if (!enabled) return;
 	const ctx = getCtx();

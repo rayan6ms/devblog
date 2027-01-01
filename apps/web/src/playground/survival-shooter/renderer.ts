@@ -24,6 +24,13 @@ export type BladePos = {
 	evolved: boolean;
 };
 
+export type RavenPos = {
+	x: number;
+	y: number;
+	facingX: 1 | -1;
+	solar: boolean;
+};
+
 export type AuraVisual = {
 	radius: number;
 	evolved: boolean;
@@ -66,6 +73,7 @@ export type RenderWorldInput = {
 	scorches: ScorchMark[];
 	texts: FloatingText[];
 	blades: BladePos[];
+	ravens: RavenPos[];
 	stick: TouchStickVisual;
 };
 
@@ -948,18 +956,33 @@ function drawEnemyEntity(
 		ctx.restore();
 	}
 
-	// Charger dash telegraph (crisp notched pixel danger markers instead of smooth dashed line)
-	if (kind === "charger" && enemy.telegraphTimer > 0) {
-		const len = 168;
+	// Charger / Gargoyle / Executioner lunge telegraph
+	if (
+		(kind === "charger" || kind === "gargoyle" || kind === "executioner") &&
+		enemy.telegraphTimer > 0
+	) {
+		const len = kind === "charger" ? 168 : kind === "gargoyle" ? 120 : 78;
 		const step = 14;
 		for (let dist = 16; dist <= len; dist += step) {
 			const tx = Math.round(x + enemy.dashDirX * dist);
 			const ty = Math.round(y + enemy.dashDirY * dist);
 			ctx.fillStyle = "#0e080c";
 			ctx.fillRect(tx - 3, ty - 3, 6, 6);
-			ctx.fillStyle = dist % 28 === 2 ? "#ffe08a" : "#eb7a34";
+			ctx.fillStyle =
+				kind === "executioner"
+					? "#e63956"
+					: dist % 28 === 2
+						? "#ffe08a"
+						: kind === "gargoyle"
+							? "#ff5c72"
+							: "#eb7a34";
 			ctx.fillRect(tx - 2, ty - 2, 4, 4);
 		}
+	}
+
+	// Crimson Count shadow-blink mist telegraph
+	if (kind === "vampire" && enemy.telegraphTimer > 0) {
+		drawPixelRing(ctx, x, y, r * 1.4, 2, "rgba(230, 57, 86, 0.9)", 20, clock * 5, 2, 1);
 	}
 
 	// Spitter casting windup (pixel-notched emerald ring)
@@ -997,6 +1020,10 @@ function drawEnemyEntity(
 		set = atlas.spitter;
 		scale = 2.15 * eliteScale;
 		bobY = Math.sin(clock * 5 + enemy.animPhase) * 2 - 2;
+	} else if (kind === "gargoyle") {
+		set = atlas.gargoyle;
+		scale = 2.25 * eliteScale;
+		bobY = Math.sin(clock * 8.5 + enemy.animPhase) * 3.5 - 5;
 	} else if (kind === "bloater") {
 		set = atlas.bloater;
 		scale = 2.45 * eliteScale;
@@ -1005,10 +1032,18 @@ function drawEnemyEntity(
 		set = atlas.knight;
 		scale = 2.45 * eliteScale;
 		bobY = Math.abs(Math.sin(clock * 6 + enemy.animPhase)) * -1.6;
+	} else if (kind === "vampire") {
+		set = atlas.vampire;
+		scale = 2.3 * eliteScale;
+		bobY = Math.sin(clock * 5.2 + enemy.animPhase) * 2.5 - 3;
 	} else if (kind === "necromancer") {
 		set = atlas.necromancer;
 		scale = 2.35 * eliteScale;
 		bobY = Math.sin(clock * 4.6 + enemy.animPhase) * 2 - 2;
+	} else if (kind === "executioner") {
+		set = atlas.executioner;
+		scale = 2.5 * eliteScale;
+		bobY = Math.abs(Math.sin(clock * 5.2 + enemy.animPhase)) * -1.8;
 	} else if (kind === "golem") {
 		set = atlas.golem;
 		scale = 2.55 * eliteScale;
@@ -1167,6 +1202,7 @@ export function renderSurvivalWorld(input: RenderWorldInput): void {
 		scorches,
 		texts,
 		blades,
+		ravens,
 		stick,
 	} = input;
 
@@ -1563,6 +1599,21 @@ export function renderSurvivalWorld(input: RenderWorldInput): void {
 				ctx.fillStyle = sp % 2 === 0 ? "#fef08a" : "#fb923c";
 				ctx.fillRect(sx - 2, sy - 2, 4, 4);
 			}
+		} else if (nova.kind === "prismBurst") {
+			drawPixelRing(ctx, nova.x, nova.y, nova.radius + 2, 2, "#0b0818", steps, 0);
+			drawPixelRing(ctx, nova.x, nova.y, nova.radius, 3, nova.color, steps, clock * 1.9);
+			drawPixelRing(
+				ctx,
+				nova.x,
+				nova.y,
+				Math.max(4, nova.radius - 7),
+				2,
+				"#38bdf8",
+				Math.max(16, Math.round(steps * 0.75)),
+				-clock * 2.1,
+				2,
+				1,
+			);
 		} else {
 			// Sanctum Aura (crimson) vs Soul Requiem (spectral violet-gold!) pulse notch ring
 			ctx.globalAlpha = a * (nova.kind === "requiem" ? 0.94 : 0.72);
@@ -1880,6 +1931,22 @@ export function renderSurvivalWorld(input: RenderWorldInput): void {
 		);
 	}
 
+	// 9b. Orbiting Dusk Raven / Twin Eclipse Sovereign Arch-Raven Familiars
+	if (ravens.length > 0) {
+		const wingIdx = Math.floor(clock * 8.5) % 2;
+		for (let i = 0; i < ravens.length; i += 1) {
+			const rv = ravens[i];
+			const bob = Math.sin(clock * 7 + i * Math.PI) * 3;
+			ctx.fillStyle = "rgba(8, 6, 12, 0.34)";
+			ctx.beginPath();
+			ctx.ellipse(rv.x, rv.y + 22, 10, 4, 0, 0, TAU);
+			ctx.fill();
+
+			const sprite = rv.solar ? atlas.eclipseRaven[wingIdx] : atlas.raven[wingIdx];
+			drawPixelSprite(ctx, sprite, rv.x, rv.y + bob, rv.solar ? 2.35 : 2.15, rv.facingX < 0);
+		}
+	}
+
 	// 10. Cohesive Handcrafted Pixel-Art Projectiles (with Distinct Evolved Trails & Scale!)
 	const projAnimIdx = Math.floor(clock * 14) % 2;
 	for (let i = 0; i < projectiles.length; i += 1) {
@@ -2053,6 +2120,71 @@ export function renderSurvivalWorld(input: RenderWorldInput): void {
 			ctx.globalAlpha = 1;
 			const fIdx = (projAnimIdx + (proj.id & 1)) % 2;
 			drawPixelSprite(ctx, atlas.meteor[fIdx], proj.x, proj.y, 2.8, false, angle);
+		} else if (proj.kind === "chakram") {
+			const spd = Math.hypot(proj.vx, proj.vy) || 1;
+			const ux = proj.vx / spd;
+			const uy = proj.vy / spd;
+			for (let t = 1; t <= 3; t += 1) {
+				const tx = Math.round(proj.x - ux * t * 9);
+				const ty = Math.round(proj.y - uy * t * 9);
+				const sz = 5 - t;
+				ctx.globalAlpha = 0.72 - t * 0.18;
+				ctx.fillStyle = t === 1 ? "#e0f2fe" : "#38bdf8";
+				ctx.fillRect(tx - Math.floor(sz * 0.5), ty - Math.floor(sz * 0.5), sz, sz);
+			}
+			ctx.globalAlpha = 1;
+			drawPixelSprite(ctx, atlas.chakram, proj.x, proj.y, 2.1, false, clock * 14 + proj.id);
+		} else if (proj.kind === "prismStar") {
+			const spd = Math.hypot(proj.vx, proj.vy) || 1;
+			const ux = proj.vx / spd;
+			const uy = proj.vy / spd;
+			for (let t = 1; t <= 5; t += 1) {
+				const tx = Math.round(proj.x - ux * t * 9);
+				const ty = Math.round(proj.y - uy * t * 9);
+				const sz = 7 - t;
+				ctx.globalAlpha = 0.85 - t * 0.14;
+				ctx.fillStyle = t <= 2 ? "#fde047" : t <= 4 ? "#38bdf8" : "#f43f8e";
+				ctx.fillRect(tx - Math.floor(sz * 0.5), ty - Math.floor(sz * 0.5), sz, sz);
+			}
+			ctx.globalAlpha = 1;
+			const fIdx = (projAnimIdx + (proj.id & 1)) % 2;
+			drawPixelSprite(
+				ctx,
+				atlas.prismStar[fIdx],
+				proj.x,
+				proj.y,
+				2.35,
+				false,
+				clock * 16 + proj.id,
+			);
+		} else if (proj.kind === "bone") {
+			drawPixelSprite(ctx, atlas.bone, proj.x, proj.y, 2.0, false, clock * 15 + proj.id);
+		} else if (proj.kind === "ossuarySkull") {
+			const spd = Math.hypot(proj.vx, proj.vy) || 1;
+			const ux = proj.vx / spd;
+			const uy = proj.vy / spd;
+			for (let t = 1; t <= 3; t += 1) {
+				const tx = Math.round(proj.x - ux * t * 9);
+				const ty = Math.round(proj.y - uy * t * 9);
+				const sz = 6 - t;
+				ctx.globalAlpha = 0.78 - t * 0.18;
+				ctx.fillStyle = t === 1 ? "#fef08a" : "#4ade80";
+				ctx.fillRect(tx - Math.floor(sz * 0.5), ty - Math.floor(sz * 0.5), sz, sz);
+			}
+			ctx.globalAlpha = 1;
+			const fIdx = (projAnimIdx + (proj.id & 1)) % 2;
+			drawPixelSprite(ctx, atlas.ossuarySkull[fIdx], proj.x, proj.y, 2.25, false, 0);
+		} else if (proj.kind === "ravenFeather") {
+			drawPixelSprite(ctx, atlas.ravenFeather, proj.x, proj.y, 1.95, false, angle);
+		} else if (proj.kind === "eclipseFeather") {
+			const spd = Math.hypot(proj.vx, proj.vy) || 1;
+			const ux = proj.vx / spd;
+			const uy = proj.vy / spd;
+			ctx.globalAlpha = 0.72;
+			ctx.fillStyle = "#fde047";
+			ctx.fillRect(Math.round(proj.x - ux * 10) - 2, Math.round(proj.y - uy * 10) - 2, 4, 4);
+			ctx.globalAlpha = 1;
+			drawPixelSprite(ctx, atlas.eclipseFeather, proj.x, proj.y, 2.25, false, angle);
 		}
 	}
 

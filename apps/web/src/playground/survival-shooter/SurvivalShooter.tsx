@@ -28,6 +28,7 @@ import {
 	playLightningSound,
 	playNovaSound,
 	playRerollSound,
+	playRicochetSound,
 	playSkipSound,
 	playThrowSound,
 	playWhipSound,
@@ -45,9 +46,10 @@ import {
 	WEAPON_IDS,
 	canEvolveWeapon,
 	getAstralMagnetStats,
+	getLevelDraftMilestone,
 	getPlayerLevelBonuses,
 } from "./skills";
-import { getSkillIconCanvas } from "./skillIcons";
+import { getCategoryIconCanvas, getSkillIconCanvas } from "./skillIcons";
 import { getSurvivalAtlas } from "./sprites";
 import {
 	BEST_SCORE_KEY,
@@ -714,6 +716,36 @@ function HeroEmblem() {
 	);
 }
 
+function CategoryPixelIcon({
+	category,
+	className = "h-4 w-4",
+}: {
+	category: "weapon" | "passive";
+	className?: string;
+}) {
+	const ref = useRef<HTMLCanvasElement | null>(null);
+	useLayoutEffect(() => {
+		const c = ref.current;
+		if (!c) return;
+		const ctx = c.getContext("2d");
+		if (!ctx) return;
+		const src = getCategoryIconCanvas(category);
+		ctx.clearRect(0, 0, c.width, c.height);
+		if (!src) return;
+		ctx.imageSmoothingEnabled = false;
+		ctx.drawImage(src, 0, 0, c.width, c.height);
+	}, [category]);
+	return (
+		<canvas
+			ref={ref}
+			width={16}
+			height={16}
+			aria-hidden="true"
+			className={`shrink-0 [image-rendering:pixelated] ${className}`}
+		/>
+	);
+}
+
 function SkillPixelIcon({
 	id,
 	evolved = false,
@@ -790,6 +822,7 @@ export default function SurvivalShooter({ className = "" }: { className?: string
 		onLightningSound: () => playLightningSound(soundRef.current),
 		onNovaSound: () => playNovaSound(soundRef.current),
 		onRerollSound: () => playRerollSound(soundRef.current),
+		onRicochetSound: () => playRicochetSound(soundRef.current),
 		onSkipSound: () => playSkipSound(soundRef.current),
 		onThrowSound: () => playThrowSound(soundRef.current),
 		onWhipSound: () => playWhipSound(soundRef.current),
@@ -1105,6 +1138,7 @@ export default function SurvivalShooter({ className = "" }: { className?: string
 				scorches: s.scorches,
 				texts: s.texts,
 				blades: eng.blades,
+				ravens: eng.ravens,
 				stick: stickRef.current,
 			});
 
@@ -1185,6 +1219,7 @@ export default function SurvivalShooter({ className = "" }: { className?: string
 	const hoveredCategory = hoveredChoice ? SKILL_DEFS[hoveredChoice.id].category : null;
 	const hasBanishableChoice = hud.draftChoices.some((c) => !c.isEvolution);
 	const canBanish = hud.banishes > 0 && hasBanishableChoice;
+	const levelMilestone = getLevelDraftMilestone(hud.level);
 	const isRunActive = hud.phase !== "intro";
 	const showModal =
 		hud.phase === "intro" ||
@@ -1426,6 +1461,24 @@ export default function SurvivalShooter({ className = "" }: { className?: string
 										<span className="truncate text-[11px] text-rose-300/90">
 											Pick a card to remove for this run
 										</span>
+									) : levelMilestone ? (
+										<span
+											className={`font-mono text-[11px] font-semibold ${
+												levelMilestone === "reroll"
+													? "text-amber-300"
+													: levelMilestone === "banish"
+														? "text-rose-300"
+														: "text-sky-300"
+											}`}
+										>
+											+1{" "}
+											{levelMilestone === "reroll"
+												? "Reroll"
+												: levelMilestone === "banish"
+													? "Banish"
+													: "Skip"}{" "}
+											earned!
+										</span>
 									) : hud.level > 1 ? (
 										<span
 											title={`Innate Level Bonus: +${getPlayerLevelBonuses(hud.level).bonusMaxHp} Max HP, +${getPlayerLevelBonuses(hud.level).mightBonusPct}% Might`}
@@ -1440,14 +1493,16 @@ export default function SurvivalShooter({ className = "" }: { className?: string
 								</span>
 							</div>
 
-							{/* Single-Row Loadout Bar (4 Weapon Slots + 4 Passive Slots — no nested borders) */}
+							{/* Single-Row Loadout Bar (Pixel Sword & Shield Icons + 4 Weapon & 4 Passive Slots) */}
 							<div className="flex items-center justify-between gap-2 border-y border-white/[0.06] py-2 [@media(max-height:460px)]:hidden">
 								{/* Weapons 4-slot strip */}
 								<div className="flex items-center gap-1.5 @[520px]:gap-2">
-									<span className="font-mono text-[10px] font-semibold uppercase tracking-[0.06em] text-amber-300/85">
-										<span className="hidden @[520px]:inline">Weapons </span>
-										<span className="@[520px]:hidden">W </span>
-										<span className="text-zinc-500">
+									<span
+										title={`Weapons (${ownedWeapons.length}/${MAX_WEAPON_SLOTS})`}
+										className="inline-flex items-center gap-1 font-mono text-[10px] font-semibold tabular-nums text-amber-300/90"
+									>
+										<CategoryPixelIcon category="weapon" className="h-4 w-4" />
+										<span className="text-zinc-400">
 											{ownedWeapons.length}/{MAX_WEAPON_SLOTS}
 										</span>
 									</span>
@@ -1522,10 +1577,12 @@ export default function SurvivalShooter({ className = "" }: { className?: string
 
 								{/* Passives 4-slot strip */}
 								<div className="flex items-center gap-1.5 @[520px]:gap-2">
-									<span className="font-mono text-[10px] font-semibold uppercase tracking-[0.06em] text-sky-300/85">
-										<span className="hidden @[520px]:inline">Passives </span>
-										<span className="@[520px]:hidden">P </span>
-										<span className="text-zinc-500">
+									<span
+										title={`Passives (${ownedPassives.length}/${MAX_PASSIVE_SLOTS})`}
+										className="inline-flex items-center gap-1 font-mono text-[10px] font-semibold tabular-nums text-sky-300/90"
+									>
+										<CategoryPixelIcon category="passive" className="h-4 w-4" />
+										<span className="text-zinc-400">
 											{ownedPassives.length}/{MAX_PASSIVE_SLOTS}
 										</span>
 									</span>
@@ -1599,9 +1656,21 @@ export default function SurvivalShooter({ className = "" }: { className?: string
 											: choice.isNew
 												? "NEW"
 												: choice.isMax
-													? `${choice.currentLevel} → MAX`
-													: `Lv ${choice.currentLevel} → ${choice.nextLevel}`;
+													? `${choice.currentLevel}→MAX`
+													: `${choice.currentLevel}→${choice.nextLevel}`;
 									const glowColor = isEvo && def.evolution ? def.evolution.color : def.color;
+
+									// 3-state smart evolution synergy visibility:
+									// 1. Owned partner -> high-emphasis emerald highlight!
+									// 2. Partner still obtainable (slot open & not banished) -> quiet hint
+									// 3. Partner locked out (4/4 full without it or banished) -> hidden!
+									const partnerSlotsFull =
+										synergyDef.category === "weapon"
+											? ownedWeapons.length >= MAX_WEAPON_SLOTS
+											: ownedPassives.length >= MAX_PASSIVE_SLOTS;
+									const partnerBanned = Boolean(hud.banned[choice.synergyId]);
+									const showSynergy =
+										!isEvo && (choice.synergyOwned || (!partnerSlotsFull && !partnerBanned));
 
 									return (
 										<button
@@ -1636,8 +1705,8 @@ export default function SurvivalShooter({ className = "" }: { className?: string
 																: "cursor-pointer bg-[#121824] ring-1 ring-inset ring-sky-300/[0.09] hover:bg-[#172133] hover:ring-sky-300/[0.24] active:scale-[0.99]"
 											}`}
 										>
-											{/* Soft Borderless Recessed Pixel Icon Tile */}
-											<div className="relative shrink-0">
+											{/* Left Column: Pixel Icon Tile + Progression Flair Underneath */}
+											<div className="relative flex shrink-0 flex-col items-center gap-1">
 												<div
 													className={`flex h-11 w-11 items-center justify-center rounded-lg @[560px]:h-12 @[560px]:w-12 [@media(max-height:460px)]:h-9 [@media(max-height:460px)]:w-9 ${
 														isEvo ? "bg-[#1a0b14]" : "bg-black/30"
@@ -1655,11 +1724,52 @@ export default function SurvivalShooter({ className = "" }: { className?: string
 												<span className="absolute -top-1.5 -left-1.5 hidden h-4.5 w-4.5 items-center justify-center rounded bg-[#0c0d14] font-mono text-[10px] font-bold text-zinc-400 ring-1 ring-white/10 @[560px]:inline-flex">
 													{idx + 1}
 												</span>
+												<span
+													className={`whitespace-nowrap font-mono text-[10px] font-bold leading-none ${
+														isBanishTarget
+															? "text-rose-300"
+															: isEvo
+																? "text-amber-200"
+																: choice.isNew
+																	? "text-amber-300"
+																	: choice.isMax
+																		? "text-amber-200"
+																		: "text-[#c8c0ff]"
+													}`}
+												>
+													{levelText}
+												</span>
+												{!isEvo && !choice.isNew ? (
+													<div
+														aria-label={`Level ${choice.nextLevel} of ${def.maxLevel}`}
+														className="flex items-center gap-0.5 [@media(max-height:460px)]:hidden"
+													>
+														{Array.from({ length: def.maxLevel }, (_, pIdx) => {
+															const step = pIdx + 1;
+															const isOwned = step <= choice.currentLevel;
+															const isNext = step === choice.nextLevel;
+															return (
+																<span
+																	key={step}
+																	className={`h-1 w-1.5 rounded-[1px] ${
+																		isOwned
+																			? isWeapon
+																				? "bg-amber-400"
+																				: "bg-sky-400"
+																			: isNext
+																				? "bg-emerald-300"
+																				: "bg-white/12"
+																	}`}
+																/>
+															);
+														})}
+													</div>
+												) : null}
 											</div>
 
-											{/* Clean 3-Line Content Block */}
+											{/* Clean 3-Line Content Block (Uniform Height — Stats Never Collide With Synergy) */}
 											<div className="min-w-0 flex-1">
-												{/* Row 1: Single-line Title + Category on left, Status + Pips on right */}
+												{/* Row 1: Title on left, Smart 3-State Evolution Synergy on top-right */}
 												<div className="flex items-center justify-between gap-2">
 													<div className="flex min-w-0 items-baseline gap-2">
 														<span
@@ -1670,117 +1780,83 @@ export default function SurvivalShooter({ className = "" }: { className?: string
 															{choice.title}
 														</span>
 														<span
-															className={`shrink-0 font-mono text-[10px] font-semibold uppercase tracking-[0.05em] ${
+															className={`hidden shrink-0 font-mono text-[10px] font-semibold uppercase tracking-[0.05em] @[520px]:inline ${
 																isEvo
 																	? "text-rose-300"
 																	: isWeapon
-																		? "text-amber-300/90"
-																		: "text-sky-300/90"
+																		? "text-amber-300/80"
+																		: "text-sky-300/80"
 															}`}
 														>
 															{isEvo ? "Evolution" : isWeapon ? "Weapon" : "Passive"}
 														</span>
 													</div>
 
-													<div className="flex shrink-0 items-center gap-2">
-														<span
-															className={`whitespace-nowrap font-mono text-[11px] font-bold leading-none ${
-																isBanishTarget
-																	? "text-rose-300"
-																	: isEvo
-																		? "text-amber-200"
-																		: choice.isNew
-																			? "text-amber-300"
-																			: choice.isMax
-																				? "text-amber-200"
-																				: "text-[#c8c0ff]"
-															}`}
-														>
-															{levelText}
-														</span>
-														{!isEvo ? (
-															<div
-																aria-label={`Level ${choice.nextLevel} of ${def.maxLevel}`}
-																className="hidden items-center gap-0.5 @[400px]:flex"
-															>
-																{Array.from({ length: def.maxLevel }, (_, pIdx) => {
-																	const step = pIdx + 1;
-																	const isOwned = step <= choice.currentLevel;
-																	const isNext = step === choice.nextLevel;
-																	return (
-																		<span
-																			key={step}
-																			className={`h-1 w-2.5 rounded-[1px] ${
-																				isOwned
-																					? isWeapon
-																						? "bg-amber-400"
-																						: "bg-sky-400"
-																					: isNext
-																						? "bg-emerald-300"
-																						: "bg-white/12"
-																			}`}
-																		/>
-																	);
-																})}
-															</div>
-														) : null}
-													</div>
-												</div>
-
-												{/* Row 2: Concise Summary */}
-												<p className="mt-0.5 line-clamp-2 text-[12px] leading-snug text-zinc-400 [@media(max-height:460px)]:hidden">
-													{choice.summary}
-												</p>
-
-												{/* Row 3: Inline Stat Deltas + Quiet Synergy Partner (Zero Pill Borders) */}
-												<div className="mt-1.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[11px] leading-tight [@media(max-height:460px)]:mt-1">
-													<div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
-														{choice.stats.map((st, sIdx) => (
-															<span
-																key={`${st.label}-${st.value}`}
-																className="inline-flex items-center gap-1"
-															>
-																{sIdx > 0 ? (
-																	<span aria-hidden="true" className="mr-0.5 text-zinc-600">
-																		·
-																	</span>
-																) : null}
-																<span className="text-zinc-400">{st.label}</span>
-																{st.before ? (
-																	<>
-																		<span className="font-mono text-zinc-500">{st.before}</span>
-																		<span aria-hidden="true" className="text-zinc-600">
-																			→
-																		</span>
-																	</>
-																) : null}
-																<span
-																	className={`font-mono font-semibold ${
-																		isEvo ? "text-amber-200" : "text-emerald-300"
-																	}`}
-																>
-																	{st.value}
-																</span>
-															</span>
-														))}
-													</div>
-
 													{isEvo ? (
-														<span className="font-mono text-[10px] text-rose-300/85">
+														<span className="shrink-0 font-mono text-[10px] text-rose-300/85">
 															from {def.name}
 														</span>
-													) : (
+													) : showSynergy ? (
 														<span
-															className={`inline-flex items-center gap-1 text-[10px] ${
+															title={
 																choice.synergyOwned
-																	? "font-medium text-emerald-300/90"
+																	? `Pairs with your owned ${synergyDef.name} to evolve via Treasure Chest`
+																	: `Pairs with ${synergyDef.name} to evolve via Treasure Chest`
+															}
+															className={`inline-flex shrink-0 items-center gap-1 rounded-md text-[10px] leading-none ${
+																choice.synergyOwned
+																	? "bg-emerald-400/[0.14] px-1.5 py-1 font-semibold text-emerald-200 ring-1 ring-inset ring-emerald-400/28"
 																	: "text-zinc-500"
 															}`}
 														>
 															<SkillPixelIcon id={choice.synergyId} className="h-3.5 w-3.5" />
-															<span>{synergyDef.name}</span>
+															<span className="max-w-[96px] truncate @[420px]:max-w-none">
+																{synergyDef.name}
+															</span>
+															{choice.synergyOwned ? (
+																<span className="text-amber-300" aria-hidden="true">
+																	★
+																</span>
+															) : null}
 														</span>
-													)}
+													) : null}
+												</div>
+
+												{/* Row 2: Concise Summary */}
+												<p className="mt-1 line-clamp-2 text-[12px] leading-snug text-zinc-400 [@media(max-height:460px)]:hidden">
+													{choice.summary}
+												</p>
+
+												{/* Row 3: Dedicated Clean Inline Stat Deltas */}
+												<div className="mt-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] leading-tight [@media(max-height:460px)]:mt-1">
+													{choice.stats.map((st, sIdx) => (
+														<span
+															key={`${st.label}-${st.value}`}
+															className="inline-flex items-center gap-1"
+														>
+															{sIdx > 0 ? (
+																<span aria-hidden="true" className="mr-0.5 text-zinc-600">
+																	·
+																</span>
+															) : null}
+															<span className="text-zinc-400">{st.label}</span>
+															{st.before ? (
+																<>
+																	<span className="font-mono text-zinc-500">{st.before}</span>
+																	<span aria-hidden="true" className="text-zinc-600">
+																		→
+																	</span>
+																</>
+															) : null}
+															<span
+																className={`font-mono font-semibold ${
+																	isEvo ? "text-amber-200" : "text-emerald-300"
+																}`}
+															>
+																{st.value}
+															</span>
+														</span>
+													))}
 												</div>
 											</div>
 										</button>

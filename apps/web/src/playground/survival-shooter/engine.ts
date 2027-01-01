@@ -1,4 +1,4 @@
-import { type BladePos } from "./renderer";
+import { type BladePos, type RavenPos } from "./renderer";
 import {
 	ALL_SKILL_IDS,
 	BASE_MAX_HP,
@@ -16,6 +16,9 @@ import {
 	getBloodWhipStats,
 	getChronoHourglassStats,
 	getCrimsonAuraStats,
+	getCryptBoneStats,
+	getCursedSkullStats,
+	getDuskFamiliarStats,
 	getDuskSealStats,
 	getEchoRingStats,
 	getEligibleEvolutions,
@@ -25,10 +28,14 @@ import {
 	getFrostNovaStats,
 	getIronAegisStats,
 	getIronAxeStats,
+	getLevelDraftMilestone,
+	getMirrorShardStats,
 	getPhantomDaggersStats,
 	getPlayerLevelBonuses,
 	getPlayerMaxHp,
 	getRitualCenserStats,
+	getRoyalCrownStats,
+	getRuneChakramStats,
 	getSilverCrossStats,
 	getSolarBladesStats,
 	getSoulChaliceStats,
@@ -143,9 +150,10 @@ export function getWaveProfile(elapsed: number): WaveProfile {
 			maxEnemies: 132,
 			eliteInterval: 42,
 			spawnTable: [
-				["charger", 0.36],
-				["spitter", 0.64],
-				["wraith", 0.84],
+				["charger", 0.3],
+				["spitter", 0.56],
+				["gargoyle", 0.78],
+				["wraith", 0.9],
 				["ghoul", 1.0],
 			],
 		};
@@ -159,10 +167,11 @@ export function getWaveProfile(elapsed: number): WaveProfile {
 			maxEnemies: 148,
 			eliteInterval: 38,
 			spawnTable: [
-				["knight", 0.36],
-				["bloater", 0.64],
-				["charger", 0.82],
-				["spitter", 1.0],
+				["knight", 0.3],
+				["bloater", 0.56],
+				["vampire", 0.78],
+				["gargoyle", 0.9],
+				["charger", 1.0],
 			],
 		};
 	}
@@ -175,10 +184,11 @@ export function getWaveProfile(elapsed: number): WaveProfile {
 			maxEnemies: 162,
 			eliteInterval: 36,
 			spawnTable: [
-				["golem", 0.24],
-				["necromancer", 0.48],
-				["knight", 0.72],
-				["wraith", 0.88],
+				["golem", 0.2],
+				["necromancer", 0.42],
+				["executioner", 0.62],
+				["vampire", 0.78],
+				["knight", 0.9],
 				["bloater", 1.0],
 			],
 		};
@@ -192,12 +202,13 @@ export function getWaveProfile(elapsed: number): WaveProfile {
 			maxEnemies: 175,
 			eliteInterval: 34,
 			spawnTable: [
-				["knight", 0.2],
-				["charger", 0.38],
-				["bloater", 0.54],
-				["spitter", 0.68],
-				["necromancer", 0.8],
-				["wraith", 0.9],
+				["knight", 0.16],
+				["vampire", 0.3],
+				["executioner", 0.44],
+				["gargoyle", 0.56],
+				["bloater", 0.68],
+				["spitter", 0.78],
+				["necromancer", 0.88],
 				["golem", 1.0],
 			],
 		};
@@ -211,13 +222,14 @@ export function getWaveProfile(elapsed: number): WaveProfile {
 			maxEnemies: MAX_LATE_ENEMIES,
 			eliteInterval: 32,
 			spawnTable: [
-				["knight", 0.22],
-				["bloater", 0.38],
-				["necromancer", 0.52],
-				["golem", 0.66],
-				["charger", 0.8],
-				["spitter", 0.9],
-				["wraith", 1.0],
+				["executioner", 0.18],
+				["vampire", 0.34],
+				["knight", 0.48],
+				["bloater", 0.6],
+				["necromancer", 0.72],
+				["golem", 0.84],
+				["gargoyle", 0.92],
+				["charger", 1.0],
 			],
 		};
 	}
@@ -229,13 +241,14 @@ export function getWaveProfile(elapsed: number): WaveProfile {
 		maxEnemies: MAX_LATE_ENEMIES,
 		eliteInterval: 30,
 		spawnTable: [
-			["knight", 0.2],
-			["bloater", 0.36],
-			["necromancer", 0.5],
-			["golem", 0.66],
-			["charger", 0.8],
-			["spitter", 0.9],
-			["wraith", 1.0],
+			["executioner", 0.18],
+			["vampire", 0.34],
+			["knight", 0.48],
+			["bloater", 0.6],
+			["necromancer", 0.72],
+			["golem", 0.84],
+			["gargoyle", 0.92],
+			["charger", 1.0],
 		],
 	};
 }
@@ -316,6 +329,12 @@ export function computeEnemyStats(
 		radius = 14;
 		baseDamage = 13;
 		xpValue = t >= 240 ? 8 : 6;
+	} else if (kind === "gargoyle") {
+		baseHp = 58;
+		baseSpeed = 74;
+		radius = 15;
+		baseDamage = 14;
+		xpValue = t >= 240 ? 8 : 6;
 	} else if (kind === "bloater") {
 		baseHp = 64;
 		baseSpeed = 62;
@@ -328,12 +347,24 @@ export function computeEnemyStats(
 		radius = 16;
 		baseDamage = 16;
 		xpValue = t >= 300 ? 11 : 8;
+	} else if (kind === "vampire") {
+		baseHp = 78;
+		baseSpeed = 82;
+		radius = 15;
+		baseDamage = 16;
+		xpValue = t >= 300 ? 11 : 8;
 	} else if (kind === "necromancer") {
 		baseHp = 54;
 		baseSpeed = 60;
 		radius = 15;
 		baseDamage = 14;
 		xpValue = t >= 360 ? 14 : 10;
+	} else if (kind === "executioner") {
+		baseHp = 132;
+		baseSpeed = 59;
+		radius = 18;
+		baseDamage = 19;
+		xpValue = t >= 360 ? 15 : 12;
 	} else if (kind === "golem") {
 		baseHp = 150;
 		baseSpeed = 54;
@@ -393,6 +424,7 @@ export type SimCallbacks = {
 	onNovaSound?: () => void;
 	onPhaseChange?: () => void;
 	onRerollSound?: () => void;
+	onRicochetSound?: () => void;
 	onSkipSound?: () => void;
 	onThrowSound?: () => void;
 	onWhipSound?: () => void;
@@ -450,6 +482,10 @@ export type SimState = {
 	axeTimer: number;
 	crossTimer: number;
 	fireballTimer: number;
+	chakramTimer: number;
+	boneTimer: number;
+	ravenTimer: number;
+	ravenAngle: number;
 	// Wave director
 	spawnAcc: number;
 	ringTimer: number;
@@ -544,6 +580,10 @@ export function createInitialSim(
 		axeTimer: 0.45,
 		crossTimer: 0.55,
 		fireballTimer: 0.65,
+		chakramTimer: 0.45,
+		boneTimer: 0.4,
+		ravenTimer: 0.55,
+		ravenAngle: 0,
 		spawnAcc: 0,
 		ringTimer: 48,
 		eliteTimer: 55,
@@ -596,6 +636,8 @@ export class SurvivalSimEngine {
 	readonly spatial = new EnemySpatialHash(SPATIAL_CELL);
 	/** Preallocated reusable buffer for orbiting Solar Blade positions (shared with renderer). */
 	readonly blades: BladePos[] = [];
+	/** Preallocated reusable buffer for orbiting Dusk Raven / Eclipse Arch-Raven familiars. */
+	readonly ravens: RavenPos[] = [];
 
 	/** Reusable scratch buffers & pools to avoid per-frame GC allocations. */
 	private readonly stormScratch: EnemyState[] = [];
@@ -635,6 +677,9 @@ export class SurvivalSimEngine {
 	private durationMult = 1;
 	private knockbackMult = 1;
 	private bonusAmount = 0;
+	private dodgeChance = 0;
+	private spawnRateMult = 1;
+	private crownXpMult = 1;
 
 	constructor(bestScore = 0, phase: GamePhase = "intro") {
 		this.state = createInitialSim(bestScore, phase);
@@ -647,15 +692,22 @@ export class SurvivalSimEngine {
 		const levelBonus = getPlayerLevelBonuses(this.state.player.level);
 		const clover = getFortuneCloverStats(sk.fortuneClover ?? 0);
 		const echo = getEchoRingStats(sk.echoRing ?? 0);
+		const mirror = getMirrorShardStats(sk.mirrorShard ?? 0);
+		const curse = getCursedSkullStats(sk.cursedSkull ?? 0);
+		const crown = getRoyalCrownStats(sk.royalCrown ?? 0);
 
-		this.focusDmgMult = focus.dmgMult * levelBonus.mightMult * echo.dmgMult;
+		this.focusDmgMult = focus.dmgMult * levelBonus.mightMult * echo.dmgMult * curse.dmgMult;
 		this.focusCritChance = focus.critChance + clover.critBonus;
 		this.critMult = clover.critMult;
-		this.luckMult = clover.luckMult;
+		this.luckMult = clover.luckMult * crown.luckMult;
 		this.bonusAmount = echo.bonusAmount;
+		this.dodgeChance = mirror.dodgeChance;
+		this.spawnRateMult = curse.spawnMult;
+		this.crownXpMult = crown.xpMult;
 
-		this.cooldownMult = getChronoHourglassStats(sk.chronoHourglass ?? 0).cooldownMult;
-		this.areaMult = getRitualCenserStats(sk.ritualCenser ?? 0).areaMult;
+		const baseCd = getChronoHourglassStats(sk.chronoHourglass ?? 0).cooldownMult;
+		this.cooldownMult = Math.max(0.52, baseCd * mirror.cooldownMult);
+		this.areaMult = getRitualCenserStats(sk.ritualCenser ?? 0).areaMult * curse.areaMult;
 
 		const aegis = getIronAegisStats(sk.ironAegis ?? 0);
 		this.armorFlat = aegis.armor;
@@ -804,6 +856,7 @@ export class SurvivalSimEngine {
 
 		this.state = next;
 		this.blades.length = 0;
+		this.ravens.length = 0;
 		this.particleEvictIdx = 0;
 		this.textEvictIdx = 0;
 		this.scorchEvictIdx = 0;
@@ -1147,6 +1200,34 @@ export class SurvivalSimEngine {
 		return this.blades;
 	}
 
+	computeRavens(): RavenPos[] {
+		const s = this.state;
+		const lv = s.skills.duskFamiliar ?? 0;
+		if (lv <= 0) {
+			this.ravens.length = 0;
+			return this.ravens;
+		}
+		const evolved = Boolean(s.evolved.duskFamiliar);
+		const stats = getDuskFamiliarStats(lv, evolved);
+		const count = stats.birds;
+		while (this.ravens.length < count) {
+			this.ravens.push({ x: 0, y: 0, facingX: 1, solar: false });
+		}
+		this.ravens.length = count;
+		const px = s.player.x;
+		const py = s.player.y - 16;
+		const r = stats.orbitRadius;
+		for (let i = 0; i < count; i += 1) {
+			const a = s.ravenAngle + i * Math.PI;
+			const slot = this.ravens[i];
+			slot.x = px + Math.cos(a) * r;
+			slot.y = py + Math.sin(a) * (r * 0.65);
+			slot.facingX = -Math.sin(a) >= 0 ? 1 : -1;
+			slot.solar = evolved && i === 0;
+		}
+		return this.ravens;
+	}
+
 	private pushGroundPool(pool: GroundPool): void {
 		const pools = this.state.pools;
 		if (pools.length >= MAX_POOLS) {
@@ -1306,6 +1387,7 @@ export class SurvivalSimEngine {
 		ay = 0,
 		splashRadius = 0,
 		bonusCrit = 0,
+		bouncesLeft = 0,
 	): void {
 		const s = this.state;
 		const proj = this.projectilePool.pop();
@@ -1322,6 +1404,7 @@ export class SurvivalSimEngine {
 			proj.splashRadius = splashRadius;
 			proj.bonusCrit = bonusCrit;
 			proj.returned = false;
+			proj.bouncesLeft = bouncesLeft;
 			proj.radius = radius;
 			proj.damage = damage;
 			proj.pierce = pierce;
@@ -1353,6 +1436,7 @@ export class SurvivalSimEngine {
 				splashRadius,
 				bonusCrit,
 				returned: false,
+				bouncesLeft,
 				radius,
 				damage,
 				pierce,
@@ -1382,6 +1466,14 @@ export class SurvivalSimEngine {
 		const s = this.state;
 		const p = s.player;
 		if (p.invulnTimer > 0) return;
+
+		// Astral Prism phase-dodge evasion
+		if (this.dodgeChance > 0 && Math.random() < this.dodgeChance) {
+			p.invulnTimer = 0.28;
+			this.addText(p.x, p.y - 20, "DODGE", "#7dd3fc", true);
+			this.spawnParticles(p.x, p.y, "#38bdf8", 8, 120);
+			return;
+		}
 
 		const dmg = Math.max(1, Math.round(rawDamage - this.armorFlat));
 		p.hp = Math.max(0, p.hp - dmg);
@@ -1580,7 +1672,7 @@ export class SurvivalSimEngine {
 		enemy.hp -= finalDmg;
 		enemy.hitFlash = 0.1;
 
-		// Dashing chargers, golems, knights, elites, and bosses resist knockback so standing still can't trivially bounce them
+		// Dashing chargers, golems, executioners, knights, gargoyles, elites, and bosses resist knockback
 		let kbResist = 1;
 		if (enemy.kind === "boss") {
 			kbResist = 0.05;
@@ -1588,10 +1680,16 @@ export class SurvivalSimEngine {
 			kbResist = 0.12;
 		} else if (enemy.kind === "golem") {
 			kbResist = 0.2;
+		} else if (enemy.kind === "executioner") {
+			kbResist = 0.22;
 		} else if (enemy.kind === "knight") {
 			kbResist = 0.26;
+		} else if (enemy.kind === "gargoyle") {
+			kbResist = 0.28;
 		} else if (enemy.elite) {
 			kbResist = 0.42;
+		} else if (enemy.kind === "vampire") {
+			kbResist = 0.45;
 		} else if (enemy.kind === "bloater") {
 			kbResist = 0.55;
 		}
@@ -1697,9 +1795,15 @@ export class SurvivalSimEngine {
 						? 140
 						: enemy.kind === "golem"
 							? 60
-							: enemy.kind === "knight" || enemy.kind === "necromancer" || enemy.kind === "bloater"
-								? 40
-								: 20;
+							: enemy.kind === "executioner"
+								? 55
+								: enemy.kind === "vampire" || enemy.kind === "gargoyle"
+									? 45
+									: enemy.kind === "knight" ||
+										  enemy.kind === "necromancer" ||
+										  enemy.kind === "bloater"
+										? 40
+										: 20;
 			s.player.score += pts;
 			if (s.player.score > s.bestScore) {
 				s.bestScore = s.player.score;
@@ -1717,17 +1821,23 @@ export class SurvivalSimEngine {
 								? "#f97316"
 								: enemy.kind === "knight"
 									? "#cbd5e1"
-									: enemy.kind === "necromancer"
-										? "#c084fc"
-										: enemy.kind === "spitter"
-											? "#62c96b"
-											: enemy.kind === "charger"
-												? "#d97a38"
-												: enemy.kind === "golem"
-													? "#e5b85c"
-													: enemy.kind === "ghoul"
-														? "#d8d1c2"
-														: "#b83649";
+									: enemy.kind === "gargoyle"
+										? "#7c88a3"
+										: enemy.kind === "vampire"
+											? "#e63956"
+											: enemy.kind === "executioner"
+												? "#b82e3d"
+												: enemy.kind === "necromancer"
+													? "#c084fc"
+													: enemy.kind === "spitter"
+														? "#62c96b"
+														: enemy.kind === "charger"
+															? "#d97a38"
+															: enemy.kind === "golem"
+																? "#e5b85c"
+																: enemy.kind === "ghoul"
+																	? "#d8d1c2"
+																	: "#b83649";
 			this.spawnParticles(
 				enemy.x,
 				enemy.y,
@@ -1801,6 +1911,7 @@ export class SurvivalSimEngine {
 
 		if (s.phase !== "playing") {
 			this.computeBlades();
+			this.computeRavens();
 			return;
 		}
 
@@ -1928,7 +2039,7 @@ export class SurvivalSimEngine {
 			s.lastWaveIndex = wave.waveIndex;
 			this.showBanner(wave.title, 2.5);
 		}
-		s.spawnAcc += dt * wave.spawnRate;
+		s.spawnAcc += dt * wave.spawnRate * this.spawnRateMult;
 		while (s.spawnAcc >= 1) {
 			s.spawnAcc -= 1;
 			const kind = pickWaveEnemyKind(wave, Math.random());
@@ -1945,12 +2056,12 @@ export class SurvivalSimEngine {
 					: s.elapsed < 120
 						? ["wraith", "ghoul"]
 						: s.elapsed < 180
-							? ["charger", "spitter"]
+							? ["charger", "spitter", "gargoyle"]
 							: s.elapsed < 240
-								? ["knight", "bloater"]
+								? ["knight", "bloater", "vampire"]
 								: s.elapsed < 300
-									? ["golem", "necromancer", "knight"]
-									: ["knight", "bloater", "necromancer", "golem", "charger"];
+									? ["golem", "necromancer", "executioner", "vampire"]
+									: ["knight", "vampire", "executioner", "bloater", "necromancer", "golem"];
 			const eliteKind = elitePool[Math.floor(Math.random() * elitePool.length)];
 			this.spawnOutsideViewport(eliteKind, vp, true);
 			this.showBanner("Gilded Elite Spotted!", 1.8);
@@ -2711,6 +2822,158 @@ export class SurvivalSimEngine {
 			}
 		}
 
+		// 3l. Runetracer / Prism Supernova (Screen-Edge Ricocheting Rune Prisms)
+		const chakramLv = s.skills.runeChakram ?? 0;
+		if (chakramLv > 0) {
+			s.chakramTimer -= dt;
+			if (s.chakramTimer <= 0) {
+				const evolved = Boolean(s.evolved.runeChakram);
+				const stats = getRuneChakramStats(chakramLv, evolved);
+				s.chakramTimer = stats.cooldown * cdMult;
+
+				const total = stats.count + this.bonusAmount;
+				const spd = stats.speed * this.projSpeedMult;
+				const nearest = spatial.findNearest(enemies, p.x, p.y, 480);
+				const baseAng = nearest
+					? Math.atan2(nearest.y - p.y, nearest.x - p.x)
+					: (s.clock * 1.7 + 0.65) % TAU;
+
+				for (let i = 0; i < total; i += 1) {
+					const a = baseAng + (i - (total - 1) * 0.5) * 0.52 + (Math.random() - 0.5) * 0.14;
+					const ca = Math.cos(a);
+					const sa = Math.sin(a);
+					this.allocProjectile(
+						true,
+						evolved ? "prismStar" : "chakram",
+						p.x + ca * 12,
+						p.y + sa * 12,
+						ca * spd,
+						sa * spd,
+						evolved ? 13 : 9,
+						stats.damage,
+						99,
+						48,
+						evolved ? "#fde047" : "#38bdf8",
+						stats.life * this.durationMult,
+						undefined,
+						undefined,
+						undefined,
+						undefined,
+						0,
+						0,
+						evolved ? stats.blastRadius * areaMult : 0,
+						0,
+						stats.bounces,
+					);
+				}
+				callbacks.onRicochetSound?.();
+			}
+		}
+
+		// 3m. Crypt Bone / Ossuary Storm (Mob-to-Mob Ricocheting Bones & Flaming Skulls)
+		const boneLv = s.skills.cryptBone ?? 0;
+		if (boneLv > 0) {
+			s.boneTimer -= dt;
+			if (s.boneTimer <= 0 && enemies.length > 0) {
+				const evolved = Boolean(s.evolved.cryptBone);
+				const stats = getCryptBoneStats(boneLv, evolved);
+				const nearest = spatial.findNearest(enemies, p.x, p.y, 460);
+				if (nearest) {
+					s.boneTimer = stats.cooldown * cdMult;
+					const total = stats.count + this.bonusAmount;
+					const spd = stats.speed * this.projSpeedMult;
+					const baseAng = Math.atan2(nearest.y - p.y, nearest.x - p.x);
+					const totalBounces = stats.bounces + this.bonusPierce;
+
+					for (let i = 0; i < total; i += 1) {
+						const a = baseAng + (i - (total - 1) * 0.5) * 0.28;
+						const ca = Math.cos(a);
+						const sa = Math.sin(a);
+						this.allocProjectile(
+							true,
+							evolved ? "ossuarySkull" : "bone",
+							p.x + ca * 12,
+							p.y + sa * 12,
+							ca * spd,
+							sa * spd,
+							evolved ? 11 : 8,
+							stats.damage,
+							totalBounces + 1,
+							54,
+							evolved ? "#4ade80" : "#e2d9c8",
+							2.4,
+							undefined,
+							undefined,
+							undefined,
+							undefined,
+							0,
+							0,
+							evolved ? stats.splashRadius * areaMult : 0,
+							0,
+							totalBounces,
+						);
+					}
+					callbacks.onThrowSound?.();
+				}
+			}
+		}
+
+		// 3n. Dusk Raven / Eclipse Sovereign (Orbiting Gothic Familiar Feather Bombardment)
+		const ravenLv = s.skills.duskFamiliar ?? 0;
+		if (ravenLv > 0) {
+			const evolved = Boolean(s.evolved.duskFamiliar);
+			const stats = getDuskFamiliarStats(ravenLv, evolved);
+			s.ravenAngle = (s.ravenAngle + dt * (evolved ? 2.5 : 2.0)) % TAU;
+			const ravens = this.computeRavens();
+
+			s.ravenTimer -= dt;
+			if (s.ravenTimer <= 0 && enemies.length > 0) {
+				const target = spatial.findNearest(enemies, p.x, p.y, 460);
+				if (target) {
+					s.ravenTimer = stats.cooldown * cdMult;
+					const volley = stats.volleyCount + Math.min(2, this.bonusAmount);
+					const spd = stats.speed * this.projSpeedMult;
+					const effSplash = stats.splashRadius * areaMult;
+
+					for (let ri = 0; ri < ravens.length; ri += 1) {
+						const rv = ravens[ri];
+						const baseAng = Math.atan2(target.y - rv.y, target.x - rv.x);
+						const isGoldFeather = evolved && rv.solar;
+						for (let k = 0; k < volley; k += 1) {
+							const a = baseAng + (k - (volley - 1) * 0.5) * 0.22;
+							const ca = Math.cos(a);
+							const sa = Math.sin(a);
+							this.allocProjectile(
+								true,
+								isGoldFeather ? "eclipseFeather" : "ravenFeather",
+								rv.x,
+								rv.y,
+								ca * spd,
+								sa * spd,
+								isGoldFeather ? 9 : 7,
+								stats.damage,
+								evolved ? 2 + this.bonusPierce : 1 + this.bonusPierce,
+								42,
+								isGoldFeather ? "#fde047" : "#a78bfa",
+								1.1,
+								undefined,
+								undefined,
+								undefined,
+								undefined,
+								0,
+								0,
+								effSplash,
+								isGoldFeather ? 0.18 : 0,
+							);
+						}
+					}
+					callbacks.onBoltSound?.();
+				}
+			}
+		} else {
+			this.ravens.length = 0;
+		}
+
 		// 4. Update Ground Pools (Blight Flask, Plague Crucible, Nightshade Trail, Abyssal Mire)
 		let poolWrite = 0;
 		for (let i = 0; i < s.pools.length; i += 1) {
@@ -2888,6 +3151,70 @@ export class SurvivalSimEngine {
 				if (proj.extraHitIds) proj.extraHitIds.clear();
 			}
 
+			// Screen-edge wall ricochet (Runetracer & Evolved Prism Supernova!)
+			if ((proj.kind === "chakram" || proj.kind === "prismStar") && (proj.bouncesLeft ?? 0) > 0) {
+				const minX = s.camX + 12;
+				const maxX = s.camX + vp.width - 12;
+				const minY = s.camY + 12;
+				const maxY = s.camY + vp.height - 12;
+				let bounced = false;
+				if (proj.x < minX && proj.vx < 0) {
+					proj.x = minX;
+					proj.vx = -proj.vx;
+					bounced = true;
+				} else if (proj.x > maxX && proj.vx > 0) {
+					proj.x = maxX;
+					proj.vx = -proj.vx;
+					bounced = true;
+				}
+				if (proj.y < minY && proj.vy < 0) {
+					proj.y = minY;
+					proj.vy = -proj.vy;
+					bounced = true;
+				} else if (proj.y > maxY && proj.vy > 0) {
+					proj.y = maxY;
+					proj.vy = -proj.vy;
+					bounced = true;
+				}
+				if (bounced) {
+					proj.bouncesLeft = (proj.bouncesLeft ?? 1) - 1;
+					proj.hitCount = 0;
+					if (proj.extraHitIds) proj.extraHitIds.clear();
+					this.spawnParticles(proj.x, proj.y, proj.color, 5, 110);
+					callbacks.onRicochetSound?.();
+
+					// Evolved Prism Supernova erupts in a blinding prism blast on every wall bounce!
+					if (proj.kind === "prismStar" && proj.splashRadius > 0) {
+						const blastR = proj.splashRadius;
+						s.novas.push({
+							x: proj.x,
+							y: proj.y,
+							radius: 10,
+							maxRadius: blastR,
+							color: "#fde047",
+							life: 0.24,
+							maxLife: 0.24,
+							kind: "prismBurst",
+						});
+						const nearWall = spatial.collectWithinRadius(
+							enemies,
+							proj.x,
+							proj.y,
+							blastR,
+							this.burstScratch,
+							false,
+						);
+						const wallDmg = Math.round(proj.damage * 0.8);
+						for (let wi = 0; wi < nearWall; wi += 1) {
+							const target = this.burstScratch[wi];
+							if (target.hp > 0) {
+								this.damageEnemy(target, wallDmg, 0, 0, true, callbacks);
+							}
+						}
+					}
+				}
+			}
+
 			if (proj.kind === "flask" || proj.kind === "crucibleFlask") {
 				if (proj.life <= 0) {
 					const dur = proj.poolDuration ?? 3.5;
@@ -3027,23 +3354,38 @@ export class SurvivalSimEngine {
 							);
 							this.spawnParticles(proj.x, proj.y, proj.color, 4, 80);
 
-							// Explosive splash detonation (Ember Staff fireball / Inferno Meteor)
-							if (proj.splashRadius > 0) {
+							// Explosive splash detonation (Ember Staff, Inferno Meteor, Ossuary Storm, Dusk Raven feathers)
+							if (proj.splashRadius > 0 && proj.kind !== "prismStar") {
 								const isMeteor = proj.kind === "meteor";
+								const isOssuary = proj.kind === "ossuarySkull";
+								const isFeather = proj.kind === "ravenFeather" || proj.kind === "eclipseFeather";
 								const blastR = proj.splashRadius;
 								s.novas.push({
 									x: proj.x,
 									y: proj.y,
 									radius: 10,
 									maxRadius: blastR,
-									color: isMeteor ? "#ff6b35" : "#f97316",
-									life: 0.24,
-									maxLife: 0.24,
-									kind: "fireBurst",
+									color: isOssuary
+										? "#4ade80"
+										: isFeather
+											? proj.color
+											: isMeteor
+												? "#ff6b35"
+												: "#f97316",
+									life: 0.22,
+									maxLife: 0.22,
+									kind: isOssuary ? "crucibleBurst" : isFeather ? "prismBurst" : "fireBurst",
 								});
-								this.spawnParticles(proj.x, proj.y, "#fde047", isMeteor ? 8 : 6, 130);
-								this.spawnParticles(proj.x, proj.y, "#f97316", isMeteor ? 8 : 6, 105);
-								this.pushScorch(proj.x, proj.y, blastR * 0.42, "#29120e");
+								this.spawnParticles(
+									proj.x,
+									proj.y,
+									isOssuary ? "#fef08a" : isFeather ? proj.color : "#fde047",
+									isMeteor ? 8 : 5,
+									125,
+								);
+								if (!isFeather) {
+									this.pushScorch(proj.x, proj.y, blastR * 0.42, "#29120e");
+								}
 								const nearSplash = spatial.collectWithinRadius(
 									enemies,
 									proj.x,
@@ -3052,7 +3394,7 @@ export class SurvivalSimEngine {
 									this.burstScratch,
 									false,
 								);
-								const splashDmg = Math.round(proj.damage * (isMeteor ? 0.72 : 0.65));
+								const splashDmg = Math.round(proj.damage * (isMeteor ? 0.72 : 0.62));
 								for (let si = 0; si < nearSplash; si += 1) {
 									const target = this.burstScratch[si];
 									if (target.id === e.id || target.hp <= 0) continue;
@@ -3067,6 +3409,30 @@ export class SurvivalSimEngine {
 										true,
 										callbacks,
 									);
+								}
+							}
+
+							// Mob-to-mob ricochet (Crypt Bone & Evolved Ossuary Storm!)
+							if (
+								(proj.kind === "bone" || proj.kind === "ossuarySkull") &&
+								(proj.bouncesLeft ?? 0) > 0
+							) {
+								proj.bouncesLeft = (proj.bouncesLeft ?? 1) - 1;
+								this.stormHitSet.clear();
+								this.stormHitSet.add(e.id);
+								const nextTarget = spatial.findNearest(enemies, e.x, e.y, 260, this.stormHitSet);
+								if (nextTarget) {
+									const bSpd = Math.hypot(proj.vx, proj.vy) || 400;
+									const ndx = nextTarget.x - e.x;
+									const ndy = nextTarget.y - e.y;
+									const nd = Math.hypot(ndx, ndy) || 1;
+									proj.vx = (ndx / nd) * bSpd;
+									proj.vy = (ndy / nd) * bSpd;
+									// Allow hitting previously hit enemies again after bouncing elsewhere!
+									proj.hitCount = 1;
+									proj.hitId0 = e.id;
+									if (proj.extraHitIds) proj.extraHitIds.clear();
+									callbacks.onRicochetSound?.();
 								}
 							}
 
@@ -3189,23 +3555,57 @@ export class SurvivalSimEngine {
 			const speedMult = chillMult * poisonMult;
 
 			// Archetype movement & special abilities
-			if (e.kind === "charger" && e.telegraphTimer > 0) {
+			if (
+				(e.kind === "charger" || e.kind === "gargoyle" || e.kind === "executioner") &&
+				e.telegraphTimer > 0
+			) {
 				e.telegraphTimer -= dt;
 				e.vx = 0;
 				e.vy = 0;
 				if (e.telegraphTimer <= 0) {
-					e.dashTime = 0.42;
+					e.dashTime = e.kind === "gargoyle" ? 0.62 : e.kind === "executioner" ? 0.34 : 0.42;
 				}
-			} else if (e.kind === "charger" && e.dashTime > 0) {
+			} else if (
+				(e.kind === "charger" || e.kind === "gargoyle" || e.kind === "executioner") &&
+				e.dashTime > 0
+			) {
 				e.dashTime -= dt;
-				e.vx = e.dashDirX * e.speed * 2.75 * speedMult;
-				e.vy = e.dashDirY * e.speed * 2.75 * speedMult;
+				const dashMult = e.kind === "charger" ? 2.75 : e.kind === "gargoyle" ? 1.9 : 1.8;
+				e.vx = e.dashDirX * e.speed * dashMult * speedMult;
+				e.vy = e.dashDirY * e.speed * dashMult * speedMult;
+			} else if (e.kind === "vampire" && e.telegraphTimer > 0) {
+				e.telegraphTimer -= dt;
+				e.vx = 0;
+				e.vy = 0;
+				if (e.telegraphTimer <= 0) {
+					// Crimson Count shadow-blink: teleports 125px toward a flanking angle (clamped safely away from player!)
+					this.spawnParticles(e.x, e.y, "#e63956", 9, 100);
+					const baseA = Math.atan2(toPY, toPX);
+					const flank = (Math.random() < 0.5 ? 1 : -1) * 0.42;
+					const stepDist = Math.min(125, Math.max(0, dToP - 76));
+					e.x += Math.cos(baseA + flank) * stepDist;
+					e.y += Math.sin(baseA + flank) * stepDist;
+					this.spawnParticles(e.x, e.y, "#ff5c72", 9, 110);
+					e.actionTimer = e.elite ? 3.2 : 4.1;
+				}
 			} else {
 				if (e.kind === "charger" && e.actionTimer <= 0 && dToP < 260 && dToP > 52) {
 					e.telegraphTimer = 0.58;
 					e.dashDirX = dirX;
 					e.dashDirY = dirY;
 					e.actionTimer = 3.6;
+				} else if (e.kind === "gargoyle" && e.actionTimer <= 0 && dToP < 310 && dToP > 56) {
+					e.telegraphTimer = 0.38;
+					e.dashDirX = dirX;
+					e.dashDirY = dirY;
+					e.actionTimer = 3.4;
+				} else if (e.kind === "executioner" && e.actionTimer <= 0 && dToP < 125 && dToP > 32) {
+					e.telegraphTimer = 0.44;
+					e.dashDirX = dirX;
+					e.dashDirY = dirY;
+					e.actionTimer = 3.2;
+				} else if (e.kind === "vampire" && e.actionTimer <= 0 && dToP < 340 && dToP > 92) {
+					e.telegraphTimer = 0.52;
 				} else if (e.kind === "spitter" && e.telegraphTimer > 0) {
 					e.telegraphTimer -= dt;
 					e.vx = 0;
@@ -3415,7 +3815,7 @@ export class SurvivalSimEngine {
 		const magnetStats = getAstralMagnetStats(s.skills.astralMagnet ?? 0);
 		const magnetR2 = magnetStats.pickupRadius * magnetStats.pickupRadius;
 		const collectR2 = (pRadius + 10) * (pRadius + 10);
-		const xpMult = magnetStats.xpMult;
+		const xpMult = magnetStats.xpMult * this.crownXpMult;
 
 		let gemWrite = 0;
 		for (let i = 0; i < s.gems.length; i += 1) {
@@ -3446,9 +3846,23 @@ export class SurvivalSimEngine {
 					p.xp -= p.xpToNext;
 					p.level += 1;
 					p.xpToNext = xpRequiredForLevel(p.level);
-					// Innate per-level resilience (+3 Max HP & heal) + Might (+2%/lv)
+					// Innate per-level resilience (+3 Max HP & heal) + Might (+1.5%/lv)
 					p.maxHp = getPlayerMaxHp(p.level, s.skills.vitalHeart ?? 0);
 					p.hp = Math.min(p.maxHp, p.hp + HP_PER_LEVEL);
+
+					// Balanced milestone draft-control refills every 8 levels (Reroll -> Banish -> Skip)
+					const milestone = getLevelDraftMilestone(p.level);
+					if (milestone === "reroll") {
+						s.rerolls += 1;
+						this.addText(p.x, p.y - 28, "+1 Reroll", "#fcd36a", true);
+					} else if (milestone === "banish") {
+						s.banishes += 1;
+						this.addText(p.x, p.y - 28, "+1 Banish", "#fda4af", true);
+					} else if (milestone === "skip") {
+						s.skips += 1;
+						this.addText(p.x, p.y - 28, "+1 Skip", "#7dd3fc", true);
+					}
+
 					s.pendingLevelUps += 1;
 				}
 			} else {

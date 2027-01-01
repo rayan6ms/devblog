@@ -15,7 +15,10 @@ export type WeaponId =
 	| "bloodWhip"
 	| "ironAxe"
 	| "silverCross"
-	| "emberStaff";
+	| "emberStaff"
+	| "runeChakram"
+	| "cryptBone"
+	| "duskFamiliar";
 
 export type PassiveId =
 	| "swiftBoots"
@@ -29,7 +32,10 @@ export type PassiveId =
 	| "warBracer"
 	| "duskSeal"
 	| "fortuneClover"
-	| "echoRing";
+	| "echoRing"
+	| "mirrorShard"
+	| "cursedSkull"
+	| "royalCrown";
 
 export type SkillId = WeaponId | PassiveId;
 
@@ -85,9 +91,12 @@ export type EnemyKind =
 	| "wraith"
 	| "charger"
 	| "spitter"
+	| "gargoyle"
 	| "bloater"
 	| "knight"
+	| "vampire"
 	| "necromancer"
+	| "executioner"
 	| "golem"
 	| "boss";
 
@@ -169,6 +178,12 @@ export type ProjectileKind =
 	| "heavenSword"
 	| "fireball"
 	| "meteor"
+	| "chakram"
+	| "prismStar"
+	| "bone"
+	| "ossuarySkull"
+	| "ravenFeather"
+	| "eclipseFeather"
 	| "spitterBolt"
 	| "hexBolt"
 	| "bossShard";
@@ -190,6 +205,8 @@ export type Projectile = {
 	bonusCrit: number;
 	/** Whether a boomerang projectile has reversed direction to slice foes again on return */
 	returned?: boolean;
+	/** Remaining screen-edge bounces (Runetracer / Prism Supernova) or mob-to-mob bounces (Crypt Bone / Ossuary Storm) */
+	bouncesLeft?: number;
 	radius: number;
 	damage: number;
 	pierce: number;
@@ -281,7 +298,8 @@ export type NovaWave = {
 		| "sigilBlast"
 		| "thunderBlast"
 		| "crucibleBurst"
-		| "fireBurst";
+		| "fireBurst"
+		| "prismBurst";
 };
 
 export type XpGem = {

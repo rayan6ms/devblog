@@ -17,9 +17,12 @@ export type SurvivalAtlas = {
 	wraith: SpriteFrameSet;
 	charger: SpriteFrameSet;
 	spitter: SpriteFrameSet;
+	gargoyle: SpriteFrameSet;
 	bloater: SpriteFrameSet;
 	knight: SpriteFrameSet;
+	vampire: SpriteFrameSet;
 	necromancer: SpriteFrameSet;
+	executioner: SpriteFrameSet;
 	golem: SpriteFrameSet;
 	boss: SpriteFrameSet;
 	gem1: HTMLCanvasElement;
@@ -48,6 +51,14 @@ export type SurvivalAtlas = {
 	heavenSword: HTMLCanvasElement;
 	fireball: HTMLCanvasElement[];
 	meteor: HTMLCanvasElement[];
+	chakram: HTMLCanvasElement;
+	prismStar: HTMLCanvasElement[];
+	bone: HTMLCanvasElement;
+	ossuarySkull: HTMLCanvasElement[];
+	ravenFeather: HTMLCanvasElement;
+	eclipseFeather: HTMLCanvasElement;
+	raven: HTMLCanvasElement[];
+	eclipseRaven: HTMLCanvasElement[];
 	whipArc: HTMLCanvasElement[];
 	sanguineArc: HTMLCanvasElement[];
 	blightPool: HTMLCanvasElement[];
@@ -735,6 +746,177 @@ const NECROMANCER_FRAME_2 = [
 	"................",
 ];
 
+// --- 6f. GARGOYLE: Stone Cathedral Gargoyle (20x18, 2-frame winged swoop) ---
+const GARGOYLE_PALETTE: Record<string, string> = {
+	k: "#0a0a12",
+	d: "#272c38", // dark basalt shadow
+	m: "#485166", // slate body mid
+	l: "#7c88a3", // chiseled wing ridge
+	w: "#bcc6db", // stone horn glint
+	e: "#ff4764", // glowing ruby eyes
+};
+
+const GARGOYLE_FRAME_1 = [
+	".kkk............kkk.",
+	"kllmk...k..k...kmllk",
+	"klmmmk.kwkkwk.kmmmlk",
+	".kdmmdkmmmmmmkdmmdk.",
+	".kdmmmkmeemmekmmmdk.",
+	"..kdddkmmmmmmkdddk..",
+	"...kkdmmllllmmdkk...",
+	".....kmmdmmdmmk.....",
+	".....kmmddddmmk.....",
+	"....kddkmmmmkddk....",
+	"....kdk.kmmk.kdk....",
+	".....k..kddk..k.....",
+	".......kdkkdk.......",
+	"......kdk..kdk......",
+	"......kk....kk......",
+	"....................",
+	"....................",
+	"....................",
+];
+
+const GARGOYLE_FRAME_2 = [
+	"....................",
+	"........k..k........",
+	".......kwkkwk.......",
+	"......kmmmmmmk......",
+	"...kkdkmeemmekdkk...",
+	"..kllmkmmmmmmkmllk..",
+	".klmmmdmllllmdmmmlk.",
+	"klmmddkmmdmmdkddmmlk",
+	"kdmmk.kmmddddk.kmmdk",
+	".kdk..kddmmddk..kdk.",
+	"..k....kdkkdk....k..",
+	".......kdkkdk.......",
+	"......kdk..kdk......",
+	"......kk....kk......",
+	"....................",
+	"....................",
+	"....................",
+	"....................",
+];
+
+// --- 6g. VAMPIRE: Crimson Count Aristocrat (18x20, 2-frame shadow glide with silver rapier) ---
+const VAMPIRE_PALETTE: Record<string, string> = {
+	k: "#0a060d",
+	c: "#1d1424", // black noble cloak
+	m: "#33223d", // velvet jacket
+	r: "#961b32", // scarlet collar & lining
+	R: "#e63956", // crimson gleam
+	s: "#e8dfd5", // pale vampire visage
+	e: "#ff4764", // piercing crimson eyes
+	g: "#d9a441", // gold cravat brooch
+	w: "#e6edf7", // silver rapier blade
+};
+
+const VAMPIRE_FRAME_1 = [
+	".....kkkkkkkk.....",
+	"....kcccccccck....",
+	"...kcrssssssrck...",
+	"..kcRskesksekRck..",
+	"..kcRRssssssRRck..",
+	"..kcrrsswwssrrck..",
+	".kccrrrgggggrrcck.",
+	".kcmrrccRRccrrmck.",
+	"kccmccccRRccccmcck",
+	"kcck.kccmmcck.kcck",
+	".kk..kccmmcck..kww",
+	"....kccmmmmcck.kwk",
+	"....kcrccccrck.kgk",
+	"...kccrccccrcck.k.",
+	"...kcrccccccrck...",
+	"...kcckcccckcck...",
+	"....kk.kcck.kk....",
+	".......kcck.......",
+	"........kk........",
+	"..................",
+];
+
+const VAMPIRE_FRAME_2 = [
+	"..................",
+	".....kkkkkkkk.....",
+	"....kcccccccck....",
+	"...kcrssssssrck...",
+	"..kcRskesksekRck..",
+	"..kcRRssssssRRck..",
+	"..kcrrsswwssrrck..",
+	".kccrrrgggggrrcck.",
+	".kcmrrccRRccrrmck.",
+	"kccmccccRRccccmcck",
+	"kcck.kccmmcck.kwwk",
+	".kk..kccmmcck.kggk",
+	"....kccmmmmcck.kk.",
+	"....kcrccccrck....",
+	"...kccrccccrcck...",
+	"...kcrccccccrck...",
+	"....kk.kcck.kk....",
+	".......kcck.......",
+	"........kk........",
+	"..................",
+];
+
+// --- 6h. EXECUTIONER: Chain Executioner Juggernaut (20x20, 2-frame heavy cleaver march) ---
+const EXECUTIONER_PALETTE: Record<string, string> = {
+	k: "#0a070b",
+	d: "#1d1822", // black hood shadow
+	m: "#342c3d", // hood mid
+	r: "#7a1c28", // bloodstained leather apron
+	R: "#b82e3d", // crimson splash
+	u: "#593b28", // wood haft & straps
+	s: "#7c889c", // heavy cleaver iron
+	S: "#cbd5e1", // honed cleaver edge
+	w: "#f8fafc", // steel glint
+	e: "#fbbf24", // narrow glowing eye slits
+};
+
+const EXECUTIONER_FRAME_1 = [
+	".......kkkkkk.......",
+	"......kmmmmmmk......",
+	".....kmmddddmmk..kkk",
+	".....kmdeddedmk.kSSk",
+	".....kmddddddmk.kSwk",
+	"....kkddddddddkkSSwk",
+	"...kddmmrrrrdddkSSwk",
+	"..kddmmrRRRRrdddSSwk",
+	".kddm.krrrrrrk.ksskk",
+	".kddk.krrRRrrk.kuk..",
+	"..kk..krrrrrrk.kuk..",
+	".....kddrrrrddkkuk..",
+	".....kddrrrrddk.kk..",
+	".....kddmmmmddk.....",
+	"....kddmk..kmddk....",
+	"....kddk....kddk....",
+	"...kdddk....kdddk...",
+	"...kkkk......kkkk...",
+	"....................",
+	"....................",
+];
+
+const EXECUTIONER_FRAME_2 = [
+	".......kkkkkk.......",
+	"......kmmmmmmk......",
+	".....kmmddddmmk.....",
+	".....kmdeddedmk..kkk",
+	".....kmddddddmk.kSSk",
+	"....kkddddddddkkSSwk",
+	"...kddmmrrrrdddkSSwk",
+	"..kddmmrRRRRrdddSSwk",
+	".kddm.krrrrrrk.ksskk",
+	".kddk.krrRRrrk.kuk..",
+	"..kk..krrrrrrk.kuk..",
+	".....kddrrrrddkkuk..",
+	".....kddrrrrddk.kk..",
+	".....kddmmmmddk.....",
+	".....kddmkkmdkk.....",
+	"....kddk....kddk....",
+	"....kkkk....kkkk....",
+	"....................",
+	"....................",
+	"....................",
+];
+
 // --- 7. BOSS: Dread Warden Arch-Reaper (26x26, 2-frame ominous float with giant crimson war-scythe) ---
 const BOSS_PALETTE: Record<string, string> = {
 	k: "#08050b",
@@ -1271,6 +1453,171 @@ const METEOR_FRAME_2 = [
 	".kdrkdrrroOOrrddkk.",
 	"....kkkkddrrrkkk...",
 	".........kkkk......",
+];
+
+// Runetracer Chakram (12x12): gleaming sky-blue gothic diamond prism
+const CHAKRAM_GRID = [
+	".....kk.....",
+	"....kcck....",
+	"...kcwwck...",
+	"..kcwbbwck..",
+	".kcwbkkbwck.",
+	"kcwbk..kbwck",
+	"kcwbk..kbwck",
+	".kcwbkkbwck.",
+	"..kcwbbwck..",
+	"...kcwwck...",
+	"....kcck....",
+	".....kk.....",
+];
+
+// Evolved Prism Supernova Star (16x16, 2-frame blazing solar-gold, cyan & magenta starburst)
+const PRISM_STAR_1 = [
+	".......kk.......",
+	"......kGwk......",
+	".....kGwwGk.....",
+	"..kk.kGccGk.kk..",
+	".kmmkGcwccGkmmk.",
+	"..kmGccwwccGmk..",
+	".kGGcwwwwwwcGGk.",
+	"kGwwcwwwwwwcwwGk",
+	"kGwwcwwwwwwcwwGk",
+	".kGGcwwwwwwcGGk.",
+	"..kmGccwwccGmk..",
+	".kmmkGcwccGkmmk.",
+	"..kk.kGccGk.kk..",
+	".....kGwwGk.....",
+	"......kGwk......",
+	".......kk.......",
+];
+
+const PRISM_STAR_2 = [
+	".......kk.......",
+	"......kcck......",
+	".....kGwwGk.....",
+	".kkk.kGmmGk.kkk.",
+	".kGwkGmwmmGkwGk.",
+	"..kGGmmwwmmGGk..",
+	".kccGwwwwwwGcck.",
+	"kcwwGwwwwwwGwwck",
+	"kcwwGwwwwwwGwwck",
+	".kccGwwwwwwGcck.",
+	"..kGGmmwwmmGGk..",
+	".kGwkGmwmmGkwGk.",
+	".kkk.kGmmGk.kkk.",
+	".....kGwwGk.....",
+	"......kcck......",
+	".......kk.......",
+];
+
+// Crypt Bone (12x12): spinning bleached catacomb bone
+const BONE_GRID = [
+	".......kkkk.",
+	"......kbbwwk",
+	"......kbbwsk",
+	".....kbbwkk.",
+	"....kbbwk...",
+	"...kbbwk....",
+	"..kbbwk.....",
+	".kbbwk......",
+	"kbbwsk......",
+	"kbbwwk......",
+	".kkkk.......",
+	"............",
+];
+
+// Evolved Ossuary Storm Flaming Skull (14x14, 2-frame emerald-gold cursed skull)
+const OSSUARY_SKULL_1 = [
+	"....kk..kk....",
+	"...kggkkggk...",
+	"..kgGGggGGgk..",
+	"..kGbbbbbbGk..",
+	".kgbwbwwbwbGk.",
+	".kgbkbkkbkbGk.",
+	".kgbggbbggbGk.",
+	"..kbbbbbbbbk..",
+	"..kbbkbbkbbk..",
+	"...kbkbbkbk...",
+	"...kbbbbbbk...",
+	"....kkkkkk....",
+	"..............",
+	"..............",
+];
+
+const OSSUARY_SKULL_2 = [
+	"...kk....kk...",
+	"..kGGk..kGGk..",
+	"..kgGGggGGgk..",
+	"..kGbbbbbbGk..",
+	".kgbwbwwbwbGk.",
+	".kgbkbkkbkbGk.",
+	".kgbggbbggbGk.",
+	"..kbbbbbbbbk..",
+	"..kbbkbbkbbk..",
+	"...kbkbbkbk...",
+	"...kbbbbbbk...",
+	"....kkkkkk....",
+	"..............",
+	"..............",
+];
+
+// Dusk Raven Shadow Feather (13x7, facing +X)
+const RAVEN_FEATHER_GRID = [
+	".....kkkk....",
+	"..kkdvvvvkk..",
+	"kddvvVwwwvvkk",
+	".kdvVwwwwwwVk",
+	"kddvvVwwwvvkk",
+	"..kkdvvvvkk..",
+	".....kkkk....",
+];
+
+// Evolved Eclipse Sovereign Golden Plume (15x9, facing +X)
+const ECLIPSE_FEATHER_GRID = [
+	"......kkkk.....",
+	"...kkggGGgkk...",
+	".kkggGGwwGGgkk.",
+	"kggGGwwwwwwwGGk",
+	".kGGwwwwwwwwwGk",
+	"kggGGwwwwwwwGGk",
+	".kkggGGwwGGgkk.",
+	"...kkggGGgkk...",
+	"......kkkk.....",
+];
+
+// Orbiting Familiar: Dusk Raven & Solar Arch-Raven (16x14, 2-frame wingbeat)
+const RAVEN_FRAME_1 = [
+	".kk..........kk.",
+	"kmmk........kmmk",
+	"kddmk..kkk.kmddk",
+	".kddmkkbbkkmddk.",
+	"..kddmbbebmddk..",
+	"...kddbbbbddkkk.",
+	"....kdbbbbdkggk.",
+	".....kddddk.kk..",
+	".....kmmmmk.....",
+	"....kmmkkmmk....",
+	"....kk....kk....",
+	"................",
+	"................",
+	"................",
+];
+
+const RAVEN_FRAME_2 = [
+	"................",
+	"................",
+	".......kkk......",
+	"......kbbbk.....",
+	"....kkbbebkk....",
+	"..kkddbbbbddkkk.",
+	".kddmmbbbbmmkggk",
+	"kddmk.kddk.kmddk",
+	"kmmk..kmmk..kmmk",
+	".kk..kmmmmk..kk.",
+	".....kk..kk.....",
+	"................",
+	"................",
+	"................",
 ];
 
 // Dread Warden Boss Hellfire Pillar (18x28, 2-frame flickering gothic crimson-gold flame spire)
@@ -1922,9 +2269,12 @@ export function getSurvivalAtlas(): SurvivalAtlas {
 		wraith: buildFrameSet([WRAITH_FRAME_1, WRAITH_FRAME_2], WRAITH_PALETTE),
 		charger: buildFrameSet([HOUND_FRAME_1, HOUND_FRAME_2], HOUND_PALETTE),
 		spitter: buildFrameSet([CULTIST_FRAME_1, CULTIST_FRAME_2], CULTIST_PALETTE),
+		gargoyle: buildFrameSet([GARGOYLE_FRAME_1, GARGOYLE_FRAME_2], GARGOYLE_PALETTE),
 		bloater: buildFrameSet([BLOATER_FRAME_1, BLOATER_FRAME_2], BLOATER_PALETTE),
 		knight: buildFrameSet([KNIGHT_FRAME_1, KNIGHT_FRAME_2], KNIGHT_PALETTE),
+		vampire: buildFrameSet([VAMPIRE_FRAME_1, VAMPIRE_FRAME_2], VAMPIRE_PALETTE),
 		necromancer: buildFrameSet([NECROMANCER_FRAME_1, NECROMANCER_FRAME_2], NECROMANCER_PALETTE),
+		executioner: buildFrameSet([EXECUTIONER_FRAME_1, EXECUTIONER_FRAME_2], EXECUTIONER_PALETTE),
 		golem: buildFrameSet([GOLEM_FRAME_1, GOLEM_FRAME_2], GOLEM_PALETTE),
 		boss: buildFrameSet([BOSS_FRAME_1, BOSS_FRAME_2], BOSS_PALETTE),
 		gem1: renderPixelGrid(GEM_GRID, {
@@ -2211,6 +2561,99 @@ export function getSurvivalAtlas(): SurvivalAtlas {
 				O: "#fde047",
 				y: "#fef9c3",
 				w: "#ffffff",
+			}),
+		],
+		chakram: renderPixelGrid(CHAKRAM_GRID, {
+			k: "#081424",
+			b: "#0284c7",
+			c: "#38bdf8",
+			w: "#f0f9ff",
+		}),
+		prismStar: [
+			renderPixelGrid(PRISM_STAR_1, {
+				k: "#0b0818",
+				G: "#fde047",
+				c: "#38bdf8",
+				m: "#f43f8e",
+				w: "#ffffff",
+			}),
+			renderPixelGrid(PRISM_STAR_2, {
+				k: "#0b0818",
+				G: "#fde047",
+				c: "#38bdf8",
+				m: "#f43f8e",
+				w: "#ffffff",
+			}),
+		],
+		bone: renderPixelGrid(BONE_GRID, {
+			k: "#120f14",
+			s: "#9c9487",
+			b: "#dfd6c5",
+			w: "#ffffff",
+		}),
+		ossuarySkull: [
+			renderPixelGrid(OSSUARY_SKULL_1, {
+				k: "#09160d",
+				g: "#22c55e",
+				G: "#fef08a",
+				b: "#e2e8f0",
+				w: "#ffffff",
+			}),
+			renderPixelGrid(OSSUARY_SKULL_2, {
+				k: "#09160d",
+				g: "#22c55e",
+				G: "#fef08a",
+				b: "#e2e8f0",
+				w: "#ffffff",
+			}),
+		],
+		ravenFeather: renderPixelGrid(RAVEN_FEATHER_GRID, {
+			k: "#0e071a",
+			d: "#3b1766",
+			v: "#7c3aed",
+			V: "#c4b5fd",
+			w: "#f5f3ff",
+		}),
+		eclipseFeather: renderPixelGrid(ECLIPSE_FEATHER_GRID, {
+			k: "#160d05",
+			g: "#d97706",
+			G: "#fde047",
+			w: "#ffffff",
+		}),
+		raven: [
+			renderPixelGrid(RAVEN_FRAME_1, {
+				k: "#0a0612",
+				d: "#241838",
+				m: "#4c2d7a",
+				b: "#1a1426",
+				e: "#e879f9",
+				g: "#d9a441",
+			}),
+			renderPixelGrid(RAVEN_FRAME_2, {
+				k: "#0a0612",
+				d: "#241838",
+				m: "#4c2d7a",
+				b: "#1a1426",
+				e: "#e879f9",
+				g: "#d9a441",
+			}),
+		],
+		eclipseRaven: [
+			renderPixelGrid(RAVEN_FRAME_1, {
+				k: "#170e05",
+				d: "#b45309",
+				m: "#fbbf24",
+				b: "#fef3c7",
+				e: "#38bdf8",
+				g: "#ffffff",
+			}),
+			renderPixelGrid(RAVEN_FRAME_2, {
+				k: "#170e05",
+				d: "#b45309",
+				m: "#fbbf24",
+				b: "#fef3c7",
+				e: "#38bdf8",
+				g: "#ffffff",
 			}),
 		],
 		whipArc: buildPixelWhipArcFrames(48, 18, {

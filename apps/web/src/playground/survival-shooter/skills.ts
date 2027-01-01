@@ -24,6 +24,16 @@ export const STARTING_REROLLS = 3;
 export const STARTING_SKIPS = 3;
 export const STARTING_BANISHES = 3;
 
+/**
+ * Balanced milestone draft-control rewards earned every 8 levels (Lv 8, 16, 24, 32...):
+ * cycles cleanly through +1 Reroll -> +1 Banish -> +1 Skip so longer runs & larger pools stay strategic.
+ */
+export function getLevelDraftMilestone(level: number): "reroll" | "banish" | "skip" | null {
+	if (level < 8 || level % 8 !== 0) return null;
+	const cycle = (level / 8 - 1) % 3;
+	return cycle === 0 ? "reroll" : cycle === 1 ? "banish" : "skip";
+}
+
 /** Innate per-level progression so every level grants tangible resilience & damage. */
 export function getPlayerLevelBonuses(level: number) {
 	const lv = Math.max(1, Math.floor(level));
@@ -279,8 +289,67 @@ export const SKILL_DEFS: Record<SkillId, SkillDef> = {
 			passiveId: "echoRing",
 		},
 	},
+	runeChakram: {
+		id: "runeChakram",
+		name: "Runetracer",
+		category: "weapon",
+		color: "#38bdf8",
+		accent: "#e0f2fe",
+		maxLevel: 5,
+		shortTag: "Wall Ricochet",
+		summary: "Fires blazing rune prisms that pierce mobs and ricochet off screen edges.",
+		synergyWith: "mirrorShard",
+		evolution: {
+			name: "Prism Supernova",
+			shortTag: "Evolved · Explosive Ricochet",
+			color: "#fde047",
+			accent: "#ffffff",
+			summary:
+				"Blazing solar-cyan star prisms bounce endlessly and erupt in prism blasts off walls.",
+			passiveId: "mirrorShard",
+		},
+	},
+	cryptBone: {
+		id: "cryptBone",
+		name: "Crypt Bone",
+		category: "weapon",
+		color: "#e2d9c8",
+		accent: "#ffffff",
+		maxLevel: 5,
+		shortTag: "Mob Ricochet",
+		summary: "Hurls spinning cursed bones that bounce directly from enemy to enemy.",
+		synergyWith: "cursedSkull",
+		evolution: {
+			name: "Ossuary Storm",
+			shortTag: "Evolved · Phantom Skulls",
+			color: "#4ade80",
+			accent: "#fef08a",
+			summary: "Hurls flaming emerald-gold skulls that chain-ricochet rapidly and burst on impact.",
+			passiveId: "cursedSkull",
+		},
+	},
+	duskFamiliar: {
+		id: "duskFamiliar",
+		name: "Dusk Raven",
+		category: "weapon",
+		color: "#a78bfa",
+		accent: "#ede9fe",
+		maxLevel: 5,
+		shortTag: "Orbiting Familiar",
+		summary: "A gothic raven orbits you, pelting nearby packs with explosive shadow feathers.",
+		synergyWith: "royalCrown",
+		evolution: {
+			name: "Eclipse Sovereign",
+			shortTag: "Evolved · Twin Arch-Ravens",
+			color: "#fbbf24",
+			accent: "#f5d0fe",
+			summary:
+				"Twin solar-gold & obsidian arch-ravens circle you, unleashing dual feather barrages.",
+			passiveId: "royalCrown",
+		},
+	},
 
-	// --- 12 PASSIVES ---
+	// --- 15 PASSIVES ---
 	swiftBoots: {
 		id: "swiftBoots",
 		name: "Swift Boots",
@@ -413,6 +482,39 @@ export const SKILL_DEFS: Record<SkillId, SkillDef> = {
 		summary: "Adds extra projectiles, blades, or chains to your weapons plus bonus damage.",
 		synergyWith: "emberStaff",
 	},
+	mirrorShard: {
+		id: "mirrorShard",
+		name: "Astral Prism",
+		category: "passive",
+		color: "#38bdf8",
+		accent: "#f0f9ff",
+		maxLevel: 5,
+		shortTag: "Evasion & Haste",
+		summary: "Grants a chance to phase-dodge incoming hits and trims weapon cooldowns.",
+		synergyWith: "runeChakram",
+	},
+	cursedSkull: {
+		id: "cursedSkull",
+		name: "Cursed Skull",
+		category: "passive",
+		color: "#c084fc",
+		accent: "#fef08a",
+		maxLevel: 5,
+		shortTag: "Power & Curse",
+		summary: "Greatly boosts damage & area while drawing denser hordes for faster XP.",
+		synergyWith: "cryptBone",
+	},
+	royalCrown: {
+		id: "royalCrown",
+		name: "Sovereign Crown",
+		category: "passive",
+		color: "#fbbf24",
+		accent: "#fef9c3",
+		maxLevel: 5,
+		shortTag: "XP Gain & Jackpots",
+		summary: "Dramatically boosts XP earned from all gems and raises multi-item chest odds.",
+		synergyWith: "duskFamiliar",
+	},
 };
 
 export const WEAPON_IDS: readonly WeaponId[] = [
@@ -428,6 +530,9 @@ export const WEAPON_IDS: readonly WeaponId[] = [
 	"ironAxe",
 	"silverCross",
 	"emberStaff",
+	"runeChakram",
+	"cryptBone",
+	"duskFamiliar",
 ];
 
 export const PASSIVE_IDS: readonly PassiveId[] = [
@@ -443,6 +548,9 @@ export const PASSIVE_IDS: readonly PassiveId[] = [
 	"duskSeal",
 	"fortuneClover",
 	"echoRing",
+	"mirrorShard",
+	"cursedSkull",
+	"royalCrown",
 ];
 
 export const ALL_SKILL_IDS: readonly SkillId[] = [...WEAPON_IDS, ...PASSIVE_IDS];
@@ -869,6 +977,104 @@ export function getEchoRingStats(lv: number) {
 	};
 }
 
+export function getRuneChakramStats(lv: number, evolved = false) {
+	if (evolved) {
+		return {
+			count: 4,
+			damage: 66,
+			bounces: 10,
+			cooldown: 1.35,
+			speed: 520,
+			life: 3.4,
+			blastRadius: 68,
+		};
+	}
+	const l = clamp(lv, 1, 5);
+	const count = [1, 2, 2, 3, 4][l - 1];
+	const damage = [22, 28, 34, 42, 52][l - 1];
+	const bounces = [3, 4, 4, 5, 6][l - 1];
+	const cooldown = [2.1, 1.92, 1.76, 1.6, 1.44][l - 1];
+	return { count, damage, bounces, cooldown, speed: 430, life: 2.8, blastRadius: 0 };
+}
+
+export function getCryptBoneStats(lv: number, evolved = false) {
+	if (evolved) {
+		return {
+			count: 4,
+			damage: 64,
+			bounces: 8,
+			cooldown: 1.12,
+			speed: 480,
+			splashRadius: 52,
+		};
+	}
+	const l = clamp(lv, 1, 5);
+	const count = [1, 2, 2, 3, 4][l - 1];
+	const damage = [22, 28, 34, 42, 50][l - 1];
+	const bounces = [3, 4, 5, 6, 7][l - 1];
+	const cooldown = [1.85, 1.68, 1.54, 1.4, 1.26][l - 1];
+	return { count, damage, bounces, cooldown, speed: 405, splashRadius: 0 };
+}
+
+export function getDuskFamiliarStats(lv: number, evolved = false) {
+	if (evolved) {
+		return {
+			birds: 2,
+			volleyCount: 3,
+			damage: 58,
+			splashRadius: 56,
+			cooldown: 0.78,
+			speed: 470,
+			orbitRadius: 74,
+		};
+	}
+	const l = clamp(lv, 1, 5);
+	const volleyCount = [2, 2, 3, 3, 4][l - 1];
+	const damage = [18, 24, 30, 38, 46][l - 1];
+	const splashRadius = [34, 38, 42, 46, 50][l - 1];
+	const cooldown = [1.45, 1.32, 1.2, 1.08, 0.96][l - 1];
+	return { birds: 1, volleyCount, damage, splashRadius, cooldown, speed: 410, orbitRadius: 64 };
+}
+
+export function getMirrorShardStats(lv: number) {
+	const l = clamp(lv, 0, 5);
+	const dodgePct = [0, 5, 10, 15, 20, 25][l];
+	const hastePct = [0, 3, 6, 9, 12, 15][l];
+	return {
+		dodgePct,
+		dodgeChance: dodgePct / 100,
+		hastePct,
+		cooldownMult: 1 - hastePct / 100,
+	};
+}
+
+export function getCursedSkullStats(lv: number) {
+	const l = clamp(lv, 0, 5);
+	const dmgPct = [0, 10, 20, 30, 40, 50][l];
+	const areaPct = [0, 6, 12, 18, 24, 30][l];
+	const cursePct = [0, 8, 15, 22, 29, 36][l];
+	return {
+		dmgPct,
+		dmgMult: 1 + dmgPct / 100,
+		areaPct,
+		areaMult: 1 + areaPct / 100,
+		cursePct,
+		spawnMult: 1 + cursePct / 100,
+	};
+}
+
+export function getRoyalCrownStats(lv: number) {
+	const l = clamp(lv, 0, 5);
+	const xpPct = [0, 14, 28, 42, 56, 70][l];
+	const luckPct = [0, 12, 24, 36, 48, 60][l];
+	return {
+		xpPct,
+		xpMult: 1 + xpPct / 100,
+		luckPct,
+		luckMult: 1 + luckPct / 100,
+	};
+}
+
 function fmtSec(sec: number): string {
 	return `${sec.toFixed(2).replace(/0$/, "").replace(/\.$/, "")}s`;
 }
@@ -982,6 +1188,33 @@ export function describeEvolutionStats(id: WeaponId): SkillStatDelta[] {
 				{ label: "Damage", before: `${p.damage}`, value: `${n.damage}` },
 				{ label: "Pierce", before: "1", value: `${n.pierce}` },
 				{ label: "Bonus", value: "Blazing Trail" },
+			];
+		}
+		case "runeChakram": {
+			const p = getRuneChakramStats(5, false);
+			const n = getRuneChakramStats(5, true);
+			return [
+				{ label: "Damage", before: `${p.damage}`, value: `${n.damage}` },
+				{ label: "Bounces", before: `${p.bounces}`, value: `${n.bounces}` },
+				{ label: "Bonus", value: "Wall Blast" },
+			];
+		}
+		case "cryptBone": {
+			const p = getCryptBoneStats(5, false);
+			const n = getCryptBoneStats(5, true);
+			return [
+				{ label: "Damage", before: `${p.damage}`, value: `${n.damage}` },
+				{ label: "Ricochets", before: `${p.bounces}`, value: `${n.bounces}` },
+				{ label: "Bonus", value: "Skull Splash" },
+			];
+		}
+		case "duskFamiliar": {
+			const p = getDuskFamiliarStats(5, false);
+			const n = getDuskFamiliarStats(5, true);
+			return [
+				{ label: "Ravens", before: "1", value: `${n.birds}` },
+				{ label: "Damage", before: `${p.damage}`, value: `${n.damage}` },
+				{ label: "Cooldown", before: fmtSec(p.cooldown), value: fmtSec(n.cooldown) },
 			];
 		}
 	}
@@ -1437,6 +1670,111 @@ export function describeSkillStats(id: SkillId, nextLevel: number): SkillStatDel
 					value: `+${n.bonusDmgPct}%`,
 				});
 			return out;
+		}
+		case "runeChakram": {
+			const n = getRuneChakramStats(nextLevel);
+			if (isNew) {
+				return [
+					{ label: "Prisms", value: `${n.count}` },
+					{ label: "Damage", value: `${n.damage}` },
+					{ label: "Bounces", value: `${n.bounces}` },
+				];
+			}
+			const p = getRuneChakramStats(prev);
+			const out: SkillStatDelta[] = [];
+			if (n.count !== p.count)
+				out.push({ label: "Prisms", before: `${p.count}`, value: `${n.count}` });
+			if (n.damage !== p.damage)
+				out.push({ label: "Damage", before: `${p.damage}`, value: `${n.damage}` });
+			if (n.bounces !== p.bounces)
+				out.push({ label: "Bounces", before: `${p.bounces}`, value: `${n.bounces}` });
+			if (n.cooldown !== p.cooldown)
+				out.push({ label: "Cooldown", before: fmtSec(p.cooldown), value: fmtSec(n.cooldown) });
+			return out;
+		}
+		case "cryptBone": {
+			const n = getCryptBoneStats(nextLevel);
+			if (isNew) {
+				return [
+					{ label: "Bones", value: `${n.count}` },
+					{ label: "Damage", value: `${n.damage}` },
+					{ label: "Ricochets", value: `${n.bounces}` },
+				];
+			}
+			const p = getCryptBoneStats(prev);
+			const out: SkillStatDelta[] = [];
+			if (n.count !== p.count)
+				out.push({ label: "Bones", before: `${p.count}`, value: `${n.count}` });
+			if (n.damage !== p.damage)
+				out.push({ label: "Damage", before: `${p.damage}`, value: `${n.damage}` });
+			if (n.bounces !== p.bounces)
+				out.push({ label: "Ricochets", before: `${p.bounces}`, value: `${n.bounces}` });
+			if (n.cooldown !== p.cooldown)
+				out.push({ label: "Cooldown", before: fmtSec(p.cooldown), value: fmtSec(n.cooldown) });
+			return out;
+		}
+		case "duskFamiliar": {
+			const n = getDuskFamiliarStats(nextLevel);
+			if (isNew) {
+				return [
+					{ label: "Feathers", value: `${n.volleyCount}` },
+					{ label: "Damage", value: `${n.damage}` },
+					{ label: "Cooldown", value: fmtSec(n.cooldown) },
+				];
+			}
+			const p = getDuskFamiliarStats(prev);
+			const out: SkillStatDelta[] = [];
+			if (n.volleyCount !== p.volleyCount)
+				out.push({ label: "Feathers", before: `${p.volleyCount}`, value: `${n.volleyCount}` });
+			if (n.damage !== p.damage)
+				out.push({ label: "Damage", before: `${p.damage}`, value: `${n.damage}` });
+			if (n.cooldown !== p.cooldown)
+				out.push({ label: "Cooldown", before: fmtSec(p.cooldown), value: fmtSec(n.cooldown) });
+			return out;
+		}
+		case "mirrorShard": {
+			const n = getMirrorShardStats(nextLevel);
+			if (isNew) {
+				return [
+					{ label: "Dodge", value: `+${n.dodgePct}%` },
+					{ label: "Cooldowns", value: `-${n.hastePct}%` },
+				];
+			}
+			const p = getMirrorShardStats(prev);
+			return [
+				{ label: "Dodge", before: `+${p.dodgePct}%`, value: `+${n.dodgePct}%` },
+				{ label: "Cooldowns", before: `-${p.hastePct}%`, value: `-${n.hastePct}%` },
+			];
+		}
+		case "cursedSkull": {
+			const n = getCursedSkullStats(nextLevel);
+			if (isNew) {
+				return [
+					{ label: "All Damage", value: `+${n.dmgPct}%` },
+					{ label: "Area", value: `+${n.areaPct}%` },
+					{ label: "Curse", value: `+${n.cursePct}%` },
+				];
+			}
+			const p = getCursedSkullStats(prev);
+			return [
+				{ label: "All Damage", before: `+${p.dmgPct}%`, value: `+${n.dmgPct}%` },
+				{ label: "Area", before: `+${p.areaPct}%`, value: `+${n.areaPct}%` },
+				{ label: "Curse", before: `+${p.cursePct}%`, value: `+${n.cursePct}%` },
+			];
+		}
+		case "royalCrown": {
+			const n = getRoyalCrownStats(nextLevel);
+			if (isNew) {
+				return [
+					{ label: "XP Gain", value: `+${n.xpPct}%` },
+					{ label: "Chest Luck", value: `+${n.luckPct}%` },
+				];
+			}
+			const p = getRoyalCrownStats(prev);
+			return [
+				{ label: "XP Gain", before: `+${p.xpPct}%`, value: `+${n.xpPct}%` },
+				{ label: "Chest Luck", before: `+${p.luckPct}%`, value: `+${n.luckPct}%` },
+			];
 		}
 	}
 }

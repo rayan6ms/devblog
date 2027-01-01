@@ -26,6 +26,7 @@ import {
 	buildDraftChoices,
 	canEvolveWeapon,
 	canRerollDraft,
+	getLevelDraftMilestone,
 	getPlayerLevelBonuses,
 	getPlayerMaxHp,
 	xpRequiredForLevel,
@@ -154,8 +155,8 @@ describe("Loadout slot limits & weapon evolutions", () => {
 	it("enforces hard 4-weapon and 4-passive slot limits in drafts", () => {
 		expect(MAX_WEAPON_SLOTS).toBe(4);
 		expect(MAX_PASSIVE_SLOTS).toBe(4);
-		expect(WEAPON_IDS.length).toBe(12);
-		expect(PASSIVE_IDS.length).toBe(12);
+		expect(WEAPON_IDS.length).toBe(15);
+		expect(PASSIVE_IDS.length).toBe(15);
 
 		const owned = {
 			arcBolt: 2,
@@ -370,6 +371,22 @@ describe("Loadout slot limits & weapon evolutions", () => {
 		eng.state.enemies = [makeEnemy(777, 30, 0, { kind: "boss", hp: 10, maxHp: 500 })];
 		eng.step(1 / 60, { moveX: 0, moveY: 0 }, { width: 800, height: 600 });
 		expect(eng.state.rerolls).toBe(rerollsBeforeBoss + 1);
+
+		// 6. Balanced level-milestone refills every 8 levels (Lv 8 Reroll, Lv 16 Banish, Lv 24 Skip, Lv 32 Reroll)
+		expect(getLevelDraftMilestone(7)).toBeNull();
+		expect(getLevelDraftMilestone(8)).toBe("reroll");
+		expect(getLevelDraftMilestone(16)).toBe("banish");
+		expect(getLevelDraftMilestone(24)).toBe("skip");
+		expect(getLevelDraftMilestone(32)).toBe("reroll");
+
+		const mEng = new SurvivalSimEngine(0, "playing");
+		mEng.state.player.level = 7;
+		mEng.state.player.xpToNext = 10;
+		const r0 = mEng.state.rerolls;
+		mEng.state.gems.push({ id: 50, x: 0, y: 0, value: 12, tier: 2, magnetized: true, age: 0 });
+		mEng.step(1 / 60, { moveX: 0, moveY: 0 }, { width: 800, height: 600 });
+		expect(mEng.state.player.level).toBe(8);
+		expect(mEng.state.rerolls).toBe(r0 + 1);
 	});
 });
 
@@ -662,6 +679,49 @@ describe("SurvivalSimEngine gameplay, new abilities & anti-AFK balance", () => {
 		expect(s.projectiles.filter((pr) => pr.kind === "meteor").length).toBe(6); // 4 + 2 Echo Ring
 	});
 
+	it("fires Runetracer wall-ricochet, Crypt Bone mob-ricochet, Dusk Raven familiar, and their evolutions", () => {
+		const eng = new SurvivalSimEngine(0, "playing");
+		const s = eng.state;
+		s.player.hp = 300;
+		s.player.maxHp = 300;
+		s.skills = {
+			runeChakram: 5,
+			cryptBone: 5,
+			duskFamiliar: 5,
+			mirrorShard: 3,
+			cursedSkull: 3,
+			royalCrown: 3,
+		};
+		s.chakramTimer = 0;
+		s.boneTimer = 0;
+		s.ravenTimer = 0;
+		s.enemies.push(
+			makeEnemy(811, 150, 0, { hp: 5000, maxHp: 5000 }),
+			makeEnemy(812, 220, 40, { hp: 5000, maxHp: 5000 }),
+		);
+
+		const vp = { width: 640, height: 420 };
+		eng.step(1 / 60, { moveX: 0, moveY: 0 }, vp);
+
+		expect(s.projectiles.some((pr) => pr.kind === "chakram")).toBe(true);
+		expect(s.projectiles.some((pr) => pr.kind === "bone")).toBe(true);
+		expect(s.projectiles.some((pr) => pr.kind === "ravenFeather")).toBe(true);
+		expect(eng.ravens.length).toBe(1);
+
+		// Evolve all 3 and verify Prism Supernova, Ossuary Storm, and Twin Eclipse Sovereign Ravens
+		s.projectiles.length = 0;
+		s.evolved = { runeChakram: true, cryptBone: true, duskFamiliar: true };
+		s.chakramTimer = 0;
+		s.boneTimer = 0;
+		s.ravenTimer = 0;
+
+		eng.step(1 / 60, { moveX: 0, moveY: 0 }, vp);
+		expect(eng.ravens.length).toBe(2);
+		expect(s.projectiles.some((pr) => pr.kind === "prismStar")).toBe(true);
+		expect(s.projectiles.some((pr) => pr.kind === "ossuarySkull")).toBe(true);
+		expect(s.projectiles.some((pr) => pr.kind === "eclipseFeather")).toBe(true);
+	});
+
 	it("exercises Wraith phasing, Bloater cinderBlast chain pop, Knight armor KB resist, and Necromancer summoning", () => {
 		// Across the 7 themed chapters, every regular enemy family gets its spotlight and Min 6 combines the full vanguard
 		const allChapterKinds = new Set<string>();
@@ -674,9 +734,12 @@ describe("SurvivalSimEngine gameplay, new abilities & anti-AFK balance", () => {
 			"wraith",
 			"charger",
 			"spitter",
+			"gargoyle",
 			"bloater",
 			"knight",
+			"vampire",
 			"necromancer",
+			"executioner",
 			"golem",
 		] as const) {
 			expect(allChapterKinds.has(k)).toBe(true);
@@ -805,6 +868,12 @@ describe("SurvivalSimEngine gameplay, new abilities & anti-AFK balance", () => {
 			duskSeal: 5,
 			fortuneClover: 5,
 			echoRing: 5,
+			runeChakram: 5,
+			cryptBone: 5,
+			duskFamiliar: 5,
+			mirrorShard: 5,
+			cursedSkull: 5,
+			royalCrown: 5,
 		};
 		const allEvolved: Partial<Record<WeaponId, boolean>> = {};
 		for (const w of WEAPON_IDS) allEvolved[w] = true;
