@@ -1276,21 +1276,21 @@ const FLASK_GRID = [
 	"..........",
 ];
 
-// Evolved Plague Crucible Flask (11x13): gilded ornate skull-flask with chartreuse-gold brew
+// Evolved Plague Crucible (12x13): gilded cast-iron crucible overflowing with boiling chartreuse venom
 const CRUCIBLE_FLASK_GRID = [
-	"...kkkkk...",
-	"...kGGGk...",
-	"..kkgggkk..",
-	"...kGGGk...",
-	"..kGlllGk..",
-	".kGllLllGk.",
-	"kGllwLLllGk",
-	"kdlLklkLldk",
-	"kdlLLLLLldk",
-	"kddlllllddk",
-	".kkGGGGGkk.",
-	"..kkkkkkk..",
-	"...........",
+	"....kk..kk..",
+	"...kwLkkLLk.",
+	"..kLllLLlLk.",
+	".kkGGGGGGkk.",
+	"kGgMmlLggGgk",
+	"kgkMmlLmmkgk",
+	".kkMmldmmkk.",
+	"..kMmmmmmk..",
+	"..kMmmmmmk..",
+	"..kmGGGGmk..",
+	"..kugwwguk..",
+	".kugkmmkguk.",
+	".kkk.kk.kkk.",
 ];
 
 // Glacial Cataclysm Frost Shard (13x7): jagged dark-blue outlined crystal ice splinter
@@ -2471,11 +2471,14 @@ export function getSurvivalAtlas(): SurvivalAtlas {
 			w: "#ffffff",
 		}),
 		crucibleFlask: renderPixelGrid(CRUCIBLE_FLASK_GRID, {
-			k: "#0c120b",
-			g: "#b37d2b",
-			G: "#f5d073",
-			d: "#236b2c",
-			l: "#6ee85d",
+			k: "#0b120c",
+			m: "#29303b",
+			M: "#576475",
+			u: "#8f5b14",
+			g: "#d99b29",
+			G: "#fde047",
+			d: "#1f6b2e",
+			l: "#5ee04f",
 			L: "#d9ff70",
 			w: "#ffffff",
 		}),
