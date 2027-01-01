@@ -25,6 +25,20 @@ export type SurvivalAtlas = {
 	magnet: HTMLCanvasElement;
 	chest: HTMLCanvasElement;
 	scythe: HTMLCanvasElement;
+	evolvedScythe: HTMLCanvasElement;
+	bossShard: HTMLCanvasElement[];
+	spitterBolt: HTMLCanvasElement[];
+	arcBolt: HTMLCanvasElement[];
+	astralLance: HTMLCanvasElement[];
+	dagger: HTMLCanvasElement;
+	wraithDagger: HTMLCanvasElement;
+	flask: HTMLCanvasElement;
+	crucibleFlask: HTMLCanvasElement;
+	frostShard: HTMLCanvasElement;
+	blightPool: HTMLCanvasElement[];
+	cruciblePool: HTMLCanvasElement[];
+	venomPool: HTMLCanvasElement[];
+	abyssalMirePool: HTMLCanvasElement[];
 	brazier: HTMLCanvasElement[];
 	pillar: HTMLCanvasElement;
 	gravestone: HTMLCanvasElement;
@@ -553,6 +567,304 @@ const SCYTHE_GRID = [
 	"..kkk.......",
 ];
 
+// Evolved Crimson Halberd (14x14 — larger, burning blood-crimson & gold gothic war-scythe)
+const EVOLVED_SCYTHE_GRID = [
+	".....kkkkkkkk.",
+	"...kkwwRRRRRrk",
+	"..kwwRRRrrrrdk",
+	".kwRRrrkkkkkk.",
+	"kwRRrkkGGgk...",
+	"kRrrk.kGGgk...",
+	".kkk..kddk....",
+	".....kGddk....",
+	"....kddk......",
+	"...kddk.......",
+	"..kGGk........",
+	".kGwk.........",
+	".kkk..........",
+	"..............",
+];
+
+// --- COMBAT PROJECTILES (All pixel-art, facing +X, crisp dark outlines, 2-frame flicker) ---
+// Dread Warden Boss Cursed Soul-Shard (15x9): jagged obsidian-rimmed blood-crystal spear with
+// bone-gold rune core & tattered dark-crimson hellfire tail — zero smooth cartoon circles!
+const BOSS_SHARD_FRAME_1 = [
+	"......kkk......",
+	"..kk.kdddkkk...",
+	".kddkkdrRRrdkk.",
+	"kddrrrRRGwwRRkk",
+	".kdrRRRGwwwRRRk",
+	"kddrrrRRGwwRRkk",
+	".kddkkdrRRrdkk.",
+	"..kk.kdddkkk...",
+	"......kkk......",
+];
+
+const BOSS_SHARD_FRAME_2 = [
+	".......kk......",
+	"...kkkdddkk....",
+	".kdrkddrRRrdkk.",
+	"kddrrrRRGwwRRkk",
+	"kddrRRRGwwwRRRk",
+	"kddrrrRRGwwRRkk",
+	".kdrkddrRRrdkk.",
+	"...kkkdddkk....",
+	".......kk......",
+];
+
+// Plague Cultist Spitter Noxious Blight Globule (13x9): jagged dripping bile fang, dark outline
+const SPITTER_BOLT_FRAME_1 = [
+	"....kk.......",
+	"...kddkkk....",
+	".kkddggGdkk..",
+	"kddggGwwGgdk.",
+	".kdgGwwwGggdk",
+	"kddggGwwGgdk.",
+	".kkddggGdkk..",
+	"...kddkkk....",
+	".....kk......",
+];
+
+const SPITTER_BOLT_FRAME_2 = [
+	".....kk......",
+	"..kkddkkk....",
+	"kddgggGGdkk..",
+	".kddgGwwGgdk.",
+	"kddgGwwwGggdk",
+	".kddgGwwGgdk.",
+	"kddgggGGdkk..",
+	"..kkddkkk....",
+	"....kk.......",
+];
+
+// Arc Bolt (13x7): razor arcane arrow-lance with glowing cyan core & violet spark tail
+const ARC_BOLT_FRAME_1 = [
+	"......kkk....",
+	"..kk.kccckk..",
+	"kppkkccbwcckk",
+	".kpccbbwwwwck",
+	"kppkkccbwcckk",
+	"..kk.kccckk..",
+	"......kkk....",
+];
+
+const ARC_BOLT_FRAME_2 = [
+	".......kk....",
+	"...kkcccckk..",
+	".kppkccbwcckk",
+	"kppccbbwwwwck",
+	".kppkccbwcckk",
+	"...kkcccckk..",
+	".......kk....",
+];
+
+// Evolved Astral Barrage Lance (16x9): gilded starlight spear with sweeping cyan-gold vanes
+const ASTRAL_LANCE_FRAME_1 = [
+	".......kkk......",
+	".....kkGGgkk....",
+	"..kk.kGccbckk...",
+	"kcckkccbbwwbckk.",
+	".kccbbbwwwwwwwck",
+	"kcckkccbbwwbckk.",
+	"..kk.kGccbckk...",
+	".....kkGGgkk....",
+	".......kkk......",
+];
+
+const ASTRAL_LANCE_FRAME_2 = [
+	"........kk......",
+	"....kkGGggkk....",
+	".kckkGccbckkk...",
+	".kcckccbbwwbckk.",
+	"kcccbbbwwwwwwwck",
+	".kcckccbbwwbckk.",
+	".kckkGccbckkk...",
+	"....kkGGggkk....",
+	"........kk......",
+];
+
+// Phantom Dagger (14x7): crisp bevelled silver dagger with gold crossguard & crimson wrap
+const DAGGER_GRID = [
+	"....kk........",
+	"...kggkkkk....",
+	"krrkggSSwwkkk.",
+	"kRRkgSSwwwwwSk",
+	"krrkggssSSkkk.",
+	"...kggkkkk....",
+	"....kk........",
+];
+
+// Evolved Wraith Dagger (15x7): barbed crimson-violet spectral blade with bright white edge
+const WRAITH_DAGGER_GRID = [
+	"....kkk........",
+	"..kkvVgkkkk....",
+	"kRRkvVgVVwwkkk.",
+	"krrkggVVwwwwwwk",
+	"kRRkvVgvVwwkkk.",
+	"..kkvVgkkkk....",
+	"....kkk........",
+];
+
+// Alchemical Blight Flask (10x12): corked glass flask with bubbling green liquid
+const FLASK_GRID = [
+	"...kkkk...",
+	"...kCCk...",
+	"..kksskk..",
+	"...kSSk...",
+	"..kSggSk..",
+	".kSggGggk.",
+	"kSggwGgggk",
+	"kdggGggggk",
+	"kdggggggdk",
+	".kddggddk.",
+	"..kkkkkk..",
+	"..........",
+];
+
+// Evolved Plague Crucible Flask (11x13): gilded ornate skull-flask with chartreuse-gold brew
+const CRUCIBLE_FLASK_GRID = [
+	"...kkkkk...",
+	"...kGGGk...",
+	"..kkgggkk..",
+	"...kGGGk...",
+	"..kGlllGk..",
+	".kGllLllGk.",
+	"kGllwLLllGk",
+	"kdlLklkLldk",
+	"kdlLLLLLldk",
+	"kddlllllddk",
+	".kkGGGGGkk.",
+	"..kkkkkkk..",
+	"...........",
+];
+
+// Glacial Cataclysm Frost Shard (13x7): jagged dark-blue outlined crystal ice splinter
+const FROST_SHARD_GRID = [
+	".....kkk.....",
+	"...kkllckk...",
+	".kkdcllwwckk.",
+	"kdcllwwwwwwlk",
+	".kkdcllwwckk.",
+	"...kkllckk...",
+	".....kkk.....",
+];
+
+/**
+ * Generates a crisp 2-frame 36x36 pixelated organic miasma/plague puddle sprite
+ * with irregular stepped edges, dark seepage outline, discrete color bands, and pixel bubbles.
+ * Completely eliminates smooth blurry radial-gradient circles on the gothic stone floor!
+ */
+function buildPixelPoolFrames(palette: {
+	edge: string;
+	outer: string;
+	mid: string;
+	inner: string;
+	bubble: string;
+	spark: string;
+}): HTMLCanvasElement[] {
+	const size = 36;
+	const half = size * 0.5;
+	const frames: HTMLCanvasElement[] = [];
+
+	for (let f = 0; f < 2; f += 1) {
+		const c = document.createElement("canvas");
+		c.width = size;
+		c.height = size;
+		const ctx = c.getContext("2d");
+		if (!ctx) {
+			frames.push(c);
+			continue;
+		}
+
+		// First pass: determine organic ragged mask using angular harmonics + deterministic noise
+		const mask = new Uint8Array(size * size);
+		for (let y = 0; y < size; y += 1) {
+			for (let x = 0; x < size; x += 1) {
+				const dx = x + 0.5 - half;
+				const dy = y + 0.5 - half;
+				const dist = Math.hypot(dx, dy);
+				const ang = Math.atan2(dy, dx);
+				// Organic jagged puddle boundary (non-circular, fits gothic flagstones)
+				const lobe =
+					Math.sin(ang * 3 + 0.4) * 1.45 +
+					Math.cos(ang * 5 - 1.1) * 1.15 +
+					Math.sin(ang * 7 + f * 0.5) * 0.65;
+				const n = (hash2(x * 3 + 7, y * 5 + 19) - 0.5) * 1.3;
+				const edgeR = 14.4 + lobe + n;
+				if (dist <= edgeR) {
+					const ratio = dist / Math.max(1, edgeR);
+					mask[y * size + x] = ratio < 0.46 ? 3 : ratio < 0.78 ? 2 : 1;
+				}
+			}
+		}
+
+		// Second pass: paint crisp quantized bands + 1px dark seepage outline
+		for (let y = 0; y < size; y += 1) {
+			for (let x = 0; x < size; x += 1) {
+				const v = mask[y * size + x];
+				if (v === 0) {
+					// Draw 1px dark outline if adjacent to puddle interior
+					const adj =
+						(x > 0 && mask[y * size + x - 1] > 0) ||
+						(x < size - 1 && mask[y * size + x + 1] > 0) ||
+						(y > 0 && mask[(y - 1) * size + x] > 0) ||
+						(y < size - 1 && mask[(y + 1) * size + x] > 0);
+					if (adj) {
+						ctx.fillStyle = palette.edge;
+						ctx.fillRect(x, y, 1, 1);
+					}
+					continue;
+				}
+
+				const dither = (x + y) % 2 === 0;
+				const speckle = hash2(x + f * 29, y * 7 + 3);
+				if (v === 3) {
+					ctx.fillStyle = speckle > 0.72 ? palette.inner : palette.mid;
+				} else if (v === 2) {
+					ctx.fillStyle = dither && speckle > 0.5 ? palette.mid : palette.outer;
+				} else {
+					ctx.fillStyle = speckle > 0.62 ? palette.outer : palette.edge;
+				}
+				ctx.fillRect(x, y, 1, 1);
+			}
+		}
+
+		// Third pass: animated pixel blisters / venom bubbles
+		const bubbles: ReadonlyArray<readonly [number, number, number]> =
+			f === 0
+				? [
+						[11, 12, 2],
+						[22, 15, 2],
+						[15, 23, 2],
+						[20, 21, 1],
+						[14, 15, 1],
+					]
+				: [
+						[12, 11, 1],
+						[23, 14, 2],
+						[14, 22, 1],
+						[19, 19, 2],
+						[16, 13, 2],
+					];
+		for (let bi = 0; bi < bubbles.length; bi += 1) {
+			const [bx, by, bs] = bubbles[bi];
+			if (mask[by * size + bx] >= 2) {
+				ctx.fillStyle = palette.edge;
+				ctx.fillRect(bx - 1, by, bs + 2, bs);
+				ctx.fillRect(bx, by - 1, bs, bs + 2);
+				ctx.fillStyle = palette.bubble;
+				ctx.fillRect(bx, by, bs, bs);
+				ctx.fillStyle = palette.spark;
+				ctx.fillRect(bx, by, 1, 1);
+			}
+		}
+
+		frames.push(c);
+	}
+
+	return frames;
+}
+
 // --- ARCHITECTURAL COURTYARD PROPS ---
 // Tall wrought-iron standing tripod torch brazier (14x18, 3-frame flame)
 const BRAZIER_FRAME_1 = [
@@ -894,6 +1206,159 @@ export function getSurvivalAtlas(): SurvivalAtlas {
 			m: "#9aa5b5",
 			l: "#d8e0eb",
 			w: "#ffffff",
+		}),
+		evolvedScythe: renderPixelGrid(EVOLVED_SCYTHE_GRID, {
+			k: "#16070c",
+			d: "#5e1524",
+			r: "#c92a47",
+			R: "#ff667c",
+			g: "#c9963e",
+			G: "#fae08c",
+			w: "#fff9e6",
+		}),
+		bossShard: [
+			renderPixelGrid(BOSS_SHARD_FRAME_1, {
+				k: "#0e050a",
+				d: "#5c0f22",
+				r: "#a81d39",
+				R: "#e63956",
+				G: "#f5b85b",
+				w: "#fff4dc",
+			}),
+			renderPixelGrid(BOSS_SHARD_FRAME_2, {
+				k: "#0e050a",
+				d: "#5c0f22",
+				r: "#a81d39",
+				R: "#e63956",
+				G: "#f5b85b",
+				w: "#fff4dc",
+			}),
+		],
+		spitterBolt: [
+			renderPixelGrid(SPITTER_BOLT_FRAME_1, {
+				k: "#08140d",
+				d: "#1d5c32",
+				g: "#4bbf5c",
+				G: "#9cf272",
+				w: "#ecffe0",
+			}),
+			renderPixelGrid(SPITTER_BOLT_FRAME_2, {
+				k: "#08140d",
+				d: "#1d5c32",
+				g: "#4bbf5c",
+				G: "#9cf272",
+				w: "#ecffe0",
+			}),
+		],
+		arcBolt: [
+			renderPixelGrid(ARC_BOLT_FRAME_1, {
+				k: "#09101d",
+				p: "#8c6be6",
+				c: "#49b8e0",
+				b: "#9ee8ff",
+				w: "#ffffff",
+			}),
+			renderPixelGrid(ARC_BOLT_FRAME_2, {
+				k: "#09101d",
+				p: "#8c6be6",
+				c: "#49b8e0",
+				b: "#9ee8ff",
+				w: "#ffffff",
+			}),
+		],
+		astralLance: [
+			renderPixelGrid(ASTRAL_LANCE_FRAME_1, {
+				k: "#0a0e1a",
+				g: "#b88230",
+				G: "#fae08c",
+				c: "#4cc4eb",
+				b: "#b8f2ff",
+				w: "#ffffff",
+			}),
+			renderPixelGrid(ASTRAL_LANCE_FRAME_2, {
+				k: "#0a0e1a",
+				g: "#b88230",
+				G: "#fae08c",
+				c: "#4cc4eb",
+				b: "#b8f2ff",
+				w: "#ffffff",
+			}),
+		],
+		dagger: renderPixelGrid(DAGGER_GRID, {
+			k: "#0d0912",
+			r: "#8f1e32",
+			R: "#e0485e",
+			g: "#d9a441",
+			s: "#7d889e",
+			S: "#c5d0e3",
+			w: "#f8fafc",
+		}),
+		wraithDagger: renderPixelGrid(WRAITH_DAGGER_GRID, {
+			k: "#120714",
+			r: "#9c1d3d",
+			R: "#ff5c7c",
+			g: "#e5b85c",
+			v: "#8e44d6",
+			V: "#d6a3ff",
+			w: "#ffffff",
+		}),
+		flask: renderPixelGrid(FLASK_GRID, {
+			k: "#0b120d",
+			C: "#b88450",
+			s: "#8ea0b5",
+			S: "#cedce8",
+			d: "#246e35",
+			g: "#52c461",
+			G: "#a9f7a8",
+			w: "#ffffff",
+		}),
+		crucibleFlask: renderPixelGrid(CRUCIBLE_FLASK_GRID, {
+			k: "#0c120b",
+			g: "#b37d2b",
+			G: "#f5d073",
+			d: "#236b2c",
+			l: "#6ee85d",
+			L: "#d9ff70",
+			w: "#ffffff",
+		}),
+		frostShard: renderPixelGrid(FROST_SHARD_GRID, {
+			k: "#081726",
+			d: "#256996",
+			c: "#67c6e3",
+			l: "#c2f2ff",
+			w: "#ffffff",
+		}),
+		blightPool: buildPixelPoolFrames({
+			edge: "rgba(14, 34, 20, 0.72)",
+			outer: "rgba(33, 88, 44, 0.56)",
+			mid: "rgba(70, 166, 78, 0.58)",
+			inner: "rgba(128, 224, 114, 0.62)",
+			bubble: "rgba(169, 247, 168, 0.85)",
+			spark: "rgba(235, 255, 232, 0.92)",
+		}),
+		cruciblePool: buildPixelPoolFrames({
+			edge: "rgba(18, 36, 16, 0.78)",
+			outer: "rgba(44, 108, 40, 0.62)",
+			mid: "rgba(104, 204, 72, 0.64)",
+			inner: "rgba(202, 245, 96, 0.68)",
+			bubble: "rgba(247, 232, 136, 0.88)",
+			spark: "rgba(255, 253, 224, 0.95)",
+		}),
+		venomPool: buildPixelPoolFrames({
+			edge: "rgba(24, 10, 38, 0.78)",
+			outer: "rgba(76, 29, 122, 0.64)",
+			mid: "rgba(134, 58, 209, 0.66)",
+			inner: "rgba(186, 110, 250, 0.68)",
+			bubble: "rgba(232, 166, 255, 0.88)",
+			spark: "rgba(252, 235, 255, 0.95)",
+		}),
+		abyssalMirePool: buildPixelPoolFrames({
+			edge: "rgba(20, 6, 36, 0.84)",
+			outer: "rgba(88, 22, 148, 0.7)",
+			mid: "rgba(162, 58, 235, 0.72)",
+			inner: "rgba(224, 118, 255, 0.75)",
+			bubble: "rgba(255, 168, 245, 0.92)",
+			spark: "rgba(255, 240, 255, 0.98)",
 		}),
 		brazier: [
 			renderPixelGrid(BRAZIER_FRAME_1, brazierPal),

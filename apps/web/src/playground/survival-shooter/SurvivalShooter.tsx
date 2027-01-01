@@ -13,6 +13,7 @@ import {
 	playBoltSound,
 	playBossHornSound,
 	playChestSound,
+	playEvolutionSound,
 	playGemSound,
 	playHurtSound,
 	playLevelUpSound,
@@ -21,7 +22,14 @@ import {
 } from "./audio";
 import { MAX_DT, type SimCallbacks, SurvivalSimEngine } from "./engine";
 import { type TouchStickVisual, renderSurvivalWorld } from "./renderer";
-import { PASSIVE_IDS, SKILL_DEFS, WEAPON_IDS, getAstralMagnetStats } from "./skills";
+import {
+	MAX_PASSIVE_SLOTS,
+	MAX_WEAPON_SLOTS,
+	PASSIVE_IDS,
+	SKILL_DEFS,
+	WEAPON_IDS,
+	getAstralMagnetStats,
+} from "./skills";
 import { getSkillIconCanvas } from "./skillIcons";
 import { getSurvivalAtlas } from "./sprites";
 import {
@@ -30,6 +38,7 @@ import {
 	type HudSnapshot,
 	type SkillId,
 	type Vec2,
+	type WeaponId,
 	clamp,
 } from "./types";
 
@@ -95,19 +104,27 @@ function HeroEmblem() {
 	);
 }
 
-function SkillPixelIcon({ id, className = "h-8 w-8" }: { id: SkillId; className?: string }) {
+function SkillPixelIcon({
+	id,
+	evolved = false,
+	className = "h-8 w-8",
+}: {
+	id: SkillId;
+	evolved?: boolean;
+	className?: string;
+}) {
 	const ref = useRef<HTMLCanvasElement | null>(null);
 	useLayoutEffect(() => {
 		const c = ref.current;
 		if (!c) return;
 		const ctx = c.getContext("2d");
 		if (!ctx) return;
-		const src = getSkillIconCanvas(id);
+		const src = getSkillIconCanvas(id, evolved);
 		ctx.clearRect(0, 0, c.width, c.height);
 		if (!src) return;
 		ctx.imageSmoothingEnabled = false;
 		ctx.drawImage(src, 0, 0, c.width, c.height);
-	}, [id]);
+	}, [id, evolved]);
 	return (
 		<canvas
 			ref={ref}
@@ -153,6 +170,7 @@ export default function SurvivalShooter({ className = "" }: { className?: string
 		onBoltSound: () => playBoltSound(soundRef.current),
 		onBossHornSound: () => playBossHornSound(soundRef.current),
 		onChestSound: () => playChestSound(soundRef.current),
+		onEvolutionSound: () => playEvolutionSound(soundRef.current),
 		onGemSound: () => playGemSound(soundRef.current),
 		onHurtSound: () => playHurtSound(soundRef.current),
 		onLevelUpSound: () => playLevelUpSound(soundRef.current),
@@ -399,9 +417,11 @@ export default function SurvivalShooter({ className = "" }: { className?: string
 				shakeY,
 				player: s.player,
 				magnetRadius: magnetR,
+				aura: eng.getAuraVisualInfo(),
 				enemies: s.enemies,
 				projectiles: s.projectiles,
 				pools: s.pools,
+				hazards: s.hazards,
 				lightnings: s.lightnings,
 				novas: s.novas,
 				gems: s.gems,
@@ -564,19 +584,35 @@ export default function SurvivalShooter({ className = "" }: { className?: string
 									{ownedSkillEntries.map(([id, lv]) => {
 										const def = SKILL_DEFS[id];
 										const isWeapon = def.category === "weapon";
+										const isEvolved = isWeapon && Boolean(hud.evolved[id as WeaponId]);
+										const label = isEvolved && def.evolution ? def.evolution.name : def.name;
 										return (
 											<span
 												key={id}
-												title={`${def.name} (${isWeapon ? "Weapon" : "Passive"}) Lv ${lv}`}
+												title={
+													isEvolved
+														? `${label} (Evolved)`
+														: `${label} (${isWeapon ? "Weapon" : "Passive"}) Lv ${lv}`
+												}
 												className={`inline-flex h-7 shrink-0 items-center justify-center gap-1.5 rounded-lg border px-1.5 font-mono text-[11px] font-semibold leading-none text-wheat ${
-													isWeapon
-														? "border-amber-500/35 bg-[#1b1712]"
-														: "border-sky-400/30 bg-[#121822]"
+													isEvolved
+														? "border-rose-400/65 bg-[#261118] shadow-[0_0_10px_rgba(244,63,94,0.2)]"
+														: isWeapon
+															? "border-amber-500/35 bg-[#1b1712]"
+															: "border-sky-400/30 bg-[#121822]"
 												}`}
 											>
-												<SkillPixelIcon id={id} className="h-4 w-4" />
-												<span className={lv >= def.maxLevel ? "text-amber-300" : "text-wheat"}>
-													{lv}
+												<SkillPixelIcon id={id} evolved={isEvolved} className="h-4 w-4" />
+												<span
+													className={
+														isEvolved
+															? "text-rose-200"
+															: lv >= def.maxLevel
+																? "text-amber-300"
+																: "text-wheat"
+													}
+												>
+													{isEvolved ? "★" : lv}
 												</span>
 											</span>
 										);
@@ -696,17 +732,30 @@ export default function SurvivalShooter({ className = "" }: { className?: string
 						{ownedSkillEntries.map(([id, lv]) => {
 							const def = SKILL_DEFS[id];
 							const isWeapon = def.category === "weapon";
+							const isEvolved = isWeapon && Boolean(hud.evolved[id as WeaponId]);
 							return (
 								<span
 									key={id}
 									className={`inline-flex h-7 items-center justify-center gap-1 rounded-lg border px-1.5 font-mono text-[11px] font-semibold leading-none text-wheat backdrop-blur ${
-										isWeapon
-											? "border-amber-500/40 bg-[#1b1712]/90"
-											: "border-sky-400/35 bg-[#121822]/90"
+										isEvolved
+											? "border-rose-400/65 bg-[#261118]/92"
+											: isWeapon
+												? "border-amber-500/40 bg-[#1b1712]/90"
+												: "border-sky-400/35 bg-[#121822]/90"
 									}`}
 								>
-									<SkillPixelIcon id={id} className="h-4 w-4" />
-									<span className={lv >= def.maxLevel ? "text-amber-300" : "text-wheat"}>{lv}</span>
+									<SkillPixelIcon id={id} evolved={isEvolved} className="h-4 w-4" />
+									<span
+										className={
+											isEvolved
+												? "text-rose-200"
+												: lv >= def.maxLevel
+													? "text-amber-300"
+													: "text-wheat"
+										}
+									>
+										{isEvolved ? "★" : lv}
+									</span>
 								</span>
 							);
 						})}
@@ -716,7 +765,7 @@ export default function SurvivalShooter({ className = "" }: { className?: string
 				{/* Vampire Survivors–style Level-Up Draft Screen */}
 				{hud.phase === "levelUp" && hud.draftChoices.length > 0 ? (
 					<div className="absolute inset-0 z-30 flex items-center justify-center bg-black/78 p-2.5 backdrop-blur-[3px] @[560px]:p-4">
-						<div className="flex max-h-full w-full max-w-[36rem] flex-col overflow-y-auto rounded-2xl border border-[#3a3752] bg-[#13141e]/98 p-3.5 shadow-[0_24px_70px_rgba(0,0,0,0.85)] ring-1 ring-inset ring-white/[0.05] @[560px]:p-5 [@media(max-height:460px)]:p-2.5">
+						<div className="flex max-h-full w-full max-w-[37rem] flex-col overflow-y-auto rounded-2xl border border-[#3a3752] bg-[#13141e]/98 p-3.5 shadow-[0_24px_70px_rgba(0,0,0,0.85)] ring-1 ring-inset ring-white/[0.05] @[560px]:p-5 [@media(max-height:460px)]:p-2.5">
 							{/* Header */}
 							<div className="flex items-center justify-between gap-2 border-b border-white/[0.08] pb-2.5 [@media(max-height:460px)]:pb-1.5">
 								<div className="flex items-center gap-2.5">
@@ -733,18 +782,24 @@ export default function SurvivalShooter({ className = "" }: { className?: string
 								<span className="text-[11px] text-zinc-300 @[480px]:hidden">Tap to choose</span>
 							</div>
 
-							{/* Active Loadout Tray (Weapons & Passives) */}
+							{/* Active Loadout Tray (4 Weapon Slots + 4 Passive Slots) */}
 							<div className="mt-2.5 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-xl border border-white/[0.07] bg-[#0c0d14]/90 px-2.5 py-2 [@media(max-height:460px)]:hidden">
-								{/* Weapons 6-slot strip */}
+								{/* Weapons 4-slot strip */}
 								<div className="flex items-center gap-2">
-									<span className="w-14 font-mono text-[10px] font-semibold uppercase tracking-[0.08em] text-amber-300/90 @[560px]:w-auto">
-										Weapons
+									<span className="font-mono text-[10px] font-semibold uppercase tracking-[0.08em] text-amber-300/90">
+										Weapons{" "}
+										<span className="text-zinc-400">
+											{ownedWeapons.length}/{MAX_WEAPON_SLOTS}
+										</span>
 									</span>
-									<div className="flex items-center gap-1">
-										{Array.from({ length: WEAPON_IDS.length }, (_, slotIdx) => {
+									<div className="flex items-center gap-1.5">
+										{Array.from({ length: MAX_WEAPON_SLOTS }, (_, slotIdx) => {
 											const skillId = ownedWeapons[slotIdx];
 											const lv = skillId ? (hud.skills[skillId] ?? 0) : 0;
+											const isEvolved = skillId ? Boolean(hud.evolved[skillId]) : false;
 											const isMatchedOwned = skillId != null && hoveredChoice?.id === skillId;
+											const isSynergyMatch =
+												skillId != null && hoveredChoice?.synergyId === skillId;
 											const isNextOpenSlot =
 												skillId == null &&
 												hoveredChoice?.isNew &&
@@ -754,13 +809,21 @@ export default function SurvivalShooter({ className = "" }: { className?: string
 												<div
 													key={`w-slot-${slotIdx}`}
 													title={
-														skillId ? `${SKILL_DEFS[skillId].name} Lv ${lv}` : "Empty weapon slot"
+														skillId
+															? isEvolved && SKILL_DEFS[skillId].evolution
+																? `${SKILL_DEFS[skillId].evolution.name} (Evolved)`
+																: `${SKILL_DEFS[skillId].name} Lv ${lv}`
+															: "Empty weapon slot"
 													}
 													className={`relative flex h-7 w-7 items-center justify-center rounded-md border transition-all @[560px]:h-8 @[560px]:w-8 ${
 														skillId
 															? isMatchedOwned
 																? "border-amber-300 bg-[#2a2216] ring-2 ring-amber-400/50"
-																: "border-amber-500/40 bg-[#1c1813]"
+																: isSynergyMatch
+																	? "border-emerald-300/80 bg-[#15241e] ring-2 ring-emerald-400/40"
+																	: isEvolved
+																		? "border-rose-400/75 bg-[#28121a]"
+																		: "border-amber-500/40 bg-[#1c1813]"
 															: isNextOpenSlot
 																? "border-dashed border-amber-400/80 bg-amber-500/15"
 																: "border-white/[0.08] bg-[#12131d]"
@@ -770,16 +833,19 @@ export default function SurvivalShooter({ className = "" }: { className?: string
 														<>
 															<SkillPixelIcon
 																id={skillId}
+																evolved={isEvolved}
 																className="h-5 w-5 @[560px]:h-5.5 @[560px]:w-5.5"
 															/>
 															<span
 																className={`absolute -right-1 -bottom-1 inline-flex h-3.5 min-w-3.5 items-center justify-center rounded px-0.5 font-mono text-[9px] font-bold leading-none ${
-																	lv >= 5
-																		? "bg-amber-400 text-[#14100a]"
-																		: "border border-amber-500/40 bg-[#14131c] text-amber-200"
+																	isEvolved
+																		? "bg-rose-400 text-[#18070c]"
+																		: lv >= 5
+																			? "bg-amber-400 text-[#14100a]"
+																			: "border border-amber-500/40 bg-[#14131c] text-amber-200"
 																}`}
 															>
-																{lv}
+																{isEvolved ? "★" : lv}
 															</span>
 														</>
 													) : null}
@@ -791,14 +857,19 @@ export default function SurvivalShooter({ className = "" }: { className?: string
 
 								{/* Passives 4-slot strip */}
 								<div className="flex items-center gap-2">
-									<span className="w-14 font-mono text-[10px] font-semibold uppercase tracking-[0.08em] text-sky-300/90 @[560px]:w-auto">
-										Passives
+									<span className="font-mono text-[10px] font-semibold uppercase tracking-[0.08em] text-sky-300/90">
+										Passives{" "}
+										<span className="text-zinc-400">
+											{ownedPassives.length}/{MAX_PASSIVE_SLOTS}
+										</span>
 									</span>
-									<div className="flex items-center gap-1">
-										{Array.from({ length: PASSIVE_IDS.length }, (_, slotIdx) => {
+									<div className="flex items-center gap-1.5">
+										{Array.from({ length: MAX_PASSIVE_SLOTS }, (_, slotIdx) => {
 											const skillId = ownedPassives[slotIdx];
 											const lv = skillId ? (hud.skills[skillId] ?? 0) : 0;
 											const isMatchedOwned = skillId != null && hoveredChoice?.id === skillId;
+											const isSynergyMatch =
+												skillId != null && hoveredChoice?.synergyId === skillId;
 											const isNextOpenSlot =
 												skillId == null &&
 												hoveredChoice?.isNew &&
@@ -814,7 +885,9 @@ export default function SurvivalShooter({ className = "" }: { className?: string
 														skillId
 															? isMatchedOwned
 																? "border-sky-300 bg-[#162333] ring-2 ring-sky-400/50"
-																: "border-sky-400/35 bg-[#121a24]"
+																: isSynergyMatch
+																	? "border-emerald-300/80 bg-[#15241e] ring-2 ring-emerald-400/40"
+																	: "border-sky-400/35 bg-[#121a24]"
 															: isNextOpenSlot
 																? "border-dashed border-sky-400/80 bg-sky-500/15"
 																: "border-white/[0.08] bg-[#12131d]"
@@ -848,16 +921,21 @@ export default function SurvivalShooter({ className = "" }: { className?: string
 							<div className="mt-2.5 flex flex-col gap-2.5 @[560px]:mt-3 @[560px]:gap-3 [@media(max-height:460px)]:mt-2 [@media(max-height:460px)]:gap-1.5">
 								{hud.draftChoices.map((choice, idx) => {
 									const def = SKILL_DEFS[choice.id];
+									const synergyDef = SKILL_DEFS[choice.synergyId];
 									const isWeapon = def.category === "weapon";
-									const levelBadge = choice.isNew
-										? "NEW!"
-										: choice.isMax
-											? `LV ${choice.currentLevel} → MAX`
-											: `LV ${choice.currentLevel} → ${choice.nextLevel}`;
+									const isEvo = choice.isEvolution;
+									const levelBadge = isEvo
+										? "EVOLVE!"
+										: choice.isNew
+											? "NEW!"
+											: choice.isMax
+												? `LV ${choice.currentLevel} → MAX`
+												: `LV ${choice.currentLevel} → ${choice.nextLevel}`;
+									const glowColor = isEvo && def.evolution ? def.evolution.color : def.color;
 
 									return (
 										<button
-											key={choice.id}
+											key={`${choice.id}-${isEvo ? "evo" : choice.nextLevel}`}
 											type="button"
 											data-draft-card="true"
 											onClick={() => selectDraftChoice(choice)}
@@ -874,25 +952,30 @@ export default function SurvivalShooter({ className = "" }: { className?: string
 											onFocus={() => setHoveredChoiceId(choice.id)}
 											onBlur={() => setHoveredChoiceId((cur) => (cur === choice.id ? null : cur))}
 											className={`group relative flex w-full cursor-pointer items-start gap-3 rounded-xl border p-3 text-left transition-all active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a99bff] @[560px]:gap-3.5 @[560px]:p-3.5 [@media(max-height:460px)]:gap-2.5 [@media(max-height:460px)]:p-2 ${
-												isWeapon
-													? "border-amber-500/25 bg-[#191824] hover:border-amber-400/75 hover:bg-[#222030]"
-													: "border-sky-400/25 bg-[#161926] hover:border-sky-300/75 hover:bg-[#1e2336]"
+												isEvo
+													? "border-rose-400/70 bg-[#23131d] shadow-[0_0_24px_rgba(244,63,94,0.18)] hover:border-amber-300 hover:bg-[#2d1724]"
+													: isWeapon
+														? "border-amber-500/25 bg-[#191824] hover:border-amber-400/75 hover:bg-[#222030]"
+														: "border-sky-400/25 bg-[#161926] hover:border-sky-300/75 hover:bg-[#1e2336]"
 											}`}
 										>
 											{/* Framed Pixel-Art Item Icon Slot */}
 											<div className="relative shrink-0">
 												<div
 													className={`flex h-13 w-13 items-center justify-center rounded-xl border-2 shadow-inner @[560px]:h-15 @[560px]:w-15 [@media(max-height:460px)]:h-10 [@media(max-height:460px)]:w-10 ${
-														isWeapon
-															? "border-[#c99b49]/70 bg-[#201a14]"
-															: "border-[#5e9ed6]/65 bg-[#131d29]"
+														isEvo
+															? "border-rose-400/85 bg-[#2a111a]"
+															: isWeapon
+																? "border-[#c99b49]/70 bg-[#201a14]"
+																: "border-[#5e9ed6]/65 bg-[#131d29]"
 													}`}
 													style={{
-														backgroundImage: `radial-gradient(circle at 50% 42%, ${def.color}2e 0%, transparent 72%)`,
+														backgroundImage: `radial-gradient(circle at 50% 42%, ${glowColor}36 0%, transparent 72%)`,
 													}}
 												>
 													<SkillPixelIcon
 														id={choice.id}
+														evolved={isEvo}
 														className="h-9 w-9 @[560px]:h-11 @[560px]:w-11 [@media(max-height:460px)]:h-7 [@media(max-height:460px)]:w-7"
 													/>
 												</div>
@@ -907,61 +990,75 @@ export default function SurvivalShooter({ className = "" }: { className?: string
 												<div className="flex flex-wrap items-start justify-between gap-x-2 gap-y-1">
 													<div className="min-w-0">
 														<div className="flex flex-wrap items-center gap-1.5">
-															<span className="text-[15px] font-bold leading-tight text-[#f7efe0] @[560px]:text-base">
-																{def.name}
+															<span
+																className={`text-[15px] font-bold leading-tight @[560px]:text-base ${
+																	isEvo ? "text-amber-200" : "text-[#f7efe0]"
+																}`}
+															>
+																{choice.title}
 															</span>
 															<span
 																className={`inline-flex h-4.5 items-center justify-center rounded px-1.5 font-mono text-[10px] font-bold uppercase leading-none tracking-[0.04em] ${
-																	isWeapon
-																		? "border border-amber-400/35 bg-amber-500/15 text-amber-200"
-																		: "border border-sky-400/35 bg-sky-500/15 text-sky-200"
+																	isEvo
+																		? "border border-rose-400/60 bg-rose-500/20 text-rose-200"
+																		: isWeapon
+																			? "border border-amber-400/35 bg-amber-500/15 text-amber-200"
+																			: "border border-sky-400/35 bg-sky-500/15 text-sky-200"
 																}`}
 															>
-																{isWeapon ? "Weapon" : "Passive"}
+																{isEvo ? "Evolution" : isWeapon ? "Weapon" : "Passive"}
 															</span>
 														</div>
 														<div className="mt-0.5 text-[11px] font-medium text-zinc-300/85">
-															{def.shortTag}
+															{choice.shortTag}
 														</div>
 													</div>
 
-													{/* Right: NEW / Level badge + 5-pip mastery bar */}
+													{/* Right: NEW / Level / EVOLVE badge + mastery bar */}
 													<div className="flex shrink-0 flex-col items-end gap-1">
 														<span
 															className={`inline-flex h-5 items-center justify-center whitespace-nowrap rounded-md px-2 font-mono text-[10px] font-bold leading-none tracking-[0.03em] ${
-																choice.isNew
-																	? "border border-amber-300/60 bg-amber-400/20 text-amber-200"
-																	: choice.isMax
-																		? "border border-amber-300/60 bg-amber-400/25 text-amber-100"
-																		: "border border-[#a99bff]/45 bg-[#a99bff]/15 text-[#ddd6ff]"
+																isEvo
+																	? "border border-amber-300/80 bg-gradient-to-r from-rose-500/35 to-amber-500/35 text-amber-100"
+																	: choice.isNew
+																		? "border border-amber-300/60 bg-amber-400/20 text-amber-200"
+																		: choice.isMax
+																			? "border border-amber-300/60 bg-amber-400/25 text-amber-100"
+																			: "border border-[#a99bff]/45 bg-[#a99bff]/15 text-[#ddd6ff]"
 															}`}
 														>
 															{levelBadge}
 														</span>
-														<div
-															aria-label={`Level ${choice.nextLevel} of ${def.maxLevel}`}
-															className="flex items-center gap-1"
-														>
-															{Array.from({ length: def.maxLevel }, (_, pIdx) => {
-																const step = pIdx + 1;
-																const isOwned = step <= choice.currentLevel;
-																const isNext = step === choice.nextLevel;
-																return (
-																	<span
-																		key={step}
-																		className={`h-1.5 w-3 rounded-[2px] transition-colors ${
-																			isOwned
-																				? isWeapon
-																					? "bg-amber-400"
-																					: "bg-sky-400"
-																				: isNext
-																					? "bg-emerald-300 shadow-[0_0_6px_rgba(110,231,183,0.85)]"
-																					: "bg-white/12"
-																		}`}
-																	/>
-																);
-															})}
-														</div>
+														{isEvo ? (
+															<span className="font-mono text-[9px] font-semibold uppercase tracking-[0.06em] text-rose-300">
+																From {def.name}
+															</span>
+														) : (
+															<div
+																aria-label={`Level ${choice.nextLevel} of ${def.maxLevel}`}
+																className="flex items-center gap-1"
+															>
+																{Array.from({ length: def.maxLevel }, (_, pIdx) => {
+																	const step = pIdx + 1;
+																	const isOwned = step <= choice.currentLevel;
+																	const isNext = step === choice.nextLevel;
+																	return (
+																		<span
+																			key={step}
+																			className={`h-1.5 w-3 rounded-[2px] transition-colors ${
+																				isOwned
+																					? isWeapon
+																						? "bg-amber-400"
+																						: "bg-sky-400"
+																					: isNext
+																						? "bg-emerald-300 shadow-[0_0_6px_rgba(110,231,183,0.85)]"
+																						: "bg-white/12"
+																			}`}
+																		/>
+																	);
+																})}
+															</div>
+														)}
 													</div>
 												</div>
 
@@ -970,7 +1067,7 @@ export default function SurvivalShooter({ className = "" }: { className?: string
 													{choice.summary}
 												</p>
 
-												{/* Scannable Stat Delta Chips */}
+												{/* Scannable Stat Delta Chips + Evolution Synergy Pill */}
 												<div className="mt-2 flex flex-wrap items-center gap-1.5 [@media(max-height:460px)]:mt-1">
 													{choice.stats.map((st) => (
 														<span
@@ -986,11 +1083,29 @@ export default function SurvivalShooter({ className = "" }: { className?: string
 																	</span>
 																</>
 															) : null}
-															<span className="font-mono font-semibold text-emerald-300">
+															<span
+																className={`font-mono font-semibold ${
+																	isEvo ? "text-amber-200" : "text-emerald-300"
+																}`}
+															>
 																{st.value}
 															</span>
 														</span>
 													))}
+													{!isEvo ? (
+														<span
+															className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10px] leading-tight ${
+																choice.synergyOwned
+																	? "border-emerald-400/40 bg-emerald-500/12 text-emerald-200"
+																	: "border-white/[0.07] bg-white/[0.03] text-zinc-400"
+															}`}
+														>
+															<SkillPixelIcon id={choice.synergyId} className="h-3.5 w-3.5" />
+															<span>
+																{isWeapon ? "Evo:" : "Evolves"} {synergyDef.name}
+															</span>
+														</span>
+													) : null}
 												</div>
 											</div>
 										</button>

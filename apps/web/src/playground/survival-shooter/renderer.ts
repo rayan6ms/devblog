@@ -3,6 +3,7 @@ import {
 	type EnemyState,
 	type FloatingText,
 	type GroundPool,
+	type HazardZone,
 	type LightningBolt,
 	type NovaWave,
 	type Particle,
@@ -19,6 +20,13 @@ export type BladePos = {
 	x: number;
 	y: number;
 	angle: number;
+	evolved: boolean;
+};
+
+export type AuraVisual = {
+	radius: number;
+	evolved: boolean;
+	pulseFlash: number;
 };
 
 export type TouchStickVisual = {
@@ -43,9 +51,11 @@ export type RenderWorldInput = {
 	shakeY: number;
 	player: PlayerState;
 	magnetRadius: number;
+	aura: AuraVisual;
 	enemies: EnemyState[];
 	projectiles: Projectile[];
 	pools: GroundPool[];
+	hazards: HazardZone[];
 	lightnings: LightningBolt[];
 	novas: NovaWave[];
 	gems: XpGem[];
@@ -85,7 +95,7 @@ let cachedVigW = -1;
 let cachedVigH = -1;
 let cachedVigGrad: CanvasGradient | null = null;
 
-// Pre-baked radial glow sprites (mathematically identical to per-frame createRadialGradient)
+// Pre-baked radial glow sprites (used strictly for ambient torch/lantern lighting)
 let cachedLanternGlow: HTMLCanvasElement | null = null;
 let cachedFootHaloGlow: HTMLCanvasElement | null = null;
 let cachedBrazierGlow: HTMLCanvasElement | null = null;
@@ -281,6 +291,51 @@ function drawPixelSprite(
 	ctx.restore();
 }
 
+/** Draws a crisp pixel-stepped ring of square pixels — eliminates smooth cartoon arcs! */
+function drawPixelRing(
+	ctx: CanvasRenderingContext2D,
+	cx: number,
+	cy: number,
+	radius: number,
+	pixelSize: number,
+	color: string,
+	stepCount: number,
+	angleOffset = 0,
+	dashEvery = 1,
+	dashOn = 1,
+): void {
+	ctx.fillStyle = color;
+	const half = pixelSize * 0.5;
+	const inv = TAU / stepCount;
+	for (let i = 0; i < stepCount; i += 1) {
+		if (dashEvery > 1 && i % dashEvery >= dashOn) continue;
+		const a = angleOffset + i * inv;
+		const px = Math.round((cx + Math.cos(a) * radius) / pixelSize) * pixelSize - half;
+		const py = Math.round((cy + Math.sin(a) * radius) / pixelSize) * pixelSize - half;
+		ctx.fillRect(px, py, pixelSize, pixelSize);
+	}
+}
+
+/** Draws a small pixel-art diamond/cross rune glyph at (x, y). */
+function drawPixelRuneGlyph(
+	ctx: CanvasRenderingContext2D,
+	x: number,
+	y: number,
+	color: string,
+	coreColor: string,
+): void {
+	const rx = Math.round(x);
+	const ry = Math.round(y);
+	ctx.fillStyle = "#0b0812";
+	ctx.fillRect(rx - 3, ry - 1, 6, 2);
+	ctx.fillRect(rx - 1, ry - 3, 2, 6);
+	ctx.fillStyle = color;
+	ctx.fillRect(rx - 2, ry - 1, 4, 2);
+	ctx.fillRect(rx - 1, ry - 2, 2, 4);
+	ctx.fillStyle = coreColor;
+	ctx.fillRect(rx - 1, ry - 1, 2, 2);
+}
+
 function pickFrame(
 	set: SpriteFrameSet,
 	frameIndex: number,
@@ -307,7 +362,6 @@ function collectVisibleScenery(
 	const minY = viewY - 120;
 	const maxY = viewY + height + 120;
 
-	// Include curated starting courtyard landmarks when in view
 	for (let i = 0; i < SANCTUARY_LANDMARKS.length; i += 1) {
 		const lm = SANCTUARY_LANDMARKS[i];
 		if (lm.x >= minX && lm.x <= maxX && lm.y >= minY && lm.y <= maxY) {
@@ -329,7 +383,6 @@ function collectVisibleScenery(
 			const px = cx * span + 58 + hash2(cx + 43, cy + 71) * (span - 116);
 			const py = cy * span + 58 + hash2(cx + 97, cy + 19) * (span - 116);
 
-			// Keep immediate hero spawn plaza clean (handled by SANCTUARY_LANDMARKS)
 			if (px * px + py * py < 370 * 370) continue;
 
 			let kind: SceneryProp["kind"];
@@ -367,7 +420,6 @@ function drawSanctuaryFloorMosaics(
 	width: number,
 	height: number,
 ): void {
-	// Subtle weathered stone courtyard medallions embedded flat in the flagstones
 	const drawMedallion = (mx: number, my: number, radius: number) => {
 		ctx.save();
 		ctx.translate(Math.round(mx), Math.round(my));
@@ -389,7 +441,6 @@ function drawSanctuaryFloorMosaics(
 		ctx.arc(0, 0, radius * 0.62, 0, TAU);
 		ctx.stroke();
 
-		// 4 weathered compass stone seams
 		for (let i = 0; i < 4; i += 1) {
 			const a = (i * Math.PI) / 2;
 			ctx.beginPath();
@@ -400,7 +451,6 @@ function drawSanctuaryFloorMosaics(
 		ctx.restore();
 	};
 
-	// Central starting courtyard stone seal at (0, 0)
 	if (viewX < 120 && viewX + width > -120 && viewY < 120 && viewY + height > -120) {
 		drawMedallion(0, 0, 74);
 	}
@@ -422,6 +472,171 @@ function drawSanctuaryFloorMosaics(
 	}
 }
 
+function drawSanctumAura(
+	ctx: CanvasRenderingContext2D,
+	player: PlayerState,
+	aura: AuraVisual,
+	clock: number,
+): void {
+	if (aura.radius <= 0) return;
+
+	const cx = player.x;
+	const cy = player.y + 4;
+	const r = aura.radius;
+	const evolved = aura.evolved;
+	const pulse = aura.pulseFlash;
+
+	ctx.save();
+
+	// Subtle dark-crimson gothic wash embedded on the stone floor (never obscures enemies)
+	ctx.fillStyle = evolved
+		? `rgba(185, 28, 60, ${(0.11 + pulse * 0.08).toFixed(3)})`
+		: `rgba(150, 26, 48, ${(0.08 + pulse * 0.06).toFixed(3)})`;
+	ctx.beginPath();
+	// 16-sided stepped gothic polygon instead of a sterile smooth circle
+	const sides = 16;
+	for (let i = 0; i < sides; i += 1) {
+		const a = (i / sides) * TAU + clock * 0.2;
+		const px = Math.round(cx + Math.cos(a) * r);
+		const py = Math.round(cy + Math.sin(a) * r);
+		if (i === 0) ctx.moveTo(px, py);
+		else ctx.lineTo(px, py);
+	}
+	ctx.closePath();
+	ctx.fill();
+
+	// Crisp pixel-stepped dark outer ward + inner crimson/gold runic band
+	const steps = clamp(Math.round(r * 0.72), 40, 120);
+	drawPixelRing(ctx, cx, cy, r + 2, 2, "rgba(14, 6, 12, 0.72)", steps, clock * 0.25);
+	drawPixelRing(
+		ctx,
+		cx,
+		cy,
+		r,
+		2,
+		evolved
+			? `rgba(255, 102, 124, ${(0.58 + pulse * 0.34).toFixed(3)})`
+			: `rgba(217, 72, 91, ${(0.46 + pulse * 0.32).toFixed(3)})`,
+		steps,
+		clock * 0.25,
+	);
+	drawPixelRing(
+		ctx,
+		cx,
+		cy,
+		r * 0.84,
+		2,
+		evolved
+			? `rgba(250, 224, 140, ${(0.44 + pulse * 0.36).toFixed(3)})`
+			: `rgba(229, 184, 92, ${(0.24 + pulse * 0.22).toFixed(3)})`,
+		Math.max(24, Math.round(steps * 0.75)),
+		-clock * 0.35,
+		4,
+		2,
+	);
+
+	// 8 rotating gothic pixel rune notches around the perimeter
+	const glyphCount = evolved ? 12 : 8;
+	for (let i = 0; i < glyphCount; i += 1) {
+		const a = clock * (evolved ? 0.55 : 0.35) + (i / glyphCount) * TAU;
+		const gx = cx + Math.cos(a) * r;
+		const gy = cy + Math.sin(a) * r;
+		drawPixelRuneGlyph(
+			ctx,
+			gx,
+			gy,
+			evolved ? "#e63956" : "#a82436",
+			evolved || pulse > 0.25 ? "#fae08c" : "#ff8fa3",
+		);
+	}
+
+	ctx.restore();
+}
+
+function drawBossHazardZones(
+	ctx: CanvasRenderingContext2D,
+	hazards: HazardZone[],
+	viewX: number,
+	viewY: number,
+	viewRight: number,
+	viewBottom: number,
+	clock: number,
+): void {
+	for (let i = 0; i < hazards.length; i += 1) {
+		const h = hazards[i];
+		if (
+			h.x + h.radius < viewX - 16 ||
+			h.x - h.radius > viewRight + 16 ||
+			h.y + h.radius < viewY - 16 ||
+			h.y - h.radius > viewBottom + 16
+		) {
+			continue;
+		}
+
+		ctx.save();
+		if (!h.detonated) {
+			const prog = 1 - clamp(h.timer / h.maxTimer, 0, 1);
+			const urgent = prog > 0.72;
+			const flicker = urgent && Math.floor(clock * 24) % 2 === 0;
+
+			// Dark crimson ritual octagon fill
+			ctx.fillStyle = flicker
+				? "rgba(230, 57, 86, 0.28)"
+				: `rgba(148, 22, 46, ${(0.12 + prog * 0.14).toFixed(3)})`;
+			ctx.beginPath();
+			for (let k = 0; k < 8; k += 1) {
+				const a = (k / 8) * TAU + Math.PI / 8;
+				const vx = Math.round(h.x + Math.cos(a) * h.radius);
+				const vy = Math.round(h.y + Math.sin(a) * h.radius);
+				if (k === 0) ctx.moveTo(vx, vy);
+				else ctx.lineTo(vx, vy);
+			}
+			ctx.closePath();
+			ctx.fill();
+
+			// Crisp pixel-stepped outer sigil border
+			drawPixelRing(ctx, h.x, h.y, h.radius + 2, 2, "#0d060c", 48, 0);
+			drawPixelRing(ctx, h.x, h.y, h.radius, 2, flicker ? "#ffe4a8" : "#e63956", 48, clock * 0.8);
+
+			// Contracting inner countdown ring so the detonation moment is crystal clear!
+			const innerR = Math.max(4, h.radius * (1 - prog));
+			drawPixelRing(
+				ctx,
+				h.x,
+				h.y,
+				innerR,
+				2,
+				"#f5b85b",
+				Math.max(16, Math.round(innerR * 0.9)),
+				-clock,
+			);
+
+			// 4 cardinal pixel rune stakes
+			for (let c = 0; c < 4; c += 1) {
+				const a = c * (Math.PI * 0.5) + clock * 0.6;
+				drawPixelRuneGlyph(
+					ctx,
+					h.x + Math.cos(a) * h.radius,
+					h.y + Math.sin(a) * h.radius,
+					"#c92a47",
+					"#fff0c2",
+				);
+			}
+		} else {
+			// Crisp pixel eruption flash
+			const a = clamp(h.linger / 0.28, 0, 1);
+			ctx.globalAlpha = a;
+			ctx.fillStyle = "#e63956";
+			const rw = Math.round(h.radius * 0.85 * a);
+			ctx.fillRect(Math.round(h.x - rw), Math.round(h.y - rw * 0.5), rw * 2, Math.round(rw));
+			ctx.fillStyle = "#fff1c2";
+			const cw = Math.max(4, Math.round(rw * 0.45));
+			ctx.fillRect(Math.round(h.x - cw), Math.round(h.y - cw), cw * 2, cw * 2);
+		}
+		ctx.restore();
+	}
+}
+
 function drawSceneryProp(
 	ctx: CanvasRenderingContext2D,
 	atlas: SurvivalAtlas,
@@ -432,7 +647,6 @@ function drawSceneryProp(
 
 	if (kind === "brazier") {
 		const frame = Math.floor(clock * 7.5 + seed * 12) % atlas.brazier.length;
-		// Ground contact shadow
 		ctx.fillStyle = "rgba(8, 6, 12, 0.56)";
 		ctx.beginPath();
 		ctx.ellipse(x, y + 20, 15, 6, 0, 0, TAU);
@@ -440,7 +654,6 @@ function drawSceneryProp(
 
 		drawPixelSprite(ctx, atlas.brazier[frame], x, y, 2.5);
 
-		// Tiny rising pixel embers above flame
 		ctx.fillStyle = "#f7c448";
 		for (let i = 0; i < 2; i += 1) {
 			const phase = (clock * 0.9 + seed * 5 + i * 0.5) % 1;
@@ -499,57 +712,37 @@ function drawEnemyEntity(
 	ctx.ellipse(x, shadowY, r * 0.92, r * 0.4, 0, 0, TAU);
 	ctx.fill();
 
-	// Elite tarnished-gold ring / Boss crimson ritual circle
+	// Boss pixel-notched crimson ritual circle / Elite tarnished-gold pixel ring
 	if (kind === "boss") {
-		ctx.save();
-		ctx.translate(x, y + 4);
-		ctx.rotate(clock * 0.9);
-		ctx.strokeStyle = "rgba(217, 72, 91, 0.68)";
-		ctx.lineWidth = 2;
-		ctx.setLineDash([8, 6]);
-		ctx.beginPath();
-		ctx.arc(0, 0, r * 1.28, 0, TAU);
-		ctx.stroke();
-
-		ctx.strokeStyle = "rgba(229, 184, 92, 0.45)";
-		ctx.lineWidth = 1.2;
-		ctx.setLineDash([]);
-		ctx.beginPath();
-		ctx.arc(0, 0, r * 1.06, 0, TAU);
-		ctx.stroke();
-		ctx.restore();
+		drawPixelRing(ctx, x, y + 6, r * 1.28, 2, "rgba(217, 72, 91, 0.78)", 32, clock * 0.85, 4, 2);
+		drawPixelRing(ctx, x, y + 6, r * 1.04, 2, "rgba(229, 184, 92, 0.52)", 24, -clock * 0.5, 3, 1);
 	} else if (enemy.elite) {
 		ctx.save();
 		ctx.strokeStyle = "rgba(229, 184, 92, 0.78)";
-		ctx.lineWidth = 1.8;
+		ctx.lineWidth = 2;
 		ctx.beginPath();
 		ctx.ellipse(x, shadowY - 1, r * (1.18 + 0.05 * Math.sin(clock * 6)), r * 0.54, 0, 0, TAU);
 		ctx.stroke();
 		ctx.restore();
 	}
 
-	// Charger dash telegraph (crisp amber danger lane)
+	// Charger dash telegraph (crisp notched pixel danger markers instead of smooth dashed line)
 	if (kind === "charger" && enemy.telegraphTimer > 0) {
-		ctx.save();
-		ctx.strokeStyle = "rgba(235, 138, 68, 0.82)";
-		ctx.lineWidth = 2.5;
-		ctx.setLineDash([6, 5]);
-		ctx.beginPath();
-		ctx.moveTo(x, y);
-		ctx.lineTo(x + enemy.dashDirX * 165, y + enemy.dashDirY * 165);
-		ctx.stroke();
-		ctx.restore();
+		const len = 168;
+		const step = 14;
+		for (let dist = 16; dist <= len; dist += step) {
+			const tx = Math.round(x + enemy.dashDirX * dist);
+			const ty = Math.round(y + enemy.dashDirY * dist);
+			ctx.fillStyle = "#0e080c";
+			ctx.fillRect(tx - 3, ty - 3, 6, 6);
+			ctx.fillStyle = dist % 28 === 2 ? "#ffe08a" : "#eb7a34";
+			ctx.fillRect(tx - 2, ty - 2, 4, 4);
+		}
 	}
 
-	// Spitter casting windup glow
+	// Spitter casting windup (pixel-notched emerald ring)
 	if (kind === "spitter" && enemy.telegraphTimer > 0) {
-		ctx.save();
-		ctx.strokeStyle = "rgba(128, 224, 114, 0.78)";
-		ctx.lineWidth = 2;
-		ctx.beginPath();
-		ctx.arc(x, y, r * 1.2, 0, TAU);
-		ctx.stroke();
-		ctx.restore();
+		drawPixelRing(ctx, x, y, r * 1.22, 2, "rgba(141, 240, 108, 0.85)", 16, clock * 4, 2, 1);
 	}
 
 	let set: SpriteFrameSet;
@@ -585,6 +778,21 @@ function drawEnemyEntity(
 	const sprite = pickFrame(set, frameIdx, flash, chilled);
 	drawPixelSprite(ctx, sprite, x, y + bobY, scale, flipX);
 
+	// Subtle purple nightshade venom spores rising from poisoned enemies
+	if (enemy.poisonTimer > 0) {
+		const spY = Math.round(y - r * 0.5 - ((clock * 22 + enemy.id * 7) % 12));
+		const spX = Math.round(x + Math.sin(clock * 7 + enemy.id) * (r * 0.45));
+		ctx.fillStyle = "#160824";
+		ctx.fillRect(spX - 1, spY - 1, 4, 4);
+		ctx.fillStyle = "#c084fc";
+		ctx.fillRect(spX, spY, 2, 2);
+	}
+
+	// Subtle Soul Requiem curse glyph floating above cursed enemies
+	if (enemy.curseTimer > 0) {
+		drawPixelRuneGlyph(ctx, x, y - set.height * scale * 0.5 - 12, "#e63956", "#fae08c");
+	}
+
 	// Crisp pixel-bordered mini HP bar above wounded non-boss enemies
 	if (enemy.hp < enemy.maxHp && kind !== "boss") {
 		const bw = Math.max(22, Math.round(r * 1.8));
@@ -607,20 +815,12 @@ function drawHeroEntity(
 ): void {
 	const { x, y, radius: r, facingAngle } = player;
 
-	// Subtle tarnished-gold magnet aura ring
-	ctx.save();
-	ctx.strokeStyle = "rgba(229, 184, 92, 0.13)";
-	ctx.lineWidth = 1;
-	ctx.setLineDash([4, 8]);
-	ctx.beginPath();
-	ctx.arc(x, y + 6, magnetRadius, 0, TAU);
-	ctx.stroke();
-	ctx.restore();
+	// Subtle tarnished-gold pixel-dotted magnet aura ring
+	drawPixelRing(ctx, x, y + 6, magnetRadius, 2, "rgba(229, 184, 92, 0.14)", 44, clock * 0.08, 3, 1);
 
 	// Crisp subtle golden footing halo so Hero ALWAYS reads cleanly inside dense swarms!
 	ctx.drawImage(getFootHaloGlow(), Math.round(x - 26), Math.round(y + 12 - 26));
 
-	// Crisp ground shadow (subtle pulse during stride lift)
 	const speed = Math.hypot(player.vx, player.vy);
 	const isMoving = speed > 14;
 	const walkPhase = Math.floor(player.walkCycle * 1.15) % 4;
@@ -640,9 +840,9 @@ function drawHeroEntity(
 		const dirX = Math.cos(facingAngle);
 		const dirY = Math.sin(facingAngle);
 		ctx.save();
-		ctx.translate(x + dirX * (r + 12), y + 8 + dirY * (r + 10));
+		ctx.translate(Math.round(x + dirX * (r + 12)), Math.round(y + 8 + dirY * (r + 10)));
 		ctx.rotate(facingAngle);
-		ctx.fillStyle = "rgba(229, 184, 92, 0.46)";
+		ctx.fillStyle = "rgba(229, 184, 92, 0.5)";
 		ctx.beginPath();
 		ctx.moveTo(5, 0);
 		ctx.lineTo(-3, -3.5);
@@ -663,7 +863,6 @@ function drawHeroEntity(
 }
 
 function drawHeroHpBar(ctx: CanvasRenderingContext2D, player: PlayerState): void {
-	// Crisp gothic-bordered under-hero HP bar (drawn post-Y-sort so swarms never hide it!)
 	const bw = 40;
 	const bh = 4;
 	const bx = Math.round(player.x - bw * 0.5);
@@ -694,9 +893,11 @@ export function renderSurvivalWorld(input: RenderWorldInput): void {
 		shakeY,
 		player,
 		magnetRadius,
+		aura,
 		enemies,
 		projectiles,
 		pools,
+		hazards,
 		lightnings,
 		novas,
 		gems,
@@ -714,7 +915,7 @@ export function renderSurvivalWorld(input: RenderWorldInput): void {
 	const viewX = camX + shakeX;
 	const viewY = camY + shakeY;
 
-	// 1. Crisp 2x pixel-art gothic ashlar masonry floor (512x512 world repeat, cached pattern)
+	// 1. Crisp 2x pixel-art gothic ashlar masonry floor
 	const floorTile = getCrispFloorTile();
 	const pattern = getFloorPattern(ctx, floorTile);
 	ctx.save();
@@ -731,7 +932,7 @@ export function renderSurvivalWorld(input: RenderWorldInput): void {
 	// 1b. Carved weathered sanctuary stone floor medallions
 	drawSanctuaryFloorMosaics(ctx, viewX, viewY, width, height);
 
-	// 2. Collect visible gothic scenery props & cast rich two-stage torchlight on flagstones
+	// 2. Collect visible gothic scenery props & cast warm torchlight on flagstones
 	const scenery = collectVisibleScenery(viewX, viewY, width, height);
 	const brazierGlow = getBrazierGlow();
 	ctx.imageSmoothingEnabled = true;
@@ -748,11 +949,11 @@ export function renderSurvivalWorld(input: RenderWorldInput): void {
 	}
 	ctx.globalAlpha = 1;
 
-	// Warm lantern illumination around the Hunter (pre-baked 1:1 radial light sprite)
+	// Warm lantern illumination around the Hunter
 	ctx.drawImage(getLanternGlow(), Math.round(player.x - 235), Math.round(player.y - 235));
 	ctx.imageSmoothingEnabled = false;
 
-	// 3. Fading ash / ember ground marks from fallen monsters (batched alpha, zero save/restore)
+	// 3. Fading ash / ember ground marks from fallen monsters
 	const viewRight = viewX + width;
 	const viewBottom = viewY + height;
 	for (let i = 0; i < scorches.length; i += 1) {
@@ -779,74 +980,157 @@ export function renderSurvivalWorld(input: RenderWorldInput): void {
 	}
 	ctx.globalAlpha = 1;
 
-	// 4. Blight Flask alchemical plague pools (viewport-culled)
+	// 4. Pixel-Art Organic Ground Pools (Emerald Blight, Golden Crucible, Purple Nightshade Trail, Abyssal Mire)
 	for (let i = 0; i < pools.length; i += 1) {
 		const pool = pools[i];
 		if (
-			pool.x + pool.radius < viewX - 8 ||
-			pool.x - pool.radius > viewRight + 8 ||
-			pool.y + pool.radius < viewY - 8 ||
-			pool.y - pool.radius > viewBottom + 8
+			pool.x + pool.radius < viewX - 16 ||
+			pool.x - pool.radius > viewRight + 16 ||
+			pool.y + pool.radius < viewY - 16 ||
+			pool.y - pool.radius > viewBottom + 16
 		) {
 			continue;
 		}
-		const fade = clamp(pool.life / Math.min(0.7, pool.maxLife), 0, 1);
-		const pulse = 0.96 + 0.04 * Math.sin(clock * 6 + pool.x);
-		const r = pool.radius * pulse;
-		const g = ctx.createRadialGradient(pool.x, pool.y, 4, pool.x, pool.y, r);
-		g.addColorStop(0, `rgba(98, 201, 107, ${(0.34 * fade).toFixed(3)})`);
-		g.addColorStop(0.72, `rgba(42, 112, 58, ${(0.24 * fade).toFixed(3)})`);
-		g.addColorStop(1, "rgba(24, 66, 36, 0)");
-		ctx.fillStyle = g;
-		ctx.beginPath();
-		ctx.arc(pool.x, pool.y, r, 0, TAU);
-		ctx.fill();
+		const fade = clamp(pool.life / Math.min(0.65, pool.maxLife), 0, 1);
+		const frames =
+			pool.kind === "abyssalMire"
+				? atlas.abyssalMirePool
+				: pool.kind === "venom"
+					? atlas.venomPool
+					: pool.kind === "crucible"
+						? atlas.cruciblePool
+						: atlas.blightPool;
+		const frameIdx = Math.floor(clock * 3.8 + pool.seed) % frames.length;
+		const sprite = frames[frameIdx];
+		// Map sprite's ~15.5px effective puddle radius to world pool.radius
+		const drawScale = (pool.radius * 2.2) / sprite.width;
+		const flipX = (Math.floor(pool.seed) & 1) === 1;
+		// Snap rotation to 90° increments so pixel grid stays 100% razor-sharp!
+		const rot = (Math.floor(pool.seed * 4) % 4) * (Math.PI * 0.5);
 
 		ctx.save();
-		ctx.strokeStyle = `rgba(141, 240, 108, ${(0.48 * fade).toFixed(3)})`;
-		ctx.lineWidth = 1.5;
-		ctx.setLineDash([6, 4]);
-		ctx.beginPath();
-		ctx.arc(pool.x, pool.y, r * 0.9, 0, TAU);
-		ctx.stroke();
+		ctx.globalAlpha = fade;
+		drawPixelSprite(ctx, sprite, pool.x, pool.y, drawScale, flipX, rot);
 
-		ctx.fillStyle = `rgba(211, 247, 214, ${(0.55 * fade).toFixed(3)})`;
-		for (let b = 0; b < 4; b += 1) {
-			const ang = b * 1.57 + clock * 0.9 + pool.x;
-			const dist = r * (0.28 + 0.44 * ((b * 0.37 + clock * 0.35) % 1));
+		// Crisp rising pixel fume / spore specks
+		const sparkColor =
+			pool.kind === "abyssalMire"
+				? "#f5d0fe"
+				: pool.kind === "venom"
+					? "#d8b4fe"
+					: pool.kind === "crucible"
+						? "#fef08a"
+						: "#c7f9cc";
+		const speckCount = pool.kind === "venom" ? 2 : 3;
+		ctx.fillStyle = sparkColor;
+		for (let b = 0; b < speckCount; b += 1) {
+			const phase = (clock * 0.85 + pool.seed + b * 0.37) % 1;
+			const ang = b * 2.1 + pool.seed;
+			const dist = pool.radius * (0.25 + 0.42 * ((b * 0.41 + pool.seed) % 1));
 			const bx = Math.round(pool.x + Math.cos(ang) * dist);
-			const by = Math.round(pool.y + Math.sin(ang) * dist);
-			ctx.fillRect(bx, by, 3, 3);
+			const by = Math.round(pool.y + Math.sin(ang) * dist - phase * 10);
+			ctx.globalAlpha = fade * (1 - phase) * 0.85;
+			ctx.fillRect(bx, by, 2, 2);
 		}
 		ctx.restore();
 	}
 
-	// 5. Frost Nova crystalline pulse rings (viewport-culled)
+	// 4b. Sanctum Aura / Soul Requiem gothic runic ground ward around the Hunter
+	drawSanctumAura(ctx, player, aura, clock);
+
+	// 4c. Boss Telegraphed Ground Hazard Sigils (Abyssal Sigils)
+	drawBossHazardZones(ctx, hazards, viewX, viewY, viewRight, viewBottom, clock);
+
+	// 5. Pixel-Stepped Jagged Shockwaves (Frost Nova, Cataclysm, Aura Pulse, Venom Burst, Sigil Blast)
 	for (let i = 0; i < novas.length; i += 1) {
 		const nova = novas[i];
 		if (
-			nova.x + nova.radius < viewX - 10 ||
-			nova.x - nova.radius > viewRight + 10 ||
-			nova.y + nova.radius < viewY - 10 ||
-			nova.y - nova.radius > viewBottom + 10
+			nova.x + nova.radius < viewX - 14 ||
+			nova.x - nova.radius > viewRight + 14 ||
+			nova.y + nova.radius < viewY - 14 ||
+			nova.y - nova.radius > viewBottom + 14
 		) {
 			continue;
 		}
 		const a = clamp(nova.life / nova.maxLife, 0, 1);
 		ctx.save();
-		ctx.strokeStyle = "#dff6fc";
-		ctx.globalAlpha = a * 0.9;
-		ctx.lineWidth = 2.6;
-		ctx.beginPath();
-		ctx.arc(nova.x, nova.y, nova.radius, 0, TAU);
-		ctx.stroke();
+		ctx.globalAlpha = a;
 
-		ctx.strokeStyle = nova.color;
-		ctx.globalAlpha = a * 0.55;
-		ctx.lineWidth = 6;
-		ctx.beginPath();
-		ctx.arc(nova.x, nova.y, Math.max(2, nova.radius - 4), 0, TAU);
-		ctx.stroke();
+		const isFrost = nova.kind === "frost" || nova.kind === "cataclysm";
+		const isAura = nova.kind === "aura" || nova.kind === "requiem";
+		const steps = clamp(Math.round(nova.radius * 0.65), 24, 96);
+		const pxSize = isAura ? 2 : 3;
+
+		if (isFrost) {
+			drawPixelRing(ctx, nova.x, nova.y, nova.radius + 2, 2, "#0b1a2b", steps, clock * 0.4);
+			drawPixelRing(ctx, nova.x, nova.y, nova.radius, pxSize, "#e0f7ff", steps, clock * 0.4);
+			drawPixelRing(
+				ctx,
+				nova.x,
+				nova.y,
+				Math.max(4, nova.radius - 6),
+				2,
+				nova.color,
+				Math.max(20, Math.round(steps * 0.8)),
+				-clock * 0.3,
+				2,
+				1,
+			);
+			// Protruding crystalline frost spikes on perimeter
+			const spikes = nova.kind === "cataclysm" ? 12 : 8;
+			for (let sp = 0; sp < spikes; sp += 1) {
+				const ang = (sp / spikes) * TAU + 0.25;
+				const sx = Math.round(nova.x + Math.cos(ang) * (nova.radius + 4));
+				const sy = Math.round(nova.y + Math.sin(ang) * (nova.radius + 4));
+				ctx.fillStyle = "#081726";
+				ctx.fillRect(sx - 3, sy - 3, 6, 6);
+				ctx.fillStyle = "#ffffff";
+				ctx.fillRect(sx - 2, sy - 2, 4, 4);
+			}
+		} else if (nova.kind === "venomBurst") {
+			drawPixelRing(ctx, nova.x, nova.y, nova.radius, 3, "#d88aff", steps, clock);
+			drawPixelRing(
+				ctx,
+				nova.x,
+				nova.y,
+				Math.max(4, nova.radius - 5),
+				2,
+				"#7e22ce",
+				steps,
+				-clock,
+				2,
+				1,
+			);
+		} else if (nova.kind === "sigilBlast") {
+			drawPixelRing(ctx, nova.x, nova.y, nova.radius, 3, "#ff6b7f", steps, 0);
+			drawPixelRing(
+				ctx,
+				nova.x,
+				nova.y,
+				Math.max(4, nova.radius - 5),
+				2,
+				"#fae08c",
+				steps,
+				0,
+				2,
+				1,
+			);
+		} else {
+			// Subtle Sanctum Aura / Soul Requiem pulse notch ring
+			ctx.globalAlpha = a * 0.72;
+			drawPixelRing(
+				ctx,
+				nova.x,
+				nova.y + 4,
+				nova.radius,
+				2,
+				nova.kind === "requiem" ? "#fae08c" : "#ff6b7f",
+				steps,
+				clock * 0.5,
+				2,
+				1,
+			);
+		}
 		ctx.restore();
 	}
 
@@ -873,7 +1157,7 @@ export function renderSurvivalWorld(input: RenderWorldInput): void {
 		drawPixelSprite(ctx, sprite, gem.x, gem.y + bob, scale);
 	}
 
-	// 7. Pixel-Art World Pickups (Heart, Magnet, Golden Chest — viewport-culled)
+	// 7. Pixel-Art World Pickups (Heart, Magnet, Golden Chest)
 	const chestGlow = getChestGlow();
 	for (let i = 0; i < pickups.length; i += 1) {
 		const pk = pickups[i];
@@ -899,7 +1183,7 @@ export function renderSurvivalWorld(input: RenderWorldInput): void {
 		}
 	}
 
-	// 8. Y-Sorted World Actors (Zero-Closure Reusable Queue: Scenery Props + Enemies + Hunter)
+	// 8. Y-Sorted World Actors (Scenery Props + Enemies + Hunter)
 	drawQueueActive.length = 0;
 
 	for (let i = 0; i < scenery.length; i += 1) {
@@ -945,50 +1229,52 @@ export function renderSurvivalWorld(input: RenderWorldInput): void {
 	// Always-readable under-hero HP bar above swarms
 	drawHeroHpBar(ctx, player);
 
-	// 9. Orbiting Pixel-Art Solar Scythes with crisp golden motion arcs
+	// 9. Orbiting Pixel-Art Solar Scythes / Evolved Crimson Halberds with stepped pixel trail dots
 	for (let i = 0; i < blades.length; i += 1) {
 		const blade = blades[i];
 		const orbitR = Math.hypot(blade.x - player.x, blade.y - player.y);
 		if (orbitR > 8) {
-			ctx.save();
-			ctx.strokeStyle = "rgba(229, 184, 92, 0.36)";
-			ctx.lineWidth = 3.5;
-			ctx.beginPath();
-			ctx.arc(player.x, player.y, orbitR, blade.angle - 0.52, blade.angle - 0.05);
-			ctx.stroke();
-			ctx.restore();
+			for (let t = 1; t <= 4; t += 1) {
+				const ta = blade.angle - t * 0.13;
+				const tx = Math.round(player.x + Math.cos(ta) * orbitR);
+				const ty = Math.round(player.y + Math.sin(ta) * orbitR);
+				const sz = 5 - t;
+				ctx.globalAlpha = 0.65 - t * 0.13;
+				ctx.fillStyle = "#0e0810";
+				ctx.fillRect(tx - 1, ty - 1, sz + 2, sz + 2);
+				ctx.fillStyle = blade.evolved ? (t <= 2 ? "#ff667c" : "#f5b85b") : "#e5b85c";
+				ctx.fillRect(tx, ty, sz, sz);
+			}
+			ctx.globalAlpha = 1;
 		}
 
-		drawPixelSprite(ctx, atlas.scythe, blade.x, blade.y, 2.45, false, blade.angle + clock * 7.5);
+		const scytheSprite = blade.evolved ? atlas.evolvedScythe : atlas.scythe;
+		const scytheScale = blade.evolved ? 2.65 : 2.45;
+		drawPixelSprite(
+			ctx,
+			scytheSprite,
+			blade.x,
+			blade.y,
+			scytheScale,
+			false,
+			blade.angle + clock * 7.8,
+		);
 	}
 
-	// 10. Crisp Pixel-Outlined Projectiles (viewport-culled)
+	// 10. Cohesive Handcrafted Pixel-Art Projectiles (Zero Smooth Cartoon Dots!)
+	const projAnimIdx = Math.floor(clock * 14) % 2;
 	for (let i = 0; i < projectiles.length; i += 1) {
 		const proj = projectiles[i];
 		if (
-			proj.x < viewX - 24 ||
-			proj.x > viewRight + 24 ||
-			proj.y < viewY - 56 ||
-			proj.y > viewBottom + 24
+			proj.x < viewX - 32 ||
+			proj.x > viewRight + 32 ||
+			proj.y < viewY - 60 ||
+			proj.y > viewBottom + 32
 		) {
 			continue;
 		}
-		ctx.save();
-		if (proj.kind === "enemyOrb") {
-			const r = proj.radius;
-			ctx.fillStyle = "#0b0812";
-			ctx.beginPath();
-			ctx.arc(proj.x, proj.y, r + 2, 0, TAU);
-			ctx.fill();
 
-			ctx.fillStyle = proj.color;
-			ctx.beginPath();
-			ctx.arc(proj.x, proj.y, r, 0, TAU);
-			ctx.fill();
-
-			ctx.fillStyle = "#fff8dc";
-			ctx.fillRect(Math.round(proj.x - 2), Math.round(proj.y - 2), 4, 4);
-		} else if (proj.kind === "flask") {
+		if (proj.kind === "flask" || proj.kind === "crucibleFlask") {
 			const progress = 1 - clamp(proj.life / proj.maxLife, 0, 1);
 			const arcHeight = Math.sin(progress * Math.PI) * 44;
 			ctx.fillStyle = "rgba(8, 6, 12, 0.42)";
@@ -996,55 +1282,37 @@ export function renderSurvivalWorld(input: RenderWorldInput): void {
 			ctx.ellipse(proj.x, proj.y + 5, 6, 2.8, 0, 0, TAU);
 			ctx.fill();
 
-			ctx.translate(Math.round(proj.x), Math.round(proj.y - arcHeight));
-			ctx.rotate(clock * 10);
-			ctx.fillStyle = "#0b0912";
-			ctx.fillRect(-5, -6, 10, 12);
-			ctx.fillStyle = "#62c96b";
-			ctx.fillRect(-4, -3, 8, 8);
-			ctx.fillStyle = "#d3f7d6";
-			ctx.fillRect(-2, -1, 3, 3);
-			ctx.fillStyle = "#d9a441";
-			ctx.fillRect(-2, -6, 4, 3);
-		} else {
-			const a = Math.atan2(proj.vy, proj.vx);
-			ctx.translate(proj.x, proj.y);
-			ctx.rotate(a);
-
-			if (proj.kind === "dagger") {
-				ctx.fillStyle = "#0c0912";
-				ctx.beginPath();
-				ctx.moveTo(13, 0);
-				ctx.lineTo(-7, -5);
-				ctx.lineTo(-4, 0);
-				ctx.lineTo(-7, 5);
-				ctx.closePath();
-				ctx.fill();
-
-				ctx.fillStyle = "#e05263";
-				ctx.beginPath();
-				ctx.moveTo(10.5, 0);
-				ctx.lineTo(-5, -3.2);
-				ctx.lineTo(-2.5, 0);
-				ctx.lineTo(-5, 3.2);
-				ctx.closePath();
-				ctx.fill();
-
-				ctx.fillStyle = "#f1ece1";
-				ctx.fillRect(0, -1, 7, 2);
-			} else {
-				ctx.fillStyle = "#0a101c";
-				ctx.fillRect(-10, -4, 20, 8);
-				ctx.fillStyle = proj.color;
-				ctx.fillRect(-8, -2.5, 16, 5);
-				ctx.fillStyle = "#f0f9ff";
-				ctx.fillRect(-2, -1.5, 8, 3);
-			}
+			const flaskSprite = proj.kind === "crucibleFlask" ? atlas.crucibleFlask : atlas.flask;
+			drawPixelSprite(ctx, flaskSprite, proj.x, proj.y - arcHeight, 1.9, false, clock * 9.5);
+			continue;
 		}
-		ctx.restore();
+
+		const angle = Math.atan2(proj.vy, proj.vx);
+
+		if (proj.kind === "bossShard") {
+			// Dread Warden Cursed Blood-Crystal Soul-Lance (animated 2-frame gothic pixel art!)
+			const fIdx = (projAnimIdx + (proj.id & 1)) % 2;
+			drawPixelSprite(ctx, atlas.bossShard[fIdx], proj.x, proj.y, 2.1, false, angle);
+		} else if (proj.kind === "spitterBolt") {
+			// Plague Cultist Dripping Noxious Blight Globule (animated 2-frame pixel art!)
+			const fIdx = (projAnimIdx + (proj.id & 1)) % 2;
+			drawPixelSprite(ctx, atlas.spitterBolt[fIdx], proj.x, proj.y, 1.95, false, angle);
+		} else if (proj.kind === "astralLance") {
+			const fIdx = (projAnimIdx + (proj.id & 1)) % 2;
+			drawPixelSprite(ctx, atlas.astralLance[fIdx], proj.x, proj.y, 1.95, false, angle);
+		} else if (proj.kind === "bolt") {
+			const fIdx = (projAnimIdx + (proj.id & 1)) % 2;
+			drawPixelSprite(ctx, atlas.arcBolt[fIdx], proj.x, proj.y, 1.85, false, angle);
+		} else if (proj.kind === "wraithDagger") {
+			drawPixelSprite(ctx, atlas.wraithDagger, proj.x, proj.y, 1.95, false, angle);
+		} else if (proj.kind === "dagger") {
+			drawPixelSprite(ctx, atlas.dagger, proj.x, proj.y, 1.85, false, angle);
+		} else if (proj.kind === "frostShard") {
+			drawPixelSprite(ctx, atlas.frostShard, proj.x, proj.y, 2.0, false, angle);
+		}
 	}
 
-	// 11. Jagged Chain Lightning Arcs
+	// 11. Jagged Pixel-Snapped Chain Lightning Arcs
 	for (const bolt of lightnings) {
 		if (bolt.points.length < 2) continue;
 		const a = clamp(bolt.life / bolt.maxLife, 0, 1);
@@ -1052,22 +1320,31 @@ export function renderSurvivalWorld(input: RenderWorldInput): void {
 		ctx.lineCap = "square";
 		ctx.lineJoin = "miter";
 
-		ctx.strokeStyle = `rgba(183, 148, 246, ${(a * 0.72).toFixed(3)})`;
-		ctx.lineWidth = 5 * a;
+		ctx.strokeStyle = bolt.evolved
+			? `rgba(250, 224, 140, ${(a * 0.85).toFixed(3)})`
+			: `rgba(183, 148, 246, ${(a * 0.78).toFixed(3)})`;
+		ctx.lineWidth = (bolt.evolved ? 6 : 5) * a;
 		ctx.beginPath();
-		ctx.moveTo(bolt.points[0].x, bolt.points[0].y);
+		ctx.moveTo(Math.round(bolt.points[0].x), Math.round(bolt.points[0].y));
 		for (let i = 1; i < bolt.points.length; i += 1) {
-			ctx.lineTo(bolt.points[i].x, bolt.points[i].y);
+			ctx.lineTo(Math.round(bolt.points[i].x), Math.round(bolt.points[i].y));
 		}
 		ctx.stroke();
 
 		ctx.strokeStyle = `rgba(247, 242, 255, ${a.toFixed(3)})`;
 		ctx.lineWidth = 2 * a;
 		ctx.stroke();
+
+		// Pixel spark blocks at struck enemy nodes
+		ctx.fillStyle = bolt.evolved ? "#fef08a" : "#e9d5ff";
+		for (let i = 2; i < bolt.points.length; i += 2) {
+			const pt = bolt.points[i];
+			ctx.fillRect(Math.round(pt.x - 2), Math.round(pt.y - 2), 4, 4);
+		}
 		ctx.restore();
 	}
 
-	// 12. Crisp Pixel-Square Combat Particles (viewport-culled)
+	// 12. Crisp Pixel-Square Combat Particles
 	for (let i = 0; i < particles.length; i += 1) {
 		const pt = particles[i];
 		if (pt.x < viewX - 16 || pt.x > viewRight + 16 || pt.y < viewY - 16 || pt.y > viewBottom + 16) {
@@ -1103,7 +1380,7 @@ export function renderSurvivalWorld(input: RenderWorldInput): void {
 		}
 	}
 
-	// 14. Crisp Floating Damage & Heal Numbers (batched font/state + viewport-culled)
+	// 14. Crisp Floating Damage & Heal Numbers
 	if (texts.length > 0) {
 		ctx.textAlign = "center";
 		ctx.textBaseline = "middle";
@@ -1138,7 +1415,7 @@ export function renderSurvivalWorld(input: RenderWorldInput): void {
 
 	ctx.restore(); // Exit world-space camera transform
 
-	// 15. Moody warm-obsidian edge vignette (cached per viewport) + crimson hurt vignette
+	// 15. Moody warm-obsidian edge vignette + crimson hurt vignette
 	ctx.fillStyle = getStaticVignette(ctx, width, height);
 	ctx.fillRect(0, 0, width, height);
 
@@ -1157,7 +1434,7 @@ export function renderSurvivalWorld(input: RenderWorldInput): void {
 		ctx.fillRect(0, 0, width, height);
 	}
 
-	// 16. Offscreen Boss & Golden Chest pointer chevrons (reusable target buffer)
+	// 16. Offscreen Boss & Golden Chest pointer chevrons
 	offscreenTargets.length = 0;
 	for (let i = 0; i < enemies.length; i += 1) {
 		const e = enemies[i];
@@ -1195,7 +1472,7 @@ export function renderSurvivalWorld(input: RenderWorldInput): void {
 		ctx.restore();
 	}
 
-	// 17. Pointer steering feedback (floating follow-stick for touch, crisp cursor ring for mouse)
+	// 17. Pointer steering feedback
 	if (stick.active) {
 		if (stick.mode === "touch") {
 			const dx = stick.curX - stick.originX;
@@ -1223,7 +1500,6 @@ export function renderSurvivalWorld(input: RenderWorldInput): void {
 			ctx.stroke();
 			ctx.restore();
 		} else {
-			// Mouse steer-toward-cursor target dot
 			ctx.save();
 			ctx.strokeStyle = "rgba(229, 184, 92, 0.45)";
 			ctx.lineWidth = 1.4;

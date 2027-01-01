@@ -1,8 +1,8 @@
-// Handcrafted 16x16 dark-fantasy pixel-art item icons for every weapon and passive.
+// Handcrafted 16x16 dark-fantasy pixel-art item icons for every weapon, passive, and evolution.
 // Matches the pixel-art sprite atlas in sprites.ts (crisp 1px dark outlines, 3-tone shading)
-// and renders cleanly at integer pixel scales via cached offscreen data URLs.
+// and renders cleanly at integer pixel scales via cached offscreen canvases.
 
-import type { SkillId } from "./types";
+import type { SkillId, WeaponId } from "./types";
 
 type IconSpec = {
 	grid: readonly string[];
@@ -194,7 +194,68 @@ const ICON_SPECS: Record<SkillId, IconSpec> = {
 		],
 	},
 
-	// 7. Swift Boots — Winged emerald speed boot with golden trim & speed feather
+	// 7. Sanctum Aura — Dark gothic crimson-gold runic ward ring pulsing outward
+	crimsonAura: {
+		palette: {
+			k: "#14070c",
+			d: "#6e1628",
+			r: "#c9304a",
+			R: "#ff6b7f",
+			g: "#d9a441",
+			G: "#ffea99",
+			w: "#ffffff",
+		},
+		grid: [
+			".....kkkkkk.....",
+			"...kkdrrrrdkk...",
+			"..kdrRkkkkRrd...",
+			".kdrRk.gg.kRdk..",
+			".krRk.kGGk.kRrk.",
+			"kdrk.kGwwGk.krd.",
+			"krRk.kGwwGk.kRrk",
+			"krgk..kGGk..kgrk",
+			"krgk..kGGk..kgrk",
+			"krRk.kGwwGk.kRrk",
+			"kdrk.kGwwGk.krd.",
+			".krRk.kGGk.kRrk.",
+			".kdrRk.gg.kRdk..",
+			"..kdrRkkkkRrd...",
+			"...kkdrrrrdkk...",
+			".....kkkkkk.....",
+		],
+	},
+
+	// 8. Nightshade Trail — Seeping purple-violet venom trail with glowing amethyst bubbles
+	venomTrail: {
+		palette: {
+			k: "#13081c",
+			d: "#4c1d78",
+			p: "#8b3fd9",
+			P: "#c084fc",
+			m: "#f0abfc",
+			w: "#ffffff",
+		},
+		grid: [
+			".........kk.....",
+			"........kPPk....",
+			"....kk...kk..kk.",
+			"...kPmk.....kPmk",
+			"....kk..kkk..kk.",
+			".......kPPPk....",
+			".....kkpPPppk...",
+			"....kppPmwPppk..",
+			"...kdpPPPPPppdk.",
+			"..kdppPppPPppdk.",
+			".kdpppPpppppddk.",
+			"kdpppPPppPppddk.",
+			"kddpppPppppdddk.",
+			".kddddddddddddk.",
+			"..kkkkkkkkkkkk..",
+			"................",
+		],
+	},
+
+	// 9. Swift Boots — Winged emerald speed boot with golden trim & speed feather
 	swiftBoots: {
 		palette: {
 			k: "#0b1411",
@@ -225,7 +286,7 @@ const ICON_SPECS: Record<SkillId, IconSpec> = {
 		],
 	},
 
-	// 8. Astral Magnet — Classic U-shaped horseshoe magnet pulling a glowing cyan XP gem between its poles
+	// 10. Astral Magnet — Classic U-shaped horseshoe magnet pulling a glowing cyan XP gem
 	astralMagnet: {
 		palette: {
 			k: "#0c0d1a",
@@ -257,7 +318,7 @@ const ICON_SPECS: Record<SkillId, IconSpec> = {
 		],
 	},
 
-	// 9. Vital Heart — Gleaming ruby RPG heart with a crisp emerald healing cross (+)
+	// 11. Vital Heart — Gleaming ruby RPG heart with a crisp emerald healing cross (+)
 	vitalHeart: {
 		palette: {
 			k: "#17070c",
@@ -288,8 +349,7 @@ const ICON_SPECS: Record<SkillId, IconSpec> = {
 		],
 	},
 
-	// 10. Brutal Might (focusLens) — Gleaming power sword + crisp solid upward power arrow (↑)
-	// Unmistakably communicates "all weapons deal more damage & crit" with zero circular/aura ambiguity.
+	// 12. Brutal Might (focusLens) — Gleaming power sword + crisp upward power arrow
 	focusLens: {
 		palette: {
 			k: "#140c0a",
@@ -320,17 +380,389 @@ const ICON_SPECS: Record<SkillId, IconSpec> = {
 			"................",
 		],
 	},
+
+	// 13. Iron Aegis — Gothic riveted steel heater shield with antique-gold cross crest
+	ironAegis: {
+		palette: {
+			k: "#0b0d14",
+			d: "#364154",
+			s: "#687891",
+			S: "#b4c3d9",
+			w: "#f1f5f9",
+			g: "#c9963e",
+			G: "#fae08c",
+		},
+		grid: [
+			"....kkkkkkkk....",
+			"..kkSSwwwwSSkk..",
+			".kSSssgGGgssSSk.",
+			".kSsssgGGgsssSk.",
+			".kSssdgGGgdssSk.",
+			".kSgGGGwwGGGgSk.",
+			".kSggggGGggggSk.",
+			".kSssdgGGgdssSk.",
+			"..kSsddgGgddsSk.",
+			"..kSsddgGgddsSk.",
+			"...kSsdddddsSk..",
+			"...kSsdddddsSk..",
+			"....kSsdddsSk...",
+			".....kSSdSSk....",
+			"......kkSkk.....",
+			"........k.......",
+		],
+	},
+
+	// 14. Chrono Glass — Ornate gothic antique-gold hourglass with glowing cyan time-sands
+	chronoHourglass: {
+		palette: {
+			k: "#100c14",
+			g: "#b88230",
+			G: "#f2ca6b",
+			s: "#8ea8c2",
+			c: "#4fc3e8",
+			C: "#b8f2ff",
+			w: "#ffffff",
+		},
+		grid: [
+			"..kkkkkkkkkkkk..",
+			"..kGGGGGGGGGGk..",
+			"..kggggggggggk..",
+			"...ksCCCCCCsk...",
+			"...ksCwCCCcsk...",
+			"....kscCCcsk....",
+			".....ksccsk.....",
+			"......kCck......",
+			".....ksCsk......",
+			"....ksccssk.....",
+			"...kscCCCCsk....",
+			"...ksCCwCCCsk...",
+			"..kggggggggggk..",
+			"..kGGGGGGGGGGk..",
+			"..kkkkkkkkkkkk..",
+			"................",
+		],
+	},
+
+	// 15. Ritual Censer — Hanging gothic golden censer with rising arcane flame/incense
+	ritualCenser: {
+		palette: {
+			k: "#120c0e",
+			g: "#a87429",
+			G: "#ebc060",
+			Y: "#fff3b8",
+			s: "#7d7791",
+			p: "#c084fc",
+			P: "#f3d9ff",
+		},
+		grid: [
+			"......kkkk......",
+			".....kGssGk..kk.",
+			"....kk.ks.k.kPPk",
+			"..kk...ks..k.kk.",
+			".kPPk..ks.......",
+			"..kk..kGGk..kk..",
+			".....kGYYGk.kpk.",
+			"...kkGggggGkk...",
+			"..kGGgppppgGGk..",
+			"..kggGggggGggk..",
+			"...kggggggggk...",
+			"....kGGggGGk....",
+			".....kggggk.....",
+			"......kGGk......",
+			".......kk.......",
+			"................",
+		],
+	},
+
+	// 16. Blood Chalice — Ornate vampire golden goblet brimming with crimson blood
+	soulChalice: {
+		palette: {
+			k: "#16070d",
+			r: "#8f192d",
+			R: "#e63956",
+			p: "#ff8fa3",
+			g: "#b37c29",
+			G: "#f0c25b",
+			w: "#fff5d6",
+		},
+		grid: [
+			"................",
+			"..kkkkkkkkkkkk..",
+			".kRRppRRRRRRrrk.",
+			".kGrrrrrrrrrrGk.",
+			"..kGGrrrrrrGGk..",
+			"..kGGgRRRRgGGk..",
+			"...kGGggggGGk...",
+			"....kGGwwGGk....",
+			".....kggggk.....",
+			"......kGGk......",
+			"......kggk......",
+			".....kGggGk.....",
+			"...kkGGggGGkk...",
+			"..kGGGGGGGGGGk..",
+			"..kkkkkkkkkkkk..",
+			"................",
+		],
+	},
 };
 
-const iconCanvasCache = new Map<SkillId, HTMLCanvasElement>();
-const iconDataUrlCache = new Map<SkillId, string>();
+// Mythic 16x16 icons for Evolved Weapons (gleaming gold/crimson/spectral upgrades)
+const EVOLVED_ICON_SPECS: Record<WeaponId, IconSpec> = {
+	// Astral Barrage — Twin gilded-starlight lances streaking in parallel
+	arcBolt: {
+		palette: {
+			k: "#090f1c",
+			c: "#4fc3e8",
+			b: "#b8f2ff",
+			g: "#e5b85c",
+			G: "#fff2a8",
+			w: "#ffffff",
+		},
+		grid: [
+			"..........kkkk..",
+			".........kGwwGk.",
+			"....kkkk.kcbwwk.",
+			"...kGwwGkcbwcbk.",
+			"..kcbwwkcbccbk..",
+			".kcbwcbkcccbk...",
+			".kcbccbkccbk.kk.",
+			"kcccbkkcbkk.kGGk",
+			"kccbk.kk...kGwwk",
+			"kcbk......kcbwk.",
+			".kk..kk..kcbck..",
+			"....kGGkkcbck...",
+			"...kGwwkccbk....",
+			"..kcbwkkcbk.....",
+			"..kkkk..kk......",
+			"................",
+		],
+	},
 
-export function getSkillIconCanvas(id: SkillId): HTMLCanvasElement | null {
-	const cached = iconCanvasCache.get(id);
+	// Crimson Halberds — Blazing blood-crimson & antique-gold twin scythe halo
+	solarBlades: {
+		palette: {
+			k: "#16070c",
+			d: "#7a1426",
+			r: "#d9324b",
+			R: "#ff6b7f",
+			g: "#e5b85c",
+			G: "#fff2b8",
+			w: "#ffffff",
+		},
+		grid: [
+			"....kkkkkkkk....",
+			"..kkRRGwwGRRkk..",
+			".kRRrrrrrrrrRRk.",
+			"kRrdGkkkkkkGdrRk",
+			"krdk..kGGk..kdrk",
+			"kdk...kGwk...kdk",
+			".k..R..kk..R..k.",
+			"...R........R...",
+			"...R........R...",
+			".k..R..kk..R..k.",
+			"kdk...kGwk...kdk",
+			"krdk..kGGk..kdrk",
+			"kRrdGkkkkkkGdrRk",
+			".kRRrrrrrrrrRRk.",
+			"..kkRRGwwGRRkk..",
+			"....kkkkkkkk....",
+		],
+	},
+
+	// Tempest Sovereign — Forked gilded-violet royal thunderbolt with gold crown sparks
+	stormCoil: {
+		palette: {
+			k: "#120921",
+			d: "#6a3ec4",
+			v: "#c084fc",
+			g: "#e5b85c",
+			G: "#fef08a",
+			w: "#ffffff",
+		},
+		grid: [
+			".......kkkkkk...",
+			"......kGvwwGGk..",
+			".....kGvwwwvk...",
+			"....kGvwwwvk.kk.",
+			"...kGvwwwvk.kGGk",
+			"..kGvwwwvkkkkkk.",
+			".kGvwwwwwwwwGGk.",
+			".kkddvvwwwwGGk..",
+			".....kGvwwwvk...",
+			"....kGvwwwvk.kk.",
+			"...kGvwwwvk.kGGk",
+			"..kGvwwwvk.kGvk.",
+			".kGvwwwvk..kk...",
+			".kGvGGvk........",
+			".kkkkkk.........",
+			"................",
+		],
+	},
+
+	// Glacial Cataclysm — Razor-spiked crystalline diamond frost star
+	frostNova: {
+		palette: {
+			k: "#071626",
+			d: "#226794",
+			c: "#5cc8f2",
+			l: "#cbf4ff",
+			w: "#ffffff",
+		},
+		grid: [
+			".......kk.......",
+			"......kwwk......",
+			"..kk..klwk..kk..",
+			".kllkkclwckkllk.",
+			"..kdlclwwlcldk..",
+			"...kdclwwlcdk...",
+			".kkdclwllwlcdkk.",
+			"kwwwlwwddwwlwwwk",
+			"kwwwlwwddwwlwwwk",
+			".kkdclwllwlcdkk.",
+			"...kdclwwlcdk...",
+			"..kdlclwwlcldk..",
+			".kllkkclwckkllk.",
+			"..kk..klwk..kk..",
+			"......kwwk......",
+			".......kk.......",
+		],
+	},
+
+	// Plague Crucible — Gilded cursed skull-flask brimming with volatile chartreuse-gold venom
+	blightFlask: {
+		palette: {
+			k: "#0b140d",
+			g: "#c9963e",
+			G: "#fae08c",
+			d: "#237835",
+			l: "#6ee85d",
+			L: "#d9ff70",
+			w: "#ffffff",
+		},
+		grid: [
+			".....kkkkkk.....",
+			".....kGGGGk.kk..",
+			".....kggggkkLLk.",
+			"....kkGGGGk.kk..",
+			".....kggggk.....",
+			"....kGllllGk....",
+			"...kGllLLllGk...",
+			"..kGllwLLlllGk..",
+			"..kdlLklkklLdk..",
+			"..kdlLllllLLdk..",
+			"..kdlllkkllldk..",
+			"..kddllllllddk..",
+			"...kddddddddk...",
+			"...kkGGGGGGkk...",
+			"....kkkkkkkk....",
+			"................",
+		],
+	},
+
+	// Wraith Volley — Crossed spectral crimson-violet twin phantom daggers
+	phantomDaggers: {
+		palette: {
+			k: "#140712",
+			v: "#9f4ee8",
+			V: "#e0b3ff",
+			w: "#ffffff",
+			r: "#c92a47",
+			R: "#ff6b81",
+			g: "#f0c25b",
+		},
+		grid: [
+			".kkk........kkk.",
+			".kVwk......kwVk.",
+			"..kVwwk..kwwVk..",
+			"...kVvSkkSvVk...",
+			"....kVwwwwVk....",
+			".....kVwwVk.....",
+			"....kVwwwwVk....",
+			"...kggVwwVggk...",
+			"..kRgkVwwVkgRk..",
+			".kRrk.kggk.krRk.",
+			".krk.kRkkRk.krk.",
+			"..k..krkkrk..k..",
+			"......k..k......",
+			"................",
+			"................",
+			"................",
+		],
+	},
+
+	// Soul Requiem — Blazing blood-gold cathedral seal radiating crimson soul-wisps
+	crimsonAura: {
+		palette: {
+			k: "#16060b",
+			d: "#7a1126",
+			r: "#d92b49",
+			R: "#ff6b7f",
+			g: "#e5b85c",
+			G: "#fff2b8",
+			w: "#ffffff",
+		},
+		grid: [
+			"......kkkk......",
+			"...kkkGwwGkkk...",
+			"..kGrrGwwGrrGk..",
+			".kGrRkGkkGkRrgk.",
+			".krRk.kRRk.kRrk.",
+			"kGrk.kRwwRk.krGk",
+			"kwwGkRwGGwRkGwwk",
+			"kwwGkRwGGwRkGwwk",
+			"kGrk.kRwwRk.krGk",
+			".krRk.kRRk.kRrk.",
+			".kGrRkGkkGkRrgk.",
+			"..kGrrGwwGrrGk..",
+			"...kkkGwwGkkk...",
+			"......kkkk......",
+			"................",
+			"................",
+		],
+	},
+
+	// Abyssal Mire — Royal void-violet skull-mire bursting with magenta & lavender fumes
+	venomTrail: {
+		palette: {
+			k: "#12061c",
+			d: "#3b1066",
+			p: "#8b3fd9",
+			P: "#d88aff",
+			m: "#ff9ef5",
+			w: "#ffffff",
+		},
+		grid: [
+			"....kk....kk....",
+			"...kmmk..kmmk...",
+			"....kk.kk.kk....",
+			"......kPmk...kk.",
+			"..kk..kPPk..kmmk",
+			".kPmk.kppk...kk.",
+			"..kk.kPPPPk.....",
+			"...kkpPwwPpk....",
+			"..kdpPPmmPPpdk..",
+			".kdppPpkpPppddk.",
+			"kdpppPPPPPpppdk.",
+			"kdpppPpmpPpppdk.",
+			"kddpppPPPPppddk.",
+			".kddddddddddddk.",
+			"..kkkkkkkkkkkk..",
+			"................",
+		],
+	},
+};
+
+const iconCanvasCache = new Map<string, HTMLCanvasElement>();
+const iconDataUrlCache = new Map<string, string>();
+
+export function getSkillIconCanvas(id: SkillId, evolved = false): HTMLCanvasElement | null {
+	const key = evolved ? `${id}:evo` : id;
+	const cached = iconCanvasCache.get(key);
 	if (cached) return cached;
 	if (typeof document === "undefined") return null;
 
-	const spec = ICON_SPECS[id];
+	const spec =
+		evolved && id in EVOLVED_ICON_SPECS ? EVOLVED_ICON_SPECS[id as WeaponId] : ICON_SPECS[id];
 	const h = spec.grid.length;
 	const w = spec.grid[0]?.length ?? 16;
 	const canvas = document.createElement("canvas");
@@ -351,16 +783,17 @@ export function getSkillIconCanvas(id: SkillId): HTMLCanvasElement | null {
 		}
 	}
 
-	iconCanvasCache.set(id, canvas);
+	iconCanvasCache.set(key, canvas);
 	return canvas;
 }
 
-export function getSkillIconDataUrl(id: SkillId): string {
-	const cached = iconDataUrlCache.get(id);
+export function getSkillIconDataUrl(id: SkillId, evolved = false): string {
+	const key = evolved ? `${id}:evo` : id;
+	const cached = iconDataUrlCache.get(key);
 	if (cached) return cached;
-	const canvas = getSkillIconCanvas(id);
+	const canvas = getSkillIconCanvas(id, evolved);
 	if (!canvas) return "";
 	const url = canvas.toDataURL("image/png");
-	iconDataUrlCache.set(id, url);
+	iconDataUrlCache.set(key, url);
 	return url;
 }

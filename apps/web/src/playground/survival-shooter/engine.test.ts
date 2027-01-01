@@ -1,7 +1,23 @@
 import { describe, expect, it } from "bun:test";
-import { MAX_GEMS, MAX_PARTICLES, MAX_SCORCHES, MAX_TEXTS, SurvivalSimEngine } from "./engine";
+import {
+	MAX_GEMS,
+	MAX_PARTICLES,
+	MAX_POOLS,
+	MAX_SCORCHES,
+	MAX_TEXTS,
+	SurvivalSimEngine,
+} from "./engine";
+import {
+	MAX_PASSIVE_SLOTS,
+	MAX_WEAPON_SLOTS,
+	PASSIVE_IDS,
+	SKILL_DEFS,
+	WEAPON_IDS,
+	buildDraftChoices,
+	canEvolveWeapon,
+} from "./skills";
 import { EnemySpatialHash } from "./spatialHash";
-import { type EnemyState, TAU } from "./types";
+import { type EnemyState, TAU, type WeaponId } from "./types";
 
 function makeEnemy(
 	id: number,
@@ -27,24 +43,28 @@ function makeEnemy(
 		elite: false,
 		hitFlash: 0,
 		chillTimer: 0,
+		curseTimer: 0,
+		poisonTimer: 0,
 		animPhase: 0,
 		actionTimer: 2,
 		telegraphTimer: 0,
 		dashDirX: 0,
 		dashDirY: 0,
 		dashTime: 0,
+		bossPattern: 0,
 		bladeCooldown: 0,
 		poolCooldown: 0,
+		auraCooldown: 0,
+		trailCooldown: 0,
 		...overrides,
 	};
 }
 
 describe("EnemySpatialHash exact parity & scalability", () => {
 	it("matches brute-force nearest and radius queries across dense & far-offset worlds", () => {
-		const grid = new EnemySpatialHash(36, 128, 64); // small initial table to exercise growTable()
+		const grid = new EnemySpatialHash(36, 128, 64);
 		const enemies: EnemyState[] = [];
 
-		// Mix dense cluster near origin and far-out coordinates (tests infinite-world hashing + table resize)
 		for (let i = 0; i < 400; i += 1) {
 			const a = (i / 400) * TAU * 13;
 			const r = 10 + (i % 50) * 14;
@@ -52,14 +72,13 @@ describe("EnemySpatialHash exact parity & scalability", () => {
 			const offY = i >= 300 ? 610_000 : 0;
 			enemies.push(
 				makeEnemy(i + 1, offX + Math.cos(a) * r, offY + Math.sin(a) * r, {
-					hp: i % 17 === 0 ? 0 : 100, // include dead enemies to ensure filtering
+					hp: i % 17 === 0 ? 0 : 100,
 				}),
 			);
 		}
 
 		grid.rebuild(enemies);
 
-		// Verify findNearest against brute-force scan (with and without excludeIds)
 		const exclude = new Set<number>([1, 2, 3, 4, 5]);
 		const probePoints: ReadonlyArray<readonly [number, number, number]> = [
 			[0, 0, 440],
@@ -95,12 +114,11 @@ describe("EnemySpatialHash exact parity & scalability", () => {
 			}
 		}
 
-		// Verify collectWithinRadius returns exact set with zero duplicates
 		const out: EnemyState[] = [];
 		for (const strictLess of [false, true]) {
 			grid.collectWithinRadius(enemies, 40, -30, 260, out, strictLess);
 			const gotIds = new Set(out.map((e) => e.id));
-			expect(gotIds.size).toBe(out.length); // zero duplicates
+			expect(gotIds.size).toBe(out.length);
 
 			const bruteIds = new Set<number>();
 			for (const e of enemies) {
@@ -118,8 +136,98 @@ describe("EnemySpatialHash exact parity & scalability", () => {
 	});
 });
 
-describe("SurvivalSimEngine gameplay parity & high-load scalability", () => {
-	it("fires all 6 weapons, pierces distinct enemies, and preserves enemy archetype AI", () => {
+describe("Loadout slot limits & weapon evolutions", () => {
+	it("enforces hard 4-weapon and 4-passive slot limits in drafts", () => {
+		expect(MAX_WEAPON_SLOTS).toBe(4);
+		expect(MAX_PASSIVE_SLOTS).toBe(4);
+		expect(WEAPON_IDS.length).toBe(8);
+		expect(PASSIVE_IDS.length).toBe(8);
+
+		const owned = {
+			arcBolt: 2,
+			crimsonAura: 2,
+			venomTrail: 2,
+			frostNova: 2,
+			swiftBoots: 2,
+			vitalHeart: 2,
+			ironAegis: 2,
+			soulChalice: 2,
+		};
+
+		for (let trial = 0; trial < 30; trial += 1) {
+			const choices = buildDraftChoices(owned, 10, {});
+			expect(choices.length).toBe(3);
+			for (const ch of choices) {
+				// Never offers a 5th unowned weapon or passive once slots are full
+				expect(ch.isNew).toBe(false);
+				expect(ch.id in owned).toBe(true);
+			}
+		}
+	});
+
+	it("unlocks evolutions at Lv 5 + paired passive via both drafts and Treasure Chests", () => {
+		// Every weapon has a unique 1-to-1 evolution paired passive
+		const seenPassives = new Set<string>();
+		for (const w of WEAPON_IDS) {
+			const def = SKILL_DEFS[w];
+			expect(def.evolution).toBeDefined();
+			if (def.evolution) {
+				expect(seenPassives.has(def.evolution.passiveId)).toBe(false);
+				seenPassives.add(def.evolution.passiveId);
+				expect(def.synergyWith).toBe(def.evolution.passiveId);
+			}
+		}
+
+		// Eligible only when weapon is Lv 5 AND paired passive >= 1
+		expect(canEvolveWeapon("crimsonAura", { crimsonAura: 4, soulChalice: 1 }, {})).toBe(false);
+		expect(canEvolveWeapon("crimsonAura", { crimsonAura: 5 }, {})).toBe(false);
+		expect(canEvolveWeapon("crimsonAura", { crimsonAura: 5, soulChalice: 1 }, {})).toBe(true);
+		expect(
+			canEvolveWeapon("crimsonAura", { crimsonAura: 5, soulChalice: 1 }, { crimsonAura: true }),
+		).toBe(false);
+
+		// Draft offers evolution when maxed slots have an eligible evolution
+		const choices = buildDraftChoices(
+			{
+				crimsonAura: 5,
+				venomTrail: 5,
+				arcBolt: 5,
+				frostNova: 5,
+				soulChalice: 5,
+				astralMagnet: 5,
+				chronoHourglass: 5,
+				ritualCenser: 5,
+			},
+			22,
+			{ venomTrail: true, arcBolt: true, frostNova: true },
+		);
+		expect(choices.length).toBe(1);
+		expect(choices[0].id).toBe("crimsonAura");
+		expect(choices[0].isEvolution).toBe(true);
+		expect(choices[0].title).toBe("Soul Requiem");
+
+		// Golden Chest immediately evolves an eligible weapon!
+		const eng = new SurvivalSimEngine(0, "playing");
+		eng.state.skills = { venomTrail: 5, astralMagnet: 1 };
+		eng.state.pickups.push({ id: 99, x: 0, y: 0, kind: "chest", age: 0 });
+		let evolvedSoundPlayed = false;
+		eng.step(
+			1 / 60,
+			{ moveX: 0, moveY: 0 },
+			{ width: 800, height: 600 },
+			{
+				onEvolutionSound: () => {
+					evolvedSoundPlayed = true;
+				},
+			},
+		);
+		expect(eng.state.evolved.venomTrail).toBe(true);
+		expect(evolvedSoundPlayed).toBe(true);
+	});
+});
+
+describe("SurvivalSimEngine gameplay, new abilities & anti-AFK balance", () => {
+	it("fires all 8 weapons including Sanctum Aura & Nightshade Trail and preserves enemy AI", () => {
 		const eng = new SurvivalSimEngine(0, "playing");
 		const s = eng.state;
 		s.skills = {
@@ -129,7 +237,11 @@ describe("SurvivalSimEngine gameplay parity & high-load scalability", () => {
 			frostNova: 5,
 			blightFlask: 5,
 			phantomDaggers: 5,
+			crimsonAura: 5,
+			venomTrail: 5,
 			focusLens: 3,
+			chronoHourglass: 3,
+			ritualCenser: 3,
 		};
 		s.player.hp = 500;
 		s.player.maxHp = 500;
@@ -138,11 +250,11 @@ describe("SurvivalSimEngine gameplay parity & high-load scalability", () => {
 		s.novaTimer = 0;
 		s.flaskTimer = 0;
 		s.daggerTimer = 0;
+		s.auraTimer = 0;
 
-		// Place high-HP target dummies across weapon ranges including Charger & Spitter
 		s.enemies.push(
-			makeEnemy(101, 90, 0, { hp: 5000, maxHp: 5000 }),
-			makeEnemy(102, 130, 12, { hp: 5000, maxHp: 5000 }),
+			makeEnemy(101, 55, 0, { hp: 5000, maxHp: 5000 }),
+			makeEnemy(102, 110, 12, { hp: 5000, maxHp: 5000 }),
 			makeEnemy(103, 175, -18, { kind: "charger", hp: 5000, maxHp: 5000, actionTimer: 0 }),
 			makeEnemy(104, 240, 20, { kind: "spitter", hp: 5000, maxHp: 5000, actionTimer: 0 }),
 		);
@@ -152,20 +264,97 @@ describe("SurvivalSimEngine gameplay parity & high-load scalability", () => {
 			eng.step(1 / 60, { moveX: 1, moveY: 0 }, vp);
 		}
 
-		// Weapons triggered damage, chills, novas, lightnings, pools, and projectiles
 		const damagedAny = s.enemies.some((e) => e.hp < e.maxHp);
 		const chilledAny = s.enemies.some((e) => e.chillTimer > 0);
+		const venomPools = s.pools.filter((pool) => pool.kind === "venom");
+		const blightPools = s.pools.filter((pool) => pool.kind === "blight");
+
 		expect(damagedAny).toBe(true);
 		expect(chilledAny).toBe(true);
-		expect(s.pools.length).toBeGreaterThan(0);
+		expect(venomPools.length).toBeGreaterThan(0);
+		expect(blightPools.length).toBeGreaterThan(0);
+		expect(s.pools.length).toBeLessThanOrEqual(MAX_POOLS);
 		expect(eng.blades.length).toBe(5);
+		expect(eng.getAuraVisualInfo().radius).toBeGreaterThan(100);
 
-		// Spitter or Charger fired special behavior (orb or dash/telegraph)
-		const enemyOrbs = s.projectiles.some((pr) => !pr.fromPlayer && pr.kind === "enemyOrb");
+		const spitterBolts = s.projectiles.some((pr) => !pr.fromPlayer && pr.kind === "spitterBolt");
 		const chargerActed = s.enemies.some(
 			(e) => e.kind === "charger" && (e.actionTimer > 1 || e.dashTime > 0 || e.telegraphTimer > 0),
 		);
-		expect(enemyOrbs || chargerActed).toBe(true);
+		expect(spitterBolts || chargerActed).toBe(true);
+	});
+
+	it("punishes standing still against Boss Abyssal Sigils & shoots pixel bossShards", () => {
+		const eng = new SurvivalSimEngine(0, "playing");
+		const s = eng.state;
+		s.player.hp = 200;
+		s.player.maxHp = 200;
+		s.skills = { ironAegis: 2 }; // Armor = 4, Thorns = 38
+		s.elapsed = 180;
+
+		// Boss cycles Pattern 0 (Reaper Ring) -> Pattern 1 (Abyssal Sigils under player!)
+		s.enemies.push(
+			makeEnemy(500, 180, 0, {
+				kind: "boss",
+				hp: 5000,
+				maxHp: 5000,
+				radius: 30,
+				actionTimer: 0,
+				bossPattern: 0,
+			}),
+		);
+
+		const vp = { width: 1024, height: 640 };
+		eng.step(1 / 60, { moveX: 0, moveY: 0 }, vp);
+		expect(s.projectiles.some((pr) => !pr.fromPlayer && pr.kind === "bossShard")).toBe(true);
+
+		// Force pattern 1 (Abyssal Sigil under stationary player) and let it detonate
+		s.enemies[0].actionTimer = 0;
+		eng.step(1 / 60, { moveX: 0, moveY: 0 }, vp);
+		expect(s.hazards.length).toBeGreaterThanOrEqual(2);
+
+		const hpBefore = s.player.hp;
+		for (let i = 0; i < 75; i += 1) {
+			eng.step(1 / 60, { moveX: 0, moveY: 0 }, vp);
+		}
+		// Standing still inside the sigil hurts the player!
+		expect(s.player.hp).toBeLessThan(hpBefore);
+	});
+
+	it("triggers evolved Abyssal Mire toxic detonation and Soul Requiem curse + Glacial frostShards", () => {
+		const eng = new SurvivalSimEngine(0, "playing");
+		const s = eng.state;
+		s.player.hp = 200;
+		s.player.maxHp = 200;
+		s.skills = {
+			crimsonAura: 5,
+			soulChalice: 1,
+			venomTrail: 5,
+			astralMagnet: 1,
+			frostNova: 5,
+			ritualCenser: 1,
+		};
+		s.evolved = {
+			crimsonAura: true,
+			venomTrail: true,
+			frostNova: true,
+		};
+		s.auraTimer = 0;
+		s.novaTimer = 0;
+
+		s.enemies.push(
+			makeEnemy(701, 40, 0, { hp: 500, maxHp: 500, poisonTimer: 0.5 }),
+			makeEnemy(702, 50, 10, { hp: 5, maxHp: 5, poisonTimer: 0.5 }),
+		);
+
+		eng.step(1 / 60, { moveX: 1, moveY: 0 }, { width: 1024, height: 640 });
+
+		// Soul Requiem cursed the surviving foe
+		expect(s.enemies.some((e) => e.curseTimer > 0)).toBe(true);
+		// Glacial Cataclysm launched 8 piercing frost shards
+		expect(s.projectiles.filter((pr) => pr.kind === "frostShard").length).toBe(8);
+		// Abyssal Mire triggered a venomBurst nova on poisoned enemy death
+		expect(s.novas.some((n) => n.kind === "venomBurst")).toBe(true);
 	});
 
 	it("merges XP gems past MAX_GEMS and enforces VFX caps cleanly", () => {
@@ -176,7 +365,6 @@ describe("SurvivalSimEngine gameplay parity & high-load scalability", () => {
 		s.skills = { frostNova: 5, focusLens: 5 };
 		s.novaTimer = 0;
 
-		// Spawn 200 fragile swarmers inside Frost Nova radius -> kills all at once!
 		for (let i = 0; i < 200; i += 1) {
 			const a = (i / 200) * TAU;
 			const r = 30 + (i % 8) * 14;
@@ -199,12 +387,11 @@ describe("SurvivalSimEngine gameplay parity & high-load scalability", () => {
 		expect(s.scorches.length).toBeLessThanOrEqual(MAX_SCORCHES);
 		expect(s.texts.length).toBeLessThanOrEqual(MAX_TEXTS);
 
-		// Total XP preserved across gem merging!
 		const totalGemXp = s.gems.reduce((sum, g) => sum + g.value, 0);
 		expect(totalGemXp).toBe(400);
 	});
 
-	it("scales smoothly at 600 enemies with all maxed weapons and zero NaNs", () => {
+	it("scales smoothly at 600 enemies with all evolved weapons and zero NaNs", () => {
 		const eng = new SurvivalSimEngine(0, "playing");
 		const s = eng.state;
 		s.skills = {
@@ -214,11 +401,21 @@ describe("SurvivalSimEngine gameplay parity & high-load scalability", () => {
 			frostNova: 5,
 			blightFlask: 5,
 			phantomDaggers: 5,
+			crimsonAura: 5,
+			venomTrail: 5,
 			swiftBoots: 5,
 			astralMagnet: 5,
 			vitalHeart: 5,
 			focusLens: 5,
+			ironAegis: 5,
+			chronoHourglass: 5,
+			ritualCenser: 5,
+			soulChalice: 5,
 		};
+		const allEvolved: Partial<Record<WeaponId, boolean>> = {};
+		for (const w of WEAPON_IDS) allEvolved[w] = true;
+		s.evolved = allEvolved;
+
 		s.player.hp = 999_999;
 		s.player.maxHp = 999_999;
 
@@ -243,7 +440,7 @@ describe("SurvivalSimEngine gameplay parity & high-load scalability", () => {
 		}
 		const msPerFrame = (performance.now() - t0) / frames;
 
-		expect(msPerFrame).toBeLessThan(5);
+		expect(msPerFrame).toBeLessThan(6);
 		expect(Number.isFinite(s.player.x)).toBe(true);
 		expect(Number.isFinite(s.player.y)).toBe(true);
 		for (const e of s.enemies) {

@@ -182,3 +182,25 @@ export function playHurtSound(enabled: boolean) {
 	osc.start(now);
 	osc.stop(now + 0.17);
 }
+
+export function playEvolutionSound(enabled: boolean) {
+	if (!enabled) return;
+	const ctx = getCtx();
+	if (!ctx) return;
+
+	const now = ctx.currentTime;
+	// Gothic ascending power chord fanfare
+	[293.66, 369.99, 440, 587.33, 739.99, 880].forEach((freq, i) => {
+		const osc = ctx.createOscillator();
+		const gain = ctx.createGain();
+		osc.type = i % 2 === 0 ? "triangle" : "sine";
+		const t = now + i * 0.055;
+		osc.frequency.setValueAtTime(freq, t);
+		gain.gain.setValueAtTime(0.085, t);
+		gain.gain.exponentialRampToValueAtTime(0.001, t + 0.34);
+		osc.connect(gain);
+		gain.connect(ctx.destination);
+		osc.start(t);
+		osc.stop(t + 0.35);
+	});
+}
