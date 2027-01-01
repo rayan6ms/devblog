@@ -372,7 +372,7 @@ export type SimCallbacks = {
 	onChestSound?: () => void;
 	onEvolutionSound?: () => void;
 	onFireballSound?: () => void;
-	onGemSound?: () => void;
+	onGemSound?: (tier?: 1 | 2 | 3 | 4) => void;
 	onHurtSound?: () => void;
 	onLevelUpSound?: () => void;
 	onLightningSound?: () => void;
@@ -383,6 +383,14 @@ export type SimCallbacks = {
 	onThrowSound?: () => void;
 	onWhipSound?: () => void;
 };
+
+/** 4-tier Vampire Survivors XP gem progression: Sapphire (1-3), Emerald (4-13), Crimson Ruby (14-39), Solar Star (40+). */
+export function xpGemTierForValue(value: number): 1 | 2 | 3 | 4 {
+	if (value >= 40) return 4;
+	if (value >= 14) return 3;
+	if (value >= 4) return 2;
+	return 1;
+}
 
 export type SimState = {
 	phase: GamePhase;
@@ -820,8 +828,13 @@ export class SurvivalSimEngine {
 
 		const items: ChestRewardItem[] = [];
 		let hasEvolution = false;
-		let bonusScore = tier * 150;
+		let bonusScore = tier === 5 ? 1000 : tier === 3 ? 500 : 200;
+		const bonusRerolls = tier === 5 ? 1 : 0;
 		let extraHeal = 0;
+
+		if (bonusRerolls > 0) {
+			s.rerolls += bonusRerolls;
+		}
 
 		// 1. Prioritize eligible Weapon Evolutions first!
 		const eligibleEvos = getEligibleEvolutions(s.skills, s.evolved);
@@ -904,6 +917,7 @@ export class SurvivalSimEngine {
 			items,
 			healed,
 			bonusScore,
+			bonusRerolls,
 			hasEvolution,
 		};
 		s.chestReveal = reveal;
@@ -926,23 +940,89 @@ export class SurvivalSimEngine {
 		this.openNextDraftOrResume(callbacks);
 	}
 
+	private applySkillLevelUp(skillId: SkillId): number {
+		const s = this.state;
+		const prev = s.skills[skillId] ?? 0;
+		const next = Math.min(SKILL_DEFS[skillId].maxLevel, prev + 1);
+		s.skills[skillId] = next;
+
+		if (skillId === "vitalHeart") {
+			const stats = getVitalHeartStats(next);
+			s.player.maxHp = getPlayerMaxHp(s.player.level, next);
+			s.player.hp = Math.min(s.player.maxHp, s.player.hp + stats.instantHeal);
+		}
+
+		// Drop an immediate welcome puff when first unlocking Nightshade Trail
+		if (skillId === "venomTrail" && prev === 0) {
+			const vStats = getVenomTrailStats(1, false);
+			this.pushGroundPool({
+				kind: "venom",
+				x: s.player.x,
+				y: s.player.y,
+				radius: vStats.poolRadius * this.areaMult,
+				dps: vStats.poolDps,
+				life: vStats.poolDuration * this.durationMult,
+				maxLife: vStats.poolDuration * this.durationMult,
+				slowFactor: vStats.slowFactor,
+				seed: Math.random() * 100,
+				burstTimer: 0,
+			});
+		}
+
+		this.syncDerivedSkillStats();
+		return next;
+	}
+
 	openNextDraftOrResume(callbacks: SimCallbacks = {}): void {
 		const s = this.state;
-		if (s.pendingLevelUps > 0) {
+		while (s.pendingLevelUps > 0) {
 			const choices = buildDraftChoices(s.skills, s.player.level, s.evolved, s.banned);
-			if (choices.length > 0) {
-				s.pendingLevelUps -= 1;
-				s.draftChoices = choices;
-				s.phase = "levelUp";
-				callbacks.onLevelUpSound?.();
-				callbacks.onPhaseChange?.();
-				return;
+			if (choices.length === 0) {
+				// All slotted skills maxed: auto-collect repeatable mastery bonus without interrupting combat!
+				const count = s.pendingLevelUps;
+				s.pendingLevelUps = 0;
+				const healAmt = 22 * count;
+				const scoreAmt = 250 * count;
+				s.player.hp = Math.min(s.player.maxHp, s.player.hp + healAmt);
+				s.player.score += scoreAmt;
+				if (s.player.score > s.bestScore) {
+					s.bestScore = s.player.score;
+					callbacks.onBestScore?.(s.bestScore);
+				}
+				this.spawnParticles(s.player.x, s.player.y, "#fde047", 10, 95);
+				this.showBanner(`Build Maxed · +${healAmt} HP & +${scoreAmt} Score`, 2.0);
+				break;
 			}
-			// All slotted skills maxed & evolved: grant repeatable mastery bonus!
-			s.pendingLevelUps = 0;
-			s.player.hp = Math.min(s.player.maxHp, s.player.hp + 22);
-			s.player.score += 250;
-			this.showBanner("Build Maxed · +22 HP & +250 Score!", 2.0);
+
+			// Late-game QoL: if only 1 unique upgrade option remains, auto-collect it seamlessly instead of pausing!
+			const allSame = choices.every((c) => c.id === choices[0].id);
+			if (choices.length === 1 || allSame) {
+				s.pendingLevelUps -= 1;
+				const only = choices[0];
+				const next = this.applySkillLevelUp(only.id);
+				const def = SKILL_DEFS[only.id];
+				this.spawnParticles(s.player.x, s.player.y, def.color, 12, 110);
+				this.addText(
+					s.player.x,
+					s.player.y - 24,
+					`${def.name} Lv ${next}`,
+					def.accent,
+					next >= def.maxLevel,
+				);
+				callbacks.onLevelUpSound?.();
+				this.showBanner(
+					`Auto-Upgraded · ${def.name} Lv ${next}${next >= def.maxLevel ? " · MAX!" : ""}`,
+					2.0,
+				);
+				continue;
+			}
+
+			s.pendingLevelUps -= 1;
+			s.draftChoices = choices;
+			s.phase = "levelUp";
+			callbacks.onLevelUpSound?.();
+			callbacks.onPhaseChange?.();
+			return;
 		}
 		s.draftChoices = [];
 		s.phase = "playing";
@@ -1015,34 +1095,7 @@ export class SurvivalSimEngine {
 			return;
 		}
 
-		const prev = s.skills[choice.id] ?? 0;
-		const next = Math.min(SKILL_DEFS[choice.id].maxLevel, prev + 1);
-		s.skills[choice.id] = next;
-
-		if (choice.id === "vitalHeart") {
-			const stats = getVitalHeartStats(next);
-			s.player.maxHp = getPlayerMaxHp(s.player.level, next);
-			s.player.hp = Math.min(s.player.maxHp, s.player.hp + stats.instantHeal);
-		}
-
-		// Drop an immediate welcome puddle when first unlocking Nightshade Trail
-		if (choice.id === "venomTrail" && prev === 0) {
-			const vStats = getVenomTrailStats(1, false);
-			this.pushGroundPool({
-				kind: "venom",
-				x: s.player.x,
-				y: s.player.y,
-				radius: vStats.poolRadius * this.areaMult,
-				dps: vStats.poolDps,
-				life: vStats.poolDuration,
-				maxLife: vStats.poolDuration,
-				slowFactor: vStats.slowFactor,
-				seed: Math.random() * 100,
-				burstTimer: 0,
-			});
-		}
-
-		this.syncDerivedSkillStats();
+		const next = this.applySkillLevelUp(choice.id);
 		this.showBanner(`${SKILL_DEFS[choice.id].name} Lv ${next}${next === 5 ? " · MAX!" : ""}`, 1.8);
 		this.openNextDraftOrResume(callbacks);
 	}
@@ -1352,7 +1405,7 @@ export class SurvivalSimEngine {
 
 	private dropXpGem(x: number, y: number, value: number): void {
 		const s = this.state;
-		const tier: 1 | 2 | 3 = value >= 14 ? 3 : value >= 4 ? 2 : 1;
+		const tier = xpGemTierForValue(value);
 		const gem = this.gemPool.pop();
 		if (gem) {
 			gem.id = s.nextId++;
@@ -1413,7 +1466,7 @@ export class SurvivalSimEngine {
 				}
 				if (best) {
 					best.value += removed.value;
-					best.tier = best.value >= 14 ? 3 : best.value >= 4 ? 2 : 1;
+					best.tier = xpGemTierForValue(best.value);
 				}
 				this.gemPool.push(removed);
 			}
@@ -3349,7 +3402,7 @@ export class SurvivalSimEngine {
 			if (d2 <= collectR2) {
 				p.xp += gem.value * xpMult;
 				p.score += gem.value * 2;
-				callbacks.onGemSound?.();
+				callbacks.onGemSound?.(gem.tier);
 				this.gemPool.push(gem);
 
 				while (p.xp >= p.xpToNext) {

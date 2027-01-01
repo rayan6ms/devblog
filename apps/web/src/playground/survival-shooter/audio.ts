@@ -74,13 +74,13 @@ export function playNovaSound(enabled: boolean) {
 	osc.stop(now + 0.19);
 }
 
-export function playGemSound(enabled: boolean) {
+export function playGemSound(enabled: boolean, tier: 1 | 2 | 3 | 4 = 1) {
 	if (!enabled) return;
 	const ctx = getCtx();
 	if (!ctx) return;
 
 	const nowMs = performance.now();
-	if (nowMs - lastGemAt < 50) return; // Gentle throttle during massive magnet sweeps
+	if (nowMs - lastGemAt < 50 && tier < 3) return; // Gentle throttle during massive magnet sweeps
 	if (nowMs - lastGemAt < 380) {
 		gemStreak = Math.min(12, gemStreak + 1);
 	} else {
@@ -91,16 +91,32 @@ export function playGemSound(enabled: boolean) {
 	const now = ctx.currentTime;
 	const osc = ctx.createOscillator();
 	const gain = ctx.createGain();
-	osc.type = "sine";
-	const freq = 587.33 * Math.pow(1.06, gemStreak);
+	osc.type = tier >= 4 ? "triangle" : "sine";
+	const base = tier === 4 ? 783.99 : tier === 3 ? 659.25 : 587.33;
+	const freq = base * Math.pow(1.06, gemStreak);
 	osc.frequency.setValueAtTime(freq, now);
-	osc.frequency.exponentialRampToValueAtTime(freq * 1.18, now + 0.055);
-	gain.gain.setValueAtTime(0.045, now);
-	gain.gain.exponentialRampToValueAtTime(0.001, now + 0.065);
+	osc.frequency.exponentialRampToValueAtTime(freq * (tier >= 3 ? 1.32 : 1.18), now + 0.065);
+	gain.gain.setValueAtTime(tier >= 3 ? 0.06 : 0.045, now);
+	gain.gain.exponentialRampToValueAtTime(0.001, now + (tier >= 3 ? 0.11 : 0.065));
 	osc.connect(gain);
 	gain.connect(ctx.destination);
 	osc.start(now);
-	osc.stop(now + 0.07);
+	osc.stop(now + (tier >= 3 ? 0.12 : 0.07));
+
+	// Extra harmonic sparkle chime when scooping up a Tier 4 Solar-Gold Star-Crystal!
+	if (tier === 4) {
+		const hi = ctx.createOscillator();
+		const hiGain = ctx.createGain();
+		hi.type = "sine";
+		hi.frequency.setValueAtTime(freq * 1.5, now + 0.03);
+		hi.frequency.exponentialRampToValueAtTime(freq * 2.0, now + 0.13);
+		hiGain.gain.setValueAtTime(0.05, now + 0.03);
+		hiGain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+		hi.connect(hiGain);
+		hiGain.connect(ctx.destination);
+		hi.start(now + 0.03);
+		hi.stop(now + 0.16);
+	}
 }
 
 export function playLevelUpSound(enabled: boolean) {
@@ -324,51 +340,122 @@ export function playSkipSound(enabled: boolean) {
 	});
 }
 
-/** Crisp slot-reel click during the Vampire Survivors–style chest gamble animation. */
-export function playChestSpinTick(enabled: boolean, pitchStep = 0) {
+/** Escalating Vampire Survivors–style casino arpeggio tick during chest drumroll. */
+export function playChestSpinTick(enabled: boolean, step = 0, tier: 1 | 3 | 5 = 1) {
 	if (!enabled) return;
 	const ctx = getCtx();
 	if (!ctx) return;
 
 	const now = ctx.currentTime;
+	const scale = [261.63, 293.66, 329.63, 392.0, 440.0, 523.25, 587.33, 659.25, 783.99, 880.0];
+	const baseFreq = scale[step % scale.length] * (tier === 5 ? 1.12 : 1.0);
 	const osc = ctx.createOscillator();
 	const gain = ctx.createGain();
 	osc.type = "triangle";
-	const freq = 360 * Math.pow(1.045, pitchStep % 14);
-	osc.frequency.setValueAtTime(freq, now);
-	osc.frequency.exponentialRampToValueAtTime(freq * 1.15, now + 0.032);
-	gain.gain.setValueAtTime(0.042, now);
-	gain.gain.exponentialRampToValueAtTime(0.001, now + 0.038);
+	osc.frequency.setValueAtTime(baseFreq, now);
+	osc.frequency.exponentialRampToValueAtTime(baseFreq * 1.06, now + 0.04);
+	gain.gain.setValueAtTime(0.048, now);
+	gain.gain.exponentialRampToValueAtTime(0.001, now + 0.052);
 	osc.connect(gain);
 	gain.connect(ctx.destination);
 	osc.start(now);
-	osc.stop(now + 0.042);
+	osc.stop(now + 0.055);
 }
 
-/** Celebratory tiered fanfare when a Treasure Chest locks in its rewards (1 / 3 / 5-item jackpot). */
+/** Punchy reward lock-in chime as each chest item pops onto the screen. */
+export function playChestSlotLockSound(enabled: boolean, slotIndex: number, isEvolution: boolean) {
+	if (!enabled) return;
+	const ctx = getCtx();
+	if (!ctx) return;
+
+	const now = ctx.currentTime;
+	const freqs = [523.25, 659.25, 783.99, 987.77, 1046.5];
+	const root = freqs[slotIndex % freqs.length];
+	const chord = isEvolution ? [root, root * 1.25, root * 1.5, root * 2] : [root, root * 1.5];
+
+	chord.forEach((f, i) => {
+		const osc = ctx.createOscillator();
+		const gain = ctx.createGain();
+		osc.type = i === 0 ? "triangle" : "sine";
+		const t = now + i * 0.025;
+		osc.frequency.setValueAtTime(f, t);
+		gain.gain.setValueAtTime(isEvolution ? 0.08 : 0.06, t);
+		gain.gain.exponentialRampToValueAtTime(0.001, t + (isEvolution ? 0.34 : 0.2));
+		osc.connect(gain);
+		gain.connect(ctx.destination);
+		osc.start(t);
+		osc.stop(t + (isEvolution ? 0.36 : 0.22));
+	});
+}
+
+/** Celebratory multi-voice Vampire Survivors–style fanfare when a Treasure Chest bursts open! */
 export function playChestJackpotSound(enabled: boolean, tier: 1 | 3 | 5, hasEvolution: boolean) {
 	if (!enabled) return;
 	const ctx = getCtx();
 	if (!ctx) return;
 
 	const now = ctx.currentTime;
-	const notes =
-		tier === 5 || hasEvolution
-			? [392.0, 493.88, 587.33, 783.99, 987.77, 1174.66]
-			: tier === 3
-				? [440, 554.37, 659.25, 880, 1108.73]
-				: [440, 554.37, 659.25, 880];
-	notes.forEach((freq, i) => {
+	// Classic triumphant ascending RPG jackpot brass/chiptune melody
+	const melody =
+		tier === 5
+			? [
+					[523.25, 0],
+					[659.25, 0.07],
+					[783.99, 0.14],
+					[1046.5, 0.22],
+					[880.0, 0.31],
+					[987.77, 0.38],
+					[1046.5, 0.46],
+					[1318.5, 0.56],
+					[1567.98, 0.68],
+				]
+			: tier === 3 || hasEvolution
+				? [
+						[440.0, 0],
+						[554.37, 0.07],
+						[659.25, 0.14],
+						[880.0, 0.22],
+						[1108.73, 0.32],
+						[1318.5, 0.42],
+					]
+				: [
+						[440.0, 0],
+						[554.37, 0.07],
+						[659.25, 0.14],
+						[880.0, 0.22],
+					];
+
+	melody.forEach(([freq, offset], i) => {
 		const osc = ctx.createOscillator();
 		const gain = ctx.createGain();
-		osc.type = i % 2 === 0 ? "triangle" : "sine";
-		const t = now + i * 0.06;
+		osc.type = i % 2 === 0 ? "triangle" : "square";
+		const t = now + offset;
+		const isFinal = i === melody.length - 1;
+		const dur = isFinal ? 0.55 : 0.18;
 		osc.frequency.setValueAtTime(freq, t);
-		gain.gain.setValueAtTime(tier === 5 ? 0.095 : 0.075, t);
-		gain.gain.exponentialRampToValueAtTime(0.001, t + 0.34);
+		gain.gain.setValueAtTime(osc.type === "square" ? 0.032 : 0.085, t);
+		gain.gain.exponentialRampToValueAtTime(0.001, t + dur);
 		osc.connect(gain);
 		gain.connect(ctx.destination);
 		osc.start(t);
-		osc.stop(t + 0.36);
+		osc.stop(t + dur + 0.02);
 	});
+
+	// Warm bass foundation chord for 3× / 5× / Evolution jackpots
+	if (tier >= 3 || hasEvolution) {
+		const bassNotes = tier === 5 ? [130.81, 164.81, 196.0, 261.63] : [220.0, 277.18, 329.63];
+		bassNotes.forEach((f, i) => {
+			const osc = ctx.createOscillator();
+			const gain = ctx.createGain();
+			osc.type = "triangle";
+			const t = now + i * 0.09;
+			osc.frequency.setValueAtTime(f, t);
+			gain.gain.setValueAtTime(0.065, t);
+			gain.gain.exponentialRampToValueAtTime(0.001, t + 0.45);
+			osc.connect(gain);
+			gain.connect(ctx.destination);
+			osc.start(t);
+			osc.stop(t + 0.48);
+		});
+	}
 }

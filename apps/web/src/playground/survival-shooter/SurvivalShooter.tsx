@@ -17,6 +17,7 @@ import {
 	playBoltSound,
 	playBossHornSound,
 	playChestJackpotSound,
+	playChestSlotLockSound,
 	playChestSound,
 	playChestSpinTick,
 	playEvolutionSound,
@@ -86,37 +87,6 @@ function formatTimer(seconds: number): string {
 	return `${m}:${s.toString().padStart(2, "0")}`;
 }
 
-function ChestPixelSprite({
-	shaking = false,
-	className = "h-10 w-12",
-}: {
-	shaking?: boolean;
-	className?: string;
-}) {
-	const ref = useRef<HTMLCanvasElement | null>(null);
-	useLayoutEffect(() => {
-		const c = ref.current;
-		if (!c) return;
-		const ctx = c.getContext("2d");
-		if (!ctx) return;
-		const sprite = getSurvivalAtlas().chest;
-		ctx.clearRect(0, 0, c.width, c.height);
-		ctx.imageSmoothingEnabled = false;
-		ctx.drawImage(sprite, 0, 0, c.width, c.height);
-	}, []);
-	return (
-		<canvas
-			ref={ref}
-			width={28}
-			height={18}
-			aria-hidden="true"
-			className={`shrink-0 [image-rendering:pixelated] transition-transform ${
-				shaking ? "animate-bounce" : ""
-			} ${className}`}
-		/>
-	);
-}
-
 function GoldGemPixelSprite({ className = "h-7 w-7" }: { className?: string }) {
 	const ref = useRef<HTMLCanvasElement | null>(null);
 	useLayoutEffect(() => {
@@ -124,7 +94,7 @@ function GoldGemPixelSprite({ className = "h-7 w-7" }: { className?: string }) {
 		if (!c) return;
 		const ctx = c.getContext("2d");
 		if (!ctx) return;
-		const sprite = getSurvivalAtlas().gem3;
+		const sprite = getSurvivalAtlas().gem4;
 		ctx.clearRect(0, 0, c.width, c.height);
 		ctx.imageSmoothingEnabled = false;
 		ctx.drawImage(sprite, 0, 0, c.width, c.height);
@@ -132,10 +102,279 @@ function GoldGemPixelSprite({ className = "h-7 w-7" }: { className?: string }) {
 	return (
 		<canvas
 			ref={ref}
-			width={16}
-			height={16}
+			width={20}
+			height={20}
 			aria-hidden="true"
 			className={`shrink-0 [image-rendering:pixelated] ${className}`}
+		/>
+	);
+}
+
+/**
+ * 60fps Pixel-Art Vampire Survivors–style Chest Jackpot Stage:
+ * Rotating sunburst rays, escalating chest tremor -> lid-burst flash into chestOpen,
+ * and a fountain of tumbling pixel gold coins & stars scaled to 1x / 3x / 5x / Evolution!
+ */
+function ChestJackpotStage({
+	tier,
+	hasEvolution,
+	opened,
+	buildupProgress,
+}: {
+	tier: 1 | 3 | 5;
+	hasEvolution: boolean;
+	opened: boolean;
+	buildupProgress: number;
+}) {
+	const canvasRef = useRef<HTMLCanvasElement | null>(null);
+	const stateRef = useRef({ opened, buildupProgress });
+	stateRef.current = { opened, buildupProgress };
+
+	useEffect(() => {
+		const canvas = canvasRef.current;
+		if (!canvas) return;
+		const ctx = canvas.getContext("2d");
+		if (!ctx) return;
+
+		type Coin = {
+			x: number;
+			y: number;
+			vx: number;
+			vy: number;
+			size: number;
+			color: string;
+			shine: string;
+			phase: number;
+			life: number;
+			maxLife: number;
+		};
+
+		const W = 280;
+		const H = 104;
+		const dpr = Math.min(window.devicePixelRatio || 1, 2);
+		canvas.width = W * dpr;
+		canvas.height = H * dpr;
+
+		const atlas = getSurvivalAtlas();
+		const coins: Coin[] = [];
+		let burstDone = false;
+		let flashAlpha = 0;
+		let shockRadius = 0;
+		let coinAcc = 0;
+		let rafId = 0;
+		let lastNow = performance.now();
+		let t = 0;
+
+		const cx = W * 0.5;
+		const cy = H * 0.62;
+
+		const spawnCoin = (bigBurst: boolean) => {
+			const spreadAngle = -Math.PI * 0.5 + (Math.random() - 0.5) * (bigBurst ? 1.5 : 1.05);
+			const spd = (bigBurst ? 130 : 95) + Math.random() * (tier === 5 ? 145 : 95);
+			const isPrismatic = (tier === 5 || hasEvolution) && Math.random() < 0.35;
+			const palette: ReadonlyArray<readonly [string, string]> = isPrismatic
+				? [
+						["#e879f9", "#fdf4ff"],
+						["#38bdf8", "#e0f2fe"],
+						["#f43f8e", "#ffe4e6"],
+						["#fde047", "#ffffff"],
+					]
+				: [
+						["#f59e0b", "#fef08a"],
+						["#fbbf24", "#ffffff"],
+						["#fde047", "#fffbeb"],
+					];
+			const pick = palette[Math.floor(Math.random() * palette.length)];
+			coins.push({
+				x: cx + (Math.random() - 0.5) * 20,
+				y: cy - 8,
+				vx: Math.cos(spreadAngle) * spd,
+				vy: Math.sin(spreadAngle) * spd - 20,
+				size: Math.random() < 0.4 ? 5 : 4,
+				color: pick[0],
+				shine: pick[1],
+				phase: Math.random() * Math.PI * 2,
+				life: 1.3 + Math.random() * 0.7,
+				maxLife: 2.0,
+			});
+		};
+
+		const drawFrame = (now: number) => {
+			const dt = Math.min(0.05, Math.max(0.001, (now - lastNow) / 1000));
+			lastNow = now;
+			t += dt;
+
+			const { opened: isOpen, buildupProgress: bp } = stateRef.current;
+
+			if (isOpen && !burstDone) {
+				burstDone = true;
+				flashAlpha = tier === 5 || hasEvolution ? 0.95 : 0.72;
+				shockRadius = 8;
+				const initialCoins = tier === 5 ? 56 : tier === 3 ? 34 : 18;
+				for (let i = 0; i < initialCoins; i += 1) spawnCoin(true);
+			}
+
+			// Continuous celebratory fountain for 3x / 5x / Evolution jackpots
+			if (isOpen) {
+				const rate = tier === 5 ? 32 : tier === 3 || hasEvolution ? 16 : 6;
+				coinAcc += dt * rate;
+				while (coinAcc >= 1) {
+					coinAcc -= 1;
+					if (coins.length < 90) spawnCoin(false);
+				}
+			}
+
+			if (flashAlpha > 0) flashAlpha = Math.max(0, flashAlpha - dt * 2.4);
+			if (shockRadius > 0 && shockRadius < 170) shockRadius += dt * 360;
+
+			ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+			ctx.clearRect(0, 0, W, H);
+
+			// 1. Rotating Vampire Survivors–style sunburst light beams!
+			const rayCount = tier === 5 || hasEvolution ? 14 : tier === 3 ? 10 : 8;
+			const rayIntensity = isOpen ? (tier === 5 ? 0.32 : 0.24) : 0.08 + bp * 0.16;
+			const spinSpeed = isOpen ? (tier === 5 ? 1.15 : 0.72) : 0.45 + bp * 1.4;
+			ctx.save();
+			ctx.translate(cx, cy - 4);
+			ctx.rotate(t * spinSpeed);
+			for (let i = 0; i < rayCount; i += 1) {
+				const a0 = (i / rayCount) * Math.PI * 2;
+				const a1 = a0 + Math.PI / rayCount;
+				ctx.beginPath();
+				ctx.moveTo(0, 0);
+				ctx.arc(0, 0, 175, a0, a1);
+				ctx.closePath();
+				if (hasEvolution && i % 2 === 0) {
+					ctx.fillStyle = `rgba(232, 121, 249, ${(rayIntensity * 0.85).toFixed(3)})`;
+				} else if (tier === 5 && i % 3 === 1) {
+					ctx.fillStyle = `rgba(56, 189, 248, ${(rayIntensity * 0.7).toFixed(3)})`;
+				} else if (tier === 3 && i % 2 === 1) {
+					ctx.fillStyle = `rgba(74, 222, 128, ${(rayIntensity * 0.55).toFixed(3)})`;
+				} else {
+					ctx.fillStyle = `rgba(250, 204, 21, ${rayIntensity.toFixed(3)})`;
+				}
+				ctx.fill();
+			}
+			ctx.restore();
+
+			// Warm central radial glow behind chest
+			const glowR = isOpen ? (tier === 5 ? 72 : 58) : 34 + bp * 26;
+			const grad = ctx.createRadialGradient(cx, cy - 4, 4, cx, cy - 4, glowR);
+			grad.addColorStop(
+				0,
+				hasEvolution && isOpen ? "rgba(254, 240, 138, 0.72)" : "rgba(253, 224, 71, 0.58)",
+			);
+			grad.addColorStop(
+				0.55,
+				hasEvolution && isOpen ? "rgba(192, 132, 252, 0.28)" : "rgba(245, 158, 11, 0.22)",
+			);
+			grad.addColorStop(1, "rgba(0, 0, 0, 0)");
+			ctx.fillStyle = grad;
+			ctx.fillRect(0, 0, W, H);
+
+			// 2. Anticipation energy motes pulling INWARD while unopened
+			if (!isOpen) {
+				for (let i = 0; i < 8; i += 1) {
+					const ph = (t * (1.4 + bp * 1.6) + i * 0.125) % 1;
+					const dist = (1 - ph) * 62;
+					const ang = i * ((Math.PI * 2) / 8) + t * 2.2;
+					const px = Math.round(cx + Math.cos(ang) * dist);
+					const py = Math.round(cy - 4 + Math.sin(ang) * dist * 0.7);
+					ctx.fillStyle = hasEvolution && i % 2 === 0 ? "#e879f9" : "#fde047";
+					ctx.globalAlpha = ph * 0.9;
+					ctx.fillRect(px - 1, py - 1, 3, 3);
+				}
+				ctx.globalAlpha = 1;
+			}
+
+			// 3. Expanding pixel shockwave ring on burst
+			if (isOpen && shockRadius > 0 && shockRadius < 165) {
+				const sAlpha = Math.max(0, 1 - shockRadius / 165);
+				ctx.save();
+				ctx.globalAlpha = sAlpha;
+				ctx.fillStyle = hasEvolution ? "#e879f9" : "#fef08a";
+				const steps = 32;
+				for (let i = 0; i < steps; i += 1) {
+					const a = (i / steps) * Math.PI * 2;
+					const sx = Math.round(cx + Math.cos(a) * shockRadius);
+					const sy = Math.round(cy - 4 + Math.sin(a) * shockRadius * 0.65);
+					ctx.fillRect(sx - 2, sy - 2, 4, 4);
+				}
+				ctx.restore();
+			}
+
+			// 4. Crisp Pixel-Art Golden Chest (trembles intensely during buildup -> bursts into chestOpen!)
+			const sprite = isOpen ? atlas.chestOpen : atlas.chest;
+			const jitterAmp = isOpen ? 0 : 1 + bp * 4.2;
+			const jx = isOpen ? 0 : Math.sin(t * 58) * jitterAmp;
+			const jy = isOpen ? Math.sin(t * 5) * 1.5 : -Math.abs(Math.sin(t * 16)) * (2 + bp * 5);
+			const baseScale = isOpen ? 3.8 : 3.4 + bp * 0.45;
+			const popBounce = isOpen && flashAlpha > 0 ? 1 + flashAlpha * 0.25 : 1;
+			const dw = Math.round(sprite.width * baseScale * popBounce);
+			const dh = Math.round(sprite.height * baseScale * popBounce);
+
+			// Contact shadow
+			ctx.fillStyle = "rgba(8, 6, 12, 0.55)";
+			ctx.beginPath();
+			ctx.ellipse(cx, cy + 19, 26, 7, 0, 0, Math.PI * 2);
+			ctx.fill();
+
+			ctx.imageSmoothingEnabled = false;
+			ctx.drawImage(
+				sprite,
+				Math.round(cx + jx - dw * 0.5),
+				Math.round(cy + jy - dh * 0.55),
+				dw,
+				dh,
+			);
+
+			// 5. Fountain of tumbling pixel-art gold coins & sparkles
+			let write = 0;
+			for (let i = 0; i < coins.length; i += 1) {
+				const c = coins[i];
+				c.vy += 310 * dt;
+				c.x += c.vx * dt;
+				c.y += c.vy * dt;
+				c.life -= dt;
+				if (c.life <= 0 || c.y > H + 12) continue;
+
+				const spinW = Math.max(
+					2,
+					Math.round(c.size * (0.45 + 0.55 * Math.abs(Math.cos(t * 12 + c.phase)))),
+				);
+				const cxp = Math.round(c.x - spinW * 0.5);
+				const cyp = Math.round(c.y - c.size * 0.5);
+				ctx.globalAlpha = Math.min(1, c.life * 2);
+				ctx.fillStyle = "#160c05";
+				ctx.fillRect(cxp - 1, cyp - 1, spinW + 2, c.size + 2);
+				ctx.fillStyle = c.color;
+				ctx.fillRect(cxp, cyp, spinW, c.size);
+				ctx.fillStyle = c.shine;
+				ctx.fillRect(cxp, cyp, Math.max(1, spinW - 1), 1);
+
+				coins[write++] = c;
+			}
+			coins.length = write;
+			ctx.globalAlpha = 1;
+
+			// 6. Lid-burst golden flash overlay
+			if (flashAlpha > 0.01) {
+				ctx.fillStyle = `rgba(255, 250, 220, ${(flashAlpha * 0.55).toFixed(3)})`;
+				ctx.fillRect(0, 0, W, H);
+			}
+
+			rafId = window.requestAnimationFrame(drawFrame);
+		};
+
+		rafId = window.requestAnimationFrame(drawFrame);
+		return () => window.cancelAnimationFrame(rafId);
+	}, [hasEvolution, tier]);
+
+	return (
+		<canvas
+			ref={canvasRef}
+			aria-hidden="true"
+			className="mx-auto block h-[92px] w-full max-w-[280px] rounded-xl [image-rendering:pixelated] @[560px]:h-[104px] [@media(max-height:460px)]:h-[64px]"
 		/>
 	);
 }
@@ -153,15 +392,19 @@ function ChestGambleModal({
 }) {
 	const totalItems = reveal.items.length;
 	const [spinTick, setSpinTick] = useState(0);
+	const [opened, setOpened] = useState(false);
 	const [lockedCount, setLockedCount] = useState(0);
-	const finished = lockedCount >= totalItems;
+	const finished = opened && lockedCount >= totalItems;
 	const fanfarePlayedRef = useRef(false);
 
 	// Roulette pool cycles through owned build skills (plus fallback weapons) for authentic VS slot tension
 	const spinPool = ownedPool.length >= 3 ? ownedPool : ALL_SKILL_IDS;
+	const buildupTicks = reveal.tier === 5 ? 14 : reveal.tier === 3 || reveal.hasEvolution ? 11 : 8;
+	const buildupProgress = opened ? 1 : Math.min(1, spinTick / buildupTicks);
 
 	const skipOrCollect = useCallback(() => {
 		if (!finished) {
+			setOpened(true);
 			setLockedCount(totalItems);
 			if (!fanfarePlayedRef.current) {
 				fanfarePlayedRef.current = true;
@@ -172,49 +415,74 @@ function ChestGambleModal({
 		}
 	}, [finished, onCollect, reveal.hasEvolution, reveal.tier, soundEnabled, totalItems]);
 
-	// Decelerating slot-machine spin that locks rewards in sequentially (1 / 3 / 5-item cadence)
+	// Two-stage Vampire Survivors reveal:
+	// Stage 1: Escalating drumroll & trembling chest -> BURST OPEN with full jackpot fanfare!
+	// Stage 2: Rewards pop & lock in one by one with ascending chimes!
 	useEffect(() => {
 		if (finished) return;
 		let cancelled = false;
 		let tick = 0;
-		const ticksPerLock = totalItems === 1 ? 14 : totalItems === 3 ? 7 : 5;
-		const totalTicks = ticksPerLock * totalItems;
+		const lockStepTicks = totalItems === 1 ? 1 : totalItems === 3 ? 3 : 2;
 		let timerId = 0;
 
 		const stepSpin = () => {
 			if (cancelled) return;
 			tick += 1;
 			setSpinTick(tick);
-			playChestSpinTick(soundEnabled, tick);
 
-			const newlyLocked = Math.floor(tick / ticksPerLock);
-			if (newlyLocked > 0) {
-				setLockedCount((prev) => Math.max(prev, Math.min(totalItems, newlyLocked)));
+			if (tick < buildupTicks) {
+				playChestSpinTick(soundEnabled, tick, reveal.tier);
+				const p = tick / buildupTicks;
+				const delay = Math.round(92 - p * 34);
+				timerId = window.setTimeout(stepSpin, delay);
+				return;
 			}
 
-			if (tick >= totalTicks) {
-				setLockedCount(totalItems);
+			if (tick === buildupTicks) {
+				setOpened(true);
 				if (!fanfarePlayedRef.current) {
 					fanfarePlayedRef.current = true;
 					playChestJackpotSound(soundEnabled, reveal.tier, reveal.hasEvolution);
 				}
+				if (totalItems === 1) {
+					setLockedCount(1);
+					return;
+				}
+				timerId = window.setTimeout(stepSpin, 160);
 				return;
 			}
 
-			// Smoothly decelerate from 52ms -> 155ms as the reel approaches the final lock
-			const progress = tick / totalTicks;
-			const delay = Math.round(52 + progress * progress * 105);
-			timerId = window.setTimeout(stepSpin, delay);
+			const postTicks = tick - buildupTicks;
+			if (postTicks % lockStepTicks === 0) {
+				const idx = Math.floor(postTicks / lockStepTicks) - 1;
+				const nextLocked = Math.min(totalItems, idx + 1);
+				setLockedCount(nextLocked);
+				const lockedItem = reveal.items[idx];
+				if (lockedItem) {
+					playChestSlotLockSound(soundEnabled, idx, lockedItem.kind === "evolution");
+				}
+				if (nextLocked >= totalItems) return;
+			}
+
+			timerId = window.setTimeout(stepSpin, 110);
 		};
 
-		timerId = window.setTimeout(stepSpin, 60);
+		timerId = window.setTimeout(stepSpin, 70);
 		return () => {
 			cancelled = true;
 			window.clearTimeout(timerId);
 		};
-	}, [finished, reveal.hasEvolution, reveal.tier, soundEnabled, totalItems]);
+	}, [
+		buildupTicks,
+		finished,
+		reveal.hasEvolution,
+		reveal.items,
+		reveal.tier,
+		soundEnabled,
+		totalItems,
+	]);
 
-	// Keyboard Space / Enter skips the spin immediately, then collects on second press
+	// Keyboard Space / Enter skips straight to full reveal, then collects on second press
 	useEffect(() => {
 		const onKeyDown = (event: KeyboardEvent) => {
 			if (event.code === "Space" || event.code === "Enter") {
@@ -226,72 +494,79 @@ function ChestGambleModal({
 		return () => window.removeEventListener("keydown", onKeyDown);
 	}, [skipOrCollect]);
 
-	const heading = !finished
+	const heading = !opened
 		? "Opening Treasure..."
 		: reveal.hasEvolution
 			? reveal.tier === 5
-				? "Mythic Evolution Jackpot!"
-				: "Weapon Evolved!"
-			: reveal.tier === 5
-				? "Grand Jackpot!"
+				? "Mythic 5× Evolution Jackpot!"
 				: reveal.tier === 3
-					? "Triple Treasure!"
+					? "Triple Evolution Treasure!"
+					: "Weapon Evolved!"
+			: reveal.tier === 5
+				? "5× Grand Jackpot!"
+				: reveal.tier === 3
+					? "3× Treasure Jackpot!"
 					: "Treasure Chest";
 
 	const isFive = totalItems >= 5;
 
 	return (
-		<div className="absolute inset-0 z-30 flex items-center justify-center bg-black/78 p-2.5 backdrop-blur-[3px] @[560px]:p-4">
+		<div className="absolute inset-0 z-30 flex items-center justify-center bg-black/80 p-2.5 backdrop-blur-[3px] @[560px]:p-4">
 			<div
-				className={`flex max-h-full w-full flex-col overflow-y-auto rounded-2xl bg-[#13121c]/96 px-4 py-3.5 text-center shadow-[0_24px_75px_rgba(0,0,0,0.88)] ring-1 ring-inset ${
-					reveal.hasEvolution && finished
-						? "ring-amber-300/55"
-						: reveal.tier === 5 && finished
-							? "ring-amber-400/50"
-							: "ring-amber-400/24"
-				} ${isFive ? "max-w-[30rem]" : "max-w-[25rem]"} @[560px]:px-5 @[560px]:py-4 [@media(max-height:460px)]:py-2.5`}
+				className={`flex max-h-full w-full flex-col overflow-y-auto rounded-2xl bg-[#12111b]/96 px-4 py-3 text-center shadow-[0_24px_80px_rgba(0,0,0,0.9)] ring-1 ring-inset ${
+					reveal.hasEvolution && opened
+						? "ring-fuchsia-400/45"
+						: reveal.tier === 5 && opened
+							? "ring-amber-300/50"
+							: "ring-amber-400/18"
+				} ${isFive ? "max-w-[30rem]" : "max-w-[25rem]"} @[560px]:px-5 @[560px]:py-3.5 [@media(max-height:460px)]:py-2`}
 			>
-				{/* Animated Golden Chest Emblem & Title */}
-				<div className="flex flex-col items-center">
-					<div
-						className="relative mb-2 flex h-12 w-16 items-center justify-center rounded-xl bg-amber-500/[0.08] [@media(max-height:460px)]:mb-1 [@media(max-height:460px)]:h-9 [@media(max-height:460px)]:w-12"
-						style={{
-							backgroundImage:
-								reveal.hasEvolution && finished
-									? "radial-gradient(circle, rgba(232,121,249,0.34) 0%, rgba(250,204,21,0.16) 45%, transparent 74%)"
-									: "radial-gradient(circle, rgba(250,204,21,0.32) 0%, transparent 72%)",
-						}}
-					>
-						<ChestPixelSprite
-							shaking={!finished}
-							className="h-7 w-10 [@media(max-height:460px)]:h-6 [@media(max-height:460px)]:w-8"
-						/>
-					</div>
+				{/* Live 60fps Pixel-Art Sunburst & Coin Fountain Stage */}
+				<div className="cursor-pointer" onClick={() => !finished && skipOrCollect()}>
+					<ChestJackpotStage
+						tier={reveal.tier}
+						hasEvolution={reveal.hasEvolution}
+						opened={opened}
+						buildupProgress={buildupProgress}
+					/>
+				</div>
 
+				{/* Header & Jackpot Stars */}
+				<div className="mt-1 flex flex-col items-center">
 					<h3
 						className={`font-somerton text-lg uppercase tracking-[0.07em] @[560px]:text-xl [@media(max-height:460px)]:text-base ${
-							reveal.hasEvolution && finished ? "text-amber-200" : "text-[#f5e7c4]"
+							opened && (reveal.hasEvolution || reveal.tier === 5)
+								? "text-amber-200"
+								: "text-[#f5e7c4]"
 						}`}
 					>
 						{heading}
 					</h3>
 
-					<div className="mt-1 flex items-center justify-center gap-2 font-mono text-[11px]">
+					<div className="mt-0.5 flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5 font-mono text-[11px]">
 						<span className="tracking-widest text-amber-300">
-							{"★".repeat(finished ? reveal.tier : Math.max(1, lockedCount))}
+							{"★".repeat(finished ? reveal.tier : opened ? Math.max(1, lockedCount) : 1)}
 							<span className="text-zinc-700">
 								{"★".repeat(
-									Math.max(0, reveal.tier - (finished ? reveal.tier : Math.max(1, lockedCount))),
+									Math.max(
+										0,
+										reveal.tier - (finished ? reveal.tier : opened ? Math.max(1, lockedCount) : 1),
+									),
 								)}
 							</span>
 						</span>
 						{finished ? (
 							<span className="text-zinc-400">
 								{reveal.healed > 0 ? `+${reveal.healed} HP · ` : ""}+{reveal.bonusScore} Score
+								{reveal.bonusRerolls > 0 ? (
+									<span className="ml-1.5 font-semibold text-amber-300">
+										· +{reveal.bonusRerolls} Reroll
+									</span>
+								) : null}
 							</span>
 						) : (
 							<span className="text-zinc-500">
-								Rolling {reveal.tier}× reward{reveal.tier > 1 ? "s" : ""}
+								{opened ? "Revealing loot..." : "Tap or Space to skip"}
 							</span>
 						)}
 					</div>
@@ -299,9 +574,9 @@ function ChestGambleModal({
 
 				{/* Roulette / Locked Reward Slots */}
 				<div
-					className={`mt-3 ${
+					className={`mt-2.5 ${
 						isFive ? "grid grid-cols-2 gap-2" : "flex flex-col gap-2"
-					} [@media(max-height:460px)]:mt-2 [@media(max-height:460px)]:gap-1.5`}
+					} [@media(max-height:460px)]:mt-1.5 [@media(max-height:460px)]:gap-1.5`}
 				>
 					{reveal.items.map((item, idx) => {
 						const isLocked = idx < lockedCount;
@@ -313,26 +588,20 @@ function ChestGambleModal({
 						return (
 							<div
 								key={`chest-slot-${idx}`}
-								className={`flex items-center gap-3 rounded-xl px-3 py-2 text-left transition-all ${
+								className={`flex items-center gap-2.5 rounded-xl px-3 py-2 text-left transition-all duration-200 ${
 									spanFull ? "col-span-2" : ""
 								} ${
 									!isLocked
-										? "bg-white/[0.04] ring-1 ring-inset ring-white/[0.06]"
+										? "bg-white/[0.03] ring-1 ring-inset ring-white/[0.05]"
 										: isEvo
-											? "bg-[#261224] ring-1 ring-inset ring-amber-300/65"
+											? "bg-[#261129] ring-1 ring-inset ring-amber-300/55"
 											: isGold
-												? "bg-[#211b10] ring-1 ring-inset ring-amber-400/35"
-												: "bg-[#191d2b] ring-1 ring-inset ring-amber-400/22"
+												? "bg-[#20190f] ring-1 ring-inset ring-amber-400/20"
+												: "bg-[#181b28] ring-1 ring-inset ring-amber-300/12"
 								}`}
 							>
 								<div
-									className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg ${
-										!isLocked
-											? "bg-black/35"
-											: isEvo
-												? "bg-[#180a1a] ring-1 ring-inset ring-amber-300/45"
-												: "bg-black/35 ring-1 ring-inset ring-white/[0.07]"
-									}`}
+									className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-black/30"
 									style={
 										isLocked
 											? {
@@ -342,14 +611,14 @@ function ChestGambleModal({
 									}
 								>
 									{!isLocked ? (
-										<SkillPixelIcon id={spinId} className="h-7 w-7 opacity-85" />
+										<SkillPixelIcon id={spinId} className="h-6.5 w-6.5 opacity-80" />
 									) : isGold || !item.skillId ? (
-										<GoldGemPixelSprite className="h-7 w-7" />
+										<GoldGemPixelSprite className="h-6.5 w-6.5" />
 									) : (
 										<SkillPixelIcon
 											id={item.skillId}
 											evolved={Boolean(item.isEvolved)}
-											className="h-7 w-7"
+											className="h-6.5 w-6.5"
 										/>
 									)}
 								</div>
@@ -357,7 +626,7 @@ function ChestGambleModal({
 								<div className="min-w-0 flex-1">
 									<div className="flex items-center justify-between gap-2">
 										<span
-											className={`truncate text-sm font-bold leading-tight ${
+											className={`truncate text-[13px] font-bold leading-tight ${
 												!isLocked ? "text-zinc-500" : isEvo ? "text-amber-200" : "text-[#f5efe2]"
 											}`}
 										>
@@ -380,7 +649,7 @@ function ChestGambleModal({
 														: "text-emerald-300"
 										}`}
 									>
-										{isLocked ? item.subtitle : "Spinning..."}
+										{isLocked ? item.subtitle : "Rolling..."}
 									</p>
 								</div>
 							</div>
@@ -389,14 +658,14 @@ function ChestGambleModal({
 				</div>
 
 				{/* Skip / Collect Action Button */}
-				<div className="mt-3.5 [@media(max-height:460px)]:mt-2">
+				<div className="mt-3 [@media(max-height:460px)]:mt-2">
 					<button
 						type="button"
 						onClick={(e) => {
 							e.currentTarget.blur();
 							skipOrCollect();
 						}}
-						className={`inline-flex h-10 w-full cursor-pointer items-center justify-center gap-2 rounded-[10px] px-5 text-sm font-semibold leading-none transition-colors active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a99bff] [@media(max-height:460px)]:h-9 ${
+						className={`inline-flex h-10 w-full cursor-pointer items-center justify-center gap-2 rounded-[10px] px-5 text-sm font-semibold leading-none transition-colors active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a99bff] [@media(max-height:460px)]:h-8.5 ${
 							finished
 								? "bg-amber-400 text-[#16100a] hover:bg-amber-300"
 								: "bg-white/[0.06] text-zinc-200 hover:bg-white/[0.12]"
@@ -515,7 +784,7 @@ export default function SurvivalShooter({ className = "" }: { className?: string
 		onChestSound: () => playChestSound(soundRef.current),
 		onEvolutionSound: () => playEvolutionSound(soundRef.current),
 		onFireballSound: () => playFireballSound(soundRef.current),
-		onGemSound: () => playGemSound(soundRef.current),
+		onGemSound: (tier) => playGemSound(soundRef.current, tier),
 		onHurtSound: () => playHurtSound(soundRef.current),
 		onLevelUpSound: () => playLevelUpSound(soundRef.current),
 		onLightningSound: () => playLightningSound(soundRef.current),
@@ -1357,25 +1626,21 @@ export default function SurvivalShooter({ className = "" }: { className?: string
 											onBlur={() => setHoveredChoiceId((cur) => (cur === choice.id ? null : cur))}
 											className={`group relative flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a99bff] @[560px]:gap-3.5 @[560px]:px-3.5 @[560px]:py-3 [@media(max-height:460px)]:gap-2.5 [@media(max-height:460px)]:py-2 ${
 												isBanishBlocked
-													? "cursor-not-allowed bg-[#1b1218] opacity-45 ring-1 ring-inset ring-white/[0.06]"
+													? "cursor-not-allowed bg-[#1b1218] opacity-45 ring-1 ring-inset ring-white/[0.04]"
 													: isBanishTarget
-														? "cursor-pointer bg-[#271119] ring-1 ring-inset ring-rose-400/55 hover:bg-[#351621] hover:ring-rose-300/80 active:scale-[0.99]"
+														? "cursor-pointer bg-[#261119] ring-1 ring-inset ring-rose-400/35 hover:bg-[#331621] hover:ring-rose-400/60 active:scale-[0.99]"
 														: isEvo
-															? "cursor-pointer bg-[#26121c] ring-1 ring-inset ring-rose-400/55 hover:bg-[#321725] hover:ring-amber-300/80 active:scale-[0.99]"
+															? "cursor-pointer bg-[#26121c] ring-1 ring-inset ring-rose-400/40 hover:bg-[#321725] hover:ring-amber-300/65 active:scale-[0.99]"
 															: isWeapon
-																? "cursor-pointer bg-[#1d1812] ring-1 ring-inset ring-amber-400/18 hover:bg-[#272017] hover:ring-amber-400/45 active:scale-[0.99]"
-																: "cursor-pointer bg-[#121926] ring-1 ring-inset ring-sky-400/20 hover:bg-[#172235] hover:ring-sky-400/48 active:scale-[0.99]"
+																? "cursor-pointer bg-[#1b1712] ring-1 ring-inset ring-amber-300/[0.08] hover:bg-[#251f17] hover:ring-amber-300/[0.22] active:scale-[0.99]"
+																: "cursor-pointer bg-[#121824] ring-1 ring-inset ring-sky-300/[0.09] hover:bg-[#172133] hover:ring-sky-300/[0.24] active:scale-[0.99]"
 											}`}
 										>
-											{/* Soft Recessed Pixel Icon Tile (Warm Gold for Weapons, Cool Blue for Passives) */}
+											{/* Soft Borderless Recessed Pixel Icon Tile */}
 											<div className="relative shrink-0">
 												<div
 													className={`flex h-11 w-11 items-center justify-center rounded-lg @[560px]:h-12 @[560px]:w-12 [@media(max-height:460px)]:h-9 [@media(max-height:460px)]:w-9 ${
-														isEvo
-															? "bg-[#1b0b12] ring-1 ring-inset ring-rose-400/35"
-															: isWeapon
-																? "bg-[#130f0a] ring-1 ring-inset ring-amber-400/25"
-																: "bg-[#0b111c] ring-1 ring-inset ring-sky-400/25"
+														isEvo ? "bg-[#1a0b14]" : "bg-black/30"
 													}`}
 													style={{
 														backgroundImage: `radial-gradient(circle at 50% 45%, ${glowColor}32 0%, transparent 72%)`,

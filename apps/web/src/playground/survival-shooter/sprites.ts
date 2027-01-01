@@ -25,9 +25,11 @@ export type SurvivalAtlas = {
 	gem1: HTMLCanvasElement;
 	gem2: HTMLCanvasElement;
 	gem3: HTMLCanvasElement;
+	gem4: HTMLCanvasElement;
 	heart: HTMLCanvasElement;
 	magnet: HTMLCanvasElement;
 	chest: HTMLCanvasElement;
+	chestOpen: HTMLCanvasElement;
 	scythe: HTMLCanvasElement;
 	evolvedScythe: HTMLCanvasElement;
 	bossShard: HTMLCanvasElement[];
@@ -753,6 +755,33 @@ const GEM_GRID = [
 	"...kk...",
 ];
 
+// Tier 3 Crimson Ruby Gem (9x9): bold faceted Vampire Survivors red gem for Elites & heavy foes
+const RUBY_GEM_GRID = [
+	"...kkk...",
+	"..klllk..",
+	".klwwmlk.",
+	"klwmmmmmk",
+	"klmmmmmmd",
+	"kmmmmmdmk",
+	".kmdmddk.",
+	"..kdddk..",
+	"...kkk...",
+];
+
+// Tier 4 Sovereign Star-Crystal (10x10): radiant gold-white star-cut mega XP gem (Bosses & merged XP pools)
+const STAR_GEM_GRID = [
+	"....kk....",
+	"...kllk...",
+	"..klwwlk..",
+	".klwmmwlk.",
+	"klwmwwmwlk",
+	"klwmwwmwdk",
+	".klmmmmddk",
+	"..kdmdddk.",
+	"...kdddk..",
+	"....kkk...",
+];
+
 const HEART_GRID = [
 	".kkk.kkk.",
 	"krrrkrrrk",
@@ -784,6 +813,21 @@ const CHEST_GRID = [
 	"kgbbggwwggbbgk",
 	"kdddgwwwwgdddk",
 	"kdddggggggdddk",
+	"kddddddddddddk",
+	".kkkkkkkkkkkk.",
+];
+
+// Open Golden Treasure Chest (14x11) spilling blinding gold light & coins for the Jackpot burst!
+const CHEST_OPEN_GRID = [
+	".kkkkkkkkkkkk.",
+	"kgbbggggggbbgk",
+	"kggggggggggggk",
+	"kddwwwwwwwwddk",
+	"kdgwwwwwwwwgdk",
+	".kggwwGGwwggk.",
+	"kddgGwwwwGgddk",
+	"kdddggggggdddk",
+	"kddddgwwgddddk",
 	"kddddddddddddk",
 	".kkkkkkkkkkkk.",
 ];
@@ -1832,12 +1876,19 @@ export function getSurvivalAtlas(): SurvivalAtlas {
 			l: "#7bf0b8",
 			w: "#ecfdf5",
 		}),
-		gem3: renderPixelGrid(GEM_GRID, {
-			k: "#261607",
-			d: "#b56918",
-			m: "#e8a02e",
-			l: "#fcd36a",
-			w: "#fefce8",
+		gem3: renderPixelGrid(RUBY_GEM_GRID, {
+			k: "#1f060c",
+			d: "#881337",
+			m: "#e11d48",
+			l: "#fb7185",
+			w: "#fff1f2",
+		}),
+		gem4: renderPixelGrid(STAR_GEM_GRID, {
+			k: "#261505",
+			d: "#b45309",
+			m: "#f59e0b",
+			l: "#fde047",
+			w: "#ffffff",
 		}),
 		heart: renderPixelGrid(HEART_GRID, {
 			k: "#1f080e",
@@ -1857,6 +1908,14 @@ export function getSurvivalAtlas(): SurvivalAtlas {
 			b: "#8a4d25",
 			g: "#e3ab3b",
 			w: "#fff4bd",
+		}),
+		chestOpen: renderPixelGrid(CHEST_OPEN_GRID, {
+			k: "#1a0e08",
+			d: "#5e3319",
+			b: "#8a4d25",
+			g: "#e3ab3b",
+			G: "#fde047",
+			w: "#fffbeb",
 		}),
 		scythe: renderPixelGrid(SCYTHE_GRID, {
 			k: "#14101c",

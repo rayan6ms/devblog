@@ -1596,27 +1596,52 @@ export function renderSurvivalWorld(input: RenderWorldInput): void {
 		ctx.restore();
 	}
 
-	// 6. Pixel-Art XP Gems (Sapphire, Emerald, Gold)
+	// 6. 4-Tier Pixel-Art XP Gems (Sapphire, Emerald, Crimson Ruby, Solar-Gold Star-Crystal)
 	for (let i = 0; i < gems.length; i += 1) {
 		const gem = gems[i];
 		if (
-			gem.x < viewX - 24 ||
-			gem.x > viewRight + 24 ||
-			gem.y < viewY - 24 ||
-			gem.y > viewBottom + 24
+			gem.x < viewX - 28 ||
+			gem.x > viewRight + 28 ||
+			gem.y < viewY - 28 ||
+			gem.y > viewBottom + 28
 		) {
 			continue;
 		}
-		const sprite = gem.tier === 3 ? atlas.gem3 : gem.tier === 2 ? atlas.gem2 : atlas.gem1;
-		const scale = gem.tier === 3 ? 2.35 : gem.tier === 2 ? 2.05 : 1.85;
-		const bob = Math.sin(clock * 6 + gem.id) * 1.8;
+		const sprite =
+			gem.tier === 4
+				? atlas.gem4
+				: gem.tier === 3
+					? atlas.gem3
+					: gem.tier === 2
+						? atlas.gem2
+						: atlas.gem1;
+		const scale = gem.tier === 4 ? 2.45 : gem.tier === 3 ? 2.2 : gem.tier === 2 ? 2.05 : 1.85;
+		const bob = Math.sin(clock * 6 + gem.id) * (gem.tier >= 3 ? 2.2 : 1.8);
 
-		ctx.fillStyle = "rgba(8, 6, 12, 0.42)";
+		ctx.fillStyle = "rgba(8, 6, 12, 0.44)";
 		ctx.beginPath();
-		ctx.ellipse(gem.x, gem.y + 8, 5, 2.2, 0, 0, TAU);
+		ctx.ellipse(gem.x, gem.y + (gem.tier === 4 ? 10 : 8), gem.tier >= 3 ? 6.5 : 5, 2.4, 0, 0, TAU);
 		ctx.fill();
 
+		// Subtle radiant aura behind Tier 4 Sovereign Star-Crystals (40+ XP Boss / Merged mega-gems!)
+		if (gem.tier === 4) {
+			const pulse = 0.65 + 0.35 * Math.sin(clock * 8 + gem.id);
+			ctx.save();
+			ctx.globalAlpha = pulse * 0.65;
+			ctx.drawImage(getChestGlow(), Math.round(gem.x - 18), Math.round(gem.y + bob - 18), 36, 36);
+			ctx.restore();
+		}
+
 		drawPixelSprite(ctx, sprite, gem.x, gem.y + bob, scale);
+
+		// Crisp blinking pixel glint star on Tier 4 gems so big XP piles pop through swarms
+		if (gem.tier === 4 && Math.floor(clock * 6 + gem.id) % 2 === 0) {
+			const gx = Math.round(gem.x + 6);
+			const gy = Math.round(gem.y + bob - 8);
+			ctx.fillStyle = "#ffffff";
+			ctx.fillRect(gx - 2, gy, 5, 1);
+			ctx.fillRect(gx, gy - 2, 1, 5);
+		}
 	}
 
 	// 7. Pixel-Art World Pickups (Heart, Magnet, Golden Chest)

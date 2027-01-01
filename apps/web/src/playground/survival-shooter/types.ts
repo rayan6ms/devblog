@@ -289,7 +289,7 @@ export type XpGem = {
 	x: number;
 	y: number;
 	value: number;
-	tier: 1 | 2 | 3;
+	tier: 1 | 2 | 3 | 4;
 	magnetized: boolean;
 	age: number;
 };
@@ -358,6 +358,7 @@ export type ChestReveal = {
 	items: ChestRewardItem[];
 	healed: number;
 	bonusScore: number;
+	bonusRerolls: number;
 	hasEvolution: boolean;
 };
 

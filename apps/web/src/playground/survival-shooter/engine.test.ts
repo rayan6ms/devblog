@@ -9,6 +9,7 @@ import {
 	computeEnemyStats,
 	getWaveProfile,
 	pickWaveEnemyKind,
+	xpGemTierForValue,
 } from "./engine";
 import {
 	BASE_MAX_HP,
@@ -244,10 +245,13 @@ describe("Loadout slot limits & weapon evolutions", () => {
 		expect(eng.state.phase).toBe("playing");
 		expect(eng.state.chestReveal).toBeNull();
 
-		// 5-item Jackpot chest upgrades owned skills and fills overflow with Sovereign Gold
+		// 5-item Jackpot chest upgrades owned skills, awards +1 bonus Reroll, and fills overflow with Sovereign Gold
 		eng.state.skills = { arcBolt: 3, chronoHourglass: 4 };
+		const rerollsBefore5 = eng.state.rerolls;
 		const reveal5 = eng.openTreasureChest({}, 5);
 		expect(reveal5.tier).toBe(5);
+		expect(reveal5.bonusRerolls).toBe(1);
+		expect(eng.state.rerolls).toBe(rerollsBefore5 + 1);
 		expect(reveal5.items.length).toBe(5);
 		expect(reveal5.items.some((i) => i.kind === "upgrade")).toBe(true);
 		expect(reveal5.items.some((i) => i.kind === "gold")).toBe(true);
@@ -331,19 +335,32 @@ describe("Loadout slot limits & weapon evolutions", () => {
 			frostNova: 5,
 			chronoHourglass: 5,
 			ironAegis: 5,
-			focusLens: 5,
+			focusLens: 4,
 			ritualCenser: 4,
 		};
 		eng.state.evolved = { solarBlades: true, stormCoil: true, frostNova: true };
 		eng.state.pendingLevelUps = 1;
 		eng.openNextDraftOrResume();
-		expect(eng.state.draftChoices.length).toBe(1); // Only ritualCenser Lv 5 (arcBolt evolution is Chest-only!)
-		expect(eng.state.draftChoices[0].id).toBe("ritualCenser");
+		expect(eng.state.phase).toBe("levelUp");
+		expect(eng.state.draftChoices.length).toBe(2); // focusLens Lv 5 & ritualCenser Lv 5 (arcBolt evolution is Chest-only!)
 		expect(
 			canRerollDraft(eng.state.skills, eng.state.evolved, eng.state.banned, eng.state.draftChoices),
 		).toBe(false);
 		expect(eng.rerollDraft()).toBe(false);
 		eng.selectDraftChoice(eng.state.draftChoices[0]);
+
+		// 4b. When only 1 upgrade option remains in late game, auto-collect it seamlessly without pausing!
+		eng.state.pendingLevelUps = 1;
+		eng.openNextDraftOrResume();
+		expect(eng.state.phase).toBe("playing");
+		expect(eng.state.skills.focusLens).toBe(5);
+		expect(eng.state.skills.ritualCenser).toBe(5);
+
+		// 4c. 4-tier Vampire Survivors XP gem progression (Sapphire -> Emerald -> Crimson Ruby -> Solar Star)
+		expect(xpGemTierForValue(1)).toBe(1);
+		expect(xpGemTierForValue(4)).toBe(2);
+		expect(xpGemTierForValue(16)).toBe(3);
+		expect(xpGemTierForValue(45)).toBe(4);
 
 		// 5. Defeating a Dread Warden Boss awards +1 Reroll
 		const rerollsBeforeBoss = eng.state.rerolls;
