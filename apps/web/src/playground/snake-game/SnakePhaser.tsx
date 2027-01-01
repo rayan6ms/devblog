@@ -22,7 +22,7 @@ import {
 } from "react-icons/fa6";
 import { useRegisterPlaygroundDismiss } from "../dismissContext";
 import { loadPhaserModule } from "../gameLoader";
-import { CertifiedSnakeAutoplay } from "./autoplay";
+import { createSnakeAutoplayClient } from "./autoplayClient";
 
 type Point = { x: number; y: number };
 type Dir = { x: number; y: number };
@@ -121,10 +121,12 @@ type EngineOptions = UiBridge & {
 };
 
 type SnakeEngine = {
+	destroy: () => void;
 	getAppleId: () => number;
 	getDir: () => Dir;
 	getOverlayPathIds: () => readonly number[] | null;
 	getSnakeIds: () => readonly number[];
+	isWaitingForPlan: () => boolean;
 	queueDir: (nextDir: Dir) => void;
 	reset: () => void;
 	step: () => void;
@@ -998,11 +1000,18 @@ function mountSnakeGame(
 		const delta = Math.min(now - lastFrameAt, 100);
 		lastFrameAt = now;
 
-		accumulator += delta;
-		while (accumulator >= stepMs) {
-			engine.step();
-			accumulator -= stepMs;
-			if (engine.getAppleId() < 0) break;
+		if (engine.isWaitingForPlan()) {
+			accumulator = 0;
+		} else {
+			accumulator = Math.min(accumulator + delta, stepMs * 4);
+			while (accumulator >= stepMs) {
+				engine.step();
+				accumulator -= stepMs;
+				if (engine.getAppleId() < 0 || engine.isWaitingForPlan()) {
+					accumulator = 0;
+					break;
+				}
+			}
 		}
 
 		const context = renderer.gameContext;
@@ -1146,6 +1155,7 @@ function mountSnakeGame(
 	return () => {
 		steerRef.current = null;
 		window.removeEventListener("keydown", onKeyDown);
+		engine.destroy();
 
 		if (game) {
 			game.events.off(PhaserLib.Core.Events.READY, onGameReady);
@@ -1177,7 +1187,8 @@ function createSnakeEngine({
 }: EngineOptions): SnakeEngine {
 	const size = boardSize * boardSize;
 	const search = createSearchPool(size);
-	const certifiedAutoplay = new CertifiedSnakeAutoplay(boardSize);
+	const autoplayClient = createSnakeAutoplayClient(boardSize);
+	const isLargeBoard = boardSize > 22;
 	const occupied = new Uint8Array(size);
 	const freeIndex = new Int32Array(size).fill(-1);
 	const freeCells: number[] = [];
@@ -1194,6 +1205,13 @@ function createSnakeEngine({
 	let stateVersion = 0;
 	let overlayVersion = -1;
 	let overlayPathIds: number[] | null = null;
+
+	let activePlan: Int32Array | null = null;
+	let activePlanIdx = 0;
+	let activePlanApple = -1;
+	let waitingForPlan = false;
+	let replanInFlight = false;
+	let planFailedForApple = -1;
 
 	const setPausedValue = (value: boolean) => {
 		pausedRef.current = value;
@@ -1709,21 +1727,143 @@ function createSnakeEngine({
 		return safeMoves[0]?.dir ?? preferredDir;
 	}
 
-	function autoDir() {
-		const headId = snakeIds[0];
-		if (appleId < 0) return null;
+	function clearActivePlan() {
+		activePlan = null;
+		activePlanIdx = 0;
+		activePlanApple = -1;
+		waitingForPlan = false;
+		replanInFlight = false;
+		planFailedForApple = -1;
+	}
 
-		const certifiedNextId = certifiedAutoplay.nextMove(
+	function scheduleInitialPlan() {
+		if (
+			!autoRef.current ||
+			overRef.current ||
+			winRef.current ||
+			appleId < 0 ||
+			snakeIds.length === 0 ||
+			snakeIds.length >= size ||
+			(boardSize & 1) !== 0
+		) {
+			return;
+		}
+		activePlan = null;
+		activePlanIdx = 0;
+		activePlanApple = -1;
+		replanInFlight = false;
+		waitingForPlan = true;
+		planFailedForApple = -1;
+
+		autoplayClient.requestPlan(
 			snakeIds,
 			occupied,
 			freeCells,
 			appleId,
 			dir,
 			stepsR.current,
+			true,
+			0,
+			(result) => {
+				waitingForPlan = false;
+				if (
+					!autoRef.current ||
+					overRef.current ||
+					winRef.current ||
+					result.appleId !== appleId ||
+					snakeIds[0] !== result.fromHead
+				) {
+					return;
+				}
+				if (result.plan && result.plan.length > 0) {
+					activePlan = result.plan;
+					activePlanIdx = 0;
+					activePlanApple = result.appleId;
+					planFailedForApple = -1;
+					markChanged();
+				} else {
+					planFailedForApple = appleId;
+				}
+			},
 		);
-		if (certifiedNextId !== null) {
-			return dirFromIds(headId, certifiedNextId);
+	}
+
+	function scheduleBackgroundReplan() {
+		if (
+			replanInFlight ||
+			waitingForPlan ||
+			!activePlan ||
+			activePlanApple !== appleId ||
+			activePlanIdx >= activePlan.length
+		) {
+			return;
 		}
+		const rem = activePlan.length - activePlanIdx;
+		const shouldReplan = isLargeBoard
+			? rem > 10 && activePlanIdx % 4 === 0
+			: rem > 6 && activePlanIdx % 3 === 0;
+		if (!shouldReplan) return;
+
+		replanInFlight = true;
+		autoplayClient.requestPlan(
+			snakeIds,
+			occupied,
+			freeCells,
+			appleId,
+			dir,
+			stepsR.current,
+			false,
+			activePlanIdx,
+			(result) => {
+				replanInFlight = false;
+				if (
+					!autoRef.current ||
+					overRef.current ||
+					winRef.current ||
+					result.appleId !== appleId ||
+					!result.plan ||
+					result.plan.length === 0
+				) {
+					return;
+				}
+				const headId = snakeIds[0];
+				if (headId === result.fromHead) {
+					activePlan = result.plan;
+					activePlanIdx = 0;
+					activePlanApple = result.appleId;
+					autoplayClient.acceptReplan(result.replanToken);
+					markChanged();
+				} else if (result.plan.length >= 2 && headId === result.plan[0]) {
+					activePlan = result.plan;
+					activePlanIdx = 1;
+					activePlanApple = result.appleId;
+					autoplayClient.acceptReplan(result.replanToken);
+					markChanged();
+				}
+			},
+		);
+	}
+
+	function getPlannedOverlayPath(): number[] | null {
+		if (
+			!activePlan ||
+			activePlanApple !== appleId ||
+			activePlanIdx >= activePlan.length ||
+			snakeIds.length === 0
+		) {
+			return null;
+		}
+		const rem = activePlan.length - activePlanIdx;
+		const out: number[] = [snakeIds[0]];
+		for (let i = 0; i < rem; i++) {
+			out.push(activePlan[activePlanIdx + i]);
+		}
+		return out;
+	}
+
+	function autoDirFallback() {
+		const headId = snakeIds[0];
+		if (appleId < 0) return null;
 
 		const parents = buildCellTreeParents();
 		const { path, dist, came } = aStarWithPenalties(headId, appleId, parents);
@@ -1823,7 +1963,8 @@ function createSnakeEngine({
 		snakeIds = [headId];
 		occupy(headId);
 		queued = null;
-		certifiedAutoplay.reset();
+		clearActivePlan();
+		autoplayClient.reset(boardSize);
 		lastCellId = -1;
 		insideStreak = 0;
 		overlayVersion = -1;
@@ -1841,6 +1982,9 @@ function createSnakeEngine({
 		setPausedValue(false);
 		justReset.current = true;
 		lastCellId = cellId(headId);
+		if (autoRef.current) {
+			scheduleInitialPlan();
+		}
 	}
 
 	function step() {
@@ -1853,15 +1997,59 @@ function createSnakeEngine({
 		if (pausedRef.current || overRef.current) return;
 
 		if (autoRef.current) {
-			const nextDir = autoDir();
+			const headId = snakeIds[0];
 			const allowReverseOnce = justReset.current;
+
+			// Validate committed plan against current head/apple/occupancy (protects against manual edits)
+			if (activePlan && activePlanApple === appleId && activePlanIdx < activePlan.length) {
+				const candidateId = activePlan[activePlanIdx];
+				const dx = Math.abs((candidateId % boardSize) - (headId % boardSize));
+				const dy = Math.abs(((candidateId / boardSize) | 0) - ((headId / boardSize) | 0));
+				const candDir = dirFromIds(headId, candidateId);
+				const tailId = snakeIds[snakeIds.length - 1];
+				const grow = candidateId === appleId;
+				if (
+					dx + dy !== 1 ||
+					(!allowReverseOnce && isOpposite(candDir, dir)) ||
+					(occupied[candidateId] !== 0 && (grow || candidateId !== tailId))
+				) {
+					clearActivePlan();
+					autoplayClient.invalidate();
+				}
+			}
+
+			let nextDir: Dir | null = null;
+			if (activePlan && activePlanApple === appleId && activePlanIdx < activePlan.length) {
+				scheduleBackgroundReplan();
+				const nextId = activePlan[activePlanIdx++];
+				nextDir = dirFromIds(headId, nextId);
+			} else if (waitingForPlan) {
+				return;
+			} else if (planFailedForApple !== appleId && (boardSize & 1) === 0) {
+				scheduleInitialPlan();
+				if (activePlan && activePlanApple === appleId && activePlanIdx < activePlan.length) {
+					const nextId = activePlan[activePlanIdx++];
+					nextDir = dirFromIds(headId, nextId);
+				} else if (waitingForPlan) {
+					return;
+				} else {
+					planFailedForApple = -1;
+					nextDir = autoDirFallback();
+				}
+			} else {
+				planFailedForApple = -1;
+				nextDir = autoDirFallback();
+			}
 
 			if (nextDir && (!isOpposite(nextDir, dir) || allowReverseOnce)) {
 				dir = nextDir;
 				justReset.current = false;
 			}
 		} else {
-			certifiedAutoplay.invalidatePlan();
+			if (activePlan !== null || waitingForPlan || replanInFlight) {
+				clearActivePlan();
+				autoplayClient.invalidate();
+			}
 			if (queued && !isOpposite(queued, dir)) {
 				dir = queued;
 			}
@@ -1905,6 +2093,7 @@ function createSnakeEngine({
 
 			if (snakeIds.length === size) {
 				appleId = -1;
+				clearActivePlan();
 				setScore(scoreR.current);
 				setSteps(stepsR.current);
 				setWinValue(true);
@@ -1915,26 +2104,34 @@ function createSnakeEngine({
 			}
 
 			placeApple();
+			// Immediately pipeline the next apple's plan in the Web Worker before the next tick arrives
+			if (autoRef.current) {
+				scheduleInitialPlan();
+			}
 		} else {
 			markChanged();
 		}
 	}
 
 	return {
+		destroy: () => {
+			clearActivePlan();
+			autoplayClient.destroy();
+		},
 		getAppleId: () => appleId,
 		getDir: () => dir,
 		getOverlayPathIds: () => {
 			if (overlayVersion !== stateVersion) {
 				overlayPathIds =
-					(autoRef.current && snakeIds.length > 0
-						? certifiedAutoplay.getPlannedPath(snakeIds[0], appleId)
-						: null) ?? pathToApple();
+					(autoRef.current && snakeIds.length > 0 ? getPlannedOverlayPath() : null) ??
+					pathToApple();
 				overlayVersion = stateVersion;
 			}
 
 			return overlayPathIds;
 		},
 		getSnakeIds: () => snakeIds,
+		isWaitingForPlan: () => waitingForPlan,
 		queueDir: (nextDir: Dir) => {
 			queued = nextDir;
 		},

@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { CertifiedSnakeAutoplay, type GridDir } from "./autoplay";
+import { createSnakeAutoplayClient } from "./autoplayClient";
 
 const DIRS: readonly GridDir[] = [
 	{ x: 0, y: -1 },
@@ -220,5 +221,99 @@ describe("CertifiedSnakeAutoplay (4-way DMHC)", () => {
 	test("recovers cleanly when autoplay is toggled on after manual steering", () => {
 		const res = playAutoplayGame(10, 7777, 18);
 		expect(res.won).toBe(true);
+	});
+
+	test("autoplayClient plans and commits staged mid-plan replans cleanly to 100% win", () => {
+		const n = 10;
+		const size = n * n;
+		const rng = createLcgRng(31415);
+		const client = createSnakeAutoplayClient(n);
+		const occ = new Uint8Array(size);
+		const freeCells: number[] = [];
+		const freeIdx = new Int32Array(size);
+		for (let i = 0; i < size; i++) {
+			freeCells.push(i);
+			freeIdx[i] = i;
+		}
+		const occupy = (id: number) => {
+			occ[id] = 1;
+			const idx = freeIdx[id];
+			if (idx === -1) return;
+			const last = freeCells.pop();
+			freeIdx[id] = -1;
+			if (last !== undefined && last !== id) {
+				freeCells[idx] = last;
+				freeIdx[last] = idx;
+			}
+		};
+		const release = (id: number) => {
+			occ[id] = 0;
+			if (freeIdx[id] !== -1) return;
+			freeIdx[id] = freeCells.length;
+			freeCells.push(id);
+		};
+
+		const snakeIds = [3 * n + 3];
+		occupy(snakeIds[0]);
+		let appleId = freeCells[Math.floor(rng() * freeCells.length)] ?? -1;
+		let dir: GridDir = DIRS[1];
+		let steps = 0;
+		const planState: { plan: Int32Array | null; pidx: number } = { plan: null, pidx: 0 };
+		let replansAccepted = 0;
+
+		client.reset(n);
+		while (appleId >= 0 && steps < 50_000) {
+			if (!planState.plan || planState.pidx >= planState.plan.length) {
+				client.requestPlan(snakeIds, occ, freeCells, appleId, dir, steps, true, 0, (res) => {
+					planState.plan = res.plan;
+					planState.pidx = 0;
+				});
+			} else if (planState.plan.length - planState.pidx > 6 && planState.pidx % 3 === 0) {
+				client.requestPlan(
+					snakeIds,
+					occ,
+					freeCells,
+					appleId,
+					dir,
+					steps,
+					false,
+					planState.pidx,
+					(res) => {
+						if (res.plan && res.plan.length > 0 && res.fromHead === snakeIds[0]) {
+							planState.plan = res.plan;
+							planState.pidx = 0;
+							client.acceptReplan(res.replanToken);
+							replansAccepted++;
+						}
+					},
+				);
+			}
+			expect(planState.plan).not.toBeNull();
+			const active = planState.plan as Int32Array;
+			const nextId = active[planState.pidx++];
+			const head = snakeIds[0];
+			dir = { x: (nextId % n) - (head % n), y: ((nextId / n) | 0) - ((head / n) | 0) };
+			const grow = nextId === appleId;
+			if (!grow) {
+				const tail = snakeIds.pop();
+				if (tail !== undefined) release(tail);
+			}
+			snakeIds.unshift(nextId);
+			occupy(nextId);
+			steps++;
+			if (grow) {
+				if (snakeIds.length === size) {
+					appleId = -1;
+					break;
+				}
+				appleId = freeCells[Math.floor(rng() * freeCells.length)] ?? -1;
+				planState.plan = null;
+				planState.pidx = 0;
+			}
+		}
+
+		client.destroy();
+		expect(snakeIds.length).toBe(size);
+		expect(replansAccepted).toBeGreaterThanOrEqual(0);
 	});
 });

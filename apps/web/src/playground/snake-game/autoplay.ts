@@ -232,6 +232,14 @@ export class CertifiedSnakeAutoplay {
 	private readonly bellOrd: Int32Array;
 	private readonly bellActive: Int32Array;
 
+	// Non-destructive staged replan slot for pipelined Web Worker execution
+	private readonly stagedPlan: Int32Array;
+	private readonly stagedEndH: HamCycle;
+	private stagedLen = 0;
+	private stagedApple = -1;
+	private stagedToken = 0;
+	private nextReplanToken = 0;
+
 	constructor(boardSize: number) {
 		this.n = boardSize;
 		this.size = boardSize * boardSize;
@@ -397,6 +405,9 @@ export class CertifiedSnakeAutoplay {
 		this.bellOrd = new Int32Array(POOL_CAP);
 		this.bellActive = new Int32Array(8);
 
+		this.stagedPlan = new Int32Array(s + 2);
+		this.stagedEndH = createHamCycle(s);
+
 		this.reset();
 	}
 
@@ -404,6 +415,9 @@ export class CertifiedSnakeAutoplay {
 		this.vlen = 0;
 		this.vidx = 0;
 		this.vplanApple = -1;
+		this.stagedLen = 0;
+		this.stagedApple = -1;
+		this.stagedToken = 0;
 		if ((this.n & 1) === 0 && this.n >= 4) {
 			this.hamInitComb(this.h);
 			copyHamCycle(this.planEndH, this.h);
@@ -414,6 +428,9 @@ export class CertifiedSnakeAutoplay {
 		this.vlen = 0;
 		this.vidx = 0;
 		this.vplanApple = -1;
+		this.stagedLen = 0;
+		this.stagedApple = -1;
+		this.stagedToken = 0;
 	}
 
 	getPlannedPath(headId: number, appleId: number): number[] | null {
@@ -1884,7 +1901,7 @@ export class CertifiedSnakeAutoplay {
 			let mz = -1;
 			let revC2 = 0;
 
-			for (let pa = 0; pa < curD; pa++) {
+			for (let pa = 0; pa < curD && bestCp < 16; pa++) {
 				const a = byPos[pa];
 				const b = byPos[pa + 1];
 				if (occ[b] !== 0) continue;
@@ -2765,8 +2782,102 @@ export class CertifiedSnakeAutoplay {
 		return null;
 	}
 
+	/** Computes and commits a full certified plan from the current state (used by Web Worker). */
+	planForState(
+		snakeIds: ArrayLike<number>,
+		occupied: Uint8Array,
+		freeCells: readonly number[],
+		appleId: number,
+		currentDir: GridDir,
+		stepCount: number,
+	): Int32Array | null {
+		const L = snakeIds.length;
+		if ((this.n & 1) !== 0 || appleId < 0 || L === 0 || L >= this.size) return null;
+		const curDir = dirToIndex(currentDir);
+		const justReset = stepCount === 0 && L === 1;
+		this.stagedLen = 0;
+		this.stagedApple = -1;
+		this.stagedToken = 0;
+		this.planForApple(
+			snakeIds,
+			L,
+			occupied,
+			freeCells,
+			appleId,
+			curDir,
+			justReset,
+			stepCount,
+			true,
+			true,
+		);
+		if (this.vplanApple === appleId && this.vlen > 0) {
+			return this.vplan.slice(0, this.vlen);
+		}
+		return null;
+	}
+
+	/**
+	 * Computes an optional mid-plan improvement non-destructively into a staged slot.
+	 * The active cycle/plan is NOT mutated until `acceptReplan(token)` is called by the main thread.
+	 */
+	replanForState(
+		snakeIds: ArrayLike<number>,
+		occupied: Uint8Array,
+		freeCells: readonly number[],
+		appleId: number,
+		currentDir: GridDir,
+		stepCount: number,
+		planIdx: number,
+	): { token: number; plan: Int32Array } | null {
+		const L = snakeIds.length;
+		if (
+			(this.n & 1) !== 0 ||
+			appleId < 0 ||
+			L === 0 ||
+			L >= this.size ||
+			this.vplanApple !== appleId ||
+			planIdx < 0 ||
+			planIdx >= this.vlen
+		) {
+			return null;
+		}
+		this.vidx = planIdx;
+		const curDir = dirToIndex(currentDir);
+		const justReset = stepCount === 0 && L === 1;
+		this.planForApple(
+			snakeIds,
+			L,
+			occupied,
+			freeCells,
+			appleId,
+			curDir,
+			justReset,
+			stepCount,
+			false,
+			false,
+		);
+		if (this.stagedApple === appleId && this.stagedLen > 0) {
+			return {
+				token: this.stagedToken,
+				plan: this.stagedPlan.slice(0, this.stagedLen),
+			};
+		}
+		return null;
+	}
+
+	/** Commits a previously staged mid-plan replan after the main thread adopts it. */
+	acceptReplan(token: number): void {
+		if (token === 0 || token !== this.stagedToken || this.stagedLen <= 0) return;
+		for (let i = 0; i < this.stagedLen; i++) this.vplan[i] = this.stagedPlan[i];
+		this.vlen = this.stagedLen;
+		this.vidx = 0;
+		this.vplanApple = this.stagedApple;
+		copyHamCycle(this.planEndH, this.stagedEndH);
+		this.stagedToken = 0;
+	}
+
 	private planForApple(
-		snake: readonly number[],
+		snake: ArrayLike<number>,
 		L: number,
 		occ: Uint8Array,
 		freeCells: readonly number[],
@@ -2775,6 +2886,7 @@ export class CertifiedSnakeAutoplay {
 		justReset: boolean,
 		stepCount: number,
 		needInit: boolean,
+		commitDirectly = true,
 	): void {
 		const s = this.size;
 		const isLarge = this.isLarge;
@@ -2958,7 +3070,7 @@ export class CertifiedSnakeAutoplay {
 
 		const man = Math.abs(cellX[head] - cellX[apple]) + Math.abs(cellY[head] - cellY[apple]);
 
-		// 0) Optimize current H + ForcedFirstMoveQ + MultiQ + MonoDAG + 1&2-Jump Chords
+		// 0) Optimize current H for follow-H bias and baseline walk
 		if (curMono) {
 			this.optimizeCycleSuper(this.h, snake, L, occ, apple, needInit ? (isLarge ? 25 : 40) : 10);
 			const qpath = this.qpath;
@@ -2982,7 +3094,233 @@ export class CertifiedSnakeAutoplay {
 				this.o2,
 			);
 			if (L2 > 0) consider(qpath, 0, ql, this.b2, L2, this.o2, this.h);
+		}
 
+		// 1) Diverse 4-way A* profiles + Wall/Zipper/Peeler/Follow-H + Dinic Min-Cut Unsealing + Ensemble
+		const nprofs = needInit ? (isLarge ? 18 : 25) : isLarge ? 4 : 8;
+		let haveSealed = false;
+		let nSeenOk = 0;
+		let nSeenBad = 0;
+		const seenOkH1 = this.seenOkH1;
+		const seenOkH2 = this.seenOkH2;
+		const seenOkL = this.seenOkL;
+		const seenBadH1 = this.seenBadH1;
+		const seenBadH2 = this.seenBadH2;
+		const seenBadL = this.seenBadL;
+		const pen = this.pen;
+		const cand = this.cand;
+		const fw = this.fwOuter;
+
+		for (let p = 0; p < nprofs; p++) {
+			const wh = p < 21 ? PROF_WH[p] : 150;
+			const wt = p < 21 ? PROF_WT[p] : 10;
+			const wor = p < 21 ? PROF_WR[p] : 100;
+			const wol = p < 21 ? PROF_WL[p] : 0;
+			const hb = p < 21 && curMono ? PROF_HB[p] : 0;
+			const wz = p < 21 ? PROF_WZIP[p] : 0;
+			const wp = p < 21 ? PROF_WPEEL[p] : 0;
+			const ns = p < 21 ? 0 : hash32((Math.imul(p, 2654435761) ^ (stepCount * 97 + apple)) >>> 0);
+			const na = p < 21 ? 0 : 280;
+
+			pen.fill(0);
+			const maxR = isLarge ? 4 : 6;
+			const rounds = needInit && (p < 8 || (p >= 12 && p < 21)) ? maxR : p < 2 ? 2 : 1;
+
+			for (let r = 0; r < rounds; r++) {
+				const cl = this.astar4Way(
+					snake,
+					L,
+					curDir,
+					justReset,
+					head,
+					apple,
+					wh,
+					wt,
+					wor,
+					wol,
+					ns,
+					na,
+					r > 0 ? pen : null,
+					hb > 0 ? this.h : null,
+					hb,
+					wz,
+					wp,
+					cand,
+				);
+				if (cl <= 0) break;
+
+				// Exact 64-bit double-hash candidate path dedup
+				let ch1 = (2166136261 ^ cl) | 0;
+				let ch2 = (0x9e3779b9 ^ cl) | 0;
+				for (let k = 0; k < cl; k++) {
+					const v = cand[k] + 1;
+					ch1 = Math.imul(ch1 ^ v, 16777619);
+					ch2 = Math.imul(ch2 ^ (v + k * 31), 0x85ebca6b);
+				}
+				let dupOk = false;
+				for (let si = 0; si < nSeenOk; si++) {
+					if (seenOkL[si] === cl && seenOkH1[si] === ch1 && seenOkH2[si] === ch2) {
+						dupOk = true;
+						break;
+					}
+				}
+				if (dupOk) break;
+				if (r + 1 >= rounds) {
+					let dupBad = false;
+					for (let si = 0; si < nSeenBad; si++) {
+						if (seenBadL[si] === cl && seenBadH1[si] === ch1 && seenBadH2[si] === ch2) {
+							dupBad = true;
+							break;
+						}
+					}
+					if (dupBad) break;
+				}
+
+				const L2 = this.simPath(
+					snake,
+					L,
+					occ,
+					curDir,
+					justReset,
+					apple,
+					cand,
+					0,
+					cl,
+					this.b2,
+					this.o2,
+				);
+				if (L2 <= 0) break;
+
+				let ok = false;
+				let hCand = this.h2;
+				if (L2 === s) {
+					ok = true;
+					hCand = this.h;
+				} else if (curMono && this.isContiguous(this.h, this.b2, L2)) {
+					ok = true;
+					hCand = this.h;
+				} else if (this.certifyBodyFast(this.b2, L2, this.o2, minBi, -1, this.h2, fw)) {
+					ok = true;
+				} else if (curMono && this.isMonotonic(this.h, this.b2, L2)) {
+					ok = true;
+					hCand = this.h;
+				} else if (L2 <= 2) {
+					this.hamReverse(this.h, this.h2);
+					ok = true;
+				}
+
+				if (ok) {
+					if (nSeenOk < 64) {
+						seenOkH1[nSeenOk] = ch1;
+						seenOkH2[nSeenOk] = ch2;
+						seenOkL[nSeenOk] = cl;
+						nSeenOk++;
+					}
+					consider(cand, 0, cl, this.b2, L2, this.o2, hCand);
+					if (L2 === s || this.isContiguous(hCand, this.b2, L2)) break;
+					if (r + 1 < rounds && cl >= 3) {
+						const k0 = (cl / 3) | 0;
+						const k1 = ((cl * 2) / 3) | 0;
+						for (let k = k0; k <= k1 && k < cl - 1; k++) pen[cand[k]] += 4000;
+					} else {
+						break;
+					}
+				} else {
+					if (nSeenBad < 64) {
+						seenBadH1[nSeenBad] = ch1;
+						seenBadH2[nSeenBad] = ch2;
+						seenBadL[nSeenBad] = cl;
+						nSeenBad++;
+					}
+					if (!haveSealed && (fw.failType === 2 || fw.failType === 3)) {
+						this.firstSealedMask.set(fw.badMask);
+						haveSealed = true;
+					}
+					if (r === 0 && (p === 0 || p === 1) && cl >= 4 && (bestLen === 0 || bestLen > man + 4)) {
+						const ci0 = isLarge ? 2 : 0;
+						for (let ci = ci0; ci < 5; ci++) {
+							const k =
+								ci === 0
+									? 2
+									: ci === 1
+										? 4
+										: ci === 2
+											? (cl / 3) | 0
+											: ci === 3
+												? cl >> 1
+												: ((cl * 2) / 3) | 0;
+							if (k < 2 || k >= cl) continue;
+							const pL = this.simPath(
+								snake,
+								L,
+								occ,
+								curDir,
+								justReset,
+								apple,
+								cand,
+								0,
+								k,
+								this.pb,
+								this.po,
+							);
+							if (pL <= 0 || !this.quickConnectedCheck(this.pb, pL, this.po, null)) continue;
+							if (
+								this.certifyFlowTry(
+									this.pb,
+									pL,
+									this.po,
+									this.pb,
+									pL,
+									0,
+									0,
+									false,
+									0,
+									apple,
+									-1,
+									this.hq,
+									null,
+								) === 1
+							) {
+								this.optimizeCycleSuper(this.hq, this.pb, pL, this.po, apple, isLarge ? 20 : 30);
+								const qp2 = this.qp2;
+								let qlp = 0;
+								let c = this.pb[0];
+								while (c !== apple && qlp < s) {
+									c = this.hq.next[c];
+									qp2[qlp++] = c;
+								}
+								if (k + qlp < s) {
+									const fp = this.fp;
+									for (let i = 0; i < k; i++) fp[i] = cand[i];
+									for (let i = 0; i < qlp; i++) fp[k + i] = qp2[i];
+									const L2f = this.simPath(
+										snake,
+										L,
+										occ,
+										curDir,
+										justReset,
+										apple,
+										fp,
+										0,
+										k + qlp,
+										this.b2f,
+										this.o2f,
+									);
+									if (L2f > 0) consider(fp, 0, k + qlp, this.b2f, L2f, this.o2f, this.hq);
+								}
+							}
+						}
+					}
+					if (r + 1 < rounds) {
+						if (!this.applyWitnessPenalties(cand, cl, fw, pen)) break;
+					}
+				}
+			}
+		}
+
+		// 1b) ForcedFirstMoveQ + MultiQ + MonoDAG + Iterative 4-Jump Chords (only if A* didn't already nail <= man+3!)
+		if (curMono) {
+			const qpath = this.qpath;
 			if (
 				needInit &&
 				bestLen > man + 3 &&
@@ -3287,228 +3625,6 @@ export class CertifiedSnakeAutoplay {
 								break;
 							}
 						}
-					}
-				}
-			}
-		}
-
-		// 1) Diverse 4-way A* profiles + Wall/Zipper/Peeler/Follow-H + Dinic Min-Cut Unsealing + Ensemble
-		const nprofs = needInit ? (isLarge ? 18 : 25) : isLarge ? 4 : 8;
-		let haveSealed = false;
-		let nSeenOk = 0;
-		let nSeenBad = 0;
-		const seenOkH1 = this.seenOkH1;
-		const seenOkH2 = this.seenOkH2;
-		const seenOkL = this.seenOkL;
-		const seenBadH1 = this.seenBadH1;
-		const seenBadH2 = this.seenBadH2;
-		const seenBadL = this.seenBadL;
-		const pen = this.pen;
-		const cand = this.cand;
-		const fw = this.fwOuter;
-
-		for (let p = 0; p < nprofs; p++) {
-			const wh = p < 21 ? PROF_WH[p] : 150;
-			const wt = p < 21 ? PROF_WT[p] : 10;
-			const wor = p < 21 ? PROF_WR[p] : 100;
-			const wol = p < 21 ? PROF_WL[p] : 0;
-			const hb = p < 21 && curMono ? PROF_HB[p] : 0;
-			const wz = p < 21 ? PROF_WZIP[p] : 0;
-			const wp = p < 21 ? PROF_WPEEL[p] : 0;
-			const ns = p < 21 ? 0 : hash32((Math.imul(p, 2654435761) ^ (stepCount * 97 + apple)) >>> 0);
-			const na = p < 21 ? 0 : 280;
-
-			pen.fill(0);
-			const maxR = isLarge ? 4 : 6;
-			const rounds = needInit && (p < 8 || (p >= 12 && p < 21)) ? maxR : p < 2 ? 2 : 1;
-
-			for (let r = 0; r < rounds; r++) {
-				const cl = this.astar4Way(
-					snake,
-					L,
-					curDir,
-					justReset,
-					head,
-					apple,
-					wh,
-					wt,
-					wor,
-					wol,
-					ns,
-					na,
-					r > 0 ? pen : null,
-					hb > 0 ? this.h : null,
-					hb,
-					wz,
-					wp,
-					cand,
-				);
-				if (cl <= 0) break;
-
-				// Exact 64-bit double-hash candidate path dedup
-				let ch1 = (2166136261 ^ cl) | 0;
-				let ch2 = (0x9e3779b9 ^ cl) | 0;
-				for (let k = 0; k < cl; k++) {
-					const v = cand[k] + 1;
-					ch1 = Math.imul(ch1 ^ v, 16777619);
-					ch2 = Math.imul(ch2 ^ (v + k * 31), 0x85ebca6b);
-				}
-				let dupOk = false;
-				for (let si = 0; si < nSeenOk; si++) {
-					if (seenOkL[si] === cl && seenOkH1[si] === ch1 && seenOkH2[si] === ch2) {
-						dupOk = true;
-						break;
-					}
-				}
-				if (dupOk) break;
-				if (r + 1 >= rounds) {
-					let dupBad = false;
-					for (let si = 0; si < nSeenBad; si++) {
-						if (seenBadL[si] === cl && seenBadH1[si] === ch1 && seenBadH2[si] === ch2) {
-							dupBad = true;
-							break;
-						}
-					}
-					if (dupBad) break;
-				}
-
-				const L2 = this.simPath(
-					snake,
-					L,
-					occ,
-					curDir,
-					justReset,
-					apple,
-					cand,
-					0,
-					cl,
-					this.b2,
-					this.o2,
-				);
-				if (L2 <= 0) break;
-
-				let ok = false;
-				let hCand = this.h2;
-				if (L2 === s) {
-					ok = true;
-					hCand = this.h;
-				} else if (curMono && this.isContiguous(this.h, this.b2, L2)) {
-					ok = true;
-					hCand = this.h;
-				} else if (this.certifyBodyFast(this.b2, L2, this.o2, minBi, -1, this.h2, fw)) {
-					ok = true;
-				} else if (curMono && this.isMonotonic(this.h, this.b2, L2)) {
-					ok = true;
-					hCand = this.h;
-				} else if (L2 <= 2) {
-					this.hamReverse(this.h, this.h2);
-					ok = true;
-				}
-
-				if (ok) {
-					if (nSeenOk < 64) {
-						seenOkH1[nSeenOk] = ch1;
-						seenOkH2[nSeenOk] = ch2;
-						seenOkL[nSeenOk] = cl;
-						nSeenOk++;
-					}
-					consider(cand, 0, cl, this.b2, L2, this.o2, hCand);
-					if (L2 === s || this.isContiguous(hCand, this.b2, L2)) break;
-					if (r + 1 < rounds && cl >= 3) {
-						const k0 = (cl / 3) | 0;
-						const k1 = ((cl * 2) / 3) | 0;
-						for (let k = k0; k <= k1 && k < cl - 1; k++) pen[cand[k]] += 4000;
-					} else {
-						break;
-					}
-				} else {
-					if (nSeenBad < 64) {
-						seenBadH1[nSeenBad] = ch1;
-						seenBadH2[nSeenBad] = ch2;
-						seenBadL[nSeenBad] = cl;
-						nSeenBad++;
-					}
-					if (!haveSealed && (fw.failType === 2 || fw.failType === 3)) {
-						this.firstSealedMask.set(fw.badMask);
-						haveSealed = true;
-					}
-					if (r === 0 && (p === 0 || p === 1) && cl >= 4 && (bestLen === 0 || bestLen > man + 4)) {
-						const ci0 = isLarge ? 2 : 0;
-						for (let ci = ci0; ci < 5; ci++) {
-							const k =
-								ci === 0
-									? 2
-									: ci === 1
-										? 4
-										: ci === 2
-											? (cl / 3) | 0
-											: ci === 3
-												? cl >> 1
-												: ((cl * 2) / 3) | 0;
-							if (k < 2 || k >= cl) continue;
-							const pL = this.simPath(
-								snake,
-								L,
-								occ,
-								curDir,
-								justReset,
-								apple,
-								cand,
-								0,
-								k,
-								this.pb,
-								this.po,
-							);
-							if (pL <= 0 || !this.quickConnectedCheck(this.pb, pL, this.po, null)) continue;
-							if (
-								this.certifyFlowTry(
-									this.pb,
-									pL,
-									this.po,
-									this.pb,
-									pL,
-									0,
-									0,
-									false,
-									0,
-									apple,
-									-1,
-									this.hq,
-									null,
-								) === 1
-							) {
-								this.optimizeCycleSuper(this.hq, this.pb, pL, this.po, apple, isLarge ? 20 : 30);
-								const qp2 = this.qp2;
-								let qlp = 0;
-								let c = this.pb[0];
-								while (c !== apple && qlp < s) {
-									c = this.hq.next[c];
-									qp2[qlp++] = c;
-								}
-								if (k + qlp < s) {
-									const fp = this.fp;
-									for (let i = 0; i < k; i++) fp[i] = cand[i];
-									for (let i = 0; i < qlp; i++) fp[k + i] = qp2[i];
-									const L2f = this.simPath(
-										snake,
-										L,
-										occ,
-										curDir,
-										justReset,
-										apple,
-										fp,
-										0,
-										k + qlp,
-										this.b2f,
-										this.o2f,
-									);
-									if (L2f > 0) consider(fp, 0, k + qlp, this.b2f, L2f, this.o2f, this.hq);
-								}
-							}
-						}
-					}
-					if (r + 1 < rounds) {
-						if (!this.applyWitnessPenalties(cand, cl, fw, pen)) break;
 					}
 				}
 			}
@@ -4102,11 +4218,37 @@ export class CertifiedSnakeAutoplay {
 		}
 
 		if (bestLen > 0) {
-			for (let i = 0; i < bestLen; i++) this.vplan[i] = bestPlan[i];
-			this.vlen = bestLen;
-			this.vidx = 0;
-			this.vplanApple = apple;
-			copyHamCycle(this.planEndH, this.bestH);
+			if (commitDirectly) {
+				for (let i = 0; i < bestLen; i++) this.vplan[i] = bestPlan[i];
+				this.vlen = bestLen;
+				this.vidx = 0;
+				this.vplanApple = apple;
+				copyHamCycle(this.planEndH, this.bestH);
+			} else {
+				// Only stage if the replan actually changed the path relative to the incumbent
+				const rem = this.vlen - this.vidx;
+				let same = bestLen === rem;
+				if (same) {
+					for (let i = 0; i < bestLen; i++) {
+						if (bestPlan[i] !== this.vplan[this.vidx + i]) {
+							same = false;
+							break;
+						}
+					}
+				}
+				if (!same) {
+					const tok = ++this.nextReplanToken;
+					for (let i = 0; i < bestLen; i++) this.stagedPlan[i] = bestPlan[i];
+					this.stagedLen = bestLen;
+					this.stagedApple = apple;
+					this.stagedToken = tok;
+					copyHamCycle(this.stagedEndH, this.bestH);
+				} else {
+					this.stagedLen = 0;
+					this.stagedApple = -1;
+					this.stagedToken = 0;
+				}
+			}
 		}
 	}
 }
