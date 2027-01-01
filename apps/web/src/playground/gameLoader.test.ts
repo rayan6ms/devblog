@@ -5,6 +5,7 @@ import {
 	type LoadableGame,
 	loadGameModule,
 	preloadGameModule,
+	scheduleIdleGamePreloads,
 } from "./gameLoader";
 
 type Listener = () => void;
@@ -49,6 +50,7 @@ function installMockBrowser() {
 
 	const mockDocument = {
 		visibilityState: "visible",
+		readyState: "complete",
 		addEventListener: (event: string, fn: Listener) => {
 			if (!docListeners.has(event)) docListeners.set(event, new Set());
 			docListeners.get(event)?.add(fn);
@@ -249,5 +251,60 @@ describe("playground gameLoader", () => {
 		expect(consumePendingGameId()).toBe("newtonCannon");
 		// Consuming clears the pending game immediately.
 		expect(consumePendingGameId()).toBeNull();
+	});
+
+	it("pauses idle preloads while a game modal is active and skips heavy games", async () => {
+		const CompA = () => null;
+		const CompB = () => null;
+		const loadedIds: string[] = [];
+		let paused = true;
+
+		const games: LoadableGame[] = [
+			{
+				id: "idle-heavy",
+				heavy: true,
+				importer: async () => {
+					loadedIds.push("idle-heavy");
+					return { default: CompA };
+				},
+			},
+			{
+				id: "idle-light-a",
+				importer: async () => {
+					loadedIds.push("idle-light-a");
+					return { default: CompA };
+				},
+			},
+			{
+				id: "idle-light-b",
+				importer: async () => {
+					loadedIds.push("idle-light-b");
+					return { default: CompB };
+				},
+			},
+		];
+
+		const stop = scheduleIdleGamePreloads(games, {
+			isPaused: () => paused,
+			initialDelayMs: 10,
+			betweenDelayMs: 10,
+		});
+
+		await new Promise((r) => setTimeout(r, 35));
+		expect(loadedIds).toEqual([]);
+		stop();
+
+		// Now run unpaused and confirm non-heavy games preload sequentially.
+		paused = false;
+		const stop2 = scheduleIdleGamePreloads(games, {
+			isPaused: () => paused,
+			initialDelayMs: 10,
+			betweenDelayMs: 10,
+		});
+
+		await new Promise((r) => setTimeout(r, 60));
+		stop2();
+
+		expect(loadedIds).toEqual(["idle-light-a", "idle-light-b"]);
 	});
 });

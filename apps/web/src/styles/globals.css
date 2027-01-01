@@ -802,6 +802,19 @@ dialog::backdrop {
 	transform: none;
 }
 
+.playground-shelf--deferred {
+	content-visibility: auto;
+	contain-intrinsic-size: auto none auto 26rem;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	.group:hover > .playground-card__inner,
+	.group:focus-visible > .playground-card__inner,
+	.playground-card__inner[data-tilting="true"] {
+		will-change: transform;
+	}
+}
+
 .site-modal-dialog.playground-modal-dialog[open]:where(:not([data-closing])) {
 	transform: none;
 }

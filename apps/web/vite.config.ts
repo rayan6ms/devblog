@@ -8,7 +8,8 @@ import { defineConfig } from "vite";
 
 const rootDir = path.dirname(fileURLToPath(import.meta.url));
 const isVercel = Boolean(process.env.VERCEL);
-const apiTarget = process.env.API_INTERNAL_URL || process.env.VITE_API_URL || "http://localhost:8080";
+const apiTarget =
+	process.env.API_INTERNAL_URL || process.env.VITE_API_URL || "http://localhost:8080";
 
 export default defineConfig({
 	resolve: {
@@ -38,8 +39,20 @@ export default defineConfig({
 		tanstackStart({
 			srcDirectory: "src",
 		}),
-		nitro(
-			isVercel
+		nitro({
+			routeRules: {
+				"/playground": {
+					headers: {
+						"Cache-Control": "private, no-cache",
+					},
+				},
+				"/playground/**": {
+					headers: {
+						"Cache-Control": "public, max-age=86400, stale-while-revalidate=604800",
+					},
+				},
+			},
+			...(isVercel
 				? {
 						vercel: {
 							functions: {
@@ -49,8 +62,8 @@ export default defineConfig({
 					}
 				: {
 						preset: "bun",
-					},
-		),
+					}),
+		}),
 		viteReact(),
 	],
 });

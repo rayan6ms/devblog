@@ -474,13 +474,26 @@ function shouldSkipBackgroundPrefetch(): boolean {
 		}
 	).connection;
 	if (conn?.saveData) return true;
-	if (conn?.effectiveType === "slow-2g" || conn?.effectiveType === "2g") {
+	if (
+		conn?.effectiveType === "slow-2g" ||
+		conn?.effectiveType === "2g" ||
+		conn?.effectiveType === "3g"
+	) {
 		return true;
 	}
 	return false;
 }
 
-export function scheduleIdleGamePreloads(games: LoadableGame[]): () => void {
+export type IdlePreloadOptions = {
+	isPaused?: () => boolean;
+	initialDelayMs?: number;
+	betweenDelayMs?: number;
+};
+
+export function scheduleIdleGamePreloads(
+	games: LoadableGame[],
+	options?: IdlePreloadOptions,
+): () => void {
 	if (!isBrowser() || shouldSkipBackgroundPrefetch()) {
 		return () => {};
 	}
@@ -490,10 +503,13 @@ export function scheduleIdleGamePreloads(games: LoadableGame[]): () => void {
 		return () => {};
 	}
 
+	const initialDelayMs = options?.initialDelayMs ?? 1200;
+	const betweenDelayMs = options?.betweenDelayMs ?? 350;
 	let cancelled = false;
 	let index = 0;
 	let idleHandle: number | null = null;
 	let timerHandle: number | null = null;
+	let waitingForLoad = false;
 
 	const win = window as Window & {
 		requestIdleCallback?: (cb: () => void, opts?: { timeout?: number }) => number;
@@ -503,34 +519,63 @@ export function scheduleIdleGamePreloads(games: LoadableGame[]): () => void {
 	const scheduleNext = (delayMs: number) => {
 		if (cancelled || index >= queue.length) return;
 		timerHandle = window.setTimeout(() => {
+			timerHandle = null;
 			if (cancelled || index >= queue.length) return;
 			if (typeof win.requestIdleCallback === "function") {
-				idleHandle = win.requestIdleCallback(runBatch, { timeout: 2500 });
+				idleHandle = win.requestIdleCallback(runNext, { timeout: 3000 });
 			} else {
-				runBatch();
+				runNext();
 			}
 		}, delayMs);
 	};
 
-	const runBatch = () => {
+	const runNext = () => {
+		idleHandle = null;
 		if (cancelled || index >= queue.length) return;
-		if (document.visibilityState !== "visible" || navigator.onLine === false) {
-			scheduleNext(2000);
+		if (
+			document.visibilityState !== "visible" ||
+			navigator.onLine === false ||
+			options?.isPaused?.()
+		) {
+			scheduleNext(1500);
 			return;
 		}
 
-		const batch = queue.slice(index, index + 2);
-		index += batch.length;
-
-		void Promise.allSettled(batch.map((game) => invokeGameImporterOnce(game))).finally(() => {
-			scheduleNext(250);
-		});
+		// Skip games already warmed by hover/focus/click without wasting an idle slice.
+		while (index < queue.length) {
+			const candidate = queue[index];
+			index += 1;
+			if (!candidate || loadedGameCache.has(candidate.id) || inFlightGameLoads.has(candidate.id)) {
+				continue;
+			}
+			void invokeGameImporterOnce(candidate)
+				.catch(() => {
+					// Background preloads fail silently.
+				})
+				.finally(() => {
+					scheduleNext(betweenDelayMs);
+				});
+			return;
+		}
 	};
 
-	scheduleNext(900);
+	const onWindowLoad = () => {
+		waitingForLoad = false;
+		scheduleNext(initialDelayMs);
+	};
+
+	if (document.readyState === "complete" || document.readyState === undefined) {
+		scheduleNext(initialDelayMs);
+	} else {
+		waitingForLoad = true;
+		window.addEventListener("load", onWindowLoad, { once: true });
+	}
 
 	return () => {
 		cancelled = true;
+		if (waitingForLoad) {
+			window.removeEventListener("load", onWindowLoad);
+		}
 		if (timerHandle !== null) {
 			window.clearTimeout(timerHandle);
 		}

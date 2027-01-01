@@ -8,7 +8,6 @@ import React, {
 	useState,
 } from "react";
 import { FaArrowLeft, FaEye, FaPlay } from "react-icons/fa6";
-import Image from "@/components/AppImage";
 import Footer from "@/components/Footer";
 import { useI18n } from "@/components/LocaleProvider";
 import ModalDialog from "@/components/ModalDialog";
@@ -50,6 +49,7 @@ type MobileSupport = "playable" | "view-only";
 type GameBase = {
 	id: GameId;
 	img: string;
+	webpImg: string;
 	importer: Importer;
 	mobileSupport?: MobileSupport;
 	heavy?: boolean;
@@ -61,148 +61,177 @@ type WatchGame = GameBase & { mode: "watch" };
 type Game = PlayableGame | WatchGame;
 type ModeFilter = "all" | "play" | "watch";
 
+const THUMB_WIDTH = 640;
+const THUMB_HEIGHT = 480;
+const EAGER_CARD_COUNT = 5;
+
+const BLOCKED_GAME_KEYS = new Set([
+	"ArrowUp",
+	"ArrowDown",
+	"ArrowLeft",
+	"ArrowRight",
+	" ",
+	"Spacebar",
+	"PageUp",
+	"PageDown",
+	"Home",
+	"End",
+]);
+
+function withWebp<T extends { img: string }>(entry: T): T & { webpImg: string } {
+	return {
+		...entry,
+		webpImg: entry.img.replace(/\.png$/, ".webp"),
+	};
+}
+
 const games: Game[] = [
-	{
-		id: "chess",
+	withWebp({
+		id: "chess" as const,
 		img: "playground/chess.png",
-		mode: "play",
-		mobileSupport: "playable",
+		mode: "play" as const,
+		mobileSupport: "playable" as const,
 		usesPhaser: true,
 		importer: () => import("./chess/ChessPhaser"),
-	},
-	{
-		id: "snakeGame",
+	}),
+	withWebp({
+		id: "snakeGame" as const,
 		img: "playground/snake.png",
-		mode: "play",
-		mobileSupport: "playable",
+		mode: "play" as const,
+		mobileSupport: "playable" as const,
 		usesPhaser: true,
 		importer: () => import("./snake-game/SnakePhaser"),
-	},
-	{
-		id: "minesweeper",
+	}),
+	withWebp({
+		id: "minesweeper" as const,
 		img: "playground/mine-sweeper.png",
-		mode: "play",
-		mobileSupport: "playable",
+		mode: "play" as const,
+		mobileSupport: "playable" as const,
 		usesPhaser: true,
 		importer: () => import("./minesweeper/MineSweeper"),
-	},
-	{
-		id: "antSimulator",
+	}),
+	withWebp({
+		id: "antSimulator" as const,
 		img: "playground/ant-simulator.png",
-		mode: "watch",
-		mobileSupport: "playable",
+		mode: "watch" as const,
+		mobileSupport: "playable" as const,
 		importer: () => import("./ant-simulator/AntSimulator"),
-	},
-	{
-		id: "solarSystem",
+	}),
+	withWebp({
+		id: "solarSystem" as const,
 		img: "playground/solar-system.png",
-		mode: "watch",
-		mobileSupport: "playable",
+		mode: "watch" as const,
+		mobileSupport: "playable" as const,
 		heavy: true,
 		importer: () => import("./solar-system/SolarSystem"),
-	},
-	{
-		id: "terminal",
+	}),
+	withWebp({
+		id: "terminal" as const,
 		img: "playground/terminal.png",
-		mode: "play",
-		mobileSupport: "playable",
+		mode: "play" as const,
+		mobileSupport: "playable" as const,
 		importer: () => import("./terminal/Terminal"),
-	},
-	{
-		id: "tankShooter",
+	}),
+	withWebp({
+		id: "tankShooter" as const,
 		img: "playground/tank-shooter.png",
-		mode: "play",
-		mobileSupport: "playable",
+		mode: "play" as const,
+		mobileSupport: "playable" as const,
 		importer: () => import("./tank-shooter/TankShooter"),
-	},
-	{
-		id: "fallingSand",
+	}),
+	withWebp({
+		id: "fallingSand" as const,
 		img: "playground/falling-sand.png",
-		mode: "play",
-		mobileSupport: "playable",
-		usesPhaser: true,
+		mode: "play" as const,
+		mobileSupport: "playable" as const,
 		importer: () => import("./falling-sand/FallingSand"),
-	},
-	{
-		id: "movingMountains",
+	}),
+	withWebp({
+		id: "movingMountains" as const,
 		img: "playground/moving-mountains.png",
-		mode: "watch",
-		mobileSupport: "playable",
+		mode: "watch" as const,
+		mobileSupport: "playable" as const,
 		importer: () => import("./moving-mountains/MovinMountains"),
-	},
-	{
-		id: "survivalShooter",
+	}),
+	withWebp({
+		id: "survivalShooter" as const,
 		img: "playground/survival-shooter.png",
-		mode: "play",
-		mobileSupport: "playable",
+		mode: "play" as const,
+		mobileSupport: "playable" as const,
 		importer: () => import("./survival-shooter/SurvivalShooter"),
-	},
-	{
-		id: "tetris",
+	}),
+	withWebp({
+		id: "tetris" as const,
 		img: "playground/tetris.png",
-		mode: "play",
-		mobileSupport: "playable",
+		mode: "play" as const,
+		mobileSupport: "playable" as const,
 		usesPhaser: true,
 		importer: () => import("./tetris/Tetris"),
-	},
-	{
-		id: "binaryPong",
+	}),
+	withWebp({
+		id: "binaryPong" as const,
 		img: "playground/binary-pong.png",
-		mode: "watch",
-		mobileSupport: "playable",
+		mode: "watch" as const,
+		mobileSupport: "playable" as const,
 		importer: () => import("./binary-pong/BinaryPong"),
-	},
-	{
-		id: "sineWaves",
+	}),
+	withWebp({
+		id: "sineWaves" as const,
 		img: "playground/sine-waves.png",
-		mode: "play",
-		mobileSupport: "playable",
+		mode: "play" as const,
+		mobileSupport: "playable" as const,
 		importer: () => import("./sine-waves/SineWaves"),
-	},
-	{
-		id: "voronoiWall",
+	}),
+	withWebp({
+		id: "voronoiWall" as const,
 		img: "playground/voronoi-wall.png",
-		mode: "watch",
-		mobileSupport: "playable",
+		mode: "watch" as const,
+		mobileSupport: "playable" as const,
 		importer: () => import("./voronoi-wall/VoronoiWall"),
-	},
-	{
-		id: "2048",
+	}),
+	withWebp({
+		id: "2048" as const,
 		img: "playground/2048.png",
-		mode: "play",
-		mobileSupport: "playable",
+		mode: "play" as const,
+		mobileSupport: "playable" as const,
 		usesPhaser: true,
 		importer: () => import("./2048/2048"),
-	},
-	{
-		id: "pacman",
+	}),
+	withWebp({
+		id: "pacman" as const,
 		img: "playground/pacman.png",
-		mode: "play",
-		mobileSupport: "playable",
+		mode: "play" as const,
+		mobileSupport: "playable" as const,
 		importer: () => import("./pacman/Pacman"),
-	},
-	{
-		id: "newtonCannon",
+	}),
+	withWebp({
+		id: "newtonCannon" as const,
 		img: "playground/newton-cannon.png",
-		mode: "play",
-		mobileSupport: "playable",
+		mode: "play" as const,
+		mobileSupport: "playable" as const,
 		importer: () => import("./newton-cannon/NewtonCannon"),
-	},
-	{
-		id: "flappyBird",
+	}),
+	withWebp({
+		id: "flappyBird" as const,
 		img: "playground/flappy-bird.png",
-		mode: "play",
-		mobileSupport: "playable",
+		mode: "play" as const,
+		mobileSupport: "playable" as const,
 		importer: () => import("./flappy-bird/FlappyBird"),
-	},
-	{
-		id: "labyrinthExplorer",
+	}),
+	withWebp({
+		id: "labyrinthExplorer" as const,
 		img: "playground/labyrinth-explorer.png",
-		mode: "play",
-		mobileSupport: "playable",
+		mode: "play" as const,
+		mobileSupport: "playable" as const,
 		importer: () => import("./labyrinth-explorer/LabyrinthExplorer"),
-	},
+	}),
 ];
+
+const PLAYABLE_GAMES = games.filter((g) => g.mode === "play");
+const WATCH_ONLY_GAMES = games.filter((g) => g.mode === "watch");
+const GAMES_BY_ID = new Map<GameId, Game>(games.map((g) => [g.id, g]));
+
+const MemoFooter = memo(Footer);
 
 function useCardTilt(maxTiltDeg = 9, hoverScale = 1.025) {
 	const containerRef = useRef<HTMLButtonElement | null>(null);
@@ -210,44 +239,56 @@ function useCardTilt(maxTiltDeg = 9, hoverScale = 1.025) {
 	const boundsRef = useRef<DOMRect | null>(null);
 	const rafRef = useRef<number | null>(null);
 
-	const setTransform = (rx: number, ry: number, scale = hoverScale) => {
-		const el = innerRef.current;
-		if (!el) return;
-		el.style.transform = `rotateX(${rx}deg) rotateY(${ry}deg) scale(${scale})`;
-	};
-
-	const handlePointerEnter = (e: React.PointerEvent<HTMLButtonElement>) => {
+	const handlePointerEnter = useCallback((e: React.PointerEvent<HTMLButtonElement>) => {
 		if (e.pointerType === "touch") return;
 		boundsRef.current = containerRef.current?.getBoundingClientRect() ?? null;
-	};
+		const el = innerRef.current;
+		if (el) {
+			el.dataset.tilting = "true";
+		}
+	}, []);
 
-	const handlePointerMove = (e: React.PointerEvent<HTMLButtonElement>) => {
-		if (e.pointerType === "touch") return;
-		const container = containerRef.current;
-		const inner = innerRef.current;
-		if (!container || !inner) return;
+	const handlePointerMove = useCallback(
+		(e: React.PointerEvent<HTMLButtonElement>) => {
+			if (e.pointerType === "touch") return;
+			const container = containerRef.current;
+			const inner = innerRef.current;
+			if (!container || !inner) return;
 
-		const rect = boundsRef.current ?? container.getBoundingClientRect();
-		boundsRef.current = rect;
-		const px = (e.clientX - rect.left) / rect.width;
-		const py = (e.clientY - rect.top) / rect.height;
+			const rect = boundsRef.current ?? container.getBoundingClientRect();
+			boundsRef.current = rect;
+			const px = (e.clientX - rect.left) / rect.width;
+			const py = (e.clientY - rect.top) / rect.height;
 
-		const ry = (px - 0.5) * (maxTiltDeg * 2);
-		const rx = (0.5 - py) * (maxTiltDeg * 2);
+			const ry = (px - 0.5) * (maxTiltDeg * 2);
+			const rx = (0.5 - py) * (maxTiltDeg * 2);
 
-		if (rafRef.current) cancelAnimationFrame(rafRef.current);
-		rafRef.current = requestAnimationFrame(() => setTransform(rx, ry));
-	};
+			if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
+			rafRef.current = requestAnimationFrame(() => {
+				rafRef.current = null;
+				const el = innerRef.current;
+				if (!el) return;
+				el.style.transform = `rotateX(${rx}deg) rotateY(${ry}deg) scale(${hoverScale})`;
+			});
+		},
+		[hoverScale, maxTiltDeg],
+	);
 
-	const handlePointerLeave = () => {
-		if (rafRef.current) cancelAnimationFrame(rafRef.current);
+	const handlePointerLeave = useCallback(() => {
+		if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
 		boundsRef.current = null;
-		requestAnimationFrame(() => setTransform(0, 0, 1));
-	};
+		rafRef.current = requestAnimationFrame(() => {
+			rafRef.current = null;
+			const el = innerRef.current;
+			if (!el) return;
+			el.style.transform = "";
+			delete el.dataset.tilting;
+		});
+	}, []);
 
 	useEffect(
 		() => () => {
-			if (rafRef.current) cancelAnimationFrame(rafRef.current);
+			if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
 		},
 		[],
 	);
@@ -342,21 +383,39 @@ class GameErrorBoundary extends React.Component<GameErrorBoundaryProps, GameErro
 
 const GameCard = memo(function GameCard({
 	game,
+	name,
+	description,
 	onClick,
 	tiltEnabled,
+	priority,
+	eager,
 }: {
 	game: Game;
+	name: string;
+	description: string;
 	onClick: (g: Game) => void;
 	tiltEnabled: boolean;
+	priority: boolean;
+	eager: boolean;
 }) {
-	const { messages } = useI18n();
 	const { containerRef, innerRef, handlePointerEnter, handlePointerMove, handlePointerLeave } =
 		useCardTilt(9, 1.025);
-	const gameText = messages.playgroundPage.games[game.id];
 
-	const warmGame = () => {
+	const warmGame = useCallback(() => {
 		preloadGameModule(game);
-	};
+	}, [game]);
+
+	const handleEnter = useCallback(
+		(e: React.PointerEvent<HTMLButtonElement>) => {
+			warmGame();
+			if (tiltEnabled) handlePointerEnter(e);
+		},
+		[handlePointerEnter, tiltEnabled, warmGame],
+	);
+
+	const handleClick = useCallback(() => {
+		onClick(game);
+	}, [game, onClick]);
 
 	return (
 		<button
@@ -364,35 +423,38 @@ const GameCard = memo(function GameCard({
 			type="button"
 			className="group block w-full cursor-pointer select-none text-left focus-visible:outline-none"
 			style={{ perspective: "1000px" }}
-			onPointerEnter={(e) => {
-				warmGame();
-				if (tiltEnabled) handlePointerEnter(e);
-			}}
+			onPointerEnter={handleEnter}
 			onPointerDown={warmGame}
 			onTouchStart={warmGame}
 			onFocus={warmGame}
 			onPointerMove={tiltEnabled ? handlePointerMove : undefined}
 			onPointerLeave={tiltEnabled ? handlePointerLeave : undefined}
 			onPointerCancel={tiltEnabled ? handlePointerLeave : undefined}
-			onClick={() => onClick(game)}
+			onClick={handleClick}
 		>
 			<div
 				ref={innerRef}
-				className="flex h-full flex-col overflow-hidden rounded-2xl border border-zinc-800/90 bg-lessDarkBg/90 shadow-lg shadow-black/20 transition-[transform,border-color,box-shadow] duration-200 ease-out transform-gpu group-hover:border-purpleContrast/55 group-hover:shadow-xl group-hover:shadow-black/35 group-focus-visible:border-purpleContrast group-focus-visible:ring-2 group-focus-visible:ring-purpleContrast/40"
+				className="playground-card__inner flex h-full flex-col overflow-hidden rounded-2xl border border-zinc-800/90 bg-lessDarkBg/90 shadow-lg shadow-black/20 transition-[transform,border-color,box-shadow] duration-200 ease-out group-hover:border-purpleContrast/55 group-hover:shadow-xl group-hover:shadow-black/35 group-focus-visible:border-purpleContrast group-focus-visible:ring-2 group-focus-visible:ring-purpleContrast/40"
 			>
 				<div className="relative aspect-[4/3] w-full overflow-hidden bg-darkBg">
-					<Image
-						src={`/${game.img}`}
-						alt={gameText.name}
-						fill
-						loading="lazy"
-						className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
-						draggable={false}
-					/>
+					<picture>
+						<source srcSet={`/${game.webpImg}`} type="image/webp" />
+						<img
+							src={`/${game.img}`}
+							alt={name}
+							width={THUMB_WIDTH}
+							height={THUMB_HEIGHT}
+							loading={eager ? "eager" : "lazy"}
+							fetchPriority={priority ? "high" : undefined}
+							decoding="async"
+							className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+							draggable={false}
+						/>
+					</picture>
 					<div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/45 via-transparent to-transparent" />
 					<span
 						aria-hidden="true"
-						className="absolute bottom-2.5 right-2.5 flex h-8 w-8 items-center justify-center rounded-xl border border-white/15 bg-darkBg/80 text-wheat opacity-0 backdrop-blur-sm transition-all duration-200 group-hover:opacity-100 group-focus-visible:opacity-100"
+						className="absolute bottom-2.5 right-2.5 flex h-8 w-8 items-center justify-center rounded-xl border border-white/15 bg-darkBg/80 text-wheat opacity-0 transition-opacity duration-200 group-hover:opacity-100 group-hover:backdrop-blur-sm group-focus-visible:opacity-100 group-focus-visible:backdrop-blur-sm"
 					>
 						{game.mode === "play" ? (
 							<FaPlay className="ml-0.5 h-3 w-3" />
@@ -405,7 +467,7 @@ const GameCard = memo(function GameCard({
 				<div className="flex flex-1 flex-col p-3.5 sm:p-4">
 					<div className="flex items-center justify-between gap-2">
 						<h3 className="truncate text-sm font-semibold text-wheat transition-colors group-hover:text-white sm:text-[15px]">
-							{gameText.name}
+							{name}
 						</h3>
 						<span
 							aria-hidden="true"
@@ -414,65 +476,111 @@ const GameCard = memo(function GameCard({
 							}`}
 						/>
 					</div>
-					<p className="mt-1 line-clamp-2 text-xs leading-5 text-zinc-400">
-						{gameText.description}
-					</p>
+					<p className="mt-1 line-clamp-2 text-xs leading-5 text-zinc-400">{description}</p>
 				</div>
 			</div>
 		</button>
 	);
 });
 
-const GameShelf: React.FC<{
+type GameTextMap = Record<GameId, { name: string; description: string }>;
+
+const GameShelf = memo(function GameShelf({
+	title,
+	description,
+	games: shelfGames,
+	gameTexts,
+	onOpen,
+	tiltEnabled,
+	isTopShelf,
+	deferRender,
+}: {
 	title: string;
 	description: string;
 	games: Game[];
+	gameTexts: GameTextMap;
 	onOpen: (g: Game) => void;
 	tiltEnabled: boolean;
-}> = ({ title, description, games, onOpen, tiltEnabled }) => {
+	isTopShelf: boolean;
+	deferRender: boolean;
+}) {
 	return (
-		<section>
+		<section
+			className={
+				deferRender
+					? "playground-shelf--deferred -mx-4 px-4 -my-3 py-3 sm:-mx-6 sm:px-6"
+					: undefined
+			}
+		>
 			<div className="mb-4 flex flex-col gap-1 sm:flex-row sm:items-baseline sm:justify-between">
 				<div className="flex items-baseline gap-2.5">
 					<h2 className="text-2xl font-somerton uppercase text-wheat">{title}</h2>
-					<span className="text-xs font-medium tabular-nums text-zinc-500">{games.length}</span>
+					<span className="text-xs font-medium tabular-nums text-zinc-500">
+						{shelfGames.length}
+					</span>
 				</div>
 				<p className="text-sm text-zinc-400">{description}</p>
 			</div>
 
 			<div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
-				{games.map((game) => (
-					<GameCard key={game.id} game={game} onClick={onOpen} tiltEnabled={tiltEnabled} />
-				))}
+				{shelfGames.map((game, index) => {
+					const gameText = gameTexts[game.id];
+					return (
+						<GameCard
+							key={game.id}
+							game={game}
+							name={gameText.name}
+							description={gameText.description}
+							onClick={onOpen}
+							tiltEnabled={tiltEnabled}
+							priority={isTopShelf && index === 0}
+							eager={isTopShelf && index < EAGER_CARD_COUNT}
+						/>
+					);
+				})}
 			</div>
 		</section>
 	);
-};
+});
 
-const Playground: React.FC = () => {
+const PlaygroundGameModal = memo(function PlaygroundGameModal({
+	selectedGame,
+	onClose,
+}: {
+	selectedGame: Game | null;
+	onClose: () => void;
+}) {
 	const { messages } = useI18n();
-	const [modeFilter, setModeFilter] = useState<ModeFilter>("all");
-	const [selectedGame, setSelectedGame] = useState<Game | null>(null);
-	const [SelectedComponent, setSelectedComponent] = useState<React.ComponentType | null>(null);
+	const [SelectedComponent, setSelectedComponent] = useState<React.ComponentType | null>(() =>
+		selectedGame ? getCachedGameComponent(selectedGame.id) : null,
+	);
 	const [isMobileViewport, setIsMobileViewport] = useState(false);
-	const [isCardTiltEnabled, setIsCardTiltEnabled] = useState(false);
 	const [isGameMountReady, setIsGameMountReady] = useState(false);
-	const [gameMountVersion, setGameMountVersion] = useState(0);
 	const [exitArmed, setExitArmed] = useState(false);
 	const [mobileViewportBox, setMobileViewportBox] = useState<{
 		height: number;
 		offsetTop: number;
 	} | null>(null);
+
 	const gameViewportRef = useRef<HTMLDivElement | null>(null);
 	const tryDismissInGameRef = useRef<() => boolean>(() => false);
 	const gameOpenedAtRef = useRef(0);
 	const exitArmTimerRef = useRef<number | null>(null);
 
-	const playable = useMemo(() => games.filter((g) => g.mode === "play"), []);
-	const watchOnly = useMemo(() => games.filter((g) => g.mode === "watch"), []);
+	const isOpen = selectedGame !== null;
+
+	const clearExitArm = useCallback(() => {
+		if (exitArmTimerRef.current !== null) {
+			window.clearTimeout(exitArmTimerRef.current);
+			exitArmTimerRef.current = null;
+		}
+		setExitArmed(false);
+	}, []);
+
+	useEffect(() => clearExitArm, [clearExitArm]);
 
 	useEffect(() => {
-		if (typeof window === "undefined") {
+		if (!isOpen || typeof window === "undefined") {
 			return;
 		}
 
@@ -485,31 +593,20 @@ const Playground: React.FC = () => {
 		return () => {
 			mediaQuery.removeEventListener("change", syncViewport);
 		};
-	}, []);
-
-	// Automatically restore a game if a stale deployment triggered a seamless reload.
-	useEffect(() => {
-		const pendingId = consumePendingGameId();
-		if (pendingId) {
-			const match = games.find((g) => g.id === pendingId);
-			if (match) {
-				preloadGameModule(match);
-				gameOpenedAtRef.current = performance.now();
-				setSelectedGame(match);
-			}
-		}
-		return scheduleIdleGamePreloads(games);
-	}, []);
+	}, [isOpen]);
 
 	useEffect(() => {
+		clearExitArm();
 		if (!selectedGame) {
 			setSelectedComponent(null);
 			return;
 		}
 
+		gameOpenedAtRef.current = performance.now();
+
 		const cached = getCachedGameComponent(selectedGame.id);
 		if (cached) {
-			setSelectedComponent(() => cached);
+			setSelectedComponent((prev: React.ComponentType | null) => (prev === cached ? prev : cached));
 			return;
 		}
 
@@ -531,54 +628,12 @@ const Playground: React.FC = () => {
 		return () => {
 			controller.abort();
 		};
-	}, [selectedGame]);
+	}, [clearExitArm, selectedGame]);
 
-	useEffect(() => {
-		if (typeof window === "undefined") {
-			return;
-		}
-
-		const motionQuery = window.matchMedia("(prefers-reduced-motion: no-preference)");
-		const syncTilt = () => setIsCardTiltEnabled(motionQuery.matches);
-
-		syncTilt();
-		motionQuery.addEventListener("change", syncTilt);
-
-		return () => {
-			motionQuery.removeEventListener("change", syncTilt);
-		};
-	}, []);
-
-	const clearExitArm = useCallback(() => {
-		if (exitArmTimerRef.current !== null) {
-			window.clearTimeout(exitArmTimerRef.current);
-			exitArmTimerRef.current = null;
-		}
-		setExitArmed(false);
-	}, []);
-
-	useEffect(() => clearExitArm, [clearExitArm]);
-
-	const openGame = useCallback(
-		(g: Game) => {
-			preloadGameModule(g);
-			const cached = getCachedGameComponent(g.id);
-			clearExitArm();
-			gameOpenedAtRef.current = performance.now();
-			startTransition(() => {
-				setSelectedGame(g);
-				setSelectedComponent(() => cached);
-			});
-		},
-		[clearExitArm],
-	);
 	const closeGame = useCallback(() => {
 		clearExitArm();
-		startTransition(() => {
-			setSelectedGame(null);
-			setSelectedComponent(null);
-		});
-	}, [clearExitArm]);
+		onClose();
+	}, [clearExitArm, onClose]);
 
 	const requestExitGame = useCallback(() => {
 		if (!selectedGame) return;
@@ -605,12 +660,6 @@ const Playground: React.FC = () => {
 		}
 		requestExitGame();
 	}, [clearExitArm, requestExitGame]);
-	const selectedGameText = selectedGame ? messages.playgroundPage.games[selectedGame.id] : null;
-
-	const isOpen = !!selectedGame;
-	const gameComponentKey = selectedGame
-		? `${selectedGame.id}-${gameMountVersion}`
-		: "playground-game";
 
 	// Keep full-screen mobile modals pinned to the live visualViewport so soft keyboards
 	// (Android & iOS) never push headers off-screen or shift elements on input/submit.
@@ -672,10 +721,10 @@ const Playground: React.FC = () => {
 		const startedAt = performance.now();
 		const MIN_VIEWPORT_WIDTH = 160;
 		const MIN_VIEWPORT_HEIGHT = 120;
-		// Mobile modals have no CSS scale transform, so they settle almost immediately;
-		// desktop modals finish their scale(0.97 -> 1) transition in ~220ms.
-		const STABLE_FOR_MS = isMobileViewport ? 32 : 90;
-		const MAX_WAIT_MS = isMobileViewport ? 140 : 280;
+		// .playground-modal-dialog sets transform: none on both mobile and desktop,
+		// so its layout box reaches its final size immediately without a scale transition.
+		const STABLE_FOR_MS = 32;
+		const MAX_WAIT_MS = 140;
 
 		const stopObserving = () => {
 			observer?.disconnect();
@@ -693,7 +742,6 @@ const Playground: React.FC = () => {
 			window.cancelAnimationFrame(rafId);
 			stopObserving();
 			setIsGameMountReady(true);
-			setGameMountVersion((version) => version + 1);
 		};
 
 		const scheduleCheck = () => {
@@ -731,9 +779,13 @@ const Playground: React.FC = () => {
 				}
 			}
 
-			const rect = viewport.getBoundingClientRect();
-			const width = Math.round(viewport.clientWidth || rect.width);
-			const height = Math.round(viewport.clientHeight || rect.height);
+			let width = viewport.clientWidth;
+			let height = viewport.clientHeight;
+			if (width === 0 || height === 0) {
+				const rect = viewport.getBoundingClientRect();
+				width = Math.round(width || rect.width);
+				height = Math.round(height || rect.height);
+			}
 			const hasAnySize = width > 0 && height > 0;
 			const hasUsableSize = width >= MIN_VIEWPORT_WIDTH && height >= MIN_VIEWPORT_HEIGHT;
 
@@ -777,7 +829,7 @@ const Playground: React.FC = () => {
 			stopObserving();
 			window.cancelAnimationFrame(rafId);
 		};
-	}, [isOpen, selectedGame?.id, isMobileViewport]);
+	}, [isOpen, selectedGame?.id]);
 
 	useEffect(() => {
 		if (!isOpen) {
@@ -797,23 +849,13 @@ const Playground: React.FC = () => {
 		};
 
 		const blockKeys = (e: KeyboardEvent) => {
+			if (!BLOCKED_GAME_KEYS.has(e.key)) {
+				return;
+			}
 			if (isInteractiveTarget(e.target)) {
 				return;
 			}
-
-			const keys = [
-				"ArrowUp",
-				"ArrowDown",
-				"ArrowLeft",
-				"ArrowRight",
-				" ",
-				"Spacebar",
-				"PageUp",
-				"PageDown",
-				"Home",
-				"End",
-			];
-			if (keys.includes(e.key)) e.preventDefault();
+			e.preventDefault();
 		};
 		window.addEventListener("keydown", blockKeys, { passive: false });
 
@@ -822,23 +864,231 @@ const Playground: React.FC = () => {
 		};
 	}, [isOpen]);
 
-	const filterTabs: { id: ModeFilter; label: string; count: number }[] = [
-		{
-			id: "all",
-			label: messages.playgroundPage.totalProjects,
-			count: games.length,
-		},
-		{
-			id: "play",
-			label: messages.playgroundPage.badges.playable,
-			count: playable.length,
-		},
-		{
-			id: "watch",
-			label: messages.playgroundPage.badges.watchOnly,
-			count: watchOnly.length,
-		},
-	];
+	const selectedGameText = selectedGame ? messages.playgroundPage.games[selectedGame.id] : null;
+	const gameComponentKey = selectedGame ? selectedGame.id : "playground-game";
+
+	return (
+		<ModalDialog
+			isOpen={isOpen}
+			onClose={closeGame}
+			onRequestClose={handleDialogRequestClose}
+			dismissOnBackdropClick={false}
+			ariaLabelledBy="game-title"
+			className="playground-modal-dialog"
+		>
+			{selectedGame ? (
+				<div
+					className="relative flex h-dvh w-full flex-col overflow-hidden rounded-none border-0 bg-lessDarkBg shadow-2xl shadow-black/60 md:h-[min(92dvh,1000px)] md:rounded-2xl md:border md:border-zinc-800"
+					style={
+						isMobileViewport && mobileViewportBox
+							? {
+									height: `${mobileViewportBox.height}px`,
+									transform:
+										mobileViewportBox.offsetTop > 0
+											? `translate3d(0, ${mobileViewportBox.offsetTop}px, 0)`
+											: undefined,
+								}
+							: undefined
+					}
+				>
+					<div className="relative z-20 flex shrink-0 items-center justify-between gap-3 border-b border-zinc-800 bg-lessDarkBg px-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] pt-[max(0.625rem,env(safe-area-inset-top))] pb-2.5 md:px-5 md:py-3">
+						<div className="flex min-w-0 items-center gap-2.5 md:gap-3">
+							<button
+								type="button"
+								onClick={(e) => {
+									e.currentTarget.blur();
+									requestExitGame();
+								}}
+								aria-label={
+									exitArmed
+										? messages.playgroundPage.leaveConfirm
+										: messages.playgroundPage.closeGame
+								}
+								title={
+									exitArmed
+										? messages.playgroundPage.leaveConfirm
+										: messages.playgroundPage.closeGame
+								}
+								className={`inline-flex h-10 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-xl border px-3 text-xs font-semibold leading-none transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a99bff] pointer-coarse:h-11 md:h-9 ${
+									exitArmed
+										? "border-rose-500/65 bg-rose-500/20 text-rose-200 hover:bg-rose-500/30"
+										: "border-zinc-800 bg-darkBg/80 text-zinc-200 hover:border-zinc-600 hover:bg-greyBg hover:text-wheat"
+								}`}
+							>
+								<FaArrowLeft className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+								<span className={exitArmed ? "inline" : "hidden sm:inline"}>
+									{exitArmed
+										? messages.playgroundPage.leaveConfirm
+										: messages.playgroundPage.backToPlayground}
+								</span>
+							</button>
+
+							<span aria-hidden="true" className="h-5 w-px shrink-0 bg-zinc-800" />
+
+							<div className="min-w-0">
+								<div className="flex items-center gap-2">
+									<h2
+										id="game-title"
+										className="truncate font-somerton text-lg uppercase tracking-[0.06em] text-wheat sm:text-xl"
+										title={selectedGameText?.name}
+									>
+										{selectedGameText?.name}
+									</h2>
+									<span
+										className={`hidden rounded-md px-2 py-0.5 text-[11px] font-medium sm:inline-block ${
+											selectedGame.mode === "play"
+												? "bg-emerald-500/15 text-emerald-300"
+												: "bg-sky-500/15 text-sky-300"
+										}`}
+									>
+										{selectedGame.mode === "play"
+											? messages.playgroundPage.badges.playable
+											: messages.playgroundPage.badges.watchOnly}
+									</span>
+								</div>
+								{selectedGameText?.description &&
+								selectedGameText.description.trim().toLowerCase() !==
+									selectedGameText.name.trim().toLowerCase() ? (
+									<p className="hidden truncate text-xs text-zinc-400 sm:block">
+										{selectedGameText.description}
+									</p>
+								) : null}
+							</div>
+						</div>
+					</div>
+
+					{isMobileViewport && selectedGame.mobileSupport !== "playable" ? (
+						<div className="shrink-0 border-b border-amber-300/20 bg-amber-400/10 px-3 py-2 text-xs text-amber-100">
+							<p className="font-semibold uppercase tracking-[0.14em] text-amber-200/90">
+								{messages.playgroundPage.mobileNoticeTitle}
+							</p>
+							<p className="mt-0.5 leading-4 text-amber-100/90">
+								{messages.playgroundPage.mobileNoticeBody}
+							</p>
+						</div>
+					) : null}
+
+					<div
+						ref={gameViewportRef}
+						onPointerDownCapture={() => {
+							if (exitArmed) clearExitArm();
+						}}
+						className="min-h-0 flex-1 overflow-hidden"
+						style={{
+							contain: "layout paint style",
+							isolation: "isolate",
+						}}
+					>
+						<PlaygroundDismissProvider tryDismissRef={tryDismissInGameRef}>
+							{SelectedComponent && isGameMountReady ? (
+								<GameErrorBoundary
+									resetKey={gameComponentKey}
+									loadingLabel={messages.playgroundPage.loading}
+									onExhausted={() => {
+										void recoverGameFromStaleBuild(selectedGame.id);
+									}}
+								>
+									<SelectedComponent key={gameComponentKey} />
+								</GameErrorBoundary>
+							) : (
+								<div className="flex h-full w-full flex-col items-center justify-center gap-3 p-6 text-center">
+									<span
+										aria-hidden="true"
+										className="h-7 w-7 animate-spin rounded-full border-2 border-zinc-700 border-t-purpleContrast"
+									/>
+									<p className="text-sm text-zinc-300">{messages.playgroundPage.loading}</p>
+								</div>
+							)}
+						</PlaygroundDismissProvider>
+					</div>
+				</div>
+			) : null}
+		</ModalDialog>
+	);
+});
+
+const Playground: React.FC = () => {
+	const { messages } = useI18n();
+	const [modeFilter, setModeFilter] = useState<ModeFilter>("all");
+	const [selectedGame, setSelectedGame] = useState<Game | null>(null);
+	const [isCardTiltEnabled, setIsCardTiltEnabled] = useState(false);
+	const isModalOpenRef = useRef(false);
+	isModalOpenRef.current = selectedGame !== null;
+
+	// Automatically restore a game if a stale deployment triggered a seamless reload.
+	useEffect(() => {
+		const pendingId = consumePendingGameId();
+		if (pendingId) {
+			const match = GAMES_BY_ID.get(pendingId as GameId);
+			if (match) {
+				preloadGameModule(match);
+				setSelectedGame(match);
+			}
+		}
+		return scheduleIdleGamePreloads(games, {
+			isPaused: () => isModalOpenRef.current,
+		});
+	}, []);
+
+	useEffect(() => {
+		if (typeof window === "undefined") {
+			return;
+		}
+
+		const tiltQuery = window.matchMedia(
+			"(prefers-reduced-motion: no-preference) and (hover: hover) and (pointer: fine)",
+		);
+		const syncTilt = () => setIsCardTiltEnabled(tiltQuery.matches);
+
+		syncTilt();
+		tiltQuery.addEventListener("change", syncTilt);
+
+		return () => {
+			tiltQuery.removeEventListener("change", syncTilt);
+		};
+	}, []);
+
+	const openGame = useCallback((g: Game) => {
+		preloadGameModule(g);
+		startTransition(() => {
+			setSelectedGame(g);
+		});
+	}, []);
+
+	const closeGame = useCallback(() => {
+		startTransition(() => {
+			setSelectedGame(null);
+		});
+	}, []);
+
+	const playgroundMessages = messages.playgroundPage;
+	const filterTabs = useMemo<{ id: ModeFilter; label: string; count: number }[]>(
+		() => [
+			{
+				id: "all",
+				label: playgroundMessages.totalProjects,
+				count: games.length,
+			},
+			{
+				id: "play",
+				label: playgroundMessages.badges.playable,
+				count: PLAYABLE_GAMES.length,
+			},
+			{
+				id: "watch",
+				label: playgroundMessages.badges.watchOnly,
+				count: WATCH_ONLY_GAMES.length,
+			},
+		],
+		[
+			playgroundMessages.badges.playable,
+			playgroundMessages.badges.watchOnly,
+			playgroundMessages.totalProjects,
+		],
+	);
+
+	const showPlayable = modeFilter === "all" || modeFilter === "play";
+	const showWatch = (modeFilter === "all" || modeFilter === "watch") && WATCH_ONLY_GAMES.length > 0;
 
 	return (
 		<>
@@ -851,10 +1101,10 @@ const Playground: React.FC = () => {
 					<div className="flex flex-col gap-4 border-b border-zinc-800/80 pb-5 lg:flex-row lg:items-end lg:justify-between">
 						<div className="max-w-2xl">
 							<h1 className="text-3xl font-somerton uppercase text-wheat sm:text-4xl">
-								{messages.playgroundPage.title}
+								{playgroundMessages.title}
 							</h1>
 							<p className="mt-1.5 text-sm leading-6 text-zinc-400">
-								{messages.playgroundPage.description}
+								{playgroundMessages.description}
 							</p>
 						</div>
 
@@ -887,165 +1137,36 @@ const Playground: React.FC = () => {
 					</div>
 
 					<div className="mt-6 space-y-10">
-						{(modeFilter === "all" || modeFilter === "play") && (
+						{showPlayable && (
 							<GameShelf
-								title={messages.playgroundPage.playableTitle}
-								description={messages.playgroundPage.playableDescription}
-								games={playable}
+								title={playgroundMessages.playableTitle}
+								description={playgroundMessages.playableDescription}
+								games={PLAYABLE_GAMES}
+								gameTexts={playgroundMessages.games}
 								onOpen={openGame}
 								tiltEnabled={isCardTiltEnabled}
+								isTopShelf
+								deferRender={false}
 							/>
 						)}
-						{(modeFilter === "all" || modeFilter === "watch") && watchOnly.length > 0 && (
+						{showWatch && (
 							<GameShelf
-								title={messages.playgroundPage.watchOnlyTitle}
-								description={messages.playgroundPage.watchOnlyDescription}
-								games={watchOnly}
+								title={playgroundMessages.watchOnlyTitle}
+								description={playgroundMessages.watchOnlyDescription}
+								games={WATCH_ONLY_GAMES}
+								gameTexts={playgroundMessages.games}
 								onOpen={openGame}
 								tiltEnabled={isCardTiltEnabled}
+								isTopShelf={!showPlayable}
+								deferRender={showPlayable}
 							/>
 						)}
 					</div>
 				</main>
 			</div>
 
-			<ModalDialog
-				isOpen={isOpen}
-				onClose={closeGame}
-				onRequestClose={handleDialogRequestClose}
-				dismissOnBackdropClick={false}
-				ariaLabelledBy="game-title"
-				className="playground-modal-dialog"
-			>
-				{selectedGame ? (
-					<div
-						className="relative flex h-dvh w-full flex-col overflow-hidden rounded-none border-0 bg-lessDarkBg shadow-2xl shadow-black/60 md:h-[min(92dvh,1000px)] md:rounded-2xl md:border md:border-zinc-800"
-						style={
-							isMobileViewport && mobileViewportBox
-								? {
-										height: `${mobileViewportBox.height}px`,
-										transform:
-											mobileViewportBox.offsetTop > 0
-												? `translate3d(0, ${mobileViewportBox.offsetTop}px, 0)`
-												: undefined,
-									}
-								: undefined
-						}
-					>
-						<div className="relative z-20 flex shrink-0 items-center justify-between gap-3 border-b border-zinc-800 bg-lessDarkBg px-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] pt-[max(0.625rem,env(safe-area-inset-top))] pb-2.5 md:px-5 md:py-3">
-							<div className="flex min-w-0 items-center gap-2.5 md:gap-3">
-								<button
-									type="button"
-									onClick={(e) => {
-										e.currentTarget.blur();
-										requestExitGame();
-									}}
-									aria-label={
-										exitArmed
-											? messages.playgroundPage.leaveConfirm
-											: messages.playgroundPage.closeGame
-									}
-									title={
-										exitArmed
-											? messages.playgroundPage.leaveConfirm
-											: messages.playgroundPage.closeGame
-									}
-									className={`inline-flex h-10 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-xl border px-3 text-xs font-semibold leading-none transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a99bff] pointer-coarse:h-11 md:h-9 ${
-										exitArmed
-											? "border-rose-500/65 bg-rose-500/20 text-rose-200 hover:bg-rose-500/30"
-											: "border-zinc-800 bg-darkBg/80 text-zinc-200 hover:border-zinc-600 hover:bg-greyBg hover:text-wheat"
-									}`}
-								>
-									<FaArrowLeft className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-									<span className={exitArmed ? "inline" : "hidden sm:inline"}>
-										{exitArmed
-											? messages.playgroundPage.leaveConfirm
-											: messages.playgroundPage.backToPlayground}
-									</span>
-								</button>
-
-								<span aria-hidden="true" className="h-5 w-px shrink-0 bg-zinc-800" />
-
-								<div className="min-w-0">
-									<div className="flex items-center gap-2">
-										<h2
-											id="game-title"
-											className="truncate font-somerton text-lg uppercase tracking-[0.06em] text-wheat sm:text-xl"
-											title={selectedGameText?.name}
-										>
-											{selectedGameText?.name}
-										</h2>
-										<span
-											className={`hidden rounded-md px-2 py-0.5 text-[11px] font-medium sm:inline-block ${
-												selectedGame.mode === "play"
-													? "bg-emerald-500/15 text-emerald-300"
-													: "bg-sky-500/15 text-sky-300"
-											}`}
-										>
-											{selectedGame.mode === "play"
-												? messages.playgroundPage.badges.playable
-												: messages.playgroundPage.badges.watchOnly}
-										</span>
-									</div>
-									{selectedGameText?.description &&
-									selectedGameText.description.trim().toLowerCase() !==
-										selectedGameText.name.trim().toLowerCase() ? (
-										<p className="hidden truncate text-xs text-zinc-400 sm:block">
-											{selectedGameText.description}
-										</p>
-									) : null}
-								</div>
-							</div>
-						</div>
-
-						{isMobileViewport && selectedGame.mobileSupport !== "playable" ? (
-							<div className="shrink-0 border-b border-amber-300/20 bg-amber-400/10 px-3 py-2 text-xs text-amber-100">
-								<p className="font-semibold uppercase tracking-[0.14em] text-amber-200/90">
-									{messages.playgroundPage.mobileNoticeTitle}
-								</p>
-								<p className="mt-0.5 leading-4 text-amber-100/90">
-									{messages.playgroundPage.mobileNoticeBody}
-								</p>
-							</div>
-						) : null}
-
-						<div
-							ref={gameViewportRef}
-							onPointerDownCapture={() => {
-								if (exitArmed) clearExitArm();
-							}}
-							className="min-h-0 flex-1 overflow-hidden"
-							style={{
-								contain: "layout paint style",
-								isolation: "isolate",
-							}}
-						>
-							<PlaygroundDismissProvider tryDismissRef={tryDismissInGameRef}>
-								{SelectedComponent && isGameMountReady ? (
-									<GameErrorBoundary
-										resetKey={gameComponentKey}
-										loadingLabel={messages.playgroundPage.loading}
-										onExhausted={() => {
-											void recoverGameFromStaleBuild(selectedGame.id);
-										}}
-									>
-										<SelectedComponent key={gameComponentKey} />
-									</GameErrorBoundary>
-								) : (
-									<div className="flex h-full w-full flex-col items-center justify-center gap-3 p-6 text-center">
-										<span
-											aria-hidden="true"
-											className="h-7 w-7 animate-spin rounded-full border-2 border-zinc-700 border-t-purpleContrast"
-										/>
-										<p className="text-sm text-zinc-300">{messages.playgroundPage.loading}</p>
-									</div>
-								)}
-							</PlaygroundDismissProvider>
-						</div>
-					</div>
-				) : null}
-			</ModalDialog>
-			<Footer />
+			<PlaygroundGameModal selectedGame={selectedGame} onClose={closeGame} />
+			<MemoFooter />
 		</>
 	);
 };
