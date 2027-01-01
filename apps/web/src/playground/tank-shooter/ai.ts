@@ -77,46 +77,46 @@ const ARCHETYPE_PATHS: Record<BotArchetype, ReadonlyArray<readonly TankClassId[]
 	],
 };
 
-// Target stat caps (sum <= 33) for each archetype so bots build realistic diep.io tanks
+// Target stat caps (sum <= 33) for each archetype so bots build realistic, balanced lobby tanks
 const ARCHETYPE_BUILDS: Record<BotArchetype, Record<StatKey, number>> = {
 	sniper: {
-		regen: 1,
-		maxHp: 2,
-		bodyDmg: 0,
-		bulletSpd: 7,
-		bulletPen: 7,
-		bulletDmg: 7,
+		regen: 2,
+		maxHp: 3,
+		bodyDmg: 1,
+		bulletSpd: 6,
+		bulletPen: 6,
+		bulletDmg: 6,
 		reload: 5,
 		moveSpd: 4,
 	},
 	spammer: {
-		regen: 1,
-		maxHp: 2,
-		bodyDmg: 0,
-		bulletSpd: 5,
-		bulletPen: 7,
-		bulletDmg: 7,
-		reload: 7,
-		moveSpd: 4,
-	},
-	flanker: {
 		regen: 2,
 		maxHp: 3,
 		bodyDmg: 1,
 		bulletSpd: 5,
 		bulletPen: 6,
 		bulletDmg: 6,
+		reload: 6,
+		moveSpd: 4,
+	},
+	flanker: {
+		regen: 2,
+		maxHp: 3,
+		bodyDmg: 2,
+		bulletSpd: 5,
+		bulletPen: 5,
+		bulletDmg: 6,
 		reload: 5,
 		moveSpd: 5,
 	},
 	drone: {
-		regen: 1,
+		regen: 2,
 		maxHp: 3,
-		bodyDmg: 0,
-		bulletSpd: 7,
-		bulletPen: 7,
-		bulletDmg: 7,
-		reload: 3,
+		bodyDmg: 1,
+		bulletSpd: 6,
+		bulletPen: 6,
+		bulletDmg: 6,
+		reload: 4,
 		moveSpd: 5,
 	},
 	rammer: {
@@ -593,7 +593,8 @@ export function updateBotAI(
 			let score = (sightRadius - d) * 1.1 + (1 - otherHpRatio) * 340;
 			if (isRecentAttacker) score += 260;
 			if (levelGap > 12 && otherHpRatio > 0.65) score -= 280;
-			if (levelGap < -8) score += 70 * brain.aggression;
+			// Prefer engaging peer contenders over bullying fresh low-level tanks unless provoked
+			if (levelGap < -10 && !isRecentAttacker) score -= 180;
 			if (other.id === brain.targetTankId) score += 110; // sticky human focus
 
 			if (score > candidateEnemyScore) {
@@ -685,8 +686,7 @@ export function updateBotAI(
 		brain.targetShapeId = bestShape ? (bestShape as ShapeEntity).id : 0;
 
 		// C. High-Level Mode Selection with Hysteresis
-		const home = getTeamBaseCenter(bot.team);
-		const inOwnBase = Math.hypot(home.x - bot.x, home.y - bot.y) < BASE_SIZE * 0.56;
+		const inOwnBase = distanceOutsideTeamBase(bot.team, bot.x, bot.y) === 0;
 		const retreatExitHp = inOwnBase ? 0.76 : 0.6;
 		const hasActiveThreat =
 			Boolean(bestEnemy) || clock - bot.lastDamagedAt < 4.5 || Boolean(nearestCrasher);

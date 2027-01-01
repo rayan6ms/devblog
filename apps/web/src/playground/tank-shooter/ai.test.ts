@@ -319,4 +319,162 @@ describe("Tank Shooter human-like bot AI", () => {
 		const invadingDrone = engine.projectiles.find((pr) => pr.id === 99999);
 		expect(invadingDrone === undefined || invadingDrone.dead || invadingDrone.dying).toBe(true);
 	});
+
+	it("resolves bullet damage frame-rate independently without multi-frame damage inflation", () => {
+		const idle = {
+			moveX: 0,
+			moveY: 0,
+			aimAngle: 0,
+			aimWorldX: 0,
+			aimWorldY: 0,
+			firing: false,
+			repelling: false,
+		};
+
+		const runSingleShot = (fps: number, targetBodyStat: number): number => {
+			const engine = new TankEngine();
+			engine.startPlayerMatch("Target", 0);
+			const target = engine.getPlayer();
+			target.spawnProtection = 0;
+			target.level = 45;
+			target.stats.bodyDmg = targetBodyStat;
+			target.hp = 138;
+			target.maxHp = 138;
+			target.x = WORLD_SIZE * 0.5;
+			target.y = WORLD_SIZE * 0.5;
+			engine.tanks = [target];
+			engine.shapes = [];
+			engine.projectiles = [
+				{
+					id: 88888,
+					kind: "bullet",
+					ownerId: 0,
+					team: 1,
+					x: target.x - 100,
+					y: target.y,
+					vx: 800,
+					vy: 0,
+					radius: 14,
+					hp: 42.6,
+					maxHp: 42.6,
+					damage: 23.8,
+					speed: 800,
+					life: 2,
+					maxLife: 2,
+					rot: 0,
+					shape: "circle",
+					autoDrone: false,
+					hitFlash: 0,
+					dying: false,
+					dieTimer: 0,
+					dead: false,
+				},
+			];
+
+			for (let i = 0; i < Math.round(0.35 * fps); i += 1) {
+				engine.step(1 / fps, idle);
+			}
+			return 138 - target.hp;
+		};
+
+		const dmg30 = runSingleShot(30, 0);
+		const dmg60 = runSingleShot(60, 0);
+		const dmg120 = runSingleShot(120, 0);
+
+		// Identical across refresh rates and realistic (~50 dmg, ~3 shots to kill a 138 HP Lv 45 glass tank)
+		expect(Math.abs(dmg30 - dmg60)).toBeLessThan(0.5);
+		expect(Math.abs(dmg60 - dmg120)).toBeLessThan(0.5);
+		expect(dmg60).toBeGreaterThan(45);
+		expect(dmg60).toBeLessThan(56);
+
+		// Investing in Body Damage noticeably mitigates incoming bullet damage
+		const dmgWithBody = runSingleShot(60, 5);
+		expect(dmgWithBody).toBeLessThan(dmg60 * 0.55);
+	});
+
+	it("uses diep.io 40-grid corner bases and neutralizes invading enemy bullets while letting friendly fire exit", () => {
+		expect(BASE_SIZE).toBe(1280);
+
+		const engine = new TankEngine();
+		engine.startPlayerMatch("Defender", 0);
+		const player = engine.getPlayer();
+		player.spawnProtection = 0;
+		player.x = 420;
+		player.y = 420;
+		engine.tanks = [player];
+		engine.shapes = [];
+		engine.projectiles = [
+			// Enemy Red bullet crossing into Blue's top-left base
+			{
+				id: 77701,
+				kind: "bullet",
+				ownerId: 0,
+				team: 1,
+				x: BASE_SIZE + 20,
+				y: 420,
+				vx: -600,
+				vy: 0,
+				radius: 12,
+				hp: 30,
+				maxHp: 30,
+				damage: 20,
+				speed: 600,
+				life: 2,
+				maxLife: 2,
+				rot: Math.PI,
+				shape: "circle",
+				autoDrone: false,
+				hitFlash: 0,
+				dying: false,
+				dieTimer: 0,
+				dead: false,
+			},
+			// Friendly Blue bullet fired from inside Blue's base outward
+			{
+				id: 77702,
+				kind: "bullet",
+				ownerId: player.id,
+				team: 0,
+				x: 600,
+				y: 420,
+				vx: 600,
+				vy: 0,
+				radius: 12,
+				hp: 30,
+				maxHp: 30,
+				damage: 20,
+				speed: 600,
+				life: 2,
+				maxLife: 2,
+				rot: 0,
+				shape: "circle",
+				autoDrone: false,
+				hitFlash: 0,
+				dying: false,
+				dieTimer: 0,
+				dead: false,
+			},
+		];
+
+		const idle = {
+			moveX: 0,
+			moveY: 0,
+			aimAngle: 0,
+			aimWorldX: 0,
+			aimWorldY: 0,
+			firing: false,
+			repelling: false,
+		};
+
+		for (let i = 0; i < 15; i += 1) {
+			engine.step(1 / 30, idle);
+		}
+
+		const enemyBullet = engine.projectiles.find((pr) => pr.id === 77701);
+		const friendlyBullet = engine.projectiles.find((pr) => pr.id === 77702);
+		expect(enemyBullet === undefined || enemyBullet.dead || enemyBullet.dying).toBe(true);
+		expect(friendlyBullet).toBeDefined();
+		expect(friendlyBullet!.dead).toBe(false);
+		expect(friendlyBullet!.dying).toBe(false);
+	});
 });

@@ -51,12 +51,12 @@ const LEVEL_TO_STAT_POINT = new Set<number>([
 	28, 30, 33, 36, 39, 42, 45,
 ]);
 
-const BOTS_PER_TEAM = 5; // 20 total tanks (player replaces 1 slot on player's team)
-const TARGET_FIELD_SHAPES = 130;
-const TARGET_NEST_SHAPES = 34;
+const BOTS_PER_TEAM = 6; // 24 total tanks (player replaces 1 slot on player's team)
+const TARGET_FIELD_SHAPES = 170;
+const TARGET_NEST_SHAPES = 38;
 const TARGET_ALPHA_PENTAGONS = 3;
-const TARGET_CRASHERS = 14;
-const PROTECTORS_PER_BASE = 8;
+const TARGET_CRASHERS = 15;
+const PROTECTORS_PER_BASE = 12; // Classic diep.io 4-TDM 12 Base Drones per corner base
 const MAX_PARTICLES = 180;
 
 function emptyStats(): TankStats {
@@ -102,17 +102,17 @@ export function bulletSpeedForTank(tank: TankEntity): number {
 
 export function bulletDamageForTank(tank: TankEntity): number {
 	const def = TANK_CLASSES[tank.classId];
-	return (9 + tank.stats.bulletDmg * 3.8) * (def.damageMul ?? 1);
+	return (7 + tank.stats.bulletDmg * 2.4) * (def.damageMul ?? 1);
 }
 
 export function bulletHpForTank(tank: TankEntity): number {
 	const def = TANK_CLASSES[tank.classId];
-	return (8 + tank.stats.bulletPen * 6.5) * (def.penMul ?? 1);
+	return (16 + tank.stats.bulletPen * 3.8) * (def.penMul ?? 1);
 }
 
 export function bodyDamageForTank(tank: TankEntity): number {
 	const def = TANK_CLASSES[tank.classId];
-	return 20 + tank.stats.bodyDmg * 6.5 + (def.bodyDmgBonus ?? 0);
+	return 20 + tank.stats.bodyDmg * 5.5 + (def.bodyDmgBonus ?? 0);
 }
 
 export type PlayerInputState = {
@@ -197,8 +197,8 @@ export class TankEngine {
 		for (let t = 0 as TeamId; t < 4; t = (t + 1) as TeamId) {
 			const botCount = t === this.playerTeam ? BOTS_PER_TEAM - 1 : BOTS_PER_TEAM;
 			for (let i = 0; i < botCount; i += 1) {
-				// Start bots across tiers (Lv 3..32) so iconic diep.io classes battle in the Nest immediately!
-				const startLvl = i === 0 ? 32 : i === 1 ? 18 : i === 2 ? 10 : 3;
+				// Start bots across early/mid tiers (Lv 3..26) so the arena is lively without instant Lv 32 bullies
+				const startLvl = i === 0 ? 26 : i === 1 ? 18 : i === 2 ? 12 : i === 3 ? 6 : 3;
 				const bot = this.createTank(nextBotName(), false, t, startLvl);
 				this.tanks.push(bot);
 			}
@@ -257,10 +257,11 @@ export class TankEngine {
 	}
 
 	private spawnPosForTeam(team: TeamId): { x: number; y: number } {
-		const pad = 95;
-		const span = BASE_SIZE - pad * 2;
-		const rx = pad + Math.random() * span;
-		const ry = pad + Math.random() * span;
+		const innerPad = 140;
+		const outerPad = 240;
+		const span = Math.max(120, BASE_SIZE - innerPad - outerPad);
+		const rx = innerPad + Math.random() * span;
+		const ry = innerPad + Math.random() * span;
 		if (team === 0) return { x: rx, y: ry };
 		if (team === 1) return { x: WORLD_SIZE - rx, y: WORLD_SIZE - ry };
 		if (team === 2) return { x: WORLD_SIZE - rx, y: ry };
@@ -702,7 +703,7 @@ export class TankEngine {
 			victim.lastDamagedByTeam = null;
 		}
 
-		if (victim.hp <= 0) {
+		if (victim.hp <= 0.01) {
 			this.killTank(victim);
 		}
 	}
@@ -787,8 +788,8 @@ export class TankEngine {
 	): void {
 		const def = TANK_CLASSES[owner.classId];
 		const spd = (340 + owner.stats.bulletSpd * 42) * (def.droneSpeedMul ?? 1);
-		const hp = (16 + owner.stats.bulletPen * 7.5) * (def.droneHpMul ?? 1);
-		const dmg = (12 + owner.stats.bulletDmg * 4.2) * (def.droneDmgMul ?? 1);
+		const hp = (14 + owner.stats.bulletPen * 3.2) * (def.droneHpMul ?? 1);
+		const dmg = (8 + owner.stats.bulletDmg * 2.0) * (def.droneDmgMul ?? 1);
 		const shape = def.droneShape ?? "triangle";
 		this.projectiles.push({
 			id: this.nextId++,
@@ -1248,6 +1249,16 @@ export class TankEngine {
 				pr.y += pr.vy * dt;
 				if (pr.x < -40 || pr.x > WORLD_SIZE + 40 || pr.y < -40 || pr.y > WORLD_SIZE + 40) {
 					this.projectiles.splice(i, 1);
+					continue;
+				}
+				// Classic diep.io safe-base protection: enemy bullets fizzle upon entering another team's base
+				for (let teamId = 0 as TeamId; teamId < 4; teamId = (teamId + 1) as TeamId) {
+					if (teamId === pr.team) continue;
+					if (distanceOutsideTeamBase(teamId, pr.x, pr.y) === 0) {
+						pr.dying = true;
+						pr.dieTimer = 0.08;
+						break;
+					}
 				}
 			} else if (pr.kind === "drone") {
 				const owner = this.tanks.find((t) => t.id === pr.ownerId && !t.dead);
@@ -1757,25 +1768,33 @@ export class TankEngine {
 					return;
 				}
 
-				// Authentic diep.io penetration trade: bullet deals its damage & loses HP against tank's body damage!
+				// Authentic diep.io penetration trade (frame-rate independent!):
+				// Bullet deals damage proportional to penetration spent against the tank's body damage,
+				// only piercing through if lethal; drones grind continuously over dt using the same invariant.
 				const tankBody = bodyDamageForTank(tank);
-				const tick = pr.kind === "drone" ? dt * 12 : 1;
-				const dmgToTank = pr.damage * tick;
-				const dmgToProj = tankBody * (pr.kind === "drone" ? dt * 8 : 0.65);
-
-				// Crisp diep.io knockback
-				const kb = pr.kind === "drone" ? 130 : clamp(pr.radius * 6.5, 45, 220);
-				tank.vx += nx * kb;
-				tank.vy += ny * kb;
 				if (pr.kind === "drone") {
-					pr.vx -= nx * 160;
-					pr.vy -= ny * 160;
+					const hpDrain = Math.min(pr.hp, tankBody * 10 * dt);
+					const dmgToTank = pr.damage * (hpDrain / tankBody);
+					const kb = 130 * Math.min(1, dt * 14);
+					tank.vx += nx * kb;
+					tank.vy += ny * kb;
+					pr.vx -= nx * 160 * Math.min(1, dt * 14);
+					pr.vy -= ny * 160 * Math.min(1, dt * 14);
+					this.damageTank(tank, dmgToTank, owner, owner?.name ?? "Enemy Tank");
+					pr.hp -= hpDrain;
+				} else {
+					const hpNeededToKill = (tank.hp / Math.max(0.01, pr.damage)) * tankBody;
+					const hpSpent = Math.min(pr.hp, hpNeededToKill);
+					const dmgToTank =
+						pr.hp >= hpNeededToKill ? tank.hp + 0.1 : pr.damage * (hpSpent / tankBody);
+					const kb = clamp(pr.radius * 7.5, 45, 250);
+					tank.vx += nx * kb;
+					tank.vy += ny * kb;
+					this.damageTank(tank, dmgToTank, owner, owner?.name ?? "Enemy Tank");
+					pr.hp -= hpSpent;
 				}
-
-				this.damageTank(tank, dmgToTank, owner, owner?.name ?? "Enemy Tank");
-				pr.hp -= dmgToProj;
 				pr.hitFlash = 1;
-				if (pr.hp <= 0) {
+				if (pr.hp <= 0.05) {
 					pr.dying = true;
 					pr.dieTimer = 0.1;
 				}
@@ -1796,29 +1815,39 @@ export class TankEngine {
 					const d = Math.hypot(dx, dy) || 1;
 					const nx = dx / d;
 					const ny = dy / d;
-					const tick = pr.kind === "drone" ? dt * 14 : 1;
 
-					const kb = sh.kind === "alphaPentagon" ? 12 : 90;
-					sh.vx += nx * kb;
-					sh.vy += ny * kb;
 					if (pr.kind === "drone") {
-						pr.vx -= nx * 110;
-						pr.vy -= ny * 110;
+						const hpDrain = Math.min(pr.hp, sh.bodyDmg * 10 * dt);
+						const dmgToShape = pr.damage * (hpDrain / sh.bodyDmg);
+						const kb = (sh.kind === "alphaPentagon" ? 12 : 90) * Math.min(1, dt * 14);
+						sh.vx += nx * kb;
+						sh.vy += ny * kb;
+						pr.vx -= nx * 110 * Math.min(1, dt * 14);
+						pr.vy -= ny * 110 * Math.min(1, dt * 14);
+						sh.hp -= dmgToShape;
+						pr.hp -= hpDrain;
+					} else {
+						const hpNeededToKill = (sh.hp / Math.max(0.01, pr.damage)) * sh.bodyDmg;
+						const hpSpent = Math.min(pr.hp, hpNeededToKill);
+						const dmgToShape =
+							pr.hp >= hpNeededToKill ? sh.hp + 0.1 : pr.damage * (hpSpent / sh.bodyDmg);
+						const kb = sh.kind === "alphaPentagon" ? 12 : 90;
+						sh.vx += nx * kb;
+						sh.vy += ny * kb;
+						sh.hp -= dmgToShape;
+						pr.hp -= hpSpent;
 					}
-
-					sh.hp -= pr.damage * tick;
 					sh.hitFlash = 1;
 					sh.lastDamagedAt = this.clock;
 					if (sh.kind === "crasher") {
 						sh.provokedUntil = this.clock + 4.5;
 					}
-					pr.hp -= sh.bodyDmg * (pr.kind === "drone" ? dt * 7 : 0.72);
 					pr.hitFlash = 1;
 
-					if (sh.hp <= 0) {
+					if (sh.hp <= 0.01) {
 						this.killShape(sh, owner);
 					}
-					if (pr.hp <= 0) {
+					if (pr.hp <= 0.05) {
 						pr.dying = true;
 						pr.dieTimer = 0.1;
 					}
@@ -1843,35 +1872,46 @@ export class TankEngine {
 					const enemyProj = pr.kind === "protector" ? o : pr;
 					if (enemyProj.kind === "protector") return;
 					// Base Protectors shred enemy bullets & drones invading base space!
-					const mult = enemyProj.kind === "drone" ? dt * 18 : 2.2;
-					enemyProj.hp -= prot.damage * mult;
-					prot.hp -= enemyProj.damage * (enemyProj.kind === "drone" ? dt * 5 : 0.45);
+					if (enemyProj.kind === "drone") {
+						enemyProj.hp -= prot.damage * dt * 18;
+						prot.hp -= enemyProj.damage * dt * 5;
+					} else {
+						enemyProj.hp = 0;
+						prot.hp -= enemyProj.damage * 0.45;
+					}
 					enemyProj.hitFlash = 1;
 					prot.hitFlash = 1;
-					if (enemyProj.hp <= 0) {
+					if (enemyProj.hp <= 0.05) {
 						enemyProj.dying = true;
 						enemyProj.dieTimer = 0.09;
 					}
-					if (prot.hp <= 0) {
+					if (prot.hp <= 0.05) {
 						prot.dying = true;
 						prot.dieTimer = 0.12;
 					}
 					return;
 				}
 
-				const mult = pr.kind === "drone" || o.kind === "drone" ? dt * 14 : 0.85;
-				const dmgA = pr.damage * mult;
-				const dmgB = o.damage * mult;
-				o.hp -= dmgA;
-				pr.hp -= dmgB;
+				if (pr.kind === "drone" && o.kind === "drone") {
+					const mult = dt * 10;
+					o.hp -= pr.damage * mult;
+					pr.hp -= o.damage * mult;
+				} else {
+					// Frame-rate-independent clash: weaker projectile pops, stronger retains exact leftover HP
+					const tA = pr.hp / Math.max(0.01, o.damage);
+					const tB = o.hp / Math.max(0.01, pr.damage);
+					const t = Math.min(tA, tB);
+					pr.hp -= o.damage * t;
+					o.hp -= pr.damage * t;
+				}
 				o.hitFlash = 1;
 				pr.hitFlash = 1;
 
-				if (o.hp <= 0) {
+				if (o.hp <= 0.05) {
 					o.dying = true;
 					o.dieTimer = 0.09;
 				}
-				if (pr.hp <= 0) {
+				if (pr.hp <= 0.05) {
 					pr.dying = true;
 					pr.dieTimer = 0.09;
 				}

@@ -385,11 +385,11 @@ export type HudSnapshot = {
 	death: DeathSummary | null;
 };
 
-export const WORLD_SIZE = 5400;
-export const BASE_SIZE = 740;
-export const BASE_GUARD_MARGIN = 260;
+export const WORLD_SIZE = 6400;
+export const BASE_SIZE = 1280; // 40 x 40 grid squares (32px/tile), matching original diep.io 4-TDM
+export const BASE_GUARD_MARGIN = 280;
 export const BASE_GUARD_RADIUS = BASE_SIZE + BASE_GUARD_MARGIN;
-export const NEST_HALF = 760;
+export const NEST_HALF = 820;
 export const LEVEL_CAP = 45;
 
 export function getTeamBaseBounds(team: TeamId): {
