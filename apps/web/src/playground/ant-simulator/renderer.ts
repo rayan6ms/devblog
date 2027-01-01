@@ -18,6 +18,7 @@ function hash2(x: number, y: number): number {
 
 export class AntTerrariumRenderer {
 	private terrainCanvas: HTMLCanvasElement | null = null;
+	private rocksCanvas: HTMLCanvasElement | null = null;
 	private terrainVersion = -1;
 	private terrainW = 0;
 	private terrainH = 0;
@@ -26,26 +27,37 @@ export class AntTerrariumRenderer {
 	private pheroCtx: CanvasRenderingContext2D | null = null;
 	private pheroImg: ImageData | null = null;
 
-	private ensureTerrain(engine: AntColonyEngine): HTMLCanvasElement {
+	private ensureTerrain(engine: AntColonyEngine): {
+		soil: HTMLCanvasElement;
+		rocks: HTMLCanvasElement;
+	} {
 		if (
 			this.terrainCanvas &&
+			this.rocksCanvas &&
 			this.terrainVersion === engine.terrainVersion &&
 			this.terrainW === engine.worldW &&
 			this.terrainH === engine.worldH
 		) {
-			return this.terrainCanvas;
+			return { soil: this.terrainCanvas, rocks: this.rocksCanvas };
 		}
 
 		const c = this.terrainCanvas ?? document.createElement("canvas");
 		c.width = engine.worldW;
 		c.height = engine.worldH;
 		this.terrainCanvas = c;
+
+		const rc = this.rocksCanvas ?? document.createElement("canvas");
+		rc.width = engine.worldW;
+		rc.height = engine.worldH;
+		this.rocksCanvas = rc;
+
 		this.terrainVersion = engine.terrainVersion;
 		this.terrainW = engine.worldW;
 		this.terrainH = engine.worldH;
 
 		const ctx = c.getContext("2d");
-		if (!ctx) return c;
+		const rCtx = rc.getContext("2d");
+		if (!ctx || !rCtx) return { soil: c, rocks: rc };
 
 		const b = engine.biome;
 		const W = engine.worldW;
@@ -138,12 +150,13 @@ export class AntTerrariumRenderer {
 		// 7. Wolf Spider Silk-Lined Crevice Den
 		this.drawSpiderBurrow(ctx, engine);
 
-		// 8. Mossy Weathered Boulders (Rocks)
+		// 8. Mossy Weathered Boulders (cached on separate layer above pheromones so trails wrap cleanly around rocks!)
+		rCtx.clearRect(0, 0, W, H);
 		for (const rock of engine.rocks) {
-			this.drawRock(ctx, rock, b);
+			this.drawRock(rCtx, rock, b);
 		}
 
-		return c;
+		return { soil: c, rocks: rc };
 	}
 
 	private drawFallenLeaf(
@@ -1160,20 +1173,23 @@ export class AntTerrariumRenderer {
 	): void {
 		ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-		const terrain = this.ensureTerrain(engine);
+		const { soil, rocks } = this.ensureTerrain(engine);
 		const scaleX = cssW / engine.worldW;
 		const scaleY = cssH / engine.worldH;
 
 		ctx.save();
 		ctx.scale(scaleX, scaleY);
 
-		// 1. Rich cached organic forest-floor terrarium + rocks + nests
-		ctx.drawImage(terrain, 0, 0);
+		// 1. Rich cached organic forest-floor terrarium + nests
+		ctx.drawImage(soil, 0, 0);
 
-		// 2. Silky smooth pheromone scent ribbons (Food, Home, Alarm)
+		// 2. Silky smooth pheromone scent ribbons (underneath boulders so scent wraps around rocks!)
 		if (showPheromones) {
 			this.renderPheromones(ctx, engine);
 		}
+
+		// 3. Cached mossy boulders rendered cleanly over scent layer
+		ctx.drawImage(rocks, 0, 0);
 
 		// 3. Soft pulsing brood eggs inside the Anthill rim
 		for (const egg of engine.brood) {

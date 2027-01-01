@@ -44,6 +44,10 @@ function createPheromoneGrid(worldW: number, worldH: number): PheromoneGrid {
 	const cols = Math.max(16, Math.ceil(worldW / PHEROMONE_CELL));
 	const rows = Math.max(16, Math.ceil(worldH / PHEROMONE_CELL));
 	const n = cols * rows;
+	const nestDist = new Float32Array(n);
+	const denDist = new Float32Array(n);
+	nestDist.fill(Infinity);
+	denDist.fill(Infinity);
 	return {
 		cols,
 		rows,
@@ -52,6 +56,14 @@ function createPheromoneGrid(worldW: number, worldH: number): PheromoneGrid {
 		home: new Float32Array(n),
 		alarm: new Float32Array(n),
 		scratch: new Float32Array(n),
+		blocked: new Uint8Array(n),
+		clearance: new Float32Array(n),
+		nestDist,
+		nestFlowX: new Float32Array(n),
+		nestFlowY: new Float32Array(n),
+		denDist,
+		denFlowX: new Float32Array(n),
+		denFlowY: new Float32Array(n),
 	};
 }
 
@@ -179,6 +191,9 @@ export class AntColonyEngine {
 			}
 		}
 
+		// Build obstacle mask & exact nest/den flow fields around all natural boulders
+		this.rebuildNavigationField();
+
 		// Seed 5 varied natural food patches: 1 near anthill, 2 mid-valley, 2 richer patches closer to spider territory
 		const kinds: readonly FoodKind[] = ["apple", "berry", "seeds", "apple", "berry"];
 		for (let i = 0; i < kinds.length; i += 1) {
@@ -207,7 +222,13 @@ export class AntColonyEngine {
 	dropFoodAt(x: number, y: number, kind: FoodKind = "berry"): boolean {
 		const cx = clamp(x, 48, this.worldW - 48);
 		const cy = clamp(y, 48, this.worldH - 48);
-		if (this.rocks.some((r) => Math.hypot(r.x - cx, r.y - cy) < r.radius + 22)) {
+		if (Math.hypot(cx - this.antNest.x, cy - this.antNest.y) < this.antNest.radius + 32) {
+			return false;
+		}
+		if (Math.hypot(cx - this.spiderDen.x, cy - this.spiderDen.y) < this.spiderDen.radius + 32) {
+			return false;
+		}
+		if (this.rocks.some((r) => Math.hypot(r.x - cx, r.y - cy) < r.radius + 26)) {
 			return false;
 		}
 		const nearby = this.foods.find((f) => Math.hypot(f.x - cx, f.y - cy) < 52);
@@ -250,6 +271,9 @@ export class AntColonyEngine {
 		) {
 			return false;
 		}
+		if (this.foods.some((f) => Math.hypot(f.x - cx, f.y - cy) < f.radius + radius + 12)) {
+			return false;
+		}
 		if (this.rocks.some((r) => Math.hypot(r.x - cx, r.y - cy) < r.radius + radius - 6)) {
 			return false;
 		}
@@ -259,7 +283,7 @@ export class AntColonyEngine {
 			else return false;
 		}
 		const seed = Math.random() * 100;
-		this.rocks.push({
+		const rock: RockObstacle = {
 			id: this.nextId++,
 			x: cx,
 			y: cy,
@@ -268,10 +292,60 @@ export class AntColonyEngine {
 			vertices: makeRockVertices(radius, seed),
 			mossAngle: Math.random() * TAU,
 			userPlaced: true,
-		});
+		};
+		this.rocks.push(rock);
+		this.pushEntitiesOutOfRock(rock);
 		this.terrainVersion += 1;
+		this.rebuildNavigationField();
 		this.emitParticles(cx, cy, this.biome.rockHighlight, 7, 34);
 		return true;
+	}
+
+	removeRockAt(x: number, y: number): boolean {
+		let bestIdx = -1;
+		let bestDist = Infinity;
+		for (let i = 0; i < this.rocks.length; i += 1) {
+			const r = this.rocks[i];
+			const d = Math.hypot(x - r.x, y - r.y);
+			if (d <= r.radius + 8 && d < bestDist) {
+				bestDist = d;
+				bestIdx = i;
+			}
+		}
+		if (bestIdx < 0) return false;
+		const [removed] = this.rocks.splice(bestIdx, 1);
+		this.terrainVersion += 1;
+		this.rebuildNavigationField();
+		this.emitParticles(removed.x, removed.y, this.biome.rockHighlight, 8, 42);
+		return true;
+	}
+
+	private pushEntitiesOutOfRock(rock: RockObstacle): void {
+		const pushOne = (e: { x: number; y: number; vx: number; vy: number }, entityR: number) => {
+			const dx = e.x - rock.x;
+			const dy = e.y - rock.y;
+			const minD = rock.radius * 1.06 + entityR + 6;
+			const d = Math.hypot(dx, dy);
+			if (d >= minD) return;
+			const ang = d > 0.01 ? Math.atan2(dy, dx) : Math.random() * TAU;
+			e.x = clamp(rock.x + Math.cos(ang) * minD, 18, this.worldW - 18);
+			e.y = clamp(rock.y + Math.sin(ang) * minD, 18, this.worldH - 18);
+			e.vx = Math.cos(ang) * 28;
+			e.vy = Math.sin(ang) * 28;
+		};
+		for (const ant of this.ants) {
+			if (ant.alive) pushOne(ant, ant.size);
+		}
+		for (const sp of this.spiders) {
+			if (sp.alive) {
+				pushOne(sp, sp.size * 1.05);
+				if (Math.hypot(sp.patrolX - rock.x, sp.patrolY - rock.y) < rock.radius + sp.size + 24) {
+					const pt = this.pickSafeSpiderPatrolPoint();
+					sp.patrolX = pt.x;
+					sp.patrolY = pt.y;
+				}
+			}
+		}
 	}
 
 	spawnSpiderAt(x?: number, y?: number): boolean {
@@ -279,6 +353,7 @@ export class AntColonyEngine {
 		const sx = x !== undefined ? clamp(x, 56, this.worldW - 56) : this.spiderDen.x;
 		const sy = y !== undefined ? clamp(y, 56, this.worldH - 56) : this.spiderDen.y;
 		if (Math.hypot(sx - this.antNest.x, sy - this.antNest.y) < 150) return false;
+		if (this.isPointBlockedByRock(sx, sy, 22)) return false;
 		this.spawnSpider(sx, sy);
 		this.emitParticles(sx, sy, "#8a745f", 7, 36);
 		this.setEvent("Wolf Spider entered the terrarium", 2.4);
@@ -426,17 +501,29 @@ export class AntColonyEngine {
 		const size = caste === "soldier" ? 9.0 : caste === "scout" ? 6.6 : 7.2;
 		const maxHp = caste === "soldier" ? 48 : caste === "worker" ? 20 : 18;
 
+		const ax = clamp(this.antNest.x + Math.cos(ang) * dist, 24, this.worldW - 24);
+		const ay = clamp(this.antNest.y + Math.sin(ang) * dist, 24, this.worldH - 24);
+		const initialWander = (Math.random() - 0.5) * 0.45;
 		this.ants.push({
 			id: this.nextId++,
 			caste,
-			x: clamp(this.antNest.x + Math.cos(ang) * dist, 24, this.worldW - 24),
-			y: clamp(this.antNest.y + Math.sin(ang) * dist, 24, this.worldH - 24),
+			x: ax,
+			y: ay,
 			vx: Math.cos(ang) * speed * 0.4,
 			vy: Math.sin(ang) * speed * 0.4,
 			angle: ang,
 			targetAngle: ang,
-			wanderTurn: (Math.random() - 0.5) * 0.5,
+			wanderTurn: initialWander,
+			smoothedWander: initialWander,
 			wanderTimer: 0.6 + Math.random() * 1.4,
+			avoidSide: Math.random() < 0.5 ? 1 : -1,
+			avoidTimer: 0,
+			turnBoostTimer: 0,
+			trailAffinity: caste === "scout" ? 0.35 + Math.random() * 0.35 : 1,
+			stuckTimer: 0,
+			stuckCheckTimer: 0.45 + Math.random() * 0.25,
+			lastCheckX: ax,
+			lastCheckY: ay,
 			speed,
 			size,
 			hp: maxHp,
@@ -457,12 +544,42 @@ export class AntColonyEngine {
 		});
 	}
 
+	private pickSafeSpiderPatrolPoint(): { x: number; y: number } {
+		const candidates = this.foods.filter(
+			(f) => f.totalAmount > 2 && Math.hypot(f.x - this.antNest.x, f.y - this.antNest.y) > 250,
+		);
+		for (let attempt = 0; attempt < 16; attempt += 1) {
+			let px: number;
+			let py: number;
+			if (candidates.length > 0 && attempt < 6 && Math.random() < 0.62) {
+				const pick = candidates[Math.floor(Math.random() * candidates.length)];
+				const a = Math.random() * TAU;
+				const dist = 66 + Math.random() * 34;
+				px = clamp(pick.x + Math.cos(a) * dist, 76, this.worldW - 76);
+				py = clamp(pick.y + Math.sin(a) * dist, 76, this.worldH - 76);
+			} else {
+				px = clamp(this.worldW * (0.28 + Math.random() * 0.62), 80, this.worldW - 80);
+				py = clamp(this.worldH * (0.14 + Math.random() * 0.68), 80, this.worldH - 80);
+			}
+			if (Math.hypot(px - this.antNest.x, py - this.antNest.y) < this.antNest.radius + 165) {
+				continue;
+			}
+			if (this.isPointBlockedByRock(px, py, 32)) continue;
+			return { x: px, y: py };
+		}
+		return {
+			x: clamp((this.spiderDen.x + this.worldW * 0.5) * 0.5, 80, this.worldW - 80),
+			y: clamp((this.spiderDen.y + this.worldH * 0.5) * 0.5, 80, this.worldH - 80),
+		};
+	}
+
 	private spawnSpider(x = this.spiderDen.x, y = this.spiderDen.y): void {
 		const ang =
 			Math.atan2(this.worldH * 0.5 - y, this.worldW * 0.5 - x) + (Math.random() - 0.5) * 0.9;
 		const dist = 20 + Math.random() * 28;
 		const sx = clamp(x + Math.cos(ang) * dist, 48, this.worldW - 48);
 		const sy = clamp(y + Math.sin(ang) * dist, 48, this.worldH - 48);
+		const patrol = this.pickSafeSpiderPatrolPoint();
 		this.spiders.push({
 			id: this.nextId++,
 			x: sx,
@@ -478,16 +595,15 @@ export class AntColonyEngine {
 			state: "patrol",
 			stateTimer: 2.5 + Math.random() * 2.5,
 			targetAntId: 0,
-			patrolX: clamp(
-				this.spiderDen.x - (this.spiderDen.x - this.antNest.x) * (0.28 + Math.random() * 0.25),
-				90,
-				this.worldW - 90,
-			),
-			patrolY: clamp(
-				this.spiderDen.y + (this.antNest.y - this.spiderDen.y) * (0.25 + Math.random() * 0.28),
-				90,
-				this.worldH - 90,
-			),
+			patrolX: patrol.x,
+			patrolY: patrol.y,
+			wanderTurn: 0,
+			avoidSide: Math.random() < 0.5 ? 1 : -1,
+			avoidTimer: 0,
+			stuckTimer: 0,
+			stuckCheckTimer: 0.5,
+			lastCheckX: sx,
+			lastCheckY: sy,
 			carryingPrey: false,
 			preyCaste: "worker",
 			biteCooldown: 0,
@@ -532,12 +648,383 @@ export class AntColonyEngine {
 		}
 	}
 
-	// ---- Pheromone Field Helpers ----
+	// ---- Obstacle Geometry & Exact Navigation Flow Fields ----
+	private isPointBlockedByRock(x: number, y: number, margin = 0): boolean {
+		for (const rock of this.rocks) {
+			const r = rock.radius * 1.04 + margin;
+			const dx = x - rock.x;
+			const dy = y - rock.y;
+			if (dx * dx + dy * dy < r * r) return true;
+		}
+		return false;
+	}
+
+	private hasRockLineOfSight(x1: number, y1: number, x2: number, y2: number, padding = 4): boolean {
+		const vx = x2 - x1;
+		const vy = y2 - y1;
+		const len2 = vx * vx + vy * vy;
+		if (len2 < 1) return true;
+		for (const rock of this.rocks) {
+			const r = rock.radius * 1.02 + padding;
+			const t = clamp(((rock.x - x1) * vx + (rock.y - y1) * vy) / len2, 0, 1);
+			const cx = x1 + vx * t;
+			const cy = y1 + vy * t;
+			const dx = cx - rock.x;
+			const dy = cy - rock.y;
+			if (dx * dx + dy * dy < r * r) return false;
+		}
+		return true;
+	}
+
+	private rebuildNavigationField(): void {
+		const g = this.pheromones;
+		const { cols, rows, cellSize, blocked, clearance } = g;
+		const n = cols * rows;
+
+		// 1. Mark rock obstacle cells & scrub any pheromone trapped inside boulders
+		blocked.fill(0);
+		for (let y = 0; y < rows; y += 1) {
+			const wy = (y + 0.5) * cellSize;
+			const rowOff = y * cols;
+			for (let x = 0; x < cols; x += 1) {
+				const wx = (x + 0.5) * cellSize;
+				const idx = rowOff + x;
+				if (this.isPointBlockedByRock(wx, wy, 5)) {
+					blocked[idx] = 1;
+					g.food[idx] = 0;
+					g.home[idx] = 0;
+					g.alarm[idx] = 0;
+				}
+			}
+		}
+
+		// 2. Multi-source BFS clearance map (0 = blocked, 1 = touching rock/wall, 2..4 = open)
+		clearance.fill(4);
+		const q = new Int32Array(n);
+		let qHead = 0;
+		let qTail = 0;
+		for (let y = 0; y < rows; y += 1) {
+			const rowOff = y * cols;
+			for (let x = 0; x < cols; x += 1) {
+				const idx = rowOff + x;
+				if (blocked[idx] === 1) {
+					clearance[idx] = 0;
+					q[qTail++] = idx;
+				} else if (x === 0 || x === cols - 1 || y === 0 || y === rows - 1) {
+					clearance[idx] = 1;
+					q[qTail++] = idx;
+				}
+			}
+		}
+		while (qHead < qTail) {
+			const cur = q[qHead++];
+			const nextC = clearance[cur] + 1;
+			if (nextC >= 4) continue;
+			const cx = cur % cols;
+			const cy = (cur - cx) / cols;
+			if (cx > 0 && clearance[cur - 1] > nextC) {
+				clearance[cur - 1] = nextC;
+				q[qTail++] = cur - 1;
+			}
+			if (cx + 1 < cols && clearance[cur + 1] > nextC) {
+				clearance[cur + 1] = nextC;
+				q[qTail++] = cur + 1;
+			}
+			if (cy > 0 && clearance[cur - cols] > nextC) {
+				clearance[cur - cols] = nextC;
+				q[qTail++] = cur - cols;
+			}
+			if (cy + 1 < rows && clearance[cur + cols] > nextC) {
+				clearance[cur + cols] = nextC;
+				q[qTail++] = cur + cols;
+			}
+		}
+
+		// 3. Exact obstacle-aware Dijkstra flow fields back to Anthill and Spider Den
+		this.buildFlowField(
+			this.antNest.x,
+			this.antNest.y,
+			this.antNest.radius * 0.65,
+			g.nestDist,
+			g.nestFlowX,
+			g.nestFlowY,
+		);
+		this.buildFlowField(
+			this.spiderDen.x,
+			this.spiderDen.y,
+			this.spiderDen.radius * 0.65,
+			g.denDist,
+			g.denFlowX,
+			g.denFlowY,
+		);
+	}
+
+	private buildFlowField(
+		targetX: number,
+		targetY: number,
+		seedRadius: number,
+		distBuf: Float32Array,
+		flowXBuf: Float32Array,
+		flowYBuf: Float32Array,
+	): void {
+		const g = this.pheromones;
+		const { cols, rows, cellSize, blocked, clearance } = g;
+		const n = cols * rows;
+		distBuf.fill(Infinity);
+		flowXBuf.fill(0);
+		flowYBuf.fill(0);
+
+		// Compact binary min-heap over cell indices
+		const heapIdx = new Int32Array(n * 4);
+		const heapKey = new Float32Array(n * 4);
+		let heapLen = 0;
+
+		const pushHeap = (idx: number, key: number) => {
+			if (heapLen >= heapIdx.length) return;
+			let i = heapLen++;
+			heapIdx[i] = idx;
+			heapKey[i] = key;
+			while (i > 0) {
+				const p = (i - 1) >> 1;
+				if (heapKey[p] <= heapKey[i]) break;
+				const ti = heapIdx[p];
+				const tk = heapKey[p];
+				heapIdx[p] = heapIdx[i];
+				heapKey[p] = heapKey[i];
+				heapIdx[i] = ti;
+				heapKey[i] = tk;
+				i = p;
+			}
+		};
+
+		const popHeap = (): number => {
+			const top = heapIdx[0];
+			heapLen -= 1;
+			if (heapLen > 0) {
+				heapIdx[0] = heapIdx[heapLen];
+				heapKey[0] = heapKey[heapLen];
+				let i = 0;
+				while (true) {
+					const l = i * 2 + 1;
+					const r = l + 1;
+					let smallest = i;
+					if (l < heapLen && heapKey[l] < heapKey[smallest]) smallest = l;
+					if (r < heapLen && heapKey[r] < heapKey[smallest]) smallest = r;
+					if (smallest === i) break;
+					const ti = heapIdx[i];
+					const tk = heapKey[i];
+					heapIdx[i] = heapIdx[smallest];
+					heapKey[i] = heapKey[smallest];
+					heapIdx[smallest] = ti;
+					heapKey[smallest] = tk;
+					i = smallest;
+				}
+			}
+			return top;
+		};
+
+		const seedCells = Math.max(1, Math.ceil(seedRadius / cellSize));
+		const tc = clamp(Math.floor(targetX / cellSize), 0, cols - 1);
+		const tr = clamp(Math.floor(targetY / cellSize), 0, rows - 1);
+		let seeded = 0;
+		for (let oy = -seedCells; oy <= seedCells; oy += 1) {
+			const y = tr + oy;
+			if (y < 0 || y >= rows) continue;
+			for (let ox = -seedCells; ox <= seedCells; ox += 1) {
+				const x = tc + ox;
+				if (x < 0 || x >= cols) continue;
+				const idx = y * cols + x;
+				if (blocked[idx] === 1) continue;
+				const wx = (x + 0.5) * cellSize;
+				const wy = (y + 0.5) * cellSize;
+				const d = Math.hypot(wx - targetX, wy - targetY);
+				if (d <= seedRadius + cellSize * 0.6) {
+					const initD = d / cellSize;
+					distBuf[idx] = initD;
+					pushHeap(idx, initD);
+					seeded += 1;
+				}
+			}
+		}
+		if (seeded === 0) {
+			const idx = tr * cols + tc;
+			distBuf[idx] = 0;
+			pushHeap(idx, 0);
+		}
+
+		const dirs: ReadonlyArray<readonly [number, number, number]> = [
+			[-1, 0, 1],
+			[1, 0, 1],
+			[0, -1, 1],
+			[0, 1, 1],
+			[-1, -1, Math.SQRT2],
+			[1, -1, Math.SQRT2],
+			[-1, 1, Math.SQRT2],
+			[1, 1, Math.SQRT2],
+		];
+
+		while (heapLen > 0) {
+			const topKey = heapKey[0];
+			const cur = popHeap();
+			if (topKey > distBuf[cur] + 1e-4) continue;
+			const cx = cur % cols;
+			const cy = (cur - cx) / cols;
+
+			for (let d = 0; d < dirs.length; d += 1) {
+				const [ox, oy, stepCost] = dirs[d];
+				const nx = cx + ox;
+				const ny = cy + oy;
+				if (nx < 0 || nx >= cols || ny < 0 || ny >= rows) continue;
+				const nIdx = ny * cols + nx;
+				if (blocked[nIdx] === 1) continue;
+				// Prevent diagonal corner-cutting around rocks
+				if (ox !== 0 && oy !== 0) {
+					if (blocked[cy * cols + nx] === 1 || blocked[ny * cols + cx] === 1) continue;
+				}
+				const c = clearance[nIdx];
+				const pen = c <= 1 ? 0.9 : c <= 2 ? 0.32 : 0;
+				const cand = topKey + stepCost + pen;
+				if (cand < distBuf[nIdx]) {
+					distBuf[nIdx] = cand;
+					pushHeap(nIdx, cand);
+				}
+			}
+		}
+
+		// Compute smooth downhill unit flow vector at every reachable cell
+		for (let y = 0; y < rows; y += 1) {
+			const rowOff = y * cols;
+			for (let x = 0; x < cols; x += 1) {
+				const idx = rowOff + x;
+				const myD = distBuf[idx];
+				if (blocked[idx] === 1 || !Number.isFinite(myD)) continue;
+
+				let gx = 0;
+				let gy = 0;
+				for (let d = 0; d < dirs.length; d += 1) {
+					const [ox, oy, stepLen] = dirs[d];
+					const nx = x + ox;
+					const ny = y + oy;
+					if (nx < 0 || nx >= cols || ny < 0 || ny >= rows) continue;
+					const nIdx = ny * cols + nx;
+					if (blocked[nIdx] === 1) continue;
+					if (ox !== 0 && oy !== 0) {
+						if (blocked[y * cols + nx] === 1 || blocked[ny * cols + x] === 1) continue;
+					}
+					const nD = distBuf[nIdx];
+					if (nD < myD) {
+						const slope = (myD - nD) / stepLen;
+						gx += (ox / stepLen) * slope;
+						gy += (oy / stepLen) * slope;
+					}
+				}
+				const mag = Math.hypot(gx, gy);
+				if (mag > 1e-4) {
+					flowXBuf[idx] = gx / mag;
+					flowYBuf[idx] = gy / mag;
+				} else {
+					const wx = (x + 0.5) * cellSize;
+					const wy = (y + 0.5) * cellSize;
+					const td = Math.hypot(targetX - wx, targetY - wy) || 1;
+					flowXBuf[idx] = (targetX - wx) / td;
+					flowYBuf[idx] = (targetY - wy) / td;
+				}
+			}
+		}
+
+		// Single gentle smoothing pass over unblocked cells so streamlines curve cleanly
+		const tmpX = new Float32Array(n);
+		const tmpY = new Float32Array(n);
+		for (let y = 0; y < rows; y += 1) {
+			const rowOff = y * cols;
+			for (let x = 0; x < cols; x += 1) {
+				const idx = rowOff + x;
+				if (blocked[idx] === 1 || !Number.isFinite(distBuf[idx])) continue;
+				const fx = flowXBuf[idx];
+				const fy = flowYBuf[idx];
+				let sx = fx * 2.2;
+				let sy = fy * 2.2;
+				if (x > 0 && blocked[idx - 1] === 0 && Number.isFinite(distBuf[idx - 1])) {
+					sx += flowXBuf[idx - 1];
+					sy += flowYBuf[idx - 1];
+				}
+				if (x + 1 < cols && blocked[idx + 1] === 0 && Number.isFinite(distBuf[idx + 1])) {
+					sx += flowXBuf[idx + 1];
+					sy += flowYBuf[idx + 1];
+				}
+				if (y > 0 && blocked[idx - cols] === 0 && Number.isFinite(distBuf[idx - cols])) {
+					sx += flowXBuf[idx - cols];
+					sy += flowYBuf[idx - cols];
+				}
+				if (y + 1 < rows && blocked[idx + cols] === 0 && Number.isFinite(distBuf[idx + cols])) {
+					sx += flowXBuf[idx + cols];
+					sy += flowYBuf[idx + cols];
+				}
+				const mag = Math.hypot(sx, sy);
+				if (mag > 1e-4 && sx * fx + sy * fy > 0.2 * mag) {
+					tmpX[idx] = sx / mag;
+					tmpY[idx] = sy / mag;
+				} else {
+					tmpX[idx] = fx;
+					tmpY[idx] = fy;
+				}
+			}
+		}
+		flowXBuf.set(tmpX);
+		flowYBuf.set(tmpY);
+	}
+
+	private sampleFlow(
+		flowXBuf: Float32Array,
+		flowYBuf: Float32Array,
+		distBuf: Float32Array,
+		x: number,
+		y: number,
+	): { x: number; y: number; valid: boolean } {
+		const g = this.pheromones;
+		const { cols, rows, cellSize, blocked } = g;
+		const gx = clamp(x / cellSize - 0.5, 0, cols - 1.001);
+		const gy = clamp(y / cellSize - 0.5, 0, rows - 1.001);
+		const x0 = Math.floor(gx);
+		const y0 = Math.floor(gy);
+		const x1 = Math.min(cols - 1, x0 + 1);
+		const y1 = Math.min(rows - 1, y0 + 1);
+		const tx = gx - x0;
+		const ty = gy - y0;
+
+		const corners: ReadonlyArray<readonly [number, number]> = [
+			[y0 * cols + x0, (1 - tx) * (1 - ty)],
+			[y0 * cols + x1, tx * (1 - ty)],
+			[y1 * cols + x0, (1 - tx) * ty],
+			[y1 * cols + x1, tx * ty],
+		];
+
+		let sx = 0;
+		let sy = 0;
+		let wSum = 0;
+		for (let i = 0; i < corners.length; i += 1) {
+			const [idx, w] = corners[i];
+			if (blocked[idx] === 1 || !Number.isFinite(distBuf[idx])) continue;
+			sx += flowXBuf[idx] * w;
+			sy += flowYBuf[idx] * w;
+			wSum += w;
+		}
+		const mag = Math.hypot(sx, sy);
+		if (wSum < 0.01 || mag < 1e-4) {
+			return { x: 0, y: 0, valid: false };
+		}
+		return { x: sx / mag, y: sy / mag, valid: true };
+	}
+
+	// ---- Pheromone Field Helpers (Obstacle-Masked) ----
 	private samplePheromone(buf: Float32Array, x: number, y: number): number {
+		if (x < 6 || x > this.worldW - 6 || y < 6 || y > this.worldH - 6) return 0;
 		const g = this.pheromones;
 		const cx = clamp(Math.floor(x / g.cellSize), 0, g.cols - 1);
 		const cy = clamp(Math.floor(y / g.cellSize), 0, g.rows - 1);
-		return buf[cy * g.cols + cx];
+		const idx = cy * g.cols + cx;
+		if (g.blocked[idx] === 1) return 0;
+		return buf[idx];
 	}
 
 	private depositPheromone(
@@ -552,7 +1039,9 @@ export class AntColonyEngine {
 		const cy = clamp(Math.floor(y / g.cellSize), 0, g.rows - 1);
 		if (radiusCells <= 1) {
 			const idx = cy * g.cols + cx;
-			buf[idx] = Math.min(1.4, buf[idx] + amount);
+			if (g.blocked[idx] === 0) {
+				buf[idx] = Math.min(1.4, buf[idx] + amount);
+			}
 			return;
 		}
 		for (let oy = -radiusCells; oy <= radiusCells; oy += 1) {
@@ -561,10 +1050,11 @@ export class AntColonyEngine {
 			for (let ox = -radiusCells; ox <= radiusCells; ox += 1) {
 				const nx = cx + ox;
 				if (nx < 0 || nx >= g.cols) continue;
+				const idx = ny * g.cols + nx;
+				if (g.blocked[idx] === 1) continue;
 				const d = Math.hypot(ox, oy);
 				if (d > radiusCells) continue;
 				const falloff = 1 - d / (radiusCells + 0.5);
-				const idx = ny * g.cols + nx;
 				buf[idx] = Math.min(1.4, buf[idx] + amount * falloff);
 			}
 		}
@@ -572,7 +1062,7 @@ export class AntColonyEngine {
 
 	private diffuseChannel(buf: Float32Array, decay: number, diffuseRate: number): void {
 		const g = this.pheromones;
-		const { cols, rows, scratch } = g;
+		const { cols, rows, scratch, blocked } = g;
 		const keep = 1 - diffuseRate;
 		const nbr = diffuseRate * 0.25;
 
@@ -582,11 +1072,20 @@ export class AntColonyEngine {
 			const dnOff = (y < rows - 1 ? y + 1 : rows - 1) * cols;
 			for (let x = 0; x < cols; x += 1) {
 				const idx = rowOff + x;
+				if (blocked[idx] === 1) {
+					scratch[idx] = 0;
+					continue;
+				}
 				const c = buf[idx];
-				const l = x > 0 ? buf[idx - 1] : c;
-				const r = x < cols - 1 ? buf[idx + 1] : c;
-				const u = buf[upOff + x];
-				const d = buf[dnOff + x];
+				const lIdx = x > 0 ? idx - 1 : idx;
+				const rIdx = x < cols - 1 ? idx + 1 : idx;
+				const uIdx = upOff + x;
+				const dIdx = dnOff + x;
+				// Reflecting boundary at rocks so pheromone wraps cleanly around boulders
+				const l = blocked[lIdx] === 1 ? c : buf[lIdx];
+				const r = blocked[rIdx] === 1 ? c : buf[rIdx];
+				const u = blocked[uIdx] === 1 ? c : buf[uIdx];
+				const d = blocked[dIdx] === 1 ? c : buf[dIdx];
 				const v = (c * keep + (l + r + u + d) * nbr) * decay;
 				scratch[idx] = v > 0.002 ? v : 0;
 			}
@@ -594,22 +1093,94 @@ export class AntColonyEngine {
 		buf.set(scratch);
 	}
 
-	// ---- Obstacle Avoidance & Sliding ----
-	private rockAvoidanceVector(x: number, y: number, entityR: number): { x: number; y: number } {
-		let ax = 0;
-		let ay = 0;
+	// ---- Predictive Tangential Rock Steering & Sliding ----
+	private computeRockSteering(
+		x: number,
+		y: number,
+		headingAngle: number,
+		steerX: number,
+		steerY: number,
+		entityR: number,
+		avoidSide: 1 | -1,
+		avoidTimer: number,
+		stuckTimer: number,
+		dt: number,
+	): { x: number; y: number; avoidSide: 1 | -1; avoidTimer: number } {
+		let outX = steerX;
+		let outY = steerY;
+		let newSide = avoidSide;
+		let newTimer = Math.max(0, avoidTimer - dt);
+
+		const desMag = Math.hypot(steerX, steerY) || 1;
+		const dxDes = steerX / desMag;
+		const dyDes = steerY / desMag;
+		const hx = Math.cos(headingAngle);
+		const hy = Math.sin(headingAngle);
+
 		for (const rock of this.rocks) {
-			const dx = x - rock.x;
-			const dy = y - rock.y;
-			const safe = rock.radius + entityR + 24;
-			const d2 = dx * dx + dy * dy;
-			if (d2 >= safe * safe) continue;
+			const safeR = rock.radius * 1.05 + entityR + 7;
+			const rx = x - rock.x;
+			const ry = y - rock.y;
+			const d2 = rx * rx + ry * ry;
+			const lookRange = safeR + 62;
+			if (d2 >= lookRange * lookRange) continue;
+
 			const d = Math.sqrt(d2) || 1;
-			const push = (safe - d) / safe;
-			ax += (dx / d) * push * 2.2;
-			ay += (dy / d) * push * 2.2;
+			const nx = rx / d;
+			const ny = ry / d;
+
+			// Forward alignment of desired vector toward rock center
+			const proj = -nx * dxDes - ny * dyDes;
+			const dotCCW = dxDes * -ny + dyDes * nx;
+			const perp = Math.abs(dotCCW) * d;
+
+			// 1) Predictive tangent detour before reaching the rock surface
+			if (proj > 0.08 && perp < safeR + 15) {
+				if (newTimer <= 0.02) {
+					if (Math.abs(dotCCW) > 0.08) {
+						newSide = dotCCW > 0 ? 1 : -1;
+					} else {
+						const headCCW = hx * -ny + hy * nx;
+						if (Math.abs(headCCW) > 0.05) {
+							newSide = headCCW > 0 ? 1 : -1;
+						}
+					}
+				}
+				newTimer = Math.max(newTimer, 0.55);
+
+				const prox = clamp((lookRange - d) / 62, 0, 1);
+				const headOn = clamp(1 - perp / (safeR + 15), 0, 1);
+				const tx = -ny * newSide;
+				const ty = nx * newSide;
+				const boost = stuckTimer > 0 ? 1.55 : 1.0;
+				const tangentWeight = (0.75 + 2.0 * prox) * (0.45 + 0.55 * headOn) * boost;
+				outX += tx * tangentWeight;
+				outY += ty * tangentWeight;
+			}
+
+			// 2) Close-range inward normal cancellation + smooth cushion + surface glide
+			const closeRange = safeR + 24;
+			if (d < closeRange) {
+				const closeT = clamp((closeRange - d) / 24, 0, 1);
+				const outDotN = outX * nx + outY * ny;
+				if (outDotN < 0) {
+					const cancel = 0.72 + 0.28 * closeT;
+					outX -= nx * outDotN * cancel;
+					outY -= ny * outDotN * cancel;
+				}
+				const repulse = closeT * closeT * 2.1;
+				outX += nx * repulse;
+				outY += ny * repulse;
+
+				const tx = -ny * newSide;
+				const ty = nx * newSide;
+				const glide = closeT * (stuckTimer > 0 ? 1.5 : 0.9);
+				outX += tx * glide;
+				outY += ty * glide;
+			}
 		}
-		return { x: ax, y: ay };
+
+		return { x: outX, y: outY, avoidSide: newSide, avoidTimer: newTimer };
 	}
 
 	private resolveRockCollisions(
@@ -619,23 +1190,23 @@ export class AntColonyEngine {
 		for (const rock of this.rocks) {
 			const dx = entity.x - rock.x;
 			const dy = entity.y - rock.y;
-			const minD = rock.radius + radius;
+			const minD = rock.radius * 1.04 + radius;
 			const d2 = dx * dx + dy * dy;
 			if (d2 >= minD * minD) continue;
 			const d = Math.sqrt(d2) || 1;
 			const nx = dx / d;
 			const ny = dy / d;
-			entity.x = rock.x + nx * (minD + 0.5);
-			entity.y = rock.y + ny * (minD + 0.5);
+			entity.x = rock.x + nx * (minD + 0.6);
+			entity.y = rock.y + ny * (minD + 0.6);
 			const vn = entity.vx * nx + entity.vy * ny;
 			if (vn < 0) {
-				entity.vx -= nx * vn * 1.12;
-				entity.vy -= ny * vn * 1.12;
+				entity.vx -= nx * vn * 1.08;
+				entity.vy -= ny * vn * 1.08;
 			}
 		}
 	}
 
-	// ---- 3-Antenna Biological Pheromone Sensor Steering ----
+	// ---- Smooth Proportional 3-Antenna Pheromone Sensor (Obstacle-Aware) ----
 	private sensePheromoneTurn(
 		buf: Float32Array,
 		x: number,
@@ -651,39 +1222,47 @@ export class AntColonyEngine {
 		const rx = x + Math.cos(angle + sensorSpread) * sensorDist;
 		const ry = y + Math.sin(angle + sensorSpread) * sensorDist;
 
-		const vL = this.samplePheromone(buf, lx, ly);
-		const vC = this.samplePheromone(buf, cx, cy);
-		const vR = this.samplePheromone(buf, rx, ry);
-		const maxV = Math.max(vL, vC, vR);
-		if (maxV < 0.015) return { turn: 0, strength: 0 };
+		const vL = this.isPointBlockedByRock(lx, ly, 4) ? 0 : this.samplePheromone(buf, lx, ly);
+		const vC = this.isPointBlockedByRock(cx, cy, 4) ? 0 : this.samplePheromone(buf, cx, cy);
+		const vR = this.isPointBlockedByRock(rx, ry, 4) ? 0 : this.samplePheromone(buf, rx, ry);
 
-		if (vC >= vL && vC >= vR) {
-			return { turn: (vR - vL) * 0.35, strength: maxV };
-		}
-		if (vL > vR) {
-			return { turn: -1, strength: maxV };
-		}
-		return { turn: 1, strength: maxV };
+		const maxV = Math.max(vL, vC, vR);
+		const sum = vL + vC + vR;
+		if (maxV < 0.015 || sum < 0.015) return { turn: 0, strength: 0 };
+
+		const rawBias = (vR - vL) / (sum + 0.025);
+		const sideMax = Math.max(vL, vR);
+		const offCenter = sideMax > vC ? 1 + 0.85 * ((sideMax - vC) / (sideMax + 0.025)) : 1;
+		return {
+			turn: clamp(rawBias * 1.35 * offCenter, -1, 1),
+			strength: maxV,
+		};
 	}
 
-	// ---- Ant AI Update (Calm, Methodical, Smoothly Curving Paths) ----
+	// ---- Ant AI Update (Smooth, Obstacle-Aware, Natural Colony Navigation) ----
 	private updateAnt(ant: AntEntity, dt: number): void {
 		ant.age += dt;
 		ant.hitFlash = Math.max(0, ant.hitFlash - dt * 4.2);
 		ant.biteCooldown = Math.max(0, ant.biteCooldown - dt);
 		ant.staggerTimer = Math.max(0, ant.staggerTimer - dt);
 		ant.panicTimer = Math.max(0, ant.panicTimer - dt);
+		ant.turnBoostTimer = Math.max(0, ant.turnBoostTimer - dt);
+		ant.stuckTimer = Math.max(0, ant.stuckTimer - dt);
 		ant.antennaPhase += dt * (ant.caste === "scout" ? 8.5 : 6.2);
 		ant.jawPhase = Math.max(0, ant.jawPhase - dt * 3.5);
 		ant.trailBudget = Math.max(0.08, ant.trailBudget - dt * 0.045);
 
-		// Smooth low-frequency persistent wander heading (eliminates frantic twitching!)
+		// Smooth low-frequency persistent wander angular rate (rad/s: sweeping natural arcs, never tight circles!)
 		ant.wanderTimer -= dt;
 		if (ant.wanderTimer <= 0) {
-			ant.wanderTimer = 0.75 + Math.random() * 1.45;
-			const spread = ant.caste === "scout" ? 1.05 : 0.7;
+			ant.wanderTimer = 1.2 + Math.random() * 1.8;
+			const spread = ant.caste === "scout" ? 1.5 : 1.05;
 			ant.wanderTurn = (Math.random() - 0.5) * spread;
+			if (ant.caste === "scout") {
+				ant.trailAffinity = 0.25 + Math.random() * 0.55;
+			}
 		}
+		ant.smoothedWander += (ant.wanderTurn - ant.smoothedWander) * (1 - Math.exp(-3.0 * dt));
 
 		// Brief knockback stagger from Wolf Spider leg sweep
 		if (ant.staggerTimer > 0) {
@@ -693,6 +1272,26 @@ export class AntColonyEngine {
 			ant.y = clamp(ant.y + ant.vy * dt, 14, this.worldH - 14);
 			this.resolveRockCollisions(ant, ant.size);
 			return;
+		}
+
+		// Automatic stuck detection & recovery for extreme user-built rock pockets
+		ant.stuckCheckTimer -= dt;
+		if (ant.stuckCheckTimer <= 0) {
+			ant.stuckCheckTimer = 0.5;
+			const moved = Math.hypot(ant.x - ant.lastCheckX, ant.y - ant.lastCheckY);
+			ant.lastCheckX = ant.x;
+			ant.lastCheckY = ant.y;
+			const nearRockOrWall =
+				ant.x < 34 ||
+				ant.x > this.worldW - 34 ||
+				ant.y < 34 ||
+				ant.y > this.worldH - 34 ||
+				this.isPointBlockedByRock(ant.x, ant.y, ant.size + 24);
+			if (moved < 9 && nearRockOrWall) {
+				ant.stuckTimer = 1.15;
+				ant.avoidSide = ant.avoidSide === 1 ? -1 : 1;
+				ant.avoidTimer = 1.0;
+			}
 		}
 
 		const distNest = Math.hypot(ant.x - this.antNest.x, ant.y - this.antNest.y);
@@ -717,7 +1316,7 @@ export class AntColonyEngine {
 
 		// 1. MAJOR SOLDIER AI: Guard colony perimeter & food corridors; never recklessly siege Spider Den!
 		if (ant.caste === "soldier") {
-			const spiderSense = 150;
+			const spiderSense = 155;
 			const spiderNearDen =
 				nearestSpider !== null &&
 				Math.hypot(nearestSpider.x - this.spiderDen.x, nearestSpider.y - this.spiderDen.y) < 155;
@@ -757,7 +1356,7 @@ export class AntColonyEngine {
 				);
 				if (alarmSense.strength > 0.05 && distDen > 180) {
 					ant.state = "defend";
-					desiredAngle = ant.angle + alarmSense.turn * 1.15;
+					desiredAngle = ant.angle + alarmSense.turn * 1.1;
 					speedMul = 1.12;
 				} else {
 					ant.state = "forage";
@@ -771,21 +1370,31 @@ export class AntColonyEngine {
 					);
 					const maxPatrolRange =
 						Math.hypot(this.spiderDen.x - this.antNest.x, this.spiderDen.y - this.antNest.y) * 0.52;
-					if (distNest < this.antNest.radius + 78) {
+					if (distNest < this.antNest.radius + 72) {
 						const outAng = Math.atan2(ant.y - this.antNest.y, ant.x - this.antNest.x);
-						desiredAngle = outAng + ant.wanderTurn * 0.6;
+						desiredAngle = outAng + ant.smoothedWander * 0.16;
 					} else if (distNest > maxPatrolRange) {
-						desiredAngle = Math.atan2(this.antNest.y - ant.y, this.antNest.x - ant.x);
+						const nestFlow = this.sampleFlow(
+							this.pheromones.nestFlowX,
+							this.pheromones.nestFlowY,
+							this.pheromones.nestDist,
+							ant.x,
+							ant.y,
+						);
+						const backAng = nestFlow.valid
+							? Math.atan2(nestFlow.y, nestFlow.x)
+							: Math.atan2(this.antNest.y - ant.y, this.antNest.x - ant.x);
+						desiredAngle = backAng + ant.smoothedWander * 0.12;
 					} else if (foodSense.strength > 0.03) {
-						desiredAngle = ant.angle + foodSense.turn * 0.72 + ant.wanderTurn * 0.25;
+						desiredAngle = ant.angle + foodSense.turn * 0.65 + ant.smoothedWander * 0.14;
 					} else {
-						desiredAngle = ant.angle + ant.wanderTurn * 0.75;
+						desiredAngle = ant.angle + ant.smoothedWander * 0.22;
 					}
 					speedMul = 0.85;
 				}
 			}
 		} else if (ant.carrying > 0) {
-			// 2. CARRYING WORKER/SCOUT: Calm purposeful return to Anthill laying golden Food Trail
+			// 2. CARRYING WORKER/SCOUT: Obstacle-aware curved return via Nest Flow Field laying golden Food Trail
 			ant.state = "return";
 			this.depositPheromone(
 				this.pheromones.food,
@@ -795,13 +1404,27 @@ export class AntColonyEngine {
 				1,
 			);
 
-			const homeAngle = Math.atan2(this.antNest.y - ant.y, this.antNest.x - ant.x);
-			desiredAngle = homeAngle;
-			speedMul = 0.88;
+			const nestFlow = this.sampleFlow(
+				this.pheromones.nestFlowX,
+				this.pheromones.nestFlowY,
+				this.pheromones.nestDist,
+				ant.x,
+				ant.y,
+			);
+			const directHome = Math.atan2(this.antNest.y - ant.y, this.antNest.x - ant.x);
+			const homeAngle =
+				distNest < this.antNest.radius + 54 &&
+				this.hasRockLineOfSight(ant.x, ant.y, this.antNest.x, this.antNest.y, ant.size)
+					? directHome
+					: nestFlow.valid
+						? Math.atan2(nestFlow.y, nestFlow.x)
+						: directHome;
+			desiredAngle = homeAngle + ant.smoothedWander * 0.08;
+			speedMul = 0.9;
 
 			if (nearestSpider && nearestSpiderDist < 96) {
 				const awayAngle = Math.atan2(ant.y - nearestSpider.y, ant.x - nearestSpider.x);
-				desiredAngle = homeAngle + angleDiff(homeAngle, awayAngle) * 0.72;
+				desiredAngle = homeAngle + angleDiff(homeAngle, awayAngle) * 0.7;
 				speedMul = 1.16;
 				this.depositPheromone(this.pheromones.alarm, ant.x, ant.y, 0.32 * dt * 12, 2);
 			}
@@ -812,13 +1435,14 @@ export class AntColonyEngine {
 				ant.carrying = 0;
 				ant.state = "forage";
 				ant.trailBudget = 1;
-				ant.angle = (ant.angle + Math.PI + (Math.random() - 0.5) * 0.35) % TAU;
+				ant.turnBoostTimer = 0.38;
+				ant.avoidTimer = 0;
 				this.emitParticles(this.antNest.x, this.antNest.y, ant.carryColor, 3, 24);
 				this.tryQueueBrood();
 				return;
 			}
 		} else {
-			// 3. FORAGING WORKER / SCOUT: Methodical pheromone trail following & calm exploration
+			// 3. FORAGING WORKER / SCOUT: Smooth proportional pheromone trail following & obstacle-aware exploration
 			this.depositPheromone(
 				this.pheromones.home,
 				ant.x,
@@ -836,20 +1460,27 @@ export class AntColonyEngine {
 			} else {
 				ant.state = "forage";
 
+				// Prefer food with unobstructed line-of-sight (only smell through a rock if very close)
 				let visibleFood: FoodPatch | null = null;
-				let bestFoodDist = ant.caste === "scout" ? 165 : 118;
+				let bestFoodScore = Infinity;
+				const sightRange = ant.caste === "scout" ? 165 : 122;
 				for (const patch of this.foods) {
 					if (patch.totalAmount <= 0.1) continue;
 					const d = Math.hypot(patch.x - ant.x, patch.y - ant.y);
-					if (d < bestFoodDist) {
-						bestFoodDist = d;
+					if (d >= sightRange) continue;
+					const clearSight = this.hasRockLineOfSight(ant.x, ant.y, patch.x, patch.y, ant.size);
+					if (!clearSight && d > 82) continue;
+					const score = clearSight ? d : d + 48;
+					if (score < bestFoodScore) {
+						bestFoodScore = score;
 						visibleFood = patch;
 					}
 				}
 
 				if (visibleFood) {
+					const foodDist = Math.hypot(visibleFood.x - ant.x, visibleFood.y - ant.y);
 					desiredAngle = Math.atan2(visibleFood.y - ant.y, visibleFood.x - ant.x);
-					if (bestFoodDist <= visibleFood.radius + ant.size + 4) {
+					if (foodDist <= visibleFood.radius + ant.size + 4) {
 						const crumb = visibleFood.crumbs.find((c) => c.amount > 0.05);
 						if (crumb) {
 							const bite = Math.min(crumb.amount, ant.caste === "worker" ? 1.5 : 1.0);
@@ -860,8 +1491,9 @@ export class AntColonyEngine {
 							ant.state = "return";
 							ant.trailBudget = 1;
 							ant.jawPhase = 1;
+							ant.turnBoostTimer = 0.38;
+							ant.avoidTimer = 0;
 							this.depositPheromone(this.pheromones.food, ant.x, ant.y, 0.85, 2);
-							ant.angle = Math.atan2(this.antNest.y - ant.y, this.antNest.x - ant.x);
 							this.emitParticles(ant.x, ant.y, visibleFood.highlight, 3, 22);
 							return;
 						}
@@ -885,21 +1517,17 @@ export class AntColonyEngine {
 					);
 
 					if (alarmSense.strength > 0.14) {
-						desiredAngle = ant.angle - alarmSense.turn * 1.1;
-					} else if (
-						foodSense.strength > 0.022 &&
-						(ant.caste === "worker" || Math.random() < 0.5)
-					) {
-						desiredAngle =
-							ant.angle +
-							foodSense.turn * (ant.caste === "worker" ? 1.15 : 0.65) +
-							ant.wanderTurn * 0.18;
+						desiredAngle = ant.angle - alarmSense.turn * 1.0;
+					} else if (distNest < this.antNest.radius + 44) {
+						// Cleanly exit the anthill mound before latching onto outgoing food trails
+						const outAng = Math.atan2(ant.y - this.antNest.y, ant.x - this.antNest.x);
+						const trailNudge = foodSense.strength > 0.025 ? foodSense.turn * 0.45 : 0;
+						desiredAngle = outAng + trailNudge + ant.smoothedWander * 0.16;
+					} else if (foodSense.strength > 0.02) {
+						const trailGain = ant.caste === "worker" ? 0.92 : 0.62 * ant.trailAffinity;
+						desiredAngle = ant.angle + foodSense.turn * trailGain + ant.smoothedWander * 0.1;
 					} else {
-						desiredAngle = ant.angle + ant.wanderTurn;
-						if (distNest < this.antNest.radius + 42) {
-							const outAng = Math.atan2(ant.y - this.antNest.y, ant.x - this.antNest.x);
-							desiredAngle = outAng + ant.wanderTurn * 0.65;
-						}
+						desiredAngle = ant.angle + ant.smoothedWander * 0.22;
 					}
 				}
 			}
@@ -931,30 +1559,48 @@ export class AntColonyEngine {
 				const d2 = dx * dx + dy * dy;
 				if (d2 > 0.01 && d2 < sep * sep) {
 					const d = Math.sqrt(d2);
-					const push = ((sep - d) / sep) * (isSoldier && other.caste === "soldier" ? 1.45 : 1.0);
+					const push = ((sep - d) / sep) * (isSoldier && other.caste === "soldier" ? 1.35 : 0.85);
 					steerX += (dx / d) * push;
 					steerY += (dy / d) * push;
 					if (ant.carrying > 0 !== other.carrying > 0) {
-						steerX += (-dy / d) * push * 0.45;
-						steerY += (dx / d) * push * 0.45;
+						steerX += (-dy / d) * push * 0.42;
+						steerY += (dx / d) * push * 0.42;
 					}
 				}
 			}
 		}
 
-		const rockAvoid = this.rockAvoidanceVector(ant.x, ant.y, ant.size);
-		steerX += rockAvoid.x;
-		steerY += rockAvoid.y;
-
+		// Smooth arena border cushion before rock steering
 		const pad = 48;
 		if (ant.x < pad) steerX += ((pad - ant.x) / pad) * 2.4;
 		else if (ant.x > this.worldW - pad) steerX -= ((ant.x - (this.worldW - pad)) / pad) * 2.4;
 		if (ant.y < pad) steerY += ((pad - ant.y) / pad) * 2.4;
 		else if (ant.y > this.worldH - pad) steerY -= ((ant.y - (this.worldH - pad)) / pad) * 2.4;
 
-		const finalAngle = Math.atan2(steerY, steerX);
-		const maxTurn = (ant.state === "flee" ? 6.2 : 4.2) * dt;
-		ant.angle += clamp(angleDiff(ant.angle, finalAngle), -maxTurn, maxTurn);
+		// Predictive tangential rock steering (cancels inward normal push, glides cleanly around boulders!)
+		const rockSteer = this.computeRockSteering(
+			ant.x,
+			ant.y,
+			ant.angle,
+			steerX,
+			steerY,
+			ant.size,
+			ant.avoidSide,
+			ant.avoidTimer,
+			ant.stuckTimer,
+			dt,
+		);
+		steerX = rockSteer.x;
+		steerY = rockSteer.y;
+		ant.avoidSide = rockSteer.avoidSide;
+		ant.avoidTimer = rockSteer.avoidTimer;
+
+		const finalAngle =
+			steerX * steerX + steerY * steerY > 1e-5 ? Math.atan2(steerY, steerX) : ant.angle;
+		const turnGain = ant.turnBoostTimer > 0 ? 11.0 : ant.state === "flee" ? 7.2 : 5.2;
+		const maxTurn = (ant.turnBoostTimer > 0 ? 11.5 : ant.state === "flee" ? 6.8 : 5.0) * dt;
+		const turnStep = angleDiff(ant.angle, finalAngle) * (1 - Math.exp(-turnGain * dt));
+		ant.angle += clamp(turnStep, -maxTurn, maxTurn);
 
 		const spd = ant.speed * speedMul;
 		const targetVx = Math.cos(ant.angle) * spd;
@@ -971,7 +1617,7 @@ export class AntColonyEngine {
 		ant.stridePhase += dt * actualSpd * 0.3;
 	}
 
-	// ---- Balanced Apex Predator Wolf Spider AI ----
+	// ---- Balanced Apex Predator Wolf Spider AI (Obstacle-Aware & Smooth) ----
 	private updateSpider(spider: SpiderEntity, dt: number): void {
 		if (!spider.alive) return;
 		spider.hitFlash = Math.max(0, spider.hitFlash - dt * 4.5);
@@ -980,11 +1626,32 @@ export class AntColonyEngine {
 		spider.lungeCooldown = Math.max(0, spider.lungeCooldown - dt);
 		spider.sweepCooldown = Math.max(0, spider.sweepCooldown - dt);
 		spider.stateTimer = Math.max(0, spider.stateTimer - dt);
+		spider.stuckTimer = Math.max(0, spider.stuckTimer - dt);
 
 		const distDen = Math.hypot(spider.x - this.spiderDen.x, spider.y - this.spiderDen.y);
 		// Rest and recover rapidly inside the silk den!
 		if (distDen < this.spiderDen.radius + 36 && spider.hp < spider.maxHp) {
 			spider.hp = Math.min(spider.maxHp, spider.hp + 28 * dt);
+		}
+
+		// Stuck recovery for spider if wedged between user-placed rocks
+		spider.stuckCheckTimer -= dt;
+		if (spider.stuckCheckTimer <= 0) {
+			spider.stuckCheckTimer = 0.55;
+			const moved = Math.hypot(spider.x - spider.lastCheckX, spider.y - spider.lastCheckY);
+			spider.lastCheckX = spider.x;
+			spider.lastCheckY = spider.y;
+			const restingInDen = spider.state === "flee" && distDen < this.spiderDen.radius + 28;
+			if (!restingInDen && moved < 9) {
+				spider.stuckTimer = 1.25;
+				spider.avoidSide = spider.avoidSide === 1 ? -1 : 1;
+				spider.avoidTimer = 1.1;
+				if (spider.state === "patrol") {
+					const pt = this.pickSafeSpiderPatrolPoint();
+					spider.patrolX = pt.x;
+					spider.patrolY = pt.y;
+				}
+			}
 		}
 
 		let nearbySoldiers = 0;
@@ -1012,8 +1679,17 @@ export class AntColonyEngine {
 
 			const effD = ant.carrying > 0 ? d * 0.72 : ant.caste === "soldier" ? d * 1.25 : d;
 			if (d < 230 && effD < closestPreyD) {
-				closestPreyD = effD;
-				closestPrey = ant;
+				const clearSight = this.hasRockLineOfSight(
+					spider.x,
+					spider.y,
+					ant.x,
+					ant.y,
+					spider.size * 0.55,
+				);
+				if (clearSight || d < 92) {
+					closestPreyD = clearSight ? effD : effD + 45;
+					closestPrey = ant;
+				}
 			}
 		}
 
@@ -1052,7 +1728,7 @@ export class AntColonyEngine {
 			if (spider.carryingPrey && hpRatio < 0.3) {
 				spider.carryingPrey = false;
 			}
-		} else if (spider.state === "flee" && hpRatio < 0.78) {
+		} else if (spider.state === "flee" && hpRatio < 0.8) {
 			spider.state = "flee";
 		} else if (spider.carryingPrey) {
 			spider.state = "return";
@@ -1062,7 +1738,14 @@ export class AntColonyEngine {
 			const prey = closestPrey as AntEntity;
 			const d = Math.hypot(prey.x - spider.x, prey.y - spider.y);
 			spider.targetAntId = prey.id;
-			if (d < 98 && spider.lungeCooldown <= 0) {
+			const clearLunge = this.hasRockLineOfSight(
+				spider.x,
+				spider.y,
+				prey.x,
+				prey.y,
+				spider.size * 0.75,
+			);
+			if (d < 98 && spider.lungeCooldown <= 0 && clearLunge) {
 				spider.state = "lunge";
 				spider.stateTimer = 0.52;
 				spider.lungeCooldown = 3.0;
@@ -1077,13 +1760,43 @@ export class AntColonyEngine {
 		let speedMul = 1;
 
 		if (spider.state === "return" || spider.state === "flee") {
-			desiredAngle = Math.atan2(this.spiderDen.y - spider.y, this.spiderDen.x - spider.x);
-			// Fleeing spider bursts faster than soldiers so it genuinely survives & retreats!
-			speedMul = spider.state === "flee" ? 1.56 : 1.15;
+			if (spider.state === "flee" && distDen < this.spiderDen.radius + 22) {
+				// Settle calmly inside the burrow while regenerating instead of vibrating over the center
+				const orbitAng = Math.atan2(spider.y - this.spiderDen.y, spider.x - this.spiderDen.x);
+				desiredAngle = orbitAng + Math.PI * 0.55;
+				speedMul = 0.22;
+			} else {
+				const denFlow = this.sampleFlow(
+					this.pheromones.denFlowX,
+					this.pheromones.denFlowY,
+					this.pheromones.denDist,
+					spider.x,
+					spider.y,
+				);
+				const directDen = Math.atan2(this.spiderDen.y - spider.y, this.spiderDen.x - spider.x);
+				desiredAngle =
+					distDen < this.spiderDen.radius + 54 &&
+					this.hasRockLineOfSight(
+						spider.x,
+						spider.y,
+						this.spiderDen.x,
+						this.spiderDen.y,
+						spider.size,
+					)
+						? directDen
+						: denFlow.valid
+							? Math.atan2(denFlow.y, denFlow.x)
+							: directDen;
+				// Fleeing spider bursts faster than soldiers so it genuinely survives & retreats!
+				speedMul = spider.state === "flee" ? 1.56 : 1.15;
+			}
 			if (spider.carryingPrey && distDen <= this.spiderDen.radius + 16) {
 				spider.carryingPrey = false;
 				spider.hp = Math.min(spider.maxHp, spider.hp + 45);
 				spider.state = "patrol";
+				const pt = this.pickSafeSpiderPatrolPoint();
+				spider.patrolX = pt.x;
+				spider.patrolY = pt.y;
 				this.emitParticles(this.spiderDen.x, this.spiderDen.y, "#8a745f", 6, 30);
 			}
 		} else if ((spider.state === "stalk" || spider.state === "lunge") && closestPrey) {
@@ -1092,32 +1805,25 @@ export class AntColonyEngine {
 			speedMul = spider.state === "lunge" ? 1.62 : 1.05;
 		} else {
 			const dPatrol = Math.hypot(spider.patrolX - spider.x, spider.patrolY - spider.y);
-			if (dPatrol < 48 || spider.stateTimer <= 0) {
+			if (
+				dPatrol < 48 ||
+				spider.stateTimer <= 0 ||
+				this.isPointBlockedByRock(spider.patrolX, spider.patrolY, spider.size + 12)
+			) {
 				spider.stateTimer = 4.2 + Math.random() * 4.0;
-				const candidates = this.foods.filter(
-					(f) => f.totalAmount > 2 && Math.hypot(f.x - this.antNest.x, f.y - this.antNest.y) > 260,
-				);
-				if (candidates.length > 0 && Math.random() < 0.62) {
-					const pick = candidates[Math.floor(Math.random() * candidates.length)];
-					const a = Math.random() * TAU;
-					spider.patrolX = clamp(pick.x + Math.cos(a) * 76, 75, this.worldW - 75);
-					spider.patrolY = clamp(pick.y + Math.sin(a) * 76, 75, this.worldH - 75);
-				} else {
-					// Patrol outer & mid-valley hunting grounds
-					spider.patrolX = clamp(this.worldW * (0.34 + Math.random() * 0.56), 80, this.worldW - 80);
-					spider.patrolY = clamp(this.worldH * (0.14 + Math.random() * 0.64), 80, this.worldH - 80);
-				}
+				spider.wanderTurn = (Math.random() - 0.5) * 0.28;
+				const pt = this.pickSafeSpiderPatrolPoint();
+				spider.patrolX = pt.x;
+				spider.patrolY = pt.y;
 			}
-			desiredAngle = Math.atan2(spider.patrolY - spider.y, spider.patrolX - spider.x);
-			speedMul = 0.82;
+			desiredAngle =
+				Math.atan2(spider.patrolY - spider.y, spider.patrolX - spider.x) +
+				spider.wanderTurn * Math.sin(this.clock * 1.1 + spider.id);
+			speedMul = 0.84;
 		}
 
 		let steerX = Math.cos(desiredAngle);
 		let steerY = Math.sin(desiredAngle);
-
-		const rockAvoid = this.rockAvoidanceVector(spider.x, spider.y, spider.size);
-		steerX += rockAvoid.x * 1.1;
-		steerY += rockAvoid.y * 1.1;
 
 		// Strict anthill safe perimeter so spiders hunt trails rather than spawn-camping the anthill
 		const distNest = Math.hypot(spider.x - this.antNest.x, spider.y - this.antNest.y);
@@ -1140,8 +1846,37 @@ export class AntColonyEngine {
 			}
 		}
 
-		const finalAngle = Math.atan2(steerY, steerX);
-		const maxTurn = (spider.state === "lunge" ? 7.2 : 4.6) * dt;
+		// Smooth arena wall cushion so spiders glide naturally instead of scraping terrarium edges
+		const wallPad = 58;
+		if (spider.x < wallPad) steerX += ((wallPad - spider.x) / wallPad) * 2.5;
+		else if (spider.x > this.worldW - wallPad)
+			steerX -= ((spider.x - (this.worldW - wallPad)) / wallPad) * 2.5;
+		if (spider.y < wallPad) steerY += ((wallPad - spider.y) / wallPad) * 2.5;
+		else if (spider.y > this.worldH - wallPad)
+			steerY -= ((spider.y - (this.worldH - wallPad)) / wallPad) * 2.5;
+
+		// Predictive tangential rock avoidance
+		const spiderR = spider.size * 1.05;
+		const rockSteer = this.computeRockSteering(
+			spider.x,
+			spider.y,
+			spider.angle,
+			steerX,
+			steerY,
+			spiderR,
+			spider.avoidSide,
+			spider.avoidTimer,
+			spider.stuckTimer,
+			dt,
+		);
+		steerX = rockSteer.x;
+		steerY = rockSteer.y;
+		spider.avoidSide = rockSteer.avoidSide;
+		spider.avoidTimer = rockSteer.avoidTimer;
+
+		const finalAngle =
+			steerX * steerX + steerY * steerY > 1e-5 ? Math.atan2(steerY, steerX) : spider.angle;
+		const maxTurn = (spider.state === "lunge" ? 7.2 : 4.8) * dt;
 		spider.angle += clamp(angleDiff(spider.angle, finalAngle), -maxTurn, maxTurn);
 
 		const spd = spider.speed * speedMul;
@@ -1151,7 +1886,7 @@ export class AntColonyEngine {
 
 		spider.x = clamp(spider.x + spider.vx * dt, 24, this.worldW - 24);
 		spider.y = clamp(spider.y + spider.vy * dt, 24, this.worldH - 24);
-		this.resolveRockCollisions(spider, spider.size * 0.85);
+		this.resolveRockCollisions(spider, spiderR);
 
 		const actualSpd = Math.hypot(spider.vx, spider.vy);
 		spider.stridePhase += dt * actualSpd * 0.22;

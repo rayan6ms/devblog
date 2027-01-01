@@ -116,7 +116,16 @@ export type AntEntity = {
 	targetAngle: number;
 	/** Smooth persistent wander drift so ants walk calmly instead of jittering */
 	wanderTurn: number;
+	smoothedWander: number;
 	wanderTimer: number;
+	avoidSide: 1 | -1;
+	avoidTimer: number;
+	turnBoostTimer: number;
+	trailAffinity: number;
+	stuckTimer: number;
+	stuckCheckTimer: number;
+	lastCheckX: number;
+	lastCheckY: number;
 	speed: number;
 	size: number;
 	hp: number;
@@ -155,6 +164,13 @@ export type SpiderEntity = {
 	targetAntId: number;
 	patrolX: number;
 	patrolY: number;
+	wanderTurn: number;
+	avoidSide: 1 | -1;
+	avoidTimer: number;
+	stuckTimer: number;
+	stuckCheckTimer: number;
+	lastCheckX: number;
+	lastCheckY: number;
 	carryingPrey: boolean;
 	preyCaste: AntCaste;
 	biteCooldown: number;
@@ -239,6 +255,14 @@ export type PheromoneGrid = {
 	home: Float32Array;
 	alarm: Float32Array;
 	scratch: Float32Array;
+	blocked: Uint8Array;
+	clearance: Float32Array;
+	nestDist: Float32Array;
+	nestFlowX: Float32Array;
+	nestFlowY: Float32Array;
+	denDist: Float32Array;
+	denFlowX: Float32Array;
+	denFlowY: Float32Array;
 };
 
 export type SandboxTool = "watch" | "food" | "rock" | "spider";

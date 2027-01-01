@@ -230,7 +230,7 @@ export default function AntSimulator({ className = "" }: { className?: string })
 				const kinds = ["apple", "berry", "seeds"] as const;
 				changed = eng.dropFoodAt(wx, wy, kinds[Math.floor(Math.random() * kinds.length)]);
 			} else if (activeTool === "rock") {
-				changed = eng.placeRockAt(wx, wy);
+				changed = !isDrag && eng.removeRockAt(wx, wy) ? true : eng.placeRockAt(wx, wy);
 			} else if (activeTool === "spider" && !isDrag) {
 				changed = eng.spawnSpiderAt(wx, wy);
 			}
@@ -238,6 +238,20 @@ export default function AntSimulator({ className = "" }: { className?: string })
 		},
 		[syncHud],
 	);
+
+	const handleContextMenu = (event: React.MouseEvent<HTMLCanvasElement>) => {
+		if (toolRef.current !== "rock") return;
+		const canvas = canvasRef.current;
+		const eng = engineRef.current;
+		if (!canvas || !eng) return;
+		event.preventDefault();
+		const rect = canvas.getBoundingClientRect();
+		const wx = ((event.clientX - rect.left) / Math.max(1, rect.width)) * eng.worldW;
+		const wy = ((event.clientY - rect.top) / Math.max(1, rect.height)) * eng.worldH;
+		if (eng.removeRockAt(wx, wy)) {
+			syncHud();
+		}
+	};
 
 	const handlePointerDown = (event: React.PointerEvent<HTMLCanvasElement>) => {
 		if (toolRef.current === "watch") return;
@@ -428,6 +442,7 @@ export default function AntSimulator({ className = "" }: { className?: string })
 					onPointerMove={handlePointerMove}
 					onPointerUp={handlePointerEnd}
 					onPointerCancel={handlePointerEnd}
+					onContextMenu={handleContextMenu}
 					aria-label="Ant colony terrarium"
 					className={`block h-full w-full touch-none ${
 						tool === "watch" ? "cursor-default" : "cursor-crosshair"
@@ -452,7 +467,9 @@ export default function AntSimulator({ className = "" }: { className?: string })
 							? "Pick a tool to drop food, rocks, or spiders"
 							: tool === "spider"
 								? "Click terrarium to spawn a spider"
-								: `Click or drag terrarium to place ${tool}`}
+								: tool === "rock"
+									? "Click or drag to place rocks · Click a rock to remove it"
+									: `Click or drag terrarium to place ${tool}`}
 					</p>
 
 					<div
