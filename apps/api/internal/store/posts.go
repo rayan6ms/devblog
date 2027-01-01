@@ -455,26 +455,50 @@ func (s *Store) GetRecommendedPostCatalog(ctx context.Context, opts PostCatalogO
 
 // GetPostTagCatalog aggregates mainTags and otherTags with counts.
 func (s *Store) GetPostTagCatalog(ctx context.Context, locale string) (*PostTagCatalogResponse, error) {
-	posts, err := s.GetPublishedPostSummaries(ctx, locale)
+	resolved := domain.NormalizeLocale(locale)
+	res, err := cache.GetOrLoad(ctx, s.cache, "tag-catalog:"+resolved, postCacheTTL, []string{cacheTagPosts}, func(loadCtx context.Context) (PostTagCatalogResponse, error) {
+		posts, qErr := s.GetPublishedPostSummaries(loadCtx, resolved)
+		if qErr != nil {
+			return PostTagCatalogResponse{}, qErr
+		}
+		return buildTagCatalog(posts), nil
+	})
 	if err != nil {
 		return nil, err
 	}
+	return &res, nil
+}
+
+func buildTagCatalog(posts []PostListItem) PostTagCatalogResponse {
 	counts := make(map[string]int)
 	mainSet := make(map[string]struct{})
 	otherSet := make(map[string]struct{})
+	slugCache := make(map[string]string)
+
+	resolveSlug := func(name string) string {
+		if slug, ok := slugCache[name]; ok {
+			return slug
+		}
+		slug := domain.Slugify(name)
+		slugCache[name] = slug
+		return slug
+	}
 
 	for i := range posts {
 		post := &posts[i]
-		seenInPost := make(map[string]struct{})
+		seenInPost := make(map[string]struct{}, 1+len(post.Tags))
 		if mt := strings.TrimSpace(post.MainTag); mt != "" {
 			mainSet[mt] = struct{}{}
-			slug := domain.Slugify(mt)
-			seenInPost[slug] = struct{}{}
+			if slug := resolveSlug(mt); slug != "" {
+				seenInPost[slug] = struct{}{}
+			}
 		}
 		for _, tag := range post.Tags {
 			if t := strings.TrimSpace(tag); t != "" {
 				otherSet[t] = struct{}{}
-				seenInPost[domain.Slugify(t)] = struct{}{}
+				if slug := resolveSlug(t); slug != "" {
+					seenInPost[slug] = struct{}{}
+				}
 			}
 		}
 		for slug := range seenInPost {
@@ -482,10 +506,10 @@ func (s *Store) GetPostTagCatalog(ctx context.Context, locale string) (*PostTagC
 		}
 	}
 
-	return &PostTagCatalogResponse{
-		MainTags:  buildTagOptions(mainSet, counts),
-		OtherTags: buildTagOptions(otherSet, counts),
-	}, nil
+	return PostTagCatalogResponse{
+		MainTags:  buildTagOptions(mainSet, counts, resolveSlug),
+		OtherTags: buildTagOptions(otherSet, counts, resolveSlug),
+	}
 }
 
 // ListPendingReviewPosts returns up to 12 posts waiting for admin/owner review.
@@ -1731,10 +1755,10 @@ func paginatePosts(posts []PostListItem, page, limit int) []PostListItem {
 	return posts[start:end]
 }
 
-func buildTagOptions(rawTags map[string]struct{}, counts map[string]int) []PostTagOption {
-	bySlug := make(map[string]PostTagOption)
+func buildTagOptions(rawTags map[string]struct{}, counts map[string]int, resolveSlug func(string) string) []PostTagOption {
+	bySlug := make(map[string]PostTagOption, len(rawTags))
 	for name := range rawTags {
-		slug := domain.Slugify(name)
+		slug := resolveSlug(name)
 		if slug == "" {
 			continue
 		}

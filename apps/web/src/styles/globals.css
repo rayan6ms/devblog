@@ -105,6 +105,10 @@ body:has([data-not-found-page]) [data-site-chrome] {
 	}
 }
 
+.tag-marquee-viewport {
+	contain: layout style;
+}
+
 .animate-tag-marquee {
 	@media (prefers-reduced-motion: no-preference) {
 		animation: tag-marquee var(--marquee-duration, 28s) linear infinite;
@@ -112,7 +116,10 @@ body:has([data-not-found-page]) [data-site-chrome] {
 	}
 }
 
-.animate-tag-marquee[data-paused="true"] {
+.tag-marquee-viewport:hover .animate-tag-marquee,
+.tag-marquee-viewport:focus-within .animate-tag-marquee,
+.animate-tag-marquee[data-paused="true"],
+.animate-tag-marquee[data-offscreen="true"] {
 	animation-play-state: paused;
 	will-change: auto;
 }

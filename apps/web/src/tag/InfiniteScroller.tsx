@@ -1,28 +1,60 @@
 import type { CSSProperties } from "react";
-import { useMemo, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { FaPause, FaPlay } from "react-icons/fa6";
-import slugify from "slugify";
 import { useI18n } from "@/components/LocaleProvider";
+import type { TagOption } from "@/tag/types";
 
 interface InfiniteScrollerProps {
-	tags: string[];
+	tags: TagOption[];
 	direction: "left" | "right";
 	label: string;
-	selectedTags?: string[];
-	onSelectTag?: (tag: string) => void;
+	selectedTagSet: ReadonlySet<string>;
+	onSelectTag?: (tagSlug: string) => void;
 }
 
-export default function InfiniteScroller({
+const InfiniteScroller = memo(function InfiniteScroller({
 	tags,
 	direction,
 	label,
-	selectedTags = [],
+	selectedTagSet,
 	onSelectTag,
 }: InfiniteScrollerProps) {
 	const { messages } = useI18n();
 	const [isUserPaused, setIsUserPaused] = useState(false);
-	const [isHoverOrFocusPaused, setIsHoverOrFocusPaused] = useState(false);
-	const isPaused = isUserPaused || isHoverOrFocusPaused;
+	const containerRef = useRef<HTMLDivElement>(null);
+	const trackRef = useRef<HTMLDivElement>(null);
+
+	useEffect(() => {
+		const container = containerRef.current;
+		const track = trackRef.current;
+		if (!container || !track || typeof IntersectionObserver === "undefined") {
+			return;
+		}
+		if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+			return;
+		}
+
+		const observer = new IntersectionObserver(
+			(entries) => {
+				const entry = entries[0];
+				if (!entry) {
+					return;
+				}
+				if (entry.isIntersecting) {
+					delete track.dataset.offscreen;
+				} else {
+					track.dataset.offscreen = "true";
+				}
+			},
+			{ rootMargin: "100px 0px" },
+		);
+
+		observer.observe(container);
+		return () => {
+			observer.disconnect();
+			delete track.dataset.offscreen;
+		};
+	}, []);
 
 	const marqueeStyle = useMemo(
 		() =>
@@ -44,11 +76,11 @@ export default function InfiniteScroller({
 			inert={hidden || undefined}
 		>
 			{tags.map((tag) => {
-				const isSelected = selectedTags.includes(slugify(tag, { lower: true, strict: true }));
+				const isSelected = selectedTagSet.has(tag.slug);
 
 				return (
 					<button
-						key={`${tag}-${suffix}`}
+						key={`${tag.slug}-${suffix}`}
 						type="button"
 						tabIndex={hidden ? -1 : undefined}
 						aria-pressed={hidden ? undefined : isSelected}
@@ -57,9 +89,9 @@ export default function InfiniteScroller({
 								? "border-purpleContrast/60 bg-purpleContrast/20 text-wheat"
 								: "border-zinc-700/60 bg-greyBg/85 text-zinc-300 hover:border-zinc-500 hover:text-wheat"
 						}`}
-						onClick={() => onSelectTag?.(tag)}
+						onClick={() => onSelectTag?.(tag.slug)}
 					>
-						{tag}
+						{tag.name}
 					</button>
 				);
 			})}
@@ -67,20 +99,18 @@ export default function InfiniteScroller({
 	);
 
 	return (
-		<div className="flex items-center gap-3 rounded-2xl border border-zinc-800/90 bg-lessDarkBg/80 px-3 py-2.5">
+		<div
+			ref={containerRef}
+			className="flex items-center gap-3 rounded-2xl border border-zinc-800/90 bg-lessDarkBg/80 px-3 py-2.5"
+		>
 			<span className="hidden shrink-0 pl-1 text-[11px] font-semibold uppercase tracking-[0.18em] text-zinc-500 sm:inline">
 				{label}
 			</span>
-			<div
-				className="min-w-0 flex-1 overflow-hidden [mask-image:linear-gradient(to_right,transparent,black_6%,black_94%,transparent)] motion-reduce:overflow-x-auto motion-reduce:[mask-image:none]"
-				onMouseEnter={() => setIsHoverOrFocusPaused(true)}
-				onMouseLeave={() => setIsHoverOrFocusPaused(false)}
-				onFocusCapture={() => setIsHoverOrFocusPaused(true)}
-				onBlurCapture={() => setIsHoverOrFocusPaused(false)}
-			>
+			<div className="tag-marquee-viewport min-w-0 flex-1 overflow-hidden [mask-image:linear-gradient(to_right,transparent,black_6%,black_94%,transparent)] motion-reduce:overflow-x-auto motion-reduce:[mask-image:none]">
 				<div
+					ref={trackRef}
 					className="animate-tag-marquee flex w-max"
-					data-paused={isPaused ? "true" : undefined}
+					data-paused={isUserPaused ? "true" : undefined}
 					style={marqueeStyle}
 				>
 					{renderTags("primary")}
@@ -102,4 +132,6 @@ export default function InfiniteScroller({
 			</button>
 		</div>
 	);
-}
+});
+
+export default InfiniteScroller;

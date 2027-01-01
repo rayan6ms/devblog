@@ -1,66 +1,51 @@
-import { useDeferredValue, useMemo, useState } from "react";
+import { useNavigate } from "@tanstack/react-router";
+import { memo, useCallback, useDeferredValue, useMemo, useRef, useState } from "react";
 import { FaXmark } from "react-icons/fa6";
 import Image from "@/components/AppImage";
 import Footer from "@/components/Footer";
 import { useI18n } from "@/components/LocaleProvider";
 import LocalizedLink from "@/components/LocalizedLink";
-import { useLocaleNavigation } from "@/hooks/useLocaleNavigation";
-import { getIntlLocale } from "@/lib/i18n-shared";
-import { slugifyPostValue } from "@/lib/post-shared";
-import { getAuthorHref, getPostHref, type IPost, type TagCatalog } from "@/lib/posts-client";
+import { withLocaleQuery } from "@/lib/i18n-shared";
+import {
+	buildTagLookup,
+	MAX_SELECTED_TAGS,
+	matchesTagSearch,
+	normalizeTagSearchText,
+	postMatchesSelectedTags,
+	resolveSelectedTags,
+	type TagOption,
+	type TagPostItem,
+} from "@/tag/types";
 import InfiniteScroller from "./InfiniteScroller";
-import Sidebar, { type TagOption } from "./Sidebar";
+import Sidebar from "./Sidebar";
 
-const MAX_SELECTED_TAGS = 5;
-
-function isValidTag(tag: string, allTags: string[]) {
-	const normalizedTag = slugifyPostValue(tag);
-	return allTags.some((validTag) => slugifyPostValue(validTag) === normalizedTag);
-}
-
-function matchesTagSearch(tag: TagOption, query: string) {
-	if (!query) {
-		return true;
-	}
-
-	return tag.slug.includes(query) || tag.name.toLowerCase().includes(query.toLowerCase());
-}
-
-function dedupeTagOptions(tags: TagOption[]) {
-	const uniqueBySlug = new Map<string, TagOption>();
-
-	for (const tag of tags) {
-		const existing = uniqueBySlug.get(tag.slug);
-		if (!existing || tag.count > existing.count || tag.name.localeCompare(existing.name) < 0) {
-			uniqueBySlug.set(tag.slug, tag);
-		}
-	}
-
-	return Array.from(uniqueBySlug.values());
-}
-
-function TagPostCard({ post, onSelectTag }: { post: IPost; onSelectTag: (tag: string) => void }) {
-	const { locale } = useI18n();
-	const postHref = getPostHref(post);
-	const dateFormatter = useMemo(
-		() =>
-			new Intl.DateTimeFormat(getIntlLocale(locale), {
-				month: "short",
-				day: "numeric",
-				year: "numeric",
-				timeZone: "UTC",
-			}),
-		[locale],
-	);
-
+const TagPostCard = memo(function TagPostCard({
+	post,
+	onSelectTag,
+	priority = false,
+	eager = false,
+	deferBelowFold = false,
+}: {
+	post: TagPostItem;
+	onSelectTag: (tagSlug: string) => void;
+	priority?: boolean;
+	eager?: boolean;
+	deferBelowFold?: boolean;
+}) {
 	return (
-		<article className="group flex h-full flex-col overflow-hidden rounded-2xl border border-zinc-800/90 bg-lessDarkBg/90 transition-colors hover:border-zinc-600/80">
+		<article
+			className={`group flex h-full flex-col overflow-hidden rounded-2xl border border-zinc-800/90 bg-lessDarkBg/90 transition-colors hover:border-zinc-600/80${
+				deferBelowFold ? " [content-visibility:auto] [contain-intrinsic-block-size:auto_28rem]" : ""
+			}`}
+		>
 			<LocalizedLink
-				href={postHref}
+				href={post.postHref}
 				className="relative block aspect-[16/10] overflow-hidden bg-darkBg"
 			>
 				<Image
 					fill
+					priority={priority}
+					loading={eager && !priority ? "eager" : undefined}
 					src={post.image}
 					alt={post.imageAlt}
 					className="object-cover transition-transform duration-300 ease-out group-hover:scale-[1.03] motion-reduce:transition-none motion-reduce:group-hover:scale-100"
@@ -72,14 +57,14 @@ function TagPostCard({ post, onSelectTag }: { post: IPost; onSelectTag: (tag: st
 					<button
 						type="button"
 						className="font-semibold uppercase tracking-[0.14em] text-zinc-400 transition-colors hover:text-wheat"
-						onClick={() => onSelectTag(post.mainTag)}
+						onClick={() => onSelectTag(post.mainTagSlug)}
 					>
 						{post.mainTag}
 					</button>
-					<time dateTime={post.date}>{dateFormatter.format(new Date(post.date))}</time>
+					<time dateTime={post.date}>{post.formattedDate}</time>
 				</div>
 
-				<LocalizedLink href={postHref} className="mt-2.5 block">
+				<LocalizedLink href={post.postHref} className="mt-2.5 block">
 					<h2 className="text-lg font-semibold leading-snug text-wheat transition-colors group-hover:text-zinc-100">
 						{post.title}
 					</h2>
@@ -90,138 +75,134 @@ function TagPostCard({ post, onSelectTag }: { post: IPost; onSelectTag: (tag: st
 				</p>
 
 				<div className="mt-auto flex flex-wrap items-center justify-between gap-2 pt-4 text-xs text-zinc-500">
-					<LocalizedLink href={getAuthorHref(post)} className="transition-colors hover:text-wheat">
+					<LocalizedLink href={post.authorHref} className="transition-colors hover:text-wheat">
 						{post.author}
 					</LocalizedLink>
 
 					<div className="flex flex-wrap gap-1.5">
-						{Array.from(new Set(post.tags.map((tag) => tag.trim()).filter(Boolean)))
-							.slice(0, 3)
-							.map((tag) => (
-								<button
-									key={tag}
-									type="button"
-									className="capitalize rounded-lg border border-zinc-800 bg-darkBg/80 px-2 py-0.5 text-[11px] text-zinc-400 transition-colors hover:border-zinc-600 hover:text-wheat"
-									onClick={() => onSelectTag(tag)}
-								>
-									{tag}
-								</button>
-							))}
+						{post.visibleTags.map((tag) => (
+							<button
+								key={tag.label}
+								type="button"
+								className="capitalize rounded-lg border border-zinc-800 bg-darkBg/80 px-2 py-0.5 text-[11px] text-zinc-400 transition-colors hover:border-zinc-600 hover:text-wheat"
+								onClick={() => onSelectTag(tag.slug)}
+							>
+								{tag.label}
+							</button>
+						))}
 					</div>
 				</div>
 			</div>
 		</article>
 	);
-}
+});
 
 export default function TagsPageClient({
 	allPosts,
-	tagCatalog,
+	mainTags,
+	otherTags,
+	featuredTags,
 	selectedParam,
 }: {
-	allPosts: IPost[];
-	tagCatalog: TagCatalog;
+	allPosts: TagPostItem[];
+	mainTags: TagOption[];
+	otherTags: TagOption[];
+	featuredTags: TagOption[];
 	selectedParam?: string;
 }) {
-	const { messages } = useI18n();
-	const { push } = useLocaleNavigation();
+	const { locale, messages } = useI18n();
+	const navigate = useNavigate();
 	const [tagQuery, setTagQuery] = useState("");
 	const deferredTagQuery = useDeferredValue(tagQuery);
-	const mainTags = useMemo(() => dedupeTagOptions(tagCatalog.mainTags), [tagCatalog.mainTags]);
-	const otherTags = useMemo(() => dedupeTagOptions(tagCatalog.otherTags), [tagCatalog.otherTags]);
-	const allTags = useMemo(
-		() => Array.from(new Set([...mainTags, ...otherTags].map((tag) => tag.name))),
-		[mainTags, otherTags],
-	);
 
-	const selectedTags = useMemo(() => {
-		const raw = selectedParam || "";
-		if (!raw) return [];
-		const uniqueTags = new Set<string>();
-		return raw
-			.split(",")
-			.map((tag) => slugifyPostValue(tag))
-			.filter((tag) => {
-				if (!tag || !isValidTag(tag, allTags) || uniqueTags.has(tag)) {
-					return false;
-				}
-				uniqueTags.add(tag);
-				return true;
-			})
-			.slice(0, MAX_SELECTED_TAGS);
-	}, [allTags, selectedParam]);
+	const tagLookup = useMemo(() => buildTagLookup(mainTags, otherTags), [mainTags, otherTags]);
+	const selectedTags = useMemo(
+		() => resolveSelectedTags(selectedParam, tagLookup),
+		[selectedParam, tagLookup],
+	);
+	const selectedTagSet = useMemo(() => new Set(selectedTags), [selectedTags]);
+	const selectedTagsRef = useRef(selectedTags);
+	selectedTagsRef.current = selectedTags;
 
 	const posts = useMemo(() => {
-		if (selectedTags.length === 0) {
+		if (selectedTagSet.size === 0) {
 			return allPosts;
 		}
+		return allPosts.filter((post) => postMatchesSelectedTags(post, selectedTagSet));
+	}, [allPosts, selectedTagSet]);
 
-		return allPosts.filter((post) => {
-			const normalizedMainTag = slugifyPostValue(post.mainTag);
-			const normalizedPostTags = post.tags.map((tag) => slugifyPostValue(tag));
-			return selectedTags.some(
-				(tagSlug) => tagSlug === normalizedMainTag || normalizedPostTags.includes(tagSlug),
+	const updateSelectedTags = useCallback(
+		(nextTags: string[]) => {
+			const href = withLocaleQuery(
+				nextTags.length > 0 ? `/tag?selected=${nextTags.join(",")}` : "/tag",
+				locale,
 			);
-		});
-	}, [allPosts, selectedTags]);
+			void navigate({ href });
+		},
+		[locale, navigate],
+	);
 
-	const updateSelectedTags = (nextTags: string[]) => {
-		push(nextTags.length > 0 ? `/tag?selected=${nextTags.join(",")}` : "/tag");
-	};
+	const handleSelectTag = useCallback(
+		(tagSlug: string) => {
+			if (!tagSlug || !tagLookup.validSlugs.has(tagSlug)) {
+				return;
+			}
 
-	const handleSelectTag = (tag: string) => {
-		const nextTag = slugifyPostValue(tag);
+			const current = selectedTagsRef.current;
+			if (current.includes(tagSlug)) {
+				updateSelectedTags(current.filter((item) => item !== tagSlug));
+				return;
+			}
 
-		if (!isValidTag(nextTag, allTags)) {
-			return;
-		}
+			const nextSelectedTags = [...current, tagSlug];
+			if (nextSelectedTags.length > MAX_SELECTED_TAGS) {
+				nextSelectedTags.shift();
+			}
 
-		if (selectedTags.includes(nextTag)) {
-			updateSelectedTags(selectedTags.filter((item) => item !== nextTag));
-			return;
-		}
+			updateSelectedTags(nextSelectedTags);
+		},
+		[tagLookup, updateSelectedTags],
+	);
 
-		const nextSelectedTags = [...selectedTags, nextTag];
-		if (nextSelectedTags.length > MAX_SELECTED_TAGS) {
-			nextSelectedTags.shift();
-		}
+	const handleRemoveTag = useCallback(
+		(tagToRemove: string) => {
+			updateSelectedTags(selectedTagsRef.current.filter((tag) => tag !== tagToRemove));
+		},
+		[updateSelectedTags],
+	);
 
-		updateSelectedTags(nextSelectedTags);
-	};
+	const handleReset = useCallback(() => {
+		updateSelectedTags([]);
+	}, [updateSelectedTags]);
 
-	const handleRemoveTag = (tagToRemove: string) => {
-		updateSelectedTags(selectedTags.filter((tag) => tag !== tagToRemove));
-	};
-
-	const normalizedTagQuery = slugifyPostValue(deferredTagQuery);
+	const rawLowerQuery = deferredTagQuery.trim().toLowerCase();
+	const normalizedTagQuery = useMemo(
+		() => (rawLowerQuery ? normalizeTagSearchText(rawLowerQuery) : ""),
+		[rawLowerQuery],
+	);
 	const mainTagOptions = useMemo(
-		() => mainTags.filter((tag) => matchesTagSearch(tag, normalizedTagQuery)),
-		[mainTags, normalizedTagQuery],
+		() =>
+			rawLowerQuery
+				? mainTags.filter((tag) => matchesTagSearch(tag, rawLowerQuery, normalizedTagQuery))
+				: mainTags,
+		[mainTags, normalizedTagQuery, rawLowerQuery],
 	);
 	const otherTagOptions = useMemo(
-		() => otherTags.filter((tag) => matchesTagSearch(tag, normalizedTagQuery)),
-		[normalizedTagQuery, otherTags],
-	);
-	const featuredTags = useMemo(
 		() =>
-			dedupeTagOptions([...mainTags, ...otherTags])
-				.sort((a, b) => b.count - a.count || a.name.localeCompare(b.name))
-				.slice(0, 8),
-		[mainTags, otherTags],
-	);
-	const tagLabelMap = useMemo(
-		() => new Map([...mainTags, ...otherTags].map((tag) => [tag.slug, tag.name])),
-		[mainTags, otherTags],
+			rawLowerQuery
+				? otherTags.filter((tag) => matchesTagSearch(tag, rawLowerQuery, normalizedTagQuery))
+				: otherTags,
+		[normalizedTagQuery, otherTags, rawLowerQuery],
 	);
 	const selectedTagDetails = useMemo(
 		() =>
 			selectedTags.map((tag) => ({
-				label: tagLabelMap.get(tag) ?? tag.replaceAll("-", " "),
+				label: tagLookup.labelBySlug.get(tag) ?? tag.replaceAll("-", " "),
 				slug: tag,
 			})),
-		[selectedTags, tagLabelMap],
+		[selectedTags, tagLookup],
 	);
-	const marqueeMainTags = mainTags.slice(0, 14).map((tag) => tag.name);
+	const marqueeMainTags = useMemo(() => mainTags.slice(0, 14), [mainTags]);
 	const hasCatalogData = mainTags.length > 0 || otherTags.length > 0;
 	const summaryLabel =
 		selectedTags.length > 0
@@ -262,7 +243,7 @@ export default function TagsPageClient({
 								))}
 								<button
 									type="button"
-									onClick={() => updateSelectedTags([])}
+									onClick={handleReset}
 									className="rounded-xl border border-zinc-800 bg-greyBg/70 px-3 py-1 text-xs font-semibold text-zinc-300 transition-colors hover:border-zinc-600 hover:text-wheat"
 								>
 									{messages.tag.clearFilters}
@@ -277,7 +258,7 @@ export default function TagsPageClient({
 								tags={marqueeMainTags}
 								direction="left"
 								label={messages.tag.mainTopics}
-								selectedTags={selectedTags}
+								selectedTagSet={selectedTagSet}
 								onSelectTag={handleSelectTag}
 							/>
 						</div>
@@ -286,13 +267,14 @@ export default function TagsPageClient({
 					<div className="mt-5 grid grid-cols-1 gap-6 xl:grid-cols-[290px_minmax(0,1fr)]">
 						<Sidebar
 							tagQuery={tagQuery}
-							selectedTags={selectedTags}
+							selectedCount={selectedTags.length}
+							selectedTagSet={selectedTagSet}
 							featuredTags={featuredTags}
 							mainTags={mainTagOptions}
 							otherTags={otherTagOptions}
 							maxSelectedTags={MAX_SELECTED_TAGS}
 							onSelectTag={handleSelectTag}
-							onReset={() => updateSelectedTags([])}
+							onReset={handleReset}
 							onTagQueryChange={setTagQuery}
 						/>
 
@@ -308,8 +290,15 @@ export default function TagsPageClient({
 								</div>
 							) : posts.length > 0 ? (
 								<div className="grid gap-5 md:grid-cols-2 xxl:grid-cols-3">
-									{posts.map((post) => (
-										<TagPostCard key={post.id} post={post} onSelectTag={handleSelectTag} />
+									{posts.map((post, index) => (
+										<TagPostCard
+											key={post.id}
+											post={post}
+											onSelectTag={handleSelectTag}
+											priority={index === 0}
+											eager={index > 0 && index < 3}
+											deferBelowFold={index >= 6}
+										/>
 									))}
 								</div>
 							) : (

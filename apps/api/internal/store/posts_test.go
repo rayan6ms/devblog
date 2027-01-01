@@ -128,3 +128,31 @@ func TestBuildHomePageCatalogsShelvesAndPersonalization(t *testing.T) {
 		t.Fatalf("expected p8 first for rust/a3 signals, got %s", personalized.Recommended[0].ID)
 	}
 }
+
+func TestBuildTagCatalogCountsAndOrdersTags(t *testing.T) {
+	posts := []PostListItem{
+		{ID: "p1", MainTag: "Go", Tags: []string{"go", "Backend", "  "}},
+		{ID: "p2", MainTag: "Rust", Tags: []string{"Backend", "Systems"}},
+		{ID: "p3", MainTag: "go", Tags: []string{"CLI"}},
+	}
+
+	catalog := buildTagCatalog(posts)
+	if len(catalog.MainTags) != 2 {
+		t.Fatalf("expected 2 deduplicated main tags, got %+v", catalog.MainTags)
+	}
+	if catalog.MainTags[0].Slug != "go" || catalog.MainTags[0].Count != 2 || catalog.MainTags[0].Name != "Go" {
+		t.Fatalf("unexpected first main tag: %+v", catalog.MainTags[0])
+	}
+	if catalog.MainTags[1].Slug != "rust" || catalog.MainTags[1].Count != 1 {
+		t.Fatalf("unexpected second main tag: %+v", catalog.MainTags[1])
+	}
+	if len(catalog.OtherTags) != 4 {
+		t.Fatalf("expected 4 other tags, got %+v", catalog.OtherTags)
+	}
+	if catalog.OtherTags[0].Slug != "backend" || catalog.OtherTags[0].Count != 2 {
+		t.Fatalf("expected backend first in other tags with count 2, got %+v", catalog.OtherTags[0])
+	}
+	if catalog.OtherTags[1].Slug != "go" || catalog.OtherTags[1].Count != 2 {
+		t.Fatalf("expected go second in other tags with count 2, got %+v", catalog.OtherTags[1])
+	}
+}

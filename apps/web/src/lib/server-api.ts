@@ -38,6 +38,14 @@ import { slugifyPostValue } from "@/lib/post-shared";
 import type { IPost } from "@/lib/posts-client";
 import { renderArticleMarkdownHtml } from "@/lib/render-markdown.server";
 import type { RecentPageData, RecentPostItem } from "@/recent/types";
+import {
+	dedupeTagOptions,
+	sortTagOptions,
+	type TagOption,
+	type TagPostBadge,
+	type TagPostItem,
+	type TagsPageData,
+} from "@/tag/types";
 import type { TrendingPageData, TrendingPostItem } from "@/trending/types";
 
 function getServerFetchOptions(options?: { includeCookies?: boolean }) {
@@ -457,12 +465,130 @@ export const getTrendingPageServerFn = createServerFn({ method: "GET" })
 		return { posts, topTopics };
 	});
 
+export const getTagsPageServerFn = createServerFn({ method: "GET" })
+	.validator((input: { lang: Locale }) => input)
+	.handler(async ({ data }): Promise<TagsPageData> => {
+		const res = await apiFetchJson<PostCatalogResponse>(
+			`/api/post?lang=${encodeURIComponent(data.lang)}&sort=recent`,
+			getServerFetchOptions({ includeCookies: false }),
+		);
+		const rawPosts = res.data?.posts ?? [];
+		const intlLocale = getIntlLocale(data.lang);
+		const longDateFormatter = getLongDateFormatter(intlLocale);
+		const tagSlugCache = new Map<string, string>();
+		const countsBySlug = new Map<string, number>();
+		const mainTagNames = new Set<string>();
+		const otherTagNames = new Set<string>();
+
+		const resolveTagSlug = (tag: string) => {
+			const cached = tagSlugCache.get(tag);
+			if (cached !== undefined) {
+				return cached;
+			}
+			const slug = slugifyPostValue(tag);
+			tagSlugCache.set(tag, slug);
+			return slug;
+		};
+
+		const posts: TagPostItem[] = rawPosts.map((post) => {
+			const seenSlugsInPost = new Set<string>();
+			const trimmedMainTag = post.mainTag.trim();
+			const mainTagSlug = trimmedMainTag ? resolveTagSlug(trimmedMainTag) : "";
+			if (trimmedMainTag) {
+				mainTagNames.add(trimmedMainTag);
+				if (mainTagSlug) {
+					seenSlugsInPost.add(mainTagSlug);
+				}
+			}
+
+			const visibleTags: TagPostBadge[] = [];
+			const seenVisibleLabels = new Set<string>();
+			const visibleSlugs = new Set<string>();
+			if (mainTagSlug) {
+				visibleSlugs.add(mainTagSlug);
+			}
+			const extraSlugsSet = new Set<string>();
+
+			for (const rawTag of post.tags ?? []) {
+				const trimmedTag = rawTag.trim();
+				if (!trimmedTag) {
+					continue;
+				}
+				otherTagNames.add(trimmedTag);
+				const slug = resolveTagSlug(trimmedTag);
+				if (slug) {
+					seenSlugsInPost.add(slug);
+				}
+				if (visibleTags.length < 3 && !seenVisibleLabels.has(trimmedTag)) {
+					seenVisibleLabels.add(trimmedTag);
+					visibleTags.push({ label: trimmedTag, slug });
+					if (slug) {
+						visibleSlugs.add(slug);
+					}
+				} else if (slug && !visibleSlugs.has(slug)) {
+					extraSlugsSet.add(slug);
+				}
+			}
+
+			for (const slug of seenSlugsInPost) {
+				countsBySlug.set(slug, (countsBySlug.get(slug) ?? 0) + 1);
+			}
+
+			const item: TagPostItem = {
+				id: post.id,
+				title: post.title,
+				description: post.description,
+				mainTag: post.mainTag,
+				mainTagSlug,
+				author: post.author,
+				date: post.date,
+				formattedDate: longDateFormatter.format(new Date(post.date)),
+				image: post.image,
+				imageAlt: post.imageAlt,
+				postHref: getPostHref(post),
+				authorHref: getAuthorHref(post),
+				visibleTags,
+			};
+			if (extraSlugsSet.size > 0) {
+				item.extraTagSlugs = Array.from(extraSlugsSet);
+			}
+			return item;
+		});
+
+		const buildOptions = (names: Set<string>): TagOption[] => {
+			const rawOptions: TagOption[] = [];
+			for (const name of names) {
+				const slug = resolveTagSlug(name);
+				if (!slug) {
+					continue;
+				}
+				rawOptions.push({
+					name,
+					slug,
+					count: countsBySlug.get(slug) ?? 0,
+				});
+			}
+			return sortTagOptions(dedupeTagOptions(rawOptions));
+		};
+
+		const mainTags = buildOptions(mainTagNames);
+		const otherTags = buildOptions(otherTagNames);
+		const featuredTags = sortTagOptions(dedupeTagOptions([...mainTags, ...otherTags])).slice(0, 8);
+
+		return {
+			posts,
+			mainTags,
+			otherTags,
+			featuredTags,
+		};
+	});
+
 export const getTagCatalogServerFn = createServerFn({ method: "GET" })
 	.validator((input: { lang: Locale }) => input)
 	.handler(async ({ data }) => {
 		const res = await apiFetchJson<PostTagCatalogResponse>(
 			`/api/post/tags?lang=${encodeURIComponent(data.lang)}`,
-			getServerFetchOptions(),
+			getServerFetchOptions({ includeCookies: false }),
 		);
 		return {
 			mainTags: res.data?.mainTags ?? [],

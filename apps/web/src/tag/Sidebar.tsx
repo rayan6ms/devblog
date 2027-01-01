@@ -1,20 +1,19 @@
+import { memo } from "react";
 import { FaMagnifyingGlass } from "react-icons/fa6";
 import { useI18n } from "@/components/LocaleProvider";
+import type { TagOption } from "@/tag/types";
 
-export interface TagOption {
-	count: number;
-	name: string;
-	slug: string;
-}
+export type { TagOption };
 
 interface SidebarProps {
 	tagQuery: string;
-	selectedTags: string[];
+	selectedCount: number;
+	selectedTagSet: ReadonlySet<string>;
 	featuredTags: TagOption[];
 	mainTags: TagOption[];
 	otherTags: TagOption[];
 	maxSelectedTags: number;
-	onSelectTag: (tag: string) => void;
+	onSelectTag: (tagSlug: string) => void;
 	onReset: () => void;
 	onTagQueryChange: (value: string) => void;
 }
@@ -22,14 +21,20 @@ interface SidebarProps {
 interface TagGroupProps {
 	title: string;
 	description: string;
+	emptyLabel: string;
 	tags: TagOption[];
-	selectedTags: string[];
-	onSelectTag: (tag: string) => void;
+	selectedTagSet: ReadonlySet<string>;
+	onSelectTag: (tagSlug: string) => void;
 }
 
-function TagGroup({ title, description, tags, selectedTags, onSelectTag }: TagGroupProps) {
-	const { messages } = useI18n();
-
+const TagGroup = memo(function TagGroup({
+	title,
+	description,
+	emptyLabel,
+	tags,
+	selectedTagSet,
+	onSelectTag,
+}: TagGroupProps) {
 	return (
 		<section>
 			<div className="mb-2">
@@ -37,9 +42,9 @@ function TagGroup({ title, description, tags, selectedTags, onSelectTag }: TagGr
 				<p className="mt-0.5 text-xs text-zinc-500">{description}</p>
 			</div>
 			{tags.length > 0 ? (
-				<div className="max-h-56 space-y-1 overflow-y-auto pr-1">
+				<div className="max-h-56 space-y-1 overflow-y-auto pr-1 [contain:layout_style]">
 					{tags.map((tag) => {
-						const isSelected = selectedTags.includes(tag.slug);
+						const isSelected = selectedTagSet.has(tag.slug);
 
 						return (
 							<button
@@ -50,7 +55,7 @@ function TagGroup({ title, description, tags, selectedTags, onSelectTag }: TagGr
 										? "bg-purpleContrast/16 font-medium text-wheat ring-1 ring-inset ring-purpleContrast/40"
 										: "text-zinc-300 hover:bg-greyBg/85 hover:text-wheat"
 								}`}
-								onClick={() => onSelectTag(tag.name)}
+								onClick={() => onSelectTag(tag.slug)}
 							>
 								<span className="truncate">{tag.name}</span>
 								<span className="ml-2 text-xs tabular-nums text-zinc-500">{tag.count}</span>
@@ -60,16 +65,17 @@ function TagGroup({ title, description, tags, selectedTags, onSelectTag }: TagGr
 				</div>
 			) : (
 				<p className="rounded-xl border border-dashed border-zinc-800 px-3 py-3 text-xs text-zinc-500">
-					{messages.tag.noTagsMatch}
+					{emptyLabel}
 				</p>
 			)}
 		</section>
 	);
-}
+});
 
-export default function Sidebar({
+const Sidebar = memo(function Sidebar({
 	tagQuery,
-	selectedTags,
+	selectedCount,
+	selectedTagSet,
 	featuredTags,
 	mainTags,
 	otherTags,
@@ -85,7 +91,7 @@ export default function Sidebar({
 			<div className="flex items-center justify-between gap-2">
 				<h2 className="text-xl font-somerton uppercase text-wheat">{messages.tag.findTopic}</h2>
 				<span className="text-xs tabular-nums text-zinc-500">
-					{selectedTags.length}/{maxSelectedTags}
+					{selectedCount}/{maxSelectedTags}
 				</span>
 			</div>
 			<p className="mt-1 text-xs leading-5 text-zinc-400">
@@ -93,7 +99,7 @@ export default function Sidebar({
 			</p>
 
 			<label className="mt-3 flex h-10 items-center gap-2.5 rounded-xl border border-zinc-800 bg-darkBg/80 px-3 text-zinc-500 focus-within:border-purpleContrast/55 focus-within:text-zinc-300">
-				<FaMagnifyingGlass className="h-3.5 w-3.5 shrink-0" />
+				<FaMagnifyingGlass className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
 				<input
 					type="text"
 					value={tagQuery}
@@ -103,7 +109,7 @@ export default function Sidebar({
 				/>
 			</label>
 
-			{selectedTags.length > 0 ? (
+			{selectedCount > 0 ? (
 				<button
 					type="button"
 					className="mt-2.5 w-full rounded-xl border border-zinc-800 bg-greyBg/60 py-1.5 text-xs font-semibold text-zinc-300 transition-colors hover:border-zinc-600 hover:text-wheat"
@@ -124,7 +130,7 @@ export default function Sidebar({
 						</div>
 						<div className="flex flex-wrap gap-1.5">
 							{featuredTags.map((tag) => {
-								const isSelected = selectedTags.includes(tag.slug);
+								const isSelected = selectedTagSet.has(tag.slug);
 
 								return (
 									<button
@@ -135,7 +141,7 @@ export default function Sidebar({
 												? "border-purpleContrast/50 bg-purpleContrast/16 text-wheat"
 												: "border-zinc-800 bg-darkBg/70 text-zinc-300 hover:border-zinc-600 hover:text-wheat"
 										}`}
-										onClick={() => onSelectTag(tag.name)}
+										onClick={() => onSelectTag(tag.slug)}
 									>
 										{tag.name}
 									</button>
@@ -148,19 +154,23 @@ export default function Sidebar({
 				<TagGroup
 					title={messages.tag.mainTopics}
 					description={messages.tag.tagGroupMainDescription}
+					emptyLabel={messages.tag.noTagsMatch}
 					tags={mainTags}
-					selectedTags={selectedTags}
+					selectedTagSet={selectedTagSet}
 					onSelectTag={onSelectTag}
 				/>
 
 				<TagGroup
 					title={messages.tag.supportingTags}
 					description={messages.tag.tagGroupOtherDescription}
+					emptyLabel={messages.tag.noTagsMatch}
 					tags={otherTags}
-					selectedTags={selectedTags}
+					selectedTagSet={selectedTagSet}
 					onSelectTag={onSelectTag}
 				/>
 			</div>
 		</aside>
 	);
-}
+});
+
+export default Sidebar;
