@@ -6,8 +6,13 @@ import {
 	MAX_SCORCHES,
 	MAX_TEXTS,
 	SurvivalSimEngine,
+	computeEnemyStats,
+	getWaveProfile,
 } from "./engine";
 import {
+	BASE_MAX_HP,
+	BASE_MOVE_SPEED,
+	HP_PER_LEVEL,
 	MAX_PASSIVE_SLOTS,
 	MAX_WEAPON_SLOTS,
 	PASSIVE_IDS,
@@ -15,6 +20,9 @@ import {
 	WEAPON_IDS,
 	buildDraftChoices,
 	canEvolveWeapon,
+	getPlayerLevelBonuses,
+	getPlayerMaxHp,
+	xpRequiredForLevel,
 } from "./skills";
 import { EnemySpatialHash } from "./spatialHash";
 import { type EnemyState, TAU, type WeaponId } from "./types";
@@ -223,6 +231,75 @@ describe("Loadout slot limits & weapon evolutions", () => {
 		);
 		expect(eng.state.evolved.venomTrail).toBe(true);
 		expect(evolvedSoundPlayed).toBe(true);
+	});
+});
+
+describe("Vampire-Survivors-style balance curves & pacing", () => {
+	it("scales XP required piecewise-linearly and applies innate per-level HP & Might", () => {
+		let prevReq = 0;
+		for (let lv = 1; lv <= 50; lv += 1) {
+			const req = xpRequiredForLevel(lv);
+			expect(req).toBeGreaterThan(prevReq);
+			prevReq = req;
+		}
+		// Brisk early game (Lv 1->2 = 4 XP), sustainable late game without runaway stall
+		expect(xpRequiredForLevel(1)).toBe(4);
+		expect(xpRequiredForLevel(10)).toBeLessThan(70);
+		expect(xpRequiredForLevel(30)).toBeLessThan(420);
+
+		// Per-level innate bonuses
+		expect(getPlayerLevelBonuses(1)).toEqual({ bonusMaxHp: 0, mightBonusPct: 0, mightMult: 1 });
+		expect(getPlayerLevelBonuses(11).bonusMaxHp).toBe(10 * HP_PER_LEVEL);
+		expect(getPlayerLevelBonuses(11).mightBonusPct).toBe(20);
+		expect(getPlayerMaxHp(11, 2)).toBe(BASE_MAX_HP + 10 * HP_PER_LEVEL + 40);
+
+		// Live gem collection levels up player and increases maxHp + hp automatically
+		const eng = new SurvivalSimEngine(0, "playing");
+		eng.state.gems.push({ id: 1, x: 0, y: 0, value: 40, tier: 3, magnetized: true, age: 0 });
+		eng.step(1 / 60, { moveX: 0, moveY: 0 }, { width: 800, height: 600 });
+		expect(eng.state.player.level).toBeGreaterThanOrEqual(4);
+		expect(eng.state.player.maxHp).toBe(getPlayerMaxHp(eng.state.player.level, 0));
+	});
+
+	it("keeps enemy speed, HP, XP, boss curve, and wave density well-calibrated through 5:00+", () => {
+		const checkpoints = [0, 60, 120, 180, 240, 300, 360] as const;
+		let prevGhoulHp = 0;
+		let prevBossHp = 0;
+		let prevRate = 0;
+
+		for (const t of checkpoints) {
+			const wave = getWaveProfile(t);
+			expect(wave.spawnRate).toBeGreaterThan(prevRate);
+			prevRate = wave.spawnRate;
+
+			const swarmer = computeEnemyStats("swarmer", t, false, t > 300);
+			const ghoul = computeEnemyStats("ghoul", t, false, t > 300);
+			const elite = computeEnemyStats("charger", t, true, t > 300);
+			const boss = computeEnemyStats("boss", t, false, t > 300);
+
+			// Monotonic HP scaling
+			expect(ghoul.maxHp).toBeGreaterThan(prevGhoulHp);
+			expect(boss.maxHp).toBeGreaterThan(prevBossHp);
+			prevGhoulHp = ghoul.maxHp;
+			prevBossHp = boss.maxHp;
+
+			// Non-dashing mobs always stay slower than player base move speed across the 5-min run
+			if (t <= 300) {
+				expect(swarmer.speed).toBeLessThan(BASE_MOVE_SPEED);
+				expect(elite.speed).toBeLessThan(BASE_MOVE_SPEED);
+				expect(boss.speed).toBeLessThan(BASE_MOVE_SPEED);
+			}
+			// Elites always drop Tier-3 gold gem XP (>= 14)
+			expect(elite.xpValue).toBeGreaterThanOrEqual(14);
+		}
+
+		// Boss HP milestones match our target TTK bands (1:15 ~1.2k, 5:00 ~17k)
+		const boss1 = computeEnemyStats("boss", 75, false, false);
+		const bossFinal = computeEnemyStats("boss", 300, false, false);
+		expect(boss1.maxHp).toBeGreaterThan(950);
+		expect(boss1.maxHp).toBeLessThan(1500);
+		expect(bossFinal.maxHp).toBeGreaterThan(14000);
+		expect(bossFinal.maxHp).toBeLessThan(21000);
 	});
 });
 

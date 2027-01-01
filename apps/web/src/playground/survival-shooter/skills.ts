@@ -12,10 +12,35 @@ export const BASE_MOVE_SPEED = 182;
 export const BASE_PICKUP_RADIUS = 84;
 export const BASE_MAX_HP = 100;
 export const BASE_CRIT_CHANCE = 0.06;
+export const HP_PER_LEVEL = 3;
+export const MIGHT_PCT_PER_LEVEL = 2;
 
 /** Hard Vampire-Survivors-style loadout limits so every run requires real build choices. */
 export const MAX_WEAPON_SLOTS = 4;
 export const MAX_PASSIVE_SLOTS = 4;
+
+/** Innate per-level progression so every level grants tangible resilience & damage. */
+export function getPlayerLevelBonuses(level: number) {
+	const lv = Math.max(1, Math.floor(level));
+	const gained = lv - 1;
+	const bonusMaxHp = gained * HP_PER_LEVEL;
+	const fastLevels = Math.min(gained, 29); // +2%/lv through Lv 30, +1%/lv in Endless
+	const endlessLevels = Math.max(0, gained - 29);
+	const mightBonusPct = fastLevels * MIGHT_PCT_PER_LEVEL + endlessLevels;
+	return {
+		bonusMaxHp,
+		mightBonusPct,
+		mightMult: 1 + mightBonusPct / 100,
+	};
+}
+
+export function getPlayerMaxHp(level: number, vitalHeartLv: number): number {
+	return (
+		BASE_MAX_HP +
+		getPlayerLevelBonuses(level).bonusMaxHp +
+		getVitalHeartStats(vitalHeartLv).bonusMaxHp
+	);
+}
 
 export const SKILL_DEFS: Record<SkillId, SkillDef> = {
 	// --- 8 WEAPONS ---
@@ -149,7 +174,7 @@ export const SKILL_DEFS: Record<SkillId, SkillDef> = {
 			color: "#ff5c72",
 			accent: "#fae08c",
 			summary:
-				"A vast blood-gold ward pulses rapidly, curses foes (+20% dmg taken), and drains life.",
+				"A vast blood-gold ward pulses rapidly, curses foes (+25% dmg taken), and drains life.",
 			passiveId: "soulChalice",
 		},
 	},
@@ -322,68 +347,68 @@ export function getEligibleEvolutions(
 
 export function getArcBoltStats(lv: number, evolved = false) {
 	if (evolved) {
-		return { count: 5, damage: 38, cooldown: 0.3, pierce: 4, knockback: 68, speed: 580 };
+		return { count: 5, damage: 42, cooldown: 0.34, pierce: 4, knockback: 64, speed: 590 };
 	}
 	const l = clamp(lv, 1, 5);
 	const count = l === 1 ? 1 : l === 2 || l === 3 ? 2 : l === 4 ? 3 : 4;
-	const damage = [16, 20, 23, 27, 32][l - 1];
-	const cooldown = [0.72, 0.65, 0.58, 0.52, 0.45][l - 1];
+	const damage = [16, 20, 24, 28, 33][l - 1];
+	const cooldown = [0.72, 0.65, 0.58, 0.52, 0.46][l - 1];
 	const pierce = l >= 5 ? 3 : l >= 3 ? 2 : 1;
-	return { count, damage, cooldown, pierce, knockback: 60, speed: 470 };
+	return { count, damage, cooldown, pierce, knockback: 56, speed: 470 };
 }
 
 export function getSolarBladesStats(lv: number, evolved = false) {
 	if (evolved) {
 		return {
 			count: 6,
-			damage: 44,
-			radius: 102,
-			rotSpeed: 4.9,
-			knockback: 72,
+			damage: 52,
+			radius: 104,
+			rotSpeed: 4.8,
+			knockback: 68,
 			hitCooldown: 0.28,
 		};
 	}
 	const l = clamp(lv, 1, 5);
 	const count = [2, 3, 3, 4, 5][l - 1];
-	const damage = [14, 18, 22, 26, 31][l - 1];
-	const radius = 64 + l * 6;
-	const rotSpeed = 2.4 + l * 0.34;
-	const knockback = 52 + l * 7;
-	const hitCooldown = 0.42;
+	const damage = [16, 20, 25, 30, 36][l - 1];
+	const radius = 66 + l * 6;
+	const rotSpeed = 2.45 + l * 0.34;
+	const knockback = 48 + l * 6;
+	const hitCooldown = 0.4;
 	return { count, damage, radius, rotSpeed, knockback, hitCooldown };
 }
 
 export function getStormCoilStats(lv: number, evolved = false) {
 	if (evolved) {
-		return { arcs: 2, jumps: 9, damage: 54, cooldown: 1.08, range: 430, blastRadius: 72 };
+		return { arcs: 2, jumps: 10, damage: 68, cooldown: 1.0, range: 440, blastRadius: 78 };
 	}
 	const l = clamp(lv, 1, 5);
 	const arcs = l === 5 ? 2 : 1;
-	const jumps = [3, 4, 4, 5, 6][l - 1];
-	const damage = [20, 25, 29, 34, 40][l - 1];
-	const cooldown = [2.25, 2.0, 1.74, 1.54, 1.35][l - 1];
-	const range = 285 + l * 25;
+	const jumps = [4, 5, 5, 6, 7][l - 1];
+	const damage = [26, 32, 38, 44, 52][l - 1];
+	const cooldown = [2.05, 1.85, 1.65, 1.48, 1.3][l - 1];
+	const range = 290 + l * 26;
 	return { arcs, jumps, damage, cooldown, range, blastRadius: 0 };
 }
 
 export function getFrostNovaStats(lv: number, evolved = false) {
 	if (evolved) {
 		return {
-			damage: 58,
-			radius: 230,
-			cooldown: 2.3,
+			damage: 86,
+			radius: 232,
+			cooldown: 2.05,
 			chillDuration: 4.0,
-			knockback: 86,
+			knockback: 84,
 			shardCount: 8,
-			shardDamage: 34,
+			shardDamage: 46,
 		};
 	}
 	const l = clamp(lv, 1, 5);
-	const damage = [16, 21, 27, 33, 40][l - 1];
-	const radius = [115, 134, 152, 172, 194][l - 1];
-	const cooldown = [4.4, 3.95, 3.55, 3.15, 2.8][l - 1];
-	const chillDuration = [1.8, 2.1, 2.4, 2.8, 3.2][l - 1];
-	const knockback = 64 + l * 6;
+	const damage = [22, 30, 38, 48, 60][l - 1];
+	const radius = [118, 138, 158, 178, 198][l - 1];
+	const cooldown = [3.85, 3.5, 3.15, 2.8, 2.45][l - 1];
+	const chillDuration = [1.9, 2.2, 2.5, 2.9, 3.3][l - 1];
+	const knockback = 62 + l * 6;
 	return { damage, radius, cooldown, chillDuration, knockback, shardCount: 0, shardDamage: 0 };
 }
 
@@ -391,19 +416,19 @@ export function getBlightFlaskStats(lv: number, evolved = false) {
 	if (evolved) {
 		return {
 			count: 3,
-			poolDps: 66,
-			poolRadius: 104,
-			poolDuration: 5.5,
-			cooldown: 1.9,
-			burstDamage: 36,
+			poolDps: 92,
+			poolRadius: 106,
+			poolDuration: 5.6,
+			cooldown: 1.85,
+			burstDamage: 52,
 		};
 	}
 	const l = clamp(lv, 1, 5);
 	const count = l >= 5 ? 3 : l >= 3 ? 2 : 1;
-	const poolDps = [20, 26, 31, 37, 45][l - 1];
-	const poolRadius = [54, 62, 68, 76, 84][l - 1];
-	const poolDuration = [3.1, 3.5, 3.8, 4.3, 4.8][l - 1];
-	const cooldown = [3.4, 3.05, 2.8, 2.45, 2.18][l - 1];
+	const poolDps = [24, 32, 40, 50, 62][l - 1];
+	const poolRadius = [56, 64, 72, 80, 88][l - 1];
+	const poolDuration = [3.2, 3.6, 4.0, 4.4, 4.9][l - 1];
+	const cooldown = [3.2, 2.9, 2.65, 2.4, 2.15][l - 1];
 	return { count, poolDps, poolRadius, poolDuration, cooldown, burstDamage: 0 };
 }
 
@@ -412,58 +437,58 @@ export function getPhantomDaggersStats(lv: number, evolved = false) {
 		return {
 			count: 6,
 			rearCount: 4,
-			damage: 44,
-			cooldown: 0.5,
+			damage: 46,
+			cooldown: 0.52,
 			pierce: 4,
-			knockback: 54,
-			speed: 640,
+			knockback: 52,
+			speed: 650,
 		};
 	}
 	const l = clamp(lv, 1, 5);
-	const count = [2, 3, 3, 4, 6][l - 1];
-	const damage = [18, 22, 26, 30, 36][l - 1];
-	const cooldown = [1.12, 1.0, 0.88, 0.78, 0.66][l - 1];
-	const pierce = l >= 3 ? 3 : 2;
-	return { count, rearCount: 0, damage, cooldown, pierce, knockback: 48, speed: 560 };
+	const count = [2, 3, 4, 5, 6][l - 1];
+	const damage = [18, 22, 26, 31, 37][l - 1];
+	const cooldown = [1.08, 0.98, 0.88, 0.78, 0.68][l - 1];
+	const pierce = l >= 5 ? 4 : l >= 3 ? 3 : 2;
+	return { count, rearCount: 0, damage, cooldown, pierce, knockback: 46, speed: 560 };
 }
 
 export function getCrimsonAuraStats(lv: number, evolved = false) {
 	if (evolved) {
 		return {
-			radius: 126,
-			damage: 28,
-			tickInterval: 0.34,
-			knockback: 42,
-			curseDuration: 2.2,
+			radius: 132,
+			damage: 38,
+			tickInterval: 0.32,
+			knockback: 44,
+			curseDuration: 2.4,
 			healEveryKills: 10,
 		};
 	}
 	const l = clamp(lv, 1, 5);
-	const radius = [68, 78, 88, 98, 108][l - 1];
-	const damage = [8, 11, 14, 18, 22][l - 1];
-	const tickInterval = [0.56, 0.52, 0.48, 0.44, 0.4][l - 1];
-	const knockback = [26, 30, 33, 36, 40][l - 1];
+	const radius = [70, 80, 90, 100, 112][l - 1];
+	const damage = [9, 13, 17, 22, 27][l - 1];
+	const tickInterval = [0.55, 0.5, 0.46, 0.42, 0.38][l - 1];
+	const knockback = [24, 28, 32, 36, 40][l - 1];
 	return { radius, damage, tickInterval, knockback, curseDuration: 0, healEveryKills: 0 };
 }
 
 export function getVenomTrailStats(lv: number, evolved = false) {
 	if (evolved) {
 		return {
-			poolDps: 62,
-			poolRadius: 44,
-			poolDuration: 5.4,
-			dropDistance: 24,
-			slowFactor: 0.72,
-			burstDamage: 38,
-			burstRadius: 72,
+			poolDps: 88,
+			poolRadius: 52,
+			poolDuration: 5.6,
+			dropDistance: 22,
+			slowFactor: 0.68,
+			burstDamage: 62,
+			burstRadius: 78,
 		};
 	}
 	const l = clamp(lv, 1, 5);
-	const poolDps = [18, 24, 30, 37, 45][l - 1];
-	const poolRadius = [24, 28, 31, 35, 38][l - 1];
-	const poolDuration = [2.8, 3.2, 3.6, 4.1, 4.6][l - 1];
-	const dropDistance = [34, 32, 30, 28, 26][l - 1];
-	const slowFactor = [0.9, 0.87, 0.84, 0.8, 0.77][l - 1];
+	const poolDps = [22, 30, 38, 48, 60][l - 1];
+	const poolRadius = [28, 32, 36, 40, 44][l - 1];
+	const poolDuration = [3.0, 3.4, 3.8, 4.3, 4.8][l - 1];
+	const dropDistance = [32, 30, 28, 26, 24][l - 1];
+	const slowFactor = [0.88, 0.85, 0.81, 0.78, 0.74][l - 1];
 	return {
 		poolDps,
 		poolRadius,
@@ -487,7 +512,7 @@ export function getSwiftBootsStats(lv: number) {
 export function getAstralMagnetStats(lv: number) {
 	const l = clamp(lv, 0, 5);
 	const radiusPct = l * 30;
-	const xpBonusPct = l * 7;
+	const xpBonusPct = l * 9;
 	return {
 		radiusPct,
 		pickupRadius: Math.round(BASE_PICKUP_RADIUS * (1 + radiusPct / 100)),
@@ -498,15 +523,16 @@ export function getAstralMagnetStats(lv: number) {
 
 export function getVitalHeartStats(lv: number) {
 	const l = clamp(lv, 0, 5);
-	const maxHp = BASE_MAX_HP + l * 20;
-	const regenPerSec = [0, 0.25, 0.5, 0.75, 1.05, 1.35][l];
-	const instantHeal = l === 5 ? 36 : l > 0 ? 18 : 0;
-	return { maxHp, regenPerSec, instantHeal };
+	const bonusMaxHp = l * 20;
+	const maxHp = BASE_MAX_HP + bonusMaxHp;
+	const regenPerSec = [0, 0.35, 0.65, 1.0, 1.4, 1.8][l];
+	const instantHeal = l === 5 ? 40 : l > 0 ? 20 : 0;
+	return { bonusMaxHp, maxHp, regenPerSec, instantHeal };
 }
 
 export function getFocusLensStats(lv: number) {
 	const l = clamp(lv, 0, 5);
-	const dmgBonusPct = l * 11;
+	const dmgBonusPct = l * 12;
 	const critBonusPct = l * 5;
 	return {
 		dmgBonusPct,
@@ -519,14 +545,14 @@ export function getFocusLensStats(lv: number) {
 export function getIronAegisStats(lv: number) {
 	const l = clamp(lv, 0, 5);
 	const armor = [0, 2, 4, 6, 8, 10][l];
-	const thornsDamage = [0, 24, 38, 54, 72, 95][l];
-	const thornsRadius = 92;
+	const thornsDamage = [0, 28, 45, 64, 86, 110][l];
+	const thornsRadius = 96;
 	return { armor, thornsDamage, thornsRadius };
 }
 
 export function getChronoHourglassStats(lv: number) {
 	const l = clamp(lv, 0, 5);
-	const hastePct = [0, 6, 11, 16, 21, 26][l];
+	const hastePct = [0, 6, 12, 17, 23, 28][l];
 	return {
 		hastePct,
 		cooldownMult: 1 - hastePct / 100,
@@ -535,7 +561,7 @@ export function getChronoHourglassStats(lv: number) {
 
 export function getRitualCenserStats(lv: number) {
 	const l = clamp(lv, 0, 5);
-	const areaPct = [0, 10, 18, 26, 34, 42][l];
+	const areaPct = [0, 10, 19, 28, 36, 45][l];
 	return {
 		areaPct,
 		areaMult: 1 + areaPct / 100,
@@ -544,9 +570,9 @@ export function getRitualCenserStats(lv: number) {
 
 export function getSoulChaliceStats(lv: number) {
 	const l = clamp(lv, 0, 5);
-	const eliteBonusPct = [0, 8, 15, 22, 29, 36][l];
-	const killsPerHeal = [0, 28, 23, 19, 15, 12][l];
-	const healAmount = l >= 4 ? 2 : l > 0 ? 1 : 0;
+	const eliteBonusPct = [0, 10, 18, 27, 36, 45][l];
+	const killsPerHeal = [0, 30, 25, 21, 17, 14][l];
+	const healAmount = l > 0 ? 2 : 0;
 	return {
 		eliteBonusPct,
 		eliteMult: 1 + eliteBonusPct / 100,
@@ -621,7 +647,7 @@ export function describeEvolutionStats(id: WeaponId): SkillStatDelta[] {
 			const n = getCrimsonAuraStats(5, true);
 			return [
 				{ label: "Pulse", before: `${p.damage}`, value: `${n.damage}` },
-				{ label: "Curse", value: "+20% dmg taken" },
+				{ label: "Curse", value: "+25% dmg taken" },
 				{ label: "Siphon", value: "Life Drain" },
 			];
 		}
@@ -630,7 +656,7 @@ export function describeEvolutionStats(id: WeaponId): SkillStatDelta[] {
 			const n = getVenomTrailStats(5, true);
 			return [
 				{ label: "Venom", before: `${p.poolDps}/s`, value: `${n.poolDps}/s` },
-				{ label: "Slow", value: "28%" },
+				{ label: "Slow", value: "32%" },
 				{ label: "Bonus", value: "Toxic Detonation" },
 			];
 		}
@@ -844,7 +870,11 @@ export function describeSkillStats(id: SkillId, nextLevel: number): SkillStatDel
 			const n = getVitalHeartStats(nextLevel);
 			const p = getVitalHeartStats(prev);
 			return [
-				{ label: "Max HP", before: `${p.maxHp}`, value: `${n.maxHp}` },
+				{
+					label: "Max HP",
+					before: isNew ? undefined : `+${p.bonusMaxHp}`,
+					value: `+${n.bonusMaxHp}`,
+				},
 				{ label: "Heal Now", value: `+${n.instantHeal} HP` },
 				{
 					label: "Regen",
@@ -941,8 +971,16 @@ export function describeSkillUpgrade(id: SkillId, nextLevel: number): string[] {
 }
 
 export function xpRequiredForLevel(level: number): number {
-	// Brisk early leveling (Lv 2 at ~6s, Lv 6 around 55s), smooth ramp so a 5-min run finishes around Lv 19-24
-	return Math.round(5 + (level - 1) * 6 + Math.pow(level - 1, 1.62) * 1.75);
+	const l = Math.max(1, Math.floor(level));
+	// Classic Vampire Survivors-style piecewise linear tiers with clean milestone bumps:
+	// - Lv 1..11:  4 + (l - 1) * 6    (4, 10, 16, ..., 64)   — snappy early build assembly (Lv 7-8 by 1:00)
+	// - Lv 12..21: 76 + (l - 12) * 12 (76, 88, ..., 184)     — rhythmic mid-game climb (Lv 19-22 by 3:00)
+	// - Lv 22..34: 205 + (l - 22) * 22 (205, 227, ..., 469)  — earned late-game mastery (Lv 31-36 by 5:00)
+	// - Lv 35+:    505 + (l - 35) * 32                       — sustainable Endless cadence
+	if (l < 12) return 4 + (l - 1) * 6;
+	if (l < 22) return 76 + (l - 12) * 12;
+	if (l < 35) return 205 + (l - 22) * 22;
+	return 505 + (l - 35) * 32;
 }
 
 export function buildDraftChoices(
@@ -988,12 +1026,14 @@ export function buildDraftChoices(
 
 		let weight = 1;
 		if (def.category === "weapon") {
-			if (cur === 0 && ownedWeapons < 3 && playerLevel <= 5) {
-				weight = 2.3;
+			if (cur === 0 && ownedWeapons < 2 && playerLevel <= 4) {
+				weight = 3.0;
+			} else if (cur === 0 && ownedWeapons < 3 && playerLevel <= 6) {
+				weight = 2.2;
 			} else if (cur > 0) {
 				// Slight boost if synergy passive is owned (encourages completing evolutions)
 				const hasSynergy = (owned[def.synergyWith] ?? 0) > 0;
-				weight = hasSynergy ? 1.95 : 1.55;
+				weight = hasSynergy ? 2.0 : 1.6;
 			} else {
 				const hasSynergy = (owned[def.synergyWith] ?? 0) > 0;
 				weight = hasSynergy ? 1.45 : 1.0;

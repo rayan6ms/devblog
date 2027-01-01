@@ -23,12 +23,15 @@ import {
 import { MAX_DT, type SimCallbacks, SurvivalSimEngine } from "./engine";
 import { type TouchStickVisual, renderSurvivalWorld } from "./renderer";
 import {
+	HP_PER_LEVEL,
 	MAX_PASSIVE_SLOTS,
 	MAX_WEAPON_SLOTS,
+	MIGHT_PCT_PER_LEVEL,
 	PASSIVE_IDS,
 	SKILL_DEFS,
 	WEAPON_IDS,
 	getAstralMagnetStats,
+	getPlayerLevelBonuses,
 } from "./skills";
 import { getSkillIconCanvas } from "./skillIcons";
 import { getSurvivalAtlas } from "./sprites";
@@ -775,6 +778,14 @@ export default function SurvivalShooter({ className = "" }: { className?: string
 									<span className="inline-flex h-6 items-center justify-center rounded-md border border-amber-400/45 bg-amber-500/15 px-2 font-mono text-xs font-bold leading-none tabular-nums text-amber-200">
 										Lv {hud.level}
 									</span>
+									{hud.level > 1 ? (
+										<span
+											title={`Innate Level Bonus: +${getPlayerLevelBonuses(hud.level).bonusMaxHp} Max HP, +${getPlayerLevelBonuses(hud.level).mightBonusPct}% Might`}
+											className="hidden items-center gap-1 rounded-md border border-emerald-400/25 bg-emerald-500/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-emerald-200/90 @[520px]:inline-flex"
+										>
+											+{HP_PER_LEVEL} HP · +{hud.level <= 30 ? MIGHT_PCT_PER_LEVEL : 1}% Might
+										</span>
+									) : null}
 								</div>
 								<span className="hidden text-xs text-zinc-300 @[480px]:inline">
 									Pick 1 upgrade · Keys 1–3

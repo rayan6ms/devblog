@@ -1,6 +1,7 @@
 import { type BladePos } from "./renderer";
 import {
 	BASE_MAX_HP,
+	HP_PER_LEVEL,
 	SKILL_DEFS,
 	buildDraftChoices,
 	getArcBoltStats,
@@ -13,6 +14,8 @@ import {
 	getFrostNovaStats,
 	getIronAegisStats,
 	getPhantomDaggersStats,
+	getPlayerLevelBonuses,
+	getPlayerMaxHp,
 	getRitualCenserStats,
 	getSolarBladesStats,
 	getSoulChaliceStats,
@@ -50,13 +53,195 @@ import {
 export const MAX_DT = 0.05;
 export const SPATIAL_CELL = 36;
 export const MAX_ENEMIES = 115;
-export const MAX_LATE_ENEMIES = 150;
+export const MAX_LATE_ENEMIES = 160;
 export const MAX_POOLS = 56;
 export const MAX_PARTICLES = 220;
 export const MAX_SCORCHES = 48;
 export const MAX_TEXTS = 60;
 export const MAX_GEMS = 150;
-export const BOSS_INTERVALS = [75, 155, 230, 300] as const;
+export const BOSS_INTERVALS = [75, 150, 225, 300] as const;
+
+export type WaveProfile = {
+	waveIndex: number;
+	title: string;
+	spawnRate: number;
+	maxEnemies: number;
+	eliteInterval: number;
+	/** Cumulative probability weights: [swarmer, ghoul, charger, spitter, golem=1] */
+	weights: readonly [number, number, number, number];
+};
+
+export function getWaveProfile(elapsed: number): WaveProfile {
+	const t = Math.max(0, elapsed);
+	if (t < 45) {
+		const p = t / 45;
+		return {
+			waveIndex: 1,
+			title: "Wave 1 · First Swarm",
+			spawnRate: 1.45 + p * 0.85,
+			maxEnemies: 85,
+			eliteInterval: 50,
+			weights: [0.55, 1.0, 1.0, 1.0],
+		};
+	}
+	if (t < 105) {
+		const p = (t - 45) / 60;
+		const allowSpitter = t >= 55;
+		return {
+			waveIndex: 2,
+			title: "Wave 2 · Pack Hunt",
+			spawnRate: 2.3 + p * 1.4,
+			maxEnemies: 110,
+			eliteInterval: 38,
+			weights: allowSpitter ? [0.36, 0.72, 0.9, 1.0] : [0.42, 0.8, 1.0, 1.0],
+		};
+	}
+	if (t < 180) {
+		const p = (t - 105) / 75;
+		return {
+			waveIndex: 3,
+			title: "Wave 3 · Cult & Iron",
+			spawnRate: 3.7 + p * 1.5,
+			maxEnemies: 130,
+			eliteInterval: 34,
+			weights: [0.24, 0.5, 0.72, 0.9],
+		};
+	}
+	if (t < 255) {
+		const p = (t - 180) / 75;
+		return {
+			waveIndex: 4,
+			title: "Wave 4 · Crimson Tide",
+			spawnRate: 5.2 + p * 1.5,
+			maxEnemies: 145,
+			eliteInterval: 30,
+			weights: [0.18, 0.38, 0.62, 0.83],
+		};
+	}
+	if (t < 300) {
+		const p = (t - 255) / 45;
+		return {
+			waveIndex: 5,
+			title: "Wave 5 · Abyssal Reckoning",
+			spawnRate: 6.7 + p * 1.2,
+			maxEnemies: MAX_LATE_ENEMIES,
+			eliteInterval: 28,
+			weights: [0.16, 0.34, 0.59, 0.8],
+		};
+	}
+	const endlessMin = (t - 300) / 60;
+	return {
+		waveIndex: 6,
+		title: "Endless Onslaught",
+		spawnRate: clamp(7.9 + endlessMin * 0.9, 7.9, 11.0),
+		maxEnemies: MAX_LATE_ENEMIES,
+		eliteInterval: 26,
+		weights: [0.14, 0.3, 0.56, 0.78],
+	};
+}
+
+export function waveTitleForTime(elapsed: number): string {
+	return getWaveProfile(elapsed).title;
+}
+
+/**
+ * Single-source-of-truth enemy stat scaling across the 5-minute arc + Endless mode.
+ * Calibrated directly against player innate per-level growth + weapon DPS curves.
+ */
+export function computeEnemyStats(
+	kind: EnemyKind,
+	elapsed: number,
+	elite = false,
+	endless = false,
+): {
+	maxHp: number;
+	speed: number;
+	radius: number;
+	damage: number;
+	xpValue: number;
+} {
+	const t = Math.max(0, elapsed);
+	const m = t / 60; // elapsed minutes
+	const endlessMin = endless || t > 300 ? Math.max(0, (t - 300) / 60) : 0;
+
+	// Smooth Vampire-Survivors-style HP progression:
+	// 0m: 1.0x | 1m: 1.39x | 2m: 2.15x | 3m: 3.44x | 4m: 5.42x | 5m: 8.25x | Endless: *1.44^min
+	const baseMinutes = Math.min(m, 5);
+	const hpTimeScale =
+		(1 + 0.25 * baseMinutes + 0.11 * baseMinutes * baseMinutes + 0.026 * Math.pow(baseMinutes, 3)) *
+		Math.pow(1.44, endlessMin);
+
+	// Gentle, readable speed scaling (+0% -> +30% by 5:00, cap +52% in deep Endless)
+	// Always keeps regular mobs below player base speed (182 px/s) so active kiting always works!
+	const speedScale = 1 + Math.min(0.3, t / 1000) + Math.min(0.22, endlessMin * 0.045);
+
+	// Enemy damage scaling (5-9 hits to die in mid/late game, faster if standing still)
+	const dmgScale = (1 + m * 0.22 + Math.max(0, m - 2.5) * 0.08) * Math.pow(1.2, endlessMin);
+
+	let baseHp = 24;
+	let baseSpeed = 68;
+	let radius = 14;
+	let baseDamage = 10;
+	let xpValue = 2;
+
+	if (kind === "swarmer") {
+		baseHp = 12;
+		baseSpeed = 94;
+		radius = 11;
+		baseDamage = 7;
+		xpValue = t >= 225 ? 3 : t >= 95 ? 2 : 1;
+	} else if (kind === "ghoul") {
+		baseHp = 24;
+		baseSpeed = 68;
+		radius = 14;
+		baseDamage = 10;
+		xpValue = t >= 225 ? 4 : t >= 95 ? 3 : 2;
+	} else if (kind === "charger") {
+		baseHp = 38;
+		baseSpeed = 84;
+		radius = 15;
+		baseDamage = 14;
+		xpValue = t >= 180 ? 6 : 4;
+	} else if (kind === "spitter") {
+		baseHp = 28;
+		baseSpeed = 64;
+		radius = 14;
+		baseDamage = 11;
+		xpValue = t >= 180 ? 7 : 5;
+	} else if (kind === "golem") {
+		baseHp = 96;
+		baseSpeed = 52;
+		radius = 20;
+		baseDamage = 18;
+		xpValue = t >= 225 ? 14 : 10;
+	} else if (kind === "boss") {
+		// Calibrated Boss HP targets: 1:15 ~1,220 | 2:30 ~3,650 | 3:45 ~8,650 | 5:00 ~17,200
+		const bm = Math.min(m, 5);
+		const bossHp =
+			(360 + bm * 280 + bm * bm * 240 + Math.pow(bm, 3) * 75) * Math.pow(1.46, endlessMin);
+		const bossXp = Math.round(36 + bm * 11 + endlessMin * 14);
+		return {
+			maxHp: Math.round(bossHp),
+			speed: 78 * (1 + Math.min(0.32, t / 940) + Math.min(0.2, endlessMin * 0.04)),
+			radius: 30,
+			damage: Math.round(20 * dmgScale),
+			xpValue: bossXp,
+		};
+	}
+
+	const eliteHpMult = elite ? 2.9 : 1;
+	const eliteSpeedMult = elite ? 1.1 : 1;
+	const eliteDmgMult = elite ? 1.25 : 1;
+	const eliteXp = elite ? Math.max(16, Math.round(xpValue * 3.5)) : xpValue;
+
+	return {
+		maxHp: Math.round(baseHp * hpTimeScale * eliteHpMult),
+		speed: baseSpeed * speedScale * eliteSpeedMult,
+		radius: elite ? radius * 1.24 : radius,
+		damage: Math.round(baseDamage * dmgScale * eliteDmgMult),
+		xpValue: eliteXp,
+	};
+}
 
 export type SimInput = {
 	moveX: number;
@@ -117,6 +302,7 @@ export type SimState = {
 	// Wave director
 	spawnAcc: number;
 	ringTimer: number;
+	eliteTimer: number;
 	nextBossIdx: number;
 	nextEndlessBossAt: number;
 	// Camera & screen shake
@@ -130,14 +316,6 @@ export type SimState = {
 	banner: string | null;
 	bannerTimer: number;
 };
-
-export function waveTitleForTime(elapsed: number): string {
-	if (elapsed < 45) return "Wave 1 · First Swarm";
-	if (elapsed < 105) return "Wave 2 · Pack Hunt";
-	if (elapsed < 180) return "Wave 3 · Cult & Iron";
-	if (elapsed < 300) return "Wave 4 · Abyssal Tide";
-	return "Endless Onslaught";
-}
 
 export function createInitialSim(bestScore: number, phase: GamePhase): SimState {
 	return {
@@ -195,9 +373,10 @@ export function createInitialSim(bestScore: number, phase: GamePhase): SimState 
 		requiemKillAcc: 0,
 		bladeAngle: 0,
 		spawnAcc: 0,
-		ringTimer: 48,
+		ringTimer: 44,
+		eliteTimer: 50,
 		nextBossIdx: 0,
-		nextEndlessBossAt: 360,
+		nextEndlessBossAt: 355,
 		camX: -320,
 		camY: -220,
 		shakeTime: 0,
@@ -283,7 +462,8 @@ export class SurvivalSimEngine {
 	private syncDerivedSkillStats(): void {
 		const sk = this.state.skills;
 		const focus = getFocusLensStats(sk.focusLens ?? 0);
-		this.focusDmgMult = focus.dmgMult;
+		const levelBonus = getPlayerLevelBonuses(this.state.player.level);
+		this.focusDmgMult = focus.dmgMult * levelBonus.mightMult;
 		this.focusCritChance = focus.critChance;
 
 		this.cooldownMult = getChronoHourglassStats(sk.chronoHourglass ?? 0).cooldownMult;
@@ -366,6 +546,7 @@ export class SurvivalSimEngine {
 		for (let i = 0; i < openCount; i += 1) {
 			const a = (i / openCount) * TAU + (Math.random() - 0.5) * 0.25;
 			const kind: EnemyKind = i % 3 === 0 ? "ghoul" : "swarmer";
+			const stats = computeEnemyStats(kind, 0, false, false);
 			next.enemies.push({
 				id: next.nextId++,
 				kind,
@@ -375,12 +556,12 @@ export class SurvivalSimEngine {
 				vy: 0,
 				kbX: 0,
 				kbY: 0,
-				radius: kind === "ghoul" ? 14 : 11,
-				hp: kind === "ghoul" ? 24 : 12,
-				maxHp: kind === "ghoul" ? 24 : 12,
-				speed: kind === "ghoul" ? 66 : 88,
-				damage: kind === "ghoul" ? 11 : 7,
-				xpValue: kind === "ghoul" ? 2 : 1,
+				radius: stats.radius,
+				hp: stats.maxHp,
+				maxHp: stats.maxHp,
+				speed: stats.speed,
+				damage: stats.damage,
+				xpValue: stats.xpValue,
 				elite: false,
 				hitFlash: 0,
 				chillTimer: 0,
@@ -468,7 +649,7 @@ export class SurvivalSimEngine {
 
 		if (choice.id === "vitalHeart") {
 			const stats = getVitalHeartStats(next);
-			s.player.maxHp = stats.maxHp;
+			s.player.maxHp = getPlayerMaxHp(s.player.level, next);
 			s.player.hp = Math.min(s.player.maxHp, s.player.hp + stats.instantHeal);
 		}
 
@@ -785,7 +966,7 @@ export class SurvivalSimEngine {
 
 	private dropXpGem(x: number, y: number, value: number): void {
 		const s = this.state;
-		const tier: 1 | 2 | 3 = value >= 12 ? 3 : value >= 4 ? 2 : 1;
+		const tier: 1 | 2 | 3 = value >= 14 ? 3 : value >= 4 ? 2 : 1;
 		const gem = this.gemPool.pop();
 		if (gem) {
 			gem.id = s.nextId++;
@@ -846,7 +1027,7 @@ export class SurvivalSimEngine {
 				}
 				if (best) {
 					best.value += removed.value;
-					best.tier = best.value >= 12 ? 3 : best.value >= 4 ? 2 : 1;
+					best.tier = best.value >= 14 ? 3 : best.value >= 4 ? 2 : 1;
 				}
 				this.gemPool.push(removed);
 			}
@@ -855,64 +1036,10 @@ export class SurvivalSimEngine {
 
 	spawnEnemyAt(kind: EnemyKind, x: number, y: number, elite = false): void {
 		const s = this.state;
-		const enemyCap = s.elapsed > 180 ? MAX_LATE_ENEMIES : MAX_ENEMIES;
-		if (kind !== "boss" && s.enemies.length >= enemyCap) return;
+		const wave = getWaveProfile(s.elapsed);
+		if (kind !== "boss" && !elite && s.enemies.length >= wave.maxEnemies) return;
 
-		// Smooth early curve (0..2m), steeper late-game & Endless ramp so strong builds remain engaged
-		const lateExcess = Math.max(0, s.elapsed - 120);
-		const timeScale = 1 + s.elapsed / 86 + Math.pow(lateExcess / 145, 1.85);
-		const eliteMult = elite ? 2.25 : 1;
-
-		let baseHp = 24;
-		let speed = 66;
-		let radius = 14;
-		let damage = 11;
-		let xpValue = 2;
-
-		if (kind === "swarmer") {
-			baseHp = 12;
-			speed = 88;
-			radius = 11;
-			damage = 7;
-			xpValue = 1;
-		} else if (kind === "ghoul") {
-			baseHp = 24;
-			speed = 66;
-			radius = 14;
-			damage = 11;
-			xpValue = 2;
-		} else if (kind === "charger") {
-			baseHp = 38;
-			speed = 84;
-			radius = 15;
-			damage = 16;
-			xpValue = 4;
-		} else if (kind === "spitter") {
-			baseHp = 28;
-			speed = 64;
-			radius = 14;
-			damage = 12;
-			xpValue = 4;
-		} else if (kind === "golem") {
-			baseHp = 94;
-			speed = 54;
-			radius = 20;
-			damage = 20;
-			xpValue = 7;
-		} else if (kind === "boss") {
-			baseHp = 390 * (1 + s.elapsed / 68 + Math.pow(lateExcess, 1.55) / 2400);
-			speed = 76;
-			radius = 30;
-			damage = 24;
-			xpValue = 28;
-		}
-
-		const speedScale =
-			1 + Math.min(0.45, s.elapsed / 420) + (s.endless ? (s.elapsed - 300) / 900 : 0);
-		const eliteSpeedMult = elite ? 1.08 : 1;
-		const dmgScale = 1 + s.elapsed / 195 + Math.pow(lateExcess / 260, 1.6);
-
-		const maxHp = Math.round(kind === "boss" ? baseHp : baseHp * timeScale * eliteMult);
+		const stats = computeEnemyStats(kind, s.elapsed, elite, s.endless);
 		s.enemies.push({
 			id: s.nextId++,
 			kind,
@@ -922,12 +1049,12 @@ export class SurvivalSimEngine {
 			vy: 0,
 			kbX: 0,
 			kbY: 0,
-			radius: elite ? radius * 1.22 : radius,
-			hp: maxHp,
-			maxHp,
-			speed: speed * speedScale * eliteSpeedMult,
-			damage: Math.round(damage * dmgScale),
-			xpValue: elite ? xpValue * 3 : xpValue,
+			radius: stats.radius,
+			hp: stats.maxHp,
+			maxHp: stats.maxHp,
+			speed: stats.speed,
+			damage: stats.damage,
+			xpValue: stats.xpValue,
 			elite,
 			hitFlash: 0,
 			chillTimer: 0,
@@ -983,7 +1110,7 @@ export class SurvivalSimEngine {
 		if (enemy.hp <= 0) return;
 
 		const isCrit = allowCrit && Math.random() < this.focusCritChance;
-		const curseMult = enemy.curseTimer > 0 ? 1.2 : 1;
+		const curseMult = enemy.curseTimer > 0 ? 1.25 : 1;
 		const bossEliteMult = enemy.elite || enemy.kind === "boss" ? this.eliteDmgMult : 1;
 		const finalDmg = Math.max(
 			1,
@@ -1138,7 +1265,7 @@ export class SurvivalSimEngine {
 					callbacks.onChestSound?.();
 					callbacks.onPhaseChange?.();
 				}
-			} else if (Math.random() < 0.015) {
+			} else if (Math.random() < 0.014) {
 				s.pickups.push({
 					id: s.nextId++,
 					x: enemy.x,
@@ -1291,51 +1418,39 @@ export class SurvivalSimEngine {
 		s.camX += (targetCamX - s.camX) * camBlend;
 		s.camY += (targetCamY - s.camY) * camBlend;
 
-		// 2. Wave Director: fair opening ramp -> escalating mixed packs, Swarm Rings & Bosses
-		const spawnRate = clamp(
-			0.95 + s.elapsed * 0.0165 + (s.endless ? (s.elapsed - 300) * 0.01 : 0),
-			0.95,
-			8.2,
-		);
-		s.spawnAcc += dt * spawnRate;
+		// 2. Structured Vampire-Survivors Wave Director: Escalating Packs, Scheduled Elites, Rings & Bosses
+		const wave = getWaveProfile(s.elapsed);
+		s.spawnAcc += dt * wave.spawnRate;
 		while (s.spawnAcc >= 1) {
 			s.spawnAcc -= 1;
 			const roll = Math.random();
-			let kind: EnemyKind = "ghoul";
-			if (s.elapsed < 40) {
-				kind = roll < 0.55 ? "swarmer" : "ghoul";
-			} else if (s.elapsed < 100) {
-				if (s.elapsed >= 65 && roll >= 0.87) {
-					kind = "spitter";
-				} else {
-					kind = roll < 0.42 ? "swarmer" : roll < 0.77 ? "ghoul" : "charger";
-				}
-			} else if (s.elapsed < 190) {
-				kind =
-					roll < 0.25
-						? "swarmer"
-						: roll < 0.5
-							? "ghoul"
-							: roll < 0.72
-								? "charger"
-								: roll < 0.89
-									? "spitter"
-									: "golem";
-			} else {
-				kind =
-					roll < 0.18
-						? "swarmer"
-						: roll < 0.36
-							? "ghoul"
-							: roll < 0.6
-								? "charger"
-								: roll < 0.81
-									? "spitter"
-									: "golem";
-			}
-			const eliteChance = s.elapsed > 190 ? 0.055 : s.elapsed > 45 ? 0.038 : 0;
-			const isElite = eliteChance > 0 && Math.random() < eliteChance;
-			this.spawnOutsideViewport(kind, vp, isElite);
+			const [wSwarm, wGhoul, wCharger, wSpitter] = wave.weights;
+			const kind: EnemyKind =
+				roll < wSwarm
+					? "swarmer"
+					: roll < wGhoul
+						? "ghoul"
+						: roll < wCharger
+							? "charger"
+							: roll < wSpitter
+								? "spitter"
+								: "golem";
+			this.spawnOutsideViewport(kind, vp, false);
+		}
+
+		// Scheduled Elite Mini-Bosses (~8-10 per 5-min run, each drops a Gold XP gem + Golden Chest!)
+		s.eliteTimer -= dt;
+		if (s.eliteTimer <= 0) {
+			s.eliteTimer = wave.eliteInterval;
+			const elitePool: EnemyKind[] =
+				s.elapsed < 105
+					? ["ghoul", "charger"]
+					: s.elapsed < 180
+						? ["charger", "spitter", "golem"]
+						: ["charger", "spitter", "golem"];
+			const eliteKind = elitePool[Math.floor(Math.random() * elitePool.length)];
+			this.spawnOutsideViewport(eliteKind, vp, true);
+			this.showBanner("Gilded Elite Spotted!", 1.8);
 		}
 
 		// Periodic encircling Swarm Ring
@@ -1352,18 +1467,21 @@ export class SurvivalSimEngine {
 			this.showBanner("Swarm Closing In!", 1.8);
 		}
 
-		// Timed Boss Spawns
+		// Timed Boss Spawns (1:15, 2:30, 3:45, 5:00, then every 55s in Endless)
 		const nextBossTime =
 			s.nextBossIdx < BOSS_INTERVALS.length ? BOSS_INTERVALS[s.nextBossIdx] : s.nextEndlessBossAt;
 		if (s.elapsed >= nextBossTime) {
 			if (s.nextBossIdx < BOSS_INTERVALS.length) {
 				s.nextBossIdx += 1;
 			} else {
-				s.nextEndlessBossAt += 60;
+				s.nextEndlessBossAt += 55;
 			}
 			this.spawnOutsideViewport("boss", vp);
 			callbacks.onBossHornSound?.();
-			this.showBanner("Dread Warden Approaches!", 2.6);
+			this.showBanner(
+				s.elapsed >= 295 && !s.endless ? "Final Overlord Awakens!" : "Dread Warden Approaches!",
+				2.6,
+			);
 			this.addShake(5, 0.3);
 		}
 
@@ -2151,8 +2269,8 @@ export class SurvivalSimEngine {
 					e.telegraphTimer = 0.42;
 				} else if (e.kind === "boss" && e.actionTimer <= 0 && dToP < 480) {
 					// Dread Warden 3-Attack Rotation (punishes AFK standing still, clearly dodgeable!)
-					const bossProjDmg = Math.round(14 * (1 + s.elapsed / 180));
-					const latePhase = s.elapsed >= 200;
+					const bossProjDmg = Math.round(e.damage * 0.65);
+					const latePhase = s.elapsed >= 195;
 					const pattern = e.bossPattern % 3;
 					e.bossPattern += 1;
 
@@ -2181,7 +2299,7 @@ export class SurvivalSimEngine {
 						e.actionTimer = latePhase ? 2.8 : 3.2;
 					} else if (pattern === 1) {
 						// Pattern 1: Abyssal Sigils — telegraphed rune strikes under player's current spot!
-						const sigilDmg = Math.round(20 + s.elapsed / 15);
+						const sigilDmg = Math.round(e.damage * 1.15);
 						const sigilCount = latePhase ? 3 : 2;
 						for (let k = 0; k < sigilCount; k += 1) {
 							let hx = px;
@@ -2302,6 +2420,9 @@ export class SurvivalSimEngine {
 					p.xp -= p.xpToNext;
 					p.level += 1;
 					p.xpToNext = xpRequiredForLevel(p.level);
+					// Innate per-level resilience (+3 Max HP & heal) + Might (+2%/lv)
+					p.maxHp = getPlayerMaxHp(p.level, s.skills.vitalHeart ?? 0);
+					p.hp = Math.min(p.maxHp, p.hp + HP_PER_LEVEL);
 					s.pendingLevelUps += 1;
 				}
 			} else {
@@ -2324,7 +2445,7 @@ export class SurvivalSimEngine {
 			}
 
 			if (pk.kind === "heart") {
-				const heal = Math.round(p.maxHp * 0.28);
+				const heal = Math.round(p.maxHp * 0.25);
 				p.hp = Math.min(p.maxHp, p.hp + heal);
 				this.addText(px, py - 20, `+${heal} HP`, "#4ade80", true);
 				callbacks.onGemSound?.();
@@ -2336,10 +2457,12 @@ export class SurvivalSimEngine {
 				const eligible = getEligibleEvolutions(s.skills, s.evolved);
 				if (eligible.length > 0) {
 					const toEvolve = eligible[0];
-					p.hp = Math.min(p.maxHp, p.hp + 35);
+					const heal = Math.round(p.maxHp * 0.18);
+					p.hp = Math.min(p.maxHp, p.hp + heal);
 					this.applyEvolution(toEvolve, callbacks);
 				} else {
-					p.hp = Math.min(p.maxHp, p.hp + 30);
+					const heal = Math.round(p.maxHp * 0.15);
+					p.hp = Math.min(p.maxHp, p.hp + heal);
 					p.score += 350;
 					if (p.score > s.bestScore) {
 						s.bestScore = p.score;
@@ -2347,7 +2470,7 @@ export class SurvivalSimEngine {
 					}
 					s.pendingLevelUps += 1;
 					callbacks.onChestSound?.();
-					this.showBanner("Treasure Chest! +30 HP & Bonus Upgrade!", 2.2);
+					this.showBanner(`Treasure Chest! +${heal} HP & Bonus Upgrade!`, 2.2);
 				}
 			}
 		}
