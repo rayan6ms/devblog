@@ -932,77 +932,82 @@ const EXECUTIONER_FRAME_2 = [
 	"......................",
 ];
 
-// --- 7. BOSS: Dread Warden Arch-Reaper (26x26, 2-frame ominous float with giant crimson war-scythe) ---
+// --- 7. BOSS: Dread Warden Arch-Reaper (28x28, 2-frame ominous float with colossal crimson-edged war-scythe) ---
+// Towering 3-pronged gold Dread Crown, gaunt grim skull with clenched teeth & flaring eyes, spiked pauldrons, skeletal claws & deep-hooked crescent war-scythe!
 const BOSS_PALETTE: Record<string, string> = {
-	k: "#08050b",
-	c: "#1f1324", // obsidian cloak dark
-	m: "#3b1e38", // cloak mid
-	r: "#8c1932", // blood mantle dark
-	R: "#e63956", // crimson highlight
-	g: "#c9963e", // antique iron-gold crown
-	G: "#fde08d", // crown & scythe clasp gold
-	b: "#ddd5c8", // bleached reaper skull
-	e: "#ff5c6c", // burning eye core
-	s: "#94a3b8", // scythe blade steel
-	w: "#ffffff", // razor scythe edge & eye glint
+	k: "#08050b", // abyssal outline & hollow sockets
+	c: "#281933", // deep plum-obsidian overlord cloak
+	m: "#4f325c", // moonlight-lit cloak rim & iron haft
+	r: "#9c1934", // blood-crimson cathedral mantle & rune dark
+	R: "#f0385a", // vivid crimson gleam & scythe blood-edge
+	g: "#c98f32", // antique iron-gold crown, clasps & haft rings
+	G: "#fde08d", // gleaming gold crown spikes, pauldrons & pommel
+	B: "#a89e94", // shadowed skull bone & skeletal jaw
+	b: "#ebe3d5", // bleached reaper skull & skeletal claws
+	s: "#94a3b8", // razor scythe steel mid
+	w: "#ffffff", // razor scythe edge & blazing eye core
 };
 
 const BOSS_FRAME_1 = [
-	"..........k..kk..k........",
-	".........kgkkGGkkgk...kkk.",
-	".........kgggrrgggk.kkwwsk",
-	"........kkrrrrrrrrkkwwsssk",
-	".......krrcccccccckwwsskkk",
-	"......krcbbbbbbbbbksskk...",
-	"......kcbkewkbbkewkGgk....",
-	"......kcbbbbkkkkbbkGgk....",
-	".......kcbbkbbbbkckgk.....",
-	"....kkkccrrrrrrrrccgk.....",
-	"...kccmmrrggggggrrmgk.....",
-	"..kccmmmccrrRRrrccmgk.....",
-	".kccmcccmccrRRrccmkgk.....",
-	".kcck..kmmccRRccmmkgk.....",
-	"kcck...kmmmccccmmmkgk.....",
-	"kck....kcmccccccmckgk.....",
-	".k....kccmmccccmmckgk.....",
-	"......kccmccccccmckgk.....",
-	".....kccmmccccccmmkgk.....",
-	".....kccmmccccccmckgk.....",
-	"....kccmmk.kcck.kckGk.....",
-	"....kcck...kcck..kGgk.....",
-	"....kkk....kcck...kk......",
-	"............kk............",
-	"..........................",
-	"..........................",
+	"........k..k..k.....kkkkkk..",
+	".......kGkkgkkGk..kkwwwwsskk",
+	".......kgGgrgGgk.kwwssssrRsk",
+	"......kkrrggggrkkwwsskkkrRsk",
+	".....krrmcccccckGsskk..kkrsk",
+	"....krmccbbbbbbkGgk.....kssk",
+	"....kmcbkRwkRwkGgk.......ksk",
+	"....kccbBkkBkkBgk........kwk",
+	".....kcBkbkbkBkmk.........k.",
+	"...kkGmmrrrrrrmGkk..........",
+	"..kGGgmmrrGGrrmgGGk.........",
+	".kmgmmccrrRrrrccmmgk........",
+	".kmmccccmrrRrmccmgk.........",
+	"krmcccmccrRRrccmkmk.........",
+	"kbbck.kmmrRRrmmbbgk.........",
+	"kbBk..kmmcrRrcmmkmk.........",
+	".kk...kcmccccmck.mk.........",
+	".....kccmmccmmck.gk.........",
+	".....kccmccccmck.mk.........",
+	"....kccmmccccmmk.mk.........",
+	"....kccmccccccmk.mk.........",
+	"...kccmmk.kcckck.gk.........",
+	"...kcck...kcmkck.Gk.........",
+	"..kcck....kcck.kGRk.........",
+	"..kkk......kk...kk..........",
+	"............................",
+	"............................",
+	"............................",
 ];
 
 const BOSS_FRAME_2 = [
-	"..........................",
-	"..........k..kk..k....kkk.",
-	".........kgkkGGkkgk.kkwwsk",
-	".........kgggrrgggkwwssssk",
-	"........kkrrrrrrrrkwwsskkk",
-	".......krrccccccccksskk...",
-	"......krcbbbbbbbbbkGgk....",
-	"......kcbkewkbbkewkGgk....",
-	"......kcbbbbkkkkbbkgk.....",
-	".......kcbbkbbbbkckgk.....",
-	"....kkkccrrrrrrrrccgk.....",
-	"...kccmmrrggggggrrmgk.....",
-	"..kccmmmccrrRRrrccmgk.....",
-	".kccmcccmccrRRrccmkgk.....",
-	".kcck..kmmccRRccmmkgk.....",
-	"kcck...kmmmccccmmmkgk.....",
-	"kck....kcmccccccmckgk.....",
-	".k....kccmmccccmmckgk.....",
-	"......kccmccccccmckgk.....",
-	".....kccmmccccccmmkgk.....",
-	"....kccmmk.kcck.kckGk.....",
-	"....kcck...kcck..kGgk.....",
-	".....kk....kcck...kk......",
-	"............kk............",
-	"..........................",
-	"..........................",
+	"....................kkkkkk..",
+	"........k..k..k...kkwwwwsskk",
+	".......kGkkgkkGk.kwwssssRRsk",
+	".......kgGgrgGgkkwwsskkkRRsk",
+	"......kkrrggggrkGsskk..kkRsk",
+	".....krrmcccccckGgk.....kssk",
+	"....krmccbbbbbbkGgk......ksk",
+	"....kmcbkwwkwwkmgk.......kwk",
+	"....kccbBkkBkkBkmk........k.",
+	".....kcBkbkbkBkGkk..........",
+	"...kkGmmrrrrrrmgGGk.........",
+	"..kGGgmmrrGGrrmmmgk.........",
+	".kmgmmccrrRrrrccmgk.........",
+	".kmmccccmrrRrmccbbk.........",
+	"krmcccmccrRRrccmkgk.........",
+	"kbbk..kmmrRRrmmckmk.........",
+	"kbBk..kmmcrRrcmckmk.........",
+	".kk...kcmccccmck.gk.........",
+	".....kccmmccmmck.mk.........",
+	".....kccmccccmck.mk.........",
+	"....kccmmccccmmk.mk.........",
+	".....kccmk.kcckk.gk.........",
+	"....kcck...kcmkk.Gk.........",
+	"....kkk....kcck.kGRk........",
+	"............kk...kk.........",
+	"............................",
+	"............................",
+	"............................",
 ];
 
 // --- PICKUPS & WEAPON SPRITES ---
