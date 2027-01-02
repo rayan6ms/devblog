@@ -251,50 +251,51 @@ const HERO_FRAME_RUN_B = [
 	"....................",
 ];
 
-// --- 2. SWARMER: Gothic Crypt Bat (20x14, 2-frame wide scalloped wingbeat) ---
-// Leathery rib-boned scalloped wings, deep crimson webbing, tufted ears, blazing amber eyes & twin fangs.
+// --- 2. SWARMER: Gothic Crypt Bat (22x14, 2-frame wide scalloped crimson wingbeat) ---
+// Tall pointed ears, blazing amber eyes, open snarling maw with twin ivory fangs & glowing scarlet scalloped wings!
 const BAT_PALETTE: Record<string, string> = {
-	k: "#0c0710",
-	d: "#3b1220", // leathery wing bone/shadow
-	w: "#691c30", // wing membrane dark
-	m: "#9c2841", // wing mid crimson
-	b: "#d64559", // body & rim highlight
-	e: "#fde047", // glowing amber eyes
-	f: "#f8fafc", // sharp ivory fangs
+	k: "#0b060d", // deep outline & snarling mouth void
+	d: "#3d1120", // dark crimson fur shadow & wing bones
+	p: "#751e34", // furry ruby-crimson body
+	l: "#c4455d", // crisp ear, brow & wing-bone highlight
+	r: "#9e1c38", // deep crimson wing webbing
+	R: "#f54967", // glowing translucent scarlet membrane
+	e: "#fde047", // blazing golden-amber eyes
+	f: "#ffffff", // razor-sharp twin vampire fangs
 };
 
 const BAT_FRAME_1 = [
-	".kkk............kkk.",
-	"kdddk..........kdddk",
-	"kdmmdk..k..k..kdmmdk",
-	"kdmmmdkkbkkbkkdmmmdk",
-	".kdwmmdbbbbbbdmmwdk.",
-	".kdwmmbbebbbebbmmwk.",
-	"..kdwwmbbffbbmwwdk..",
-	"...kkdwbbbbbbwdkk...",
-	"....kkdkmmmmkdkk....",
-	".....k.kddddk.k.....",
-	"........kddk........",
-	".........kk.........",
-	"....................",
-	"....................",
+	".kkk..............kkk.",
+	"klllkk..k....k..kklllk",
+	"kdlRRlkklk..klkklRRldk",
+	".kdRRrklppkkpplkrRRdk.",
+	".kdRrrkppppppppkrrRdk.",
+	"..kdrkkeppppppekkrdk..",
+	"...kdkppkfkkfkppkdk...",
+	"....k.kppkkkkppk.k....",
+	".......kppppppk.......",
+	"........kddddk........",
+	".........kddk.........",
+	"..........kk..........",
+	"......................",
+	"......................",
 ];
 
 const BAT_FRAME_2 = [
-	"....................",
-	"....................",
-	"........k..k........",
-	".......kbkkbk.......",
-	"....kkkbbbbbbkkk....",
-	"..kkddmbbebbbemddkk.",
-	".kddmmwbbffbbwmmddk.",
-	"kddmmwkbbbbbbkwmmddk",
-	"kdwmwk.kmmmmk.kwmwdk",
-	"kdwwk...kddk...kwwdk",
-	".kdk....kddk....kdk.",
-	"..k......kk......k..",
-	"....................",
-	"....................",
+	"......................",
+	"........k....k........",
+	".......klk..klk.......",
+	"....kkklppkkpplkkk....",
+	"..kklllpppppppplllkk..",
+	".kdlRRkeppppppekRRldk.",
+	"kdlRRrppkfkkfkpprRRldk",
+	"kdRRrk.kppkkppk.krRRdk",
+	"kdRrk...kppppk...krRdk",
+	".kdk....kddddk....kdk.",
+	"..k......kddk......k..",
+	"..........kk..........",
+	"......................",
+	"......................",
 ];
 
 // --- 3. GHOUL: Catacomb Skeleton Raider (20x20, 2-frame armed 3/4 march with scimitar slash) ---
