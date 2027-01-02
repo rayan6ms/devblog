@@ -458,61 +458,252 @@ export class AntTerrariumRenderer {
 		ctx.save();
 		ctx.translate(x, y);
 
-		// Soft mound ambient shadow
-		const sh = ctx.createRadialGradient(3, 5, r * 0.5, 3, 5, r * 1.48);
-		sh.addColorStop(0, "rgba(8, 5, 3, 0.52)");
-		sh.addColorStop(1, "rgba(8, 5, 3, 0)");
-		ctx.fillStyle = sh;
+		// 1. Soft directional ambient shadow cast to bottom-right by the raised earthen cone
+		const dropSh = ctx.createRadialGradient(
+			r * 0.14,
+			r * 0.18,
+			r * 0.46,
+			r * 0.14,
+			r * 0.18,
+			r * 1.54,
+		);
+		dropSh.addColorStop(0, "rgba(8, 5, 3, 0.46)");
+		dropSh.addColorStop(0.65, "rgba(8, 5, 3, 0.18)");
+		dropSh.addColorStop(1, "rgba(8, 5, 3, 0)");
+		ctx.fillStyle = dropSh;
 		ctx.beginPath();
-		ctx.arc(3, 5, r * 1.48, 0, TAU);
+		ctx.arc(r * 0.14, r * 0.18, r * 1.54, 0, TAU);
 		ctx.fill();
 
-		// Outer excavated earth slope
-		const moundGrad = ctx.createRadialGradient(-r * 0.22, -r * 0.22, r * 0.15, 0, 0, r * 1.18);
-		moundGrad.addColorStop(0, b.moundInner);
-		moundGrad.addColorStop(0.55, b.moundMid);
-		moundGrad.addColorStop(1, b.moundOuter);
-		ctx.fillStyle = moundGrad;
+		// 2. Wide feathered excavated soil skirt (softly dissolves into the biome soil — no hard cutout edge)
+		const skirt = ctx.createRadialGradient(-r * 0.1, -r * 0.1, r * 0.55, 0, 0, r * 1.52);
+		skirt.addColorStop(0, b.moundOuter);
+		skirt.addColorStop(0.55, b.moundOuter);
+		skirt.addColorStop(1, "rgba(0, 0, 0, 0)");
+		ctx.save();
+		ctx.globalAlpha = 0.58;
+		ctx.fillStyle = skirt;
 		ctx.beginPath();
-		for (let i = 0; i <= 24; i += 1) {
-			const a = (i / 24) * TAU;
-			const rr = r * (1.06 + 0.08 * Math.sin(a * 5 + 1.2) + 0.05 * Math.cos(a * 3));
-			const px = Math.cos(a) * rr;
-			const py = Math.sin(a) * rr;
-			if (i === 0) ctx.moveTo(px, py);
-			else ctx.lineTo(px, py);
-		}
-		ctx.closePath();
+		ctx.arc(0, 0, r * 1.52, 0, TAU);
 		ctx.fill();
-		ctx.strokeStyle = "rgba(20, 12, 6, 0.45)";
-		ctx.lineWidth = 1.6;
-		ctx.stroke();
+		ctx.restore();
 
-		// Excavated soil crumbs around mound rim
-		for (let i = 0; i < 34; i += 1) {
-			const a = (i / 34) * TAU + hash2(i, 7) * 0.25;
-			const d = r * (0.48 + hash2(i, 31) * 0.62);
-			ctx.fillStyle = i % 2 === 0 ? "rgba(225, 185, 130, 0.24)" : "rgba(22, 14, 8, 0.35)";
+		// Helper for organic smooth closed contour via quadratic midpoints
+		const traceOrganicRing = (scale: number, seed: number, wobble: number) => {
+			const pts: Array<{ x: number; y: number }> = [];
+			const n = 22;
+			for (let i = 0; i < n; i += 1) {
+				const a = (i / n) * TAU;
+				const rr =
+					r *
+					scale *
+					(1 +
+						wobble * Math.sin(a * 3 + seed) +
+						wobble * 0.65 * Math.cos(a * 5 - seed * 1.4) +
+						wobble * 0.35 * Math.sin(a * 7 + seed * 0.6));
+				pts.push({ x: Math.cos(a) * rr, y: Math.sin(a) * rr });
+			}
 			ctx.beginPath();
-			ctx.arc(Math.cos(a) * d, Math.sin(a) * d, 1.3 + hash2(i, 47) * 1.8, 0, TAU);
-			ctx.fill();
+			for (let i = 0; i < n; i += 1) {
+				const curr = pts[i];
+				const next = pts[(i + 1) % n];
+				const mx = (curr.x + next.x) * 0.5;
+				const my = (curr.y + next.y) * 0.5;
+				if (i === 0) {
+					const prev = pts[n - 1];
+					ctx.moveTo((prev.x + curr.x) * 0.5, (prev.y + curr.y) * 0.5);
+				}
+				ctx.quadraticCurveTo(curr.x, curr.y, mx, my);
+			}
+			ctx.closePath();
+		};
+
+		// 3. Outer sculpted earthen slope (warm sunlit top-left, shaded lower-right, feathered rim)
+		const outerGrad = ctx.createRadialGradient(-r * 0.28, -r * 0.26, r * 0.14, 0, 0, r * 1.24);
+		outerGrad.addColorStop(0, b.moundInner);
+		outerGrad.addColorStop(0.5, b.moundMid);
+		outerGrad.addColorStop(0.84, b.moundOuter);
+		outerGrad.addColorStop(1, "rgba(18, 11, 6, 0.22)");
+		ctx.fillStyle = outerGrad;
+		traceOrganicRing(1.16, 1.1, 0.08);
+		ctx.fill();
+
+		// 4. Mid & inner stepped soil terraces (natural heaped earth volume, no harsh straight lines)
+		const midTerrace = ctx.createRadialGradient(-r * 0.24, -r * 0.22, r * 0.08, 0, 0, r * 0.94);
+		midTerrace.addColorStop(0, b.moundInner);
+		midTerrace.addColorStop(0.62, b.moundMid);
+		midTerrace.addColorStop(1, "rgba(24, 14, 8, 0)");
+		ctx.fillStyle = midTerrace;
+		traceOrganicRing(0.92, 2.7, 0.07);
+		ctx.fill();
+
+		const crestGrad = ctx.createRadialGradient(-r * 0.18, -r * 0.18, r * 0.06, 0, 0, r * 0.68);
+		crestGrad.addColorStop(0, b.moundInner);
+		crestGrad.addColorStop(0.75, "rgba(240, 204, 152, 0.14)");
+		crestGrad.addColorStop(1, "rgba(240, 204, 152, 0)");
+		ctx.fillStyle = crestGrad;
+		traceOrganicRing(0.68, 5.1, 0.055);
+		ctx.fill();
+
+		// 5. Dense excavated soil granules, heaped sand pellets & muted earthen clods
+		for (let i = 0; i < 110; i += 1) {
+			const a = hash2(i * 7 + 3, 19) * TAU;
+			// Densest around the excavated cone shoulder (0.46r..1.05r), tapering softly onto outer skirt
+			const t = hash2(i * 11 + 5, 37);
+			const d = r * (0.45 + Math.pow(t, 1.15) * 0.92);
+			const gx = Math.cos(a) * d;
+			const gy = Math.sin(a) * d;
+			const rad = (0.7 + hash2(i, 61) * 1.65) * (d > r * 1.05 ? 0.78 : 1.0);
+			const isSunSide = Math.cos(a + Math.PI * 0.75) > -0.15;
+
+			if (i % 9 === 0) {
+				// Small earthy excavated grit/pebble (muted stone tone so brood eggs stay uniquely bright)
+				ctx.fillStyle = "rgba(12, 8, 5, 0.38)";
+				ctx.beginPath();
+				ctx.arc(gx + 0.6, gy + 0.8, rad * 1.1, 0, TAU);
+				ctx.fill();
+				ctx.fillStyle = isSunSide ? b.rockFill : b.moundOuter;
+				ctx.beginPath();
+				ctx.ellipse(gx, gy, rad * 1.1, rad * 0.82, a, 0, TAU);
+				ctx.fill();
+			} else if (i % 3 === 0) {
+				// Sunlit fine excavated clay/sand granule
+				ctx.fillStyle = isSunSide ? "rgba(238, 198, 146, 0.32)" : "rgba(218, 178, 128, 0.16)";
+				ctx.beginPath();
+				ctx.arc(gx, gy, rad, 0, TAU);
+				ctx.fill();
+			} else {
+				// Dark damp excavated loam crumb
+				ctx.fillStyle = isSunSide ? "rgba(24, 15, 9, 0.28)" : "rgba(16, 9, 5, 0.42)";
+				ctx.beginPath();
+				ctx.arc(gx, gy, rad, 0, TAU);
+				ctx.fill();
+			}
 		}
 
-		// Inner crater rim highlight
-		ctx.strokeStyle = "rgba(240, 204, 152, 0.24)";
-		ctx.lineWidth = 2;
+		// 6. Two delicate woodland rootlets peeking from under the outer mound edge
+		ctx.lineCap = "round";
+		for (const [ra, rlen] of [
+			[2.25, r * 0.44],
+			[-0.65, r * 0.38],
+		] as const) {
+			ctx.save();
+			ctx.rotate(ra);
+			ctx.strokeStyle = "rgba(20, 12, 7, 0.5)";
+			ctx.lineWidth = 1.9;
+			ctx.beginPath();
+			ctx.moveTo(r * 0.86, 0);
+			ctx.quadraticCurveTo(r * 1.08, 3.0, r * 0.86 + rlen, -2.0);
+			ctx.stroke();
+			ctx.strokeStyle = "rgba(116, 86, 54, 0.62)";
+			ctx.lineWidth = 0.95;
+			ctx.stroke();
+			ctx.restore();
+		}
+
+		// 8. Directional sunlit crater lip (brighter on lower-right inner bevel & upper-left outer rim)
+		ctx.strokeStyle = "rgba(246, 212, 160, 0.26)";
+		ctx.lineWidth = 2.2;
 		ctx.beginPath();
-		ctx.arc(0, 0, r * 0.46, 0, TAU);
+		ctx.arc(0, 0, r * 0.49, Math.PI * 0.72, Math.PI * 1.72);
 		ctx.stroke();
 
-		// Deep recessed entrance tunnel
-		const holeGrad = ctx.createRadialGradient(2, 2, 2, 0, 0, r * 0.42);
-		holeGrad.addColorStop(0, "#0b0705");
-		holeGrad.addColorStop(0.7, "#1a110a");
-		holeGrad.addColorStop(1, b.moundMid);
-		ctx.fillStyle = holeGrad;
+		// Warm light catching the lower-right interior funnel wall
+		ctx.strokeStyle = "rgba(232, 188, 132, 0.22)";
+		ctx.lineWidth = 1.8;
 		ctx.beginPath();
-		ctx.arc(0, 0, r * 0.42, 0, TAU);
+		ctx.arc(0, 0, r * 0.43, -Math.PI * 0.15, Math.PI * 0.68);
+		ctx.stroke();
+
+		// 9. Sculpted organic funnel entrance descending into pitch-dark subterranean gallery
+		const funnelGrad = ctx.createRadialGradient(-r * 0.08, -r * 0.08, r * 0.04, 0, 0, r * 0.46);
+		funnelGrad.addColorStop(0, "#050302");
+		funnelGrad.addColorStop(0.54, "#0d0805");
+		funnelGrad.addColorStop(0.82, "#24170e");
+		funnelGrad.addColorStop(1, b.moundMid);
+		ctx.fillStyle = funnelGrad;
+		traceOrganicRing(0.45, 4.3, 0.075);
+		ctx.fill();
+
+		// Deep recessed inner tunnel throat offset slightly toward upper-left shadow overhang
+		const throatGrad = ctx.createRadialGradient(
+			-r * 0.07,
+			-r * 0.06,
+			1,
+			-r * 0.05,
+			-r * 0.04,
+			r * 0.28,
+		);
+		throatGrad.addColorStop(0, "#020101");
+		throatGrad.addColorStop(0.7, "#090503");
+		throatGrad.addColorStop(1, "rgba(18, 11, 6, 0)");
+		ctx.fillStyle = throatGrad;
+		ctx.beginPath();
+		ctx.ellipse(-r * 0.05, -r * 0.04, r * 0.27, r * 0.22, -0.35, 0, TAU);
+		ctx.fill();
+
+		ctx.restore();
+	}
+
+	private drawBroodEgg(
+		ctx: CanvasRenderingContext2D,
+		engine: AntColonyEngine,
+		egg: AntColonyEngine["brood"][number],
+	): void {
+		const prog = 1 - clamp(egg.timer / egg.maxTimer, 0, 1);
+		// Gentle breathing nestle inside the shaded gallery rim rather than orbiting mechanically
+		const sway = Math.sin(engine.clock * 1.45 + egg.angle * 2.3) * 0.045;
+		const ang = egg.angle + sway;
+		const pulse = 1 + Math.sin(engine.clock * 2.8 + egg.angle * 3.1) * 0.045;
+		const ex = engine.antNest.x + Math.cos(ang) * egg.dist;
+		const ey = engine.antNest.y + Math.sin(ang) * egg.dist;
+		const rx = (2.8 + prog * 1.25) * pulse;
+		const ry = (1.95 + prog * 0.8) * pulse;
+
+		ctx.save();
+		ctx.translate(ex, ey);
+		ctx.rotate(ang + Math.PI * 0.5);
+
+		// Soft contact shadow cradling the larva/egg on the dark gallery shelf
+		ctx.fillStyle = "rgba(6, 4, 2, 0.55)";
+		ctx.beginPath();
+		ctx.ellipse(0.6, 1.0, rx * 1.05, ry * 0.98, 0, 0, TAU);
+		ctx.fill();
+
+		// Pearlescent translucent egg-to-larva radial shading (warms subtly near hatch)
+		const coreLight = prog > 0.65 ? (egg.caste === "soldier" ? "#fff1d4" : "#fff7e2") : "#faf4e6";
+		const midTone = prog > 0.65 ? (egg.caste === "soldier" ? "#e5be8a" : "#ead9b4") : "#dfd2b4";
+		const rimTone = "#9c825d";
+
+		const grad = ctx.createRadialGradient(-rx * 0.28, -ry * 0.3, rx * 0.1, 0, 0, rx * 1.15);
+		grad.addColorStop(0, coreLight);
+		grad.addColorStop(0.62, midTone);
+		grad.addColorStop(1, rimTone);
+
+		ctx.fillStyle = grad;
+		ctx.strokeStyle = "rgba(66, 44, 24, 0.72)";
+		ctx.lineWidth = 0.7;
+		ctx.beginPath();
+		ctx.ellipse(0, 0, rx, ry, 0, 0, TAU);
+		ctx.fill();
+		ctx.stroke();
+
+		// Subtle larva body segments appear as the brood matures toward hatching
+		if (prog > 0.35) {
+			ctx.strokeStyle = `rgba(128, 92, 54, ${(prog - 0.35) * 0.42})`;
+			ctx.lineWidth = 0.55;
+			for (const sx of [-0.34, 0, 0.34]) {
+				ctx.beginPath();
+				ctx.moveTo(rx * sx, -ry * 0.66);
+				ctx.quadraticCurveTo(rx * (sx + 0.1), 0, rx * sx, ry * 0.66);
+				ctx.stroke();
+			}
+		}
+
+		// Glossy pearly highlight glint
+		ctx.fillStyle = "rgba(255, 255, 255, 0.72)";
+		ctx.beginPath();
+		ctx.ellipse(-rx * 0.3, -ry * 0.28, rx * 0.3, ry * 0.2, -0.25, 0, TAU);
 		ctx.fill();
 
 		ctx.restore();
@@ -1874,18 +2065,9 @@ export class AntTerrariumRenderer {
 		// 3. Cached mossy boulders rendered cleanly over scent layer
 		ctx.drawImage(rocks, 0, 0);
 
-		// 3. Soft pulsing brood eggs inside the Anthill rim
+		// 3. Soft pulsing pearlescent brood eggs & larvae nestled inside the Anthill rim
 		for (const egg of engine.brood) {
-			const prog = 1 - clamp(egg.timer / egg.maxTimer, 0, 1);
-			const ex = engine.antNest.x + Math.cos(egg.angle + engine.clock * 0.4) * egg.dist;
-			const ey = engine.antNest.y + Math.sin(egg.angle + engine.clock * 0.4) * egg.dist;
-			ctx.fillStyle = "#f2e6cc";
-			ctx.strokeStyle = "rgba(92, 64, 38, 0.7)";
-			ctx.lineWidth = 0.9;
-			ctx.beginPath();
-			ctx.ellipse(ex, ey, 3.2 + prog * 1.1, 2.2 + prog * 0.7, egg.angle, 0, TAU);
-			ctx.fill();
-			ctx.stroke();
+			this.drawBroodEgg(ctx, engine, egg);
 		}
 
 		// 4. Subtle fallen ant remains resting on the soil
