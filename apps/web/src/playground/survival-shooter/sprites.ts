@@ -698,59 +698,64 @@ const KNIGHT_FRAME_2 = [
 	"..................",
 ];
 
-// --- 6e. NECROMANCER: Crypt Necromancer (16x18, 2-frame arcane channeling sway) ---
-// Horned royal-violet cowl, gold mantle clasps, glowing amethyst skull-staff that raises Crypt Bats!
+// --- 6e. NECROMANCER: Crypt Necromancer (22x20, 2-frame arcane channeling sway) ---
+// Pointed royal-violet cowl, embroidered gold stole, sweeping cloak & twin bone-horn summoning staff with synced eye/orb flare!
 const NECROMANCER_PALETTE: Record<string, string> = {
-	k: "#0c0714", // deep outline
-	d: "#271440", // dark robe shadow
-	v: "#542785", // royal violet robe
-	V: "#8b4ce0", // violet rim highlight
-	p: "#d896ff", // glowing amethyst orb/eyes
-	w: "#ffffff", // orb core
-	g: "#c9963e", // antique gold collar/staff
-	b: "#d6cec2", // tiny bone skull topper
+	k: "#090612", // abyssal outline & deep cowl void
+	d: "#2b1647", // deep crypt-violet shadow
+	v: "#5e2b97", // royal amethyst-violet robe
+	V: "#9c5ef0", // vivid violet cloth highlight
+	p: "#e09cff", // glowing necromantic amethyst aura & eyes
+	w: "#ffffff", // blazing orb core & summoning eye flare
+	g: "#d49535", // antique gold trim & staff shaft
+	y: "#fae08c", // burnished gold clasp, staff collar & embroidery glint
+	b: "#e8dfd2", // pale crypt-bone horn prongs & skeletal hand
 };
 
 const NECROMANCER_FRAME_1 = [
-	"....kk....kk....",
-	"....kVkkkkVk....",
-	"....kVvvvvVk.kk.",
-	"...kVvvkkvvVkppk",
-	"...kvkpkpkvkkpwk",
-	"...kvkkkkkvkkppk",
-	"..kddvvggvvdkbk.",
-	".kddvVVvvVVdkgk.",
-	".kdv.kvvvvk.kgk.",
-	"..k..kdvvdk.kgk.",
-	"....kddvvddkkgk.",
-	"...kddvVVvddkgk.",
-	"...kddvvvvddkgk.",
-	"..kddvVVvvvddkk.",
-	"..kddddddddddk..",
-	"...kkkkkkkkkk...",
-	"................",
-	"................",
+	"....kkk......k....k...",
+	"...kVVkk....kbk..kbk..",
+	"....kVvvkk..kbkppkbk..",
+	"...kVvvvVk..kbkpwkbk..",
+	"...kvkkkkVk..kbbppk...",
+	"...kvkpkpkk...kbbk....",
+	"....kvkkkkk...kyyk....",
+	"..kkVvvygvvkk..kgk....",
+	".kVvvvVggVvvkk.kgk....",
+	"kVdvvvvgvvvvVVkbbk....",
+	"kddvvvygvvvvkkkgk.....",
+	"kddvvvvgvvvdk.kgk.....",
+	"kddvvvygvvvdk.kgk.....",
+	"kddvvvvgvvvdk.kgk.....",
+	".kddvvygvvvdk.kgk.....",
+	".kdvvvvgvvdk..kgk.....",
+	".kddkkdvvgdk..kgk.....",
+	".kdk..kdddk....k......",
+	"..k....kkk............",
+	"......................",
 ];
 
 const NECROMANCER_FRAME_2 = [
-	"....kk....kk....",
-	"....kVkkkkVk.kk.",
-	"....kVvvvvVkpppk",
-	"...kVvvkkvvVkpwk",
-	"...kvkpkpkvkkppk",
-	"...kvkkkkkvk.kbk",
-	"..kddvvggvvdkgk.",
-	".kddvVVvvVVdkgk.",
-	".kdv.kvvvvk.kgk.",
-	"..k..kdvvdk.kgk.",
-	"....kddvvddkkgk.",
-	"...kddvVVvddkgk.",
-	"...kddvvvvddk.k.",
-	"..kddvVVvvvddk..",
-	"...kddddddddk...",
-	"....kkkkkkkk....",
-	"................",
-	"................",
+	".............k..p.k...",
+	"....kkk.....kbk..kbk..",
+	"...kVVkk....kbkpwkbk..",
+	"....kVvvkk..kbkwwkbk..",
+	"...kVvvvVk...kbbppk...",
+	"...kvkkkkVk...kbbk....",
+	"...kvkwkwkk...kyyk....",
+	"....kvkkkkk....kgk....",
+	"..kkVvvygvvkk..kgk....",
+	".kVvvvVggVvvkkbbk.....",
+	"kVdvvvvgvvvvVVkkgk....",
+	"kddvvvygvvvvk.kgk.....",
+	"kddvvvvgvvvdk.kgk.....",
+	".kddvvygvvvdk.kgk.....",
+	".kddvvvgvvvdk.kgk.....",
+	"..kdvvvgvvdk..kgk.....",
+	"..kddkdvvgdk...k......",
+	"...kk.kdddk...........",
+	".......kkk............",
+	"......................",
 ];
 
 // --- 6f. GARGOYLE: Stone Cathedral Gargoyle (20x18, 2-frame winged swoop) ---
