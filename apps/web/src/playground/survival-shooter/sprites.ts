@@ -470,62 +470,68 @@ const CULTIST_FRAME_2 = [
 	"..................",
 ];
 
-// --- 6. GOLEM: Runed Stone Titan (22x20, 2-frame heavy mossy monolith stomp) ---
+// --- 6. GOLEM: Runed Stone Titan (24x22, 2-frame heavy mossy monolith stomp) ---
+// Towering craggy blue-basalt boulder shoulders, ancient crypt moss, recessed glowing monolith head, diamond gold rune-heart & crushing boulder fists!
 const GOLEM_PALETTE: Record<string, string> = {
-	k: "#0b0b12",
-	d: "#292e3b", // granite shadow
-	m: "#485164", // stone mid
-	l: "#727e96", // craggy rim highlight
-	v: "#294235", // ancient crypt moss
-	g: "#c9963e", // rune trim
-	c: "#f5b84c", // glowing core rune
-	w: "#fff4cc", // incandescent rune heart
+	k: "#090b12", // deep stone fissure & outline
+	d: "#252e40", // dark basalt stone shadow
+	m: "#4a5a75", // carved monolith mid-stone
+	l: "#8599b8", // crisp chiseled boulder ridge
+	s: "#bfd0eb", // sharp top-edge rock glint
+	v: "#3d7850", // ancient crypt moss
+	g: "#d48c28", // carved rune outer gold
+	c: "#fbbf24", // glowing golden rune core & eyes
+	w: "#fff8d6", // incandescent rune heart & flare
 };
 
 const GOLEM_FRAME_1 = [
-	".......kkkkkkkk.......",
-	".....kkllllllllkk.....",
-	"....kllmmvvmmmmllk....",
-	"...klmmddccmmccddmlk..",
-	"...kmmmddddddddddmmk..",
-	".kkkgggmmmmmmmmmmgggkk",
-	"kllmmmgmmmmmmmmmmgmmlk",
-	"klmmmmgmmmccccmmmgmmlk",
-	"kmmddmgmmcwwwwcmmgdmmk",
-	"kmmddmgmmcwwwwcmmgdmmk",
-	"kddddmgmmmccccmmmgdddk",
-	"kddddkgmmmmmmmmmmgdddk",
-	".kddk..kggggggggk.kddk",
-	".kddk..kmmmmmmmmk.kddk",
-	"..kk...kmmddddmmk..kk.",
-	"......kmmmk..kmmmk....",
-	"......kdddk..kdddk....",
-	".....kddddk..kddddk...",
-	".....kkkkk....kkkkk...",
-	"......................",
+	"...kkkkk.........kkk....",
+	"..ksvvllk..kkkk.ksslk...",
+	".kslvvmmlkkssllkklmmlk..",
+	"kslmmmmmlkllmmllkllmmlk.",
+	"klmmgmmmlkmckckmkllmmdk.",
+	"kmmdggmmmmddddddkmmmdmk.",
+	"kdmddmmmmllmmgmmllmmddk.",
+	"kdddkmmmmlmmgcgcmlmkddk.",
+	"kddmkmmmmmmgcwcwgmklmdk.",
+	"kdddkmmmmmmmgcgmmkklgmk.",
+	"klmdkkmmddmmmgmmmkkmmmk.",
+	"kmmddkkmmdddmmmmk.kmmmk.",
+	"kddddk.kmmddmmddk.kdddk.",
+	".kkkk..kmmmddddmk..kkk..",
+	"......kllmmk..kvmmk.....",
+	".....kmmmk....kmmk......",
+	"....kddmmk.....kmmk.....",
+	"....kdddk......kddk.....",
+	"...kddddk......kdddk....",
+	"...kkkkk.......kkkkk....",
+	"........................",
+	"........................",
 ];
 
 const GOLEM_FRAME_2 = [
-	"......................",
-	".......kkkkkkkk.......",
-	".....kkllllllllkk.....",
-	"....kllmmvvmmmmllk....",
-	"...klmmddccmmccddmlk..",
-	"...kmmmddddddddddmmk..",
-	".kkkgggmmmmmmmmmmgggkk",
-	"kllmmmgmmmmmmmmmmgmmlk",
-	"klmmmmgmmmccccmmmgmmlk",
-	"kmmddmgmmcwwwwcmmgdmmk",
-	"kmmddmgmmcwwwwcmmgdmmk",
-	"kddddmgmmmccccmmmgdddk",
-	"kddddkgmmmmmmmmmmgdddk",
-	".kddk..kggggggggk.kddk",
-	".kddk..kmmmmmmmmk.kddk",
-	"..kk...kmmddddmmk..kk.",
-	".....kmmmk....kmmmk...",
-	".....kdddk....kdddk...",
-	".....kkkkk....kkkkk...",
-	"......................",
+	"........................",
+	"...kkkkk.........kkk....",
+	"..ksvvllk..kkkk.ksslk...",
+	".kslvvmmlkkssllkklmmlk..",
+	"kslmmmmmlkllmmllkllmmlk.",
+	"klmmgmmmlkmwkwkmkllmmdk.",
+	"kmmdggmmmmddddddkmmmdmk.",
+	"kdmddmmmmllmmgmmllmmddk.",
+	"kdddkmmmmlmmgcwcmlmkddk.",
+	"kddmkmmmmmmgcwwwgmklmdk.",
+	"klmdkmmmmmmmgcwgmkklgmk.",
+	"kmmddkkmmddmmgmmmkkmmmk.",
+	"kddddkkmmdddmmmmk.kdddk.",
+	".kkkk..kmmddmmddk..kkk..",
+	".......kmmmddddmk.......",
+	".......kmmmk.kvmmk......",
+	"......kddmmk.kmmk.......",
+	"......kdddk..kddk.......",
+	".....kddddk..kdddk......",
+	".....kkkkk...kkkkk......",
+	"........................",
+	"........................",
 ];
 
 // --- 6b. WRAITH: Spectral Banshee Phantom (20x20, 2-frame haunting ghostly glide) ---
