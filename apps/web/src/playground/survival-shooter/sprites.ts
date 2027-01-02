@@ -297,66 +297,66 @@ const BAT_FRAME_2 = [
 	"....................",
 ];
 
-// --- 3. GHOUL: Catacomb Skeleton Raider (18x20, 2-frame armed march) ---
-// Sculpted cranium, ember eye sockets, ribbed chestplate, tattered violet burial shroud,
-// iron-rimmed round buckler shield & notched broad rusty scimitar!
+// --- 3. GHOUL: Catacomb Skeleton Raider (20x20, 2-frame armed 3/4 march with scimitar slash) ---
+// Sculpted 3/4 cranium with ember eye sockets, exposed pale ribcage, tattered violet burial shroud,
+// cracked iron-rimmed wooden buckler & curved notched scimitar swinging between poised and slash frames!
 const SKELETON_PALETTE: Record<string, string> = {
-	k: "#0c0a13",
-	b: "#e0d8c8", // bone bright
-	s: "#9e9689", // bone shadow
-	d: "#433e4c", // rib / dark socket
-	e: "#f25749", // ember eye glow
-	c: "#362540", // tattered shroud dark
-	C: "#5c406e", // shroud highlight
-	u: "#694630", // cracked buckler wood
-	w: "#848e9e", // rusted blade steel
-	W: "#d0d8e4", // honed blade edge
+	k: "#0a0812", // deep gothic outline & hollow socket
+	b: "#eee6d8", // bleached catacomb bone highlight
+	s: "#a69d91", // aged bone shadow
+	d: "#433d4f", // deep rib shadow & sword hilt
+	e: "#ff5247", // burning ember eye glow
+	c: "#3b2647", // tattered burial shroud dark
+	C: "#6e4c85", // tattered burial shroud highlight
+	u: "#7a4e32", // cracked wooden buckler planks
+	w: "#8b96a8", // notched blade steel & iron buckler rim
+	W: "#eef4fc", // honed curved scimitar edge
 };
 
 const SKELETON_FRAME_1 = [
-	"......kkkkkk......",
-	".....kbbbbbbk.....",
-	"....kbbbbssbbk....",
-	"....kbdkbbkdbk....",
-	"....kbekbbkebk....",
-	".....kbbdkbbk..kk.",
-	".....kbsbsbsk.kWWk",
-	"...kkkcccccck.kWwk",
-	"..kCCcbbbbbbckkWwk",
-	".kwwckdsbdsbckkwk.",
-	"kwuuwk.kbbk.kbbk..",
-	"kwuuwk.kdsbk.kk...",
-	".kwwk.kcbbcck.....",
-	"..kk..kbbkkbbk....",
-	".....kbbk..kbbk...",
-	".....ksk....ksk...",
-	"....kbbk....kbbk..",
-	"....ksk......ksk..",
-	".....k........k...",
-	"..................",
+	"......kkkkk.....kk..",
+	".....kbbbbbk...kWWk.",
+	"....kbbbssbbk.kWWwk.",
+	"....kskekbkek.kWwk..",
+	".....kbbdkbbk.kWwk..",
+	".....kbsbsbk..kwk...",
+	"..kkkcccccckk.kwk...",
+	".kCCccbbbbcckkdwk...",
+	"kCwwckdbdbkckkbbk...",
+	"kwuuwkbbbbk..ksk....",
+	"kwuuwkdkdk....k.....",
+	".kwwkccbbcck........",
+	"..kk.kbsbsbk........",
+	"....kbbk..kbbk......",
+	"...ksk.....ksk......",
+	"...kbbk.....kbbk....",
+	"...ksk.......ksk....",
+	"....k.........k.....",
+	"....................",
+	"....................",
 ];
 
 const SKELETON_FRAME_2 = [
-	"......kkkkkk......",
-	".....kbbbbbbk.....",
-	"....kbbbbssbbk....",
-	"....kbdkbbkdbk....",
-	"....kbekbbkebk....",
-	".....kbbdkbbk.....",
-	".....kbsbsbsk..kk.",
-	"...kkkcccccck.kWWk",
-	"..kCCcbbbbbbckkWwk",
-	".kwwckdsbdsbckkWwk",
-	"kwuuwk.kbbk.kkwk..",
-	"kwuuwk.kdsbk.kbbk.",
-	".kwwk.kcbbcck.kk..",
-	"..kk..kbbkkbbk....",
-	".....ksk..kbbk....",
-	".....kbbk..ksk....",
-	".....ksk..kbbk....",
-	"......k....ksk....",
-	"............k.....",
-	"..................",
+	"....................",
+	"......kkkkk......kkk",
+	".....kbbbbbk....kWWk",
+	"....kbbbssbbk..kWwk.",
+	"....kskekbkek.kWwk..",
+	".....kbbdkbbk.kwk...",
+	".....kbsbsbk.kwk....",
+	"..kkkcccccckkdwk....",
+	".kCCccbbbbcckbbk....",
+	"kCwwckdbdbkcksk.....",
+	"kwuuwkbbbbk..k......",
+	"kwuuwkdkdk..........",
+	".kwwkccbbcck........",
+	"..kk.kbsbsbk........",
+	".....ksk.kbbk.......",
+	".....kbbk.ksk.......",
+	".....ksk..kbbk......",
+	"......k....ksk......",
+	"............k.......",
+	"....................",
 ];
 
 // --- 4. CHARGER: Abyssal Hellhound (24x16, 2-frame ferocious flame-maned gallop) ---
