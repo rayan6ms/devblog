@@ -805,63 +805,64 @@ const GARGOYLE_FRAME_2 = [
 	"....................",
 ];
 
-// --- 6g. VAMPIRE: Crimson Count Aristocrat (18x20, 2-frame shadow glide with silver rapier) ---
+// --- 6g. VAMPIRE: Crimson Count Aristocrat (24x20, 2-frame gothic opera-cape glide with silver dueling rapier) ---
+// Tall crimson-lined Dracula collar, widow's-peak pale visage, gold cravat brooch, billowing indigo-scarlet cape & poised/lunging needle rapier!
 const VAMPIRE_PALETTE: Record<string, string> = {
-	k: "#0a060d",
-	c: "#1d1424", // black noble cloak
-	m: "#33223d", // velvet jacket
-	r: "#961b32", // scarlet collar & lining
-	R: "#e63956", // crimson gleam
-	s: "#e8dfd5", // pale vampire visage
-	e: "#ff4764", // piercing crimson eyes
-	g: "#d9a441", // gold cravat brooch
-	w: "#e6edf7", // silver rapier blade
+	k: "#08060d", // deep gothic outline
+	c: "#26203e", // midnight indigo opera cloak & hair
+	m: "#4e4275", // moonlight-lit velvet rim & hair sheen
+	r: "#9e1732", // deep blood-scarlet cape lining
+	R: "#f0385a", // vivid crimson collar, lining gleam & eyes
+	p: "#cbbec0", // gaunt pale cheek shadow
+	s: "#f5efe9", // stark alabaster vampire skin
+	g: "#f2be4b", // gleaming gold cravat brooch & rapier guard
+	w: "#f0f7ff", // razor-sharp silver rapier blade gleam
 };
 
 const VAMPIRE_FRAME_1 = [
-	".....kkkkkkkk.....",
-	"....kcccccccck....",
-	"...kcrssssssrck...",
-	"..kcRskesksekRck..",
-	"..kcRRssssssRRck..",
-	"..kcrrsswwssrrck..",
-	".kccrrrgggggrrcck.",
-	".kcmrrccRRccrrmck.",
-	"kccmccccRRccccmcck",
-	"kcck.kccmmcck.kcck",
-	".kk..kccmmcck..kww",
-	"....kccmmmmcck.kwk",
-	"....kcrccccrck.kgk",
-	"...kccrccccrcck.k.",
-	"...kcrccccccrck...",
-	"...kcckcccckcck...",
-	"....kk.kcck.kk....",
-	".......kcck.......",
-	"........kk........",
-	"..................",
+	"....kk....kkk...........",
+	"...kmRk..kcmck..........",
+	"..kmRrk.kcmmcck.........",
+	"..kcRrk.ksksssk.........",
+	"...kcRrk.pRsRsk.........",
+	"...kcrRkkppsssk......kk.",
+	"..kmcrRrkcggcrk.....kwk.",
+	".kmccrRrrkggRrk....kwk..",
+	".kmccrRrcmmmRrk...kwk...",
+	"kmcccrRrcmmmRrrk.kwk....",
+	"kmccrRrcmmmmRrrkkgk.....",
+	"kcccrRrcmmmmrRckskgk....",
+	"kcccrRrcccccrrckkggk....",
+	".kccrRccccccrrck.kk.....",
+	".kccrkcckcckcrk.........",
+	"..kck.kckcck.k..........",
+	"..kk...k.kk.............",
+	"........................",
+	"........................",
+	"........................",
 ];
 
 const VAMPIRE_FRAME_2 = [
-	"..................",
-	".....kkkkkkkk.....",
-	"....kcccccccck....",
-	"...kcrssssssrck...",
-	"..kcRskesksekRck..",
-	"..kcRRssssssRRck..",
-	"..kcrrsswwssrrck..",
-	".kccrrrgggggrrcck.",
-	".kcmrrccRRccrrmck.",
-	"kccmccccRRccccmcck",
-	"kcck.kccmmcck.kwwk",
-	".kk..kccmmcck.kggk",
-	"....kccmmmmcck.kk.",
-	"....kcrccccrck....",
-	"...kccrccccrcck...",
-	"...kcrccccccrck...",
-	"....kk.kcck.kk....",
-	".......kcck.......",
-	"........kk........",
-	"..................",
+	"........................",
+	"....kk....kkk...........",
+	"...kmRk..kcmck..........",
+	"..kmRrk.kcmmcck.........",
+	"..kcRrk.ksksssk.........",
+	"...kcRrk.pRsRsk.........",
+	"...kcrRkkppsssk.........",
+	"..kmcrRrkcggcrk.........",
+	".kmccrRrrkggRrk.........",
+	".kmccrRrcmmmRrk..kk.....",
+	"kmcccrRrcmmmRrrkkgkkkkkk",
+	".kmccrRrcmmmRrrkskgwwwwk",
+	".kcccrRrcmmmrRckkkggkkkk",
+	"..kccrRrccccrrck..kk....",
+	"..kccrRcccccrrck........",
+	"...kccrkcckcckrk........",
+	"...kck..kckcck.k........",
+	"...kk....k.kk...........",
+	"........................",
+	"........................",
 ];
 
 // --- 6h. EXECUTIONER: Gothic Hooded Executioner Juggernaut (22x20, 2-frame heavy march with colossal bearded greataxe) ---
