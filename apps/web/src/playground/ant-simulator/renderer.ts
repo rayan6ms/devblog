@@ -1864,7 +1864,7 @@ export class AntTerrariumRenderer {
 		// Subtle pale dusty-chitin highlight so fallen ants read cleanly on dark soil without looking glossy/alive
 		ctx.fillStyle = "rgba(218, 184, 146, 0.28)";
 		ctx.beginPath();
-		ctx.ellipse(-s * 0.74, s * 0.0, s * 0.28, s * 0.12, 0.22, 0, TAU);
+		ctx.ellipse(-s * 0.74, 0, s * 0.28, s * 0.12, 0.22, 0, TAU);
 		ctx.fill();
 
 		// Tiny petiole node + thorax
@@ -2223,149 +2223,369 @@ export class AntTerrariumRenderer {
 	private drawSpider(ctx: CanvasRenderingContext2D, spider: SpiderEntity): void {
 		const s = spider.size;
 		const hitGlow = clamp(spider.hitFlash, 0, 1);
+		const isLunging = spider.state === "lunge";
 
 		ctx.save();
 		ctx.translate(spider.x, spider.y);
 		ctx.rotate(spider.angle);
 
-		// 1. Soft ground shadow
-		ctx.fillStyle = "rgba(6, 4, 3, 0.45)";
+		// 1. Grounded soft radial shadow beneath body & legs
+		const shGrad = ctx.createRadialGradient(0, 3.2, s * 0.25, 0, 3.2, s * 1.68);
+		shGrad.addColorStop(0, "rgba(6, 4, 3, 0.52)");
+		shGrad.addColorStop(0.68, "rgba(6, 4, 3, 0.24)");
+		shGrad.addColorStop(1, "rgba(6, 4, 3, 0)");
+		ctx.fillStyle = shGrad;
 		ctx.beginPath();
-		ctx.ellipse(0, 4, s * 1.48, s * 1.02, 0, 0, TAU);
+		ctx.ellipse(0, 3.2, s * 1.68, s * 1.18, 0, 0, TAU);
 		ctx.fill();
 
-		// 2. Authentic 8-Leg Alternating Tetrapod Arachnid Gait (3-segment arched legs!)
+		// 2. Authentic 8-Leg Alternating Tetrapod Gait (tapered 3-segment banded Wolf Spider legs!)
 		const swing = Math.sin(spider.stridePhase);
 		const legSpecs = [
-			{ ax: s * 0.32, dx1: 0.75, dy1: 0.85, dx2: 1.55, dy2: 1.25, group: 1 },
-			{ ax: s * 0.12, dx1: 0.28, dy1: 1.05, dx2: 0.55, dy2: 1.65, group: -1 },
-			{ ax: -s * 0.08, dx1: -0.25, dy1: 1.05, dx2: -0.55, dy2: 1.65, group: 1 },
-			{ ax: -s * 0.28, dx1: -0.78, dy1: 0.88, dx2: -1.48, dy2: 1.32, group: -1 },
+			{ ax: s * 0.34, dx1: 0.62, dy1: 0.72, dx2: 1.24, dy2: 1.06, dx3: 1.72, dy3: 1.28, group: 1 },
+			{ ax: s * 0.14, dx1: 0.26, dy1: 0.86, dx2: 0.5, dy2: 1.38, dx3: 0.64, dy3: 1.78, group: -1 },
+			{
+				ax: -s * 0.08,
+				dx1: -0.22,
+				dy1: 0.86,
+				dx2: -0.46,
+				dy2: 1.38,
+				dx3: -0.62,
+				dy3: 1.78,
+				group: 1,
+			},
+			{
+				ax: -s * 0.28,
+				dx1: -0.64,
+				dy1: 0.74,
+				dx2: -1.18,
+				dy2: 1.14,
+				dx3: -1.62,
+				dy3: 1.38,
+				group: -1,
+			},
 		];
+
+		ctx.lineCap = "round";
+		ctx.lineJoin = "round";
 
 		for (let i = 0; i < legSpecs.length; i += 1) {
 			const spec = legSpecs[i];
 			for (const side of [-1, 1]) {
-				const phase = swing * spec.group * side * (spider.state === "lunge" ? 0.36 : 0.26);
-				const kx = spec.ax + s * (spec.dx1 + phase * 0.7);
+				const phase = swing * spec.group * side * (isLunging ? 0.36 : 0.26);
+				const bx = spec.ax;
+				const by = side * s * 0.24;
+				const kx = spec.ax + s * (spec.dx1 + phase * 0.55);
 				const ky = side * s * spec.dy1;
-				const fx = spec.ax + s * (spec.dx2 + phase * 1.15);
-				const fy = side * s * spec.dy2;
+				const tx = spec.ax + s * (spec.dx2 + phase * 0.92);
+				const ty = side * s * spec.dy2;
+				const fx = spec.ax + s * (spec.dx3 + phase * 1.18);
+				const fy = side * s * spec.dy3;
 
-				ctx.strokeStyle = "#140f0d";
-				ctx.lineWidth = 3.2;
-				ctx.lineCap = "round";
-				ctx.lineJoin = "round";
+				// Segment A: Muscular Femur (thickest)
+				ctx.strokeStyle = "#120d0b";
+				ctx.lineWidth = 3.5;
 				ctx.beginPath();
-				ctx.moveTo(spec.ax, side * s * 0.25);
+				ctx.moveTo(bx, by);
 				ctx.lineTo(kx, ky);
+				ctx.stroke();
+
+				ctx.strokeStyle = "#5c4c3f";
+				ctx.lineWidth = 1.9;
+				ctx.stroke();
+
+				// Pale brushed Wolf Spider chitin band near patella joint
+				ctx.strokeStyle = "#a38b70";
+				ctx.lineWidth = 1.45;
+				ctx.beginPath();
+				ctx.moveTo(bx + (kx - bx) * 0.62, by + (ky - by) * 0.62);
+				ctx.lineTo(kx, ky);
+				ctx.stroke();
+
+				// Segment B: Tapered Tibia
+				ctx.strokeStyle = "#120d0b";
+				ctx.lineWidth = 2.45;
+				ctx.beginPath();
+				ctx.moveTo(kx, ky);
+				ctx.lineTo(tx, ty);
+				ctx.stroke();
+
+				ctx.strokeStyle = "#6e5c4c";
+				ctx.lineWidth = 1.25;
+				ctx.stroke();
+
+				// Mid-tibia light chitin stripe
+				ctx.strokeStyle = "#ab9378";
+				ctx.lineWidth = 0.95;
+				ctx.beginPath();
+				ctx.moveTo(kx + (tx - kx) * 0.45, ky + (ty - ky) * 0.45);
+				ctx.lineTo(kx + (tx - kx) * 0.78, ky + (ty - ky) * 0.78);
+				ctx.stroke();
+
+				// Segment C: Fine Pointed Tarsus Claw Tip
+				ctx.strokeStyle = "#120d0b";
+				ctx.lineWidth = 1.5;
+				ctx.beginPath();
+				ctx.moveTo(tx, ty);
 				ctx.lineTo(fx, fy);
 				ctx.stroke();
 
-				ctx.strokeStyle = "#6e5c4e";
-				ctx.lineWidth = 1.55;
-				ctx.beginPath();
-				ctx.moveTo(spec.ax, side * s * 0.25);
-				ctx.lineTo(kx, ky);
-				ctx.lineTo(fx, fy);
+				ctx.strokeStyle = "#7a6656";
+				ctx.lineWidth = 0.72;
 				ctx.stroke();
 			}
 		}
 
-		// 3. Front Pedipalps
-		ctx.strokeStyle = "#59493e";
-		ctx.lineWidth = 2.0;
+		// 3. Articulated Front Pedipalps & Glossy Chelicerae Fangs
+		const fangFlare = isLunging ? 0.08 : 0;
 		for (const side of [-1, 1]) {
+			// Outlined curved pedipalp feelers
+			ctx.strokeStyle = "#140e0b";
+			ctx.lineWidth = 2.6;
 			ctx.beginPath();
-			ctx.moveTo(s * 0.56, side * s * 0.22);
-			ctx.quadraticCurveTo(s * 0.96, side * s * 0.42, s * 1.05, side * s * 0.16);
+			ctx.moveTo(s * 0.54, side * s * 0.2);
+			ctx.quadraticCurveTo(s * 0.94, side * s * (0.44 + fangFlare), s * 1.06, side * s * 0.16);
+			ctx.stroke();
+
+			ctx.strokeStyle = "#7d6856";
+			ctx.lineWidth = 1.25;
+			ctx.stroke();
+
+			// Glossy dark chelicerae fangs tucked between pedipalps
+			ctx.fillStyle = "#1a110d";
+			ctx.strokeStyle = "#0b0705";
+			ctx.lineWidth = 0.65;
+			ctx.beginPath();
+			ctx.ellipse(
+				s * 0.72,
+				side * s * (0.11 + fangFlare * 0.5),
+				s * 0.18,
+				s * 0.09,
+				side * -0.25,
+				0,
+				TAU,
+			);
+			ctx.fill();
 			ctx.stroke();
 		}
 
-		// 4. Mottled Wolf Spider Abdomen (with dorsal chevron markings)
-		ctx.fillStyle = "#302722";
-		ctx.strokeStyle = "#140f0d";
-		ctx.lineWidth = 1.6;
-		ctx.beginPath();
-		ctx.ellipse(-s * 0.68, 0, s * 0.8, s * 0.62, 0, 0, TAU);
-		ctx.fill();
-		ctx.stroke();
+		// 4. Posterior Spinnerets peeking behind abdomen tip
+		ctx.fillStyle = "#4d3e34";
+		ctx.strokeStyle = "#140e0b";
+		ctx.lineWidth = 0.85;
+		for (const side of [-1, 1]) {
+			ctx.beginPath();
+			ctx.ellipse(-s * 1.46, side * s * 0.11, s * 0.16, s * 0.07, side * 0.3, 0, TAU);
+			ctx.fill();
+			ctx.stroke();
+		}
 
-		// Organic tan wolf-spider dorsal chevrons
-		ctx.strokeStyle = "#8a745f";
+		// 5. Mottled 3D-Shaded Wolf Spider Abdomen (with parchment dorsal chevrons + cardiac mark)
+		const abdGrad = ctx.createRadialGradient(
+			-s * 0.56,
+			-s * 0.18,
+			s * 0.08,
+			-s * 0.68,
+			0,
+			s * 0.86,
+		);
+		abdGrad.addColorStop(0, "#4f4036");
+		abdGrad.addColorStop(0.55, "#302620");
+		abdGrad.addColorStop(1, "#1a1411");
+
+		ctx.fillStyle = abdGrad;
+		ctx.strokeStyle = "#120d0b";
 		ctx.lineWidth = 1.5;
+		ctx.beginPath();
+		ctx.ellipse(-s * 0.68, 0, s * 0.82, s * 0.62, 0, 0, TAU);
+		ctx.fill();
+
+		// Warm sandy cardiac dorsal spear-mark + crisp Wolf Spider chevron V-bands
+		ctx.fillStyle = "rgba(156, 132, 104, 0.55)";
+		ctx.beginPath();
+		ctx.ellipse(-s * 0.38, 0, s * 0.34, s * 0.13, 0, 0, TAU);
+		ctx.fill();
+
+		ctx.strokeStyle = "#a38b6f";
+		ctx.lineWidth = 1.35;
 		for (let c = 0; c < 3; c += 1) {
-			const cx = -s * (0.38 + c * 0.28);
-			const span = s * (0.34 - c * 0.06);
+			const cx = -s * (0.48 + c * 0.25);
+			const span = s * (0.34 - c * 0.065);
 			ctx.beginPath();
 			ctx.moveTo(cx - span * 0.45, -span);
-			ctx.lineTo(cx + span * 0.35, 0);
+			ctx.lineTo(cx + span * 0.32, 0);
 			ctx.lineTo(cx - span * 0.45, span);
 			ctx.stroke();
 		}
 
-		if (hitGlow > 0.08) {
-			ctx.fillStyle = `rgba(255, 196, 152, ${(hitGlow * 0.38).toFixed(3)})`;
+		// Subtle mottled lateral flank dots for organic velvety spider fur texture
+		ctx.fillStyle = "rgba(176, 152, 122, 0.32)";
+		for (const side of [-1, 1]) {
 			ctx.beginPath();
-			ctx.ellipse(-s * 0.68, 0, s * 0.8, s * 0.62, 0, 0, TAU);
+			ctx.arc(-s * 0.58, side * s * 0.4, s * 0.055, 0, TAU);
+			ctx.arc(-s * 0.88, side * s * 0.35, s * 0.045, 0, TAU);
 			ctx.fill();
 		}
 
-		// 5. Cephalothorax (armored head-thorax with median dorsal stripe)
-		ctx.fillStyle = "#3d322c";
-		ctx.strokeStyle = "#140f0d";
+		if (hitGlow > 0.08) {
+			ctx.fillStyle = `rgba(255, 196, 152, ${(hitGlow * 0.42).toFixed(3)})`;
+			ctx.beginPath();
+			ctx.ellipse(-s * 0.68, 0, s * 0.82, s * 0.62, 0, 0, TAU);
+			ctx.fill();
+		}
+		ctx.strokeStyle = "#120d0b";
 		ctx.lineWidth = 1.5;
 		ctx.beginPath();
-		ctx.ellipse(s * 0.22, 0, s * 0.52, s * 0.44, 0, 0, TAU);
-		ctx.fill();
+		ctx.ellipse(-s * 0.68, 0, s * 0.82, s * 0.62, 0, 0, TAU);
 		ctx.stroke();
 
-		ctx.fillStyle = "#7a6654";
+		// 6. Sculpted Cephalothorax (armored Wolf Spider carapace with iconic median & lateral bands)
+		const cephGrad = ctx.createRadialGradient(s * 0.28, -s * 0.14, s * 0.06, s * 0.22, 0, s * 0.58);
+		cephGrad.addColorStop(0, "#5c4c40");
+		cephGrad.addColorStop(0.58, "#382d26");
+		cephGrad.addColorStop(1, "#1e1713");
+
+		ctx.fillStyle = cephGrad;
+		ctx.strokeStyle = "#120d0b";
+		ctx.lineWidth = 1.45;
 		ctx.beginPath();
-		ctx.ellipse(s * 0.18, 0, s * 0.34, s * 0.12, 0, 0, TAU);
+		ctx.ellipse(s * 0.22, 0, s * 0.54, s * 0.45, 0, 0, TAU);
 		ctx.fill();
 
-		if (hitGlow > 0.08) {
-			ctx.fillStyle = `rgba(255, 196, 152, ${(hitGlow * 0.38).toFixed(3)})`;
+		// Iconic Wolf Spider pale sandy median dorsal stripe + delicate flank stripes
+		ctx.fillStyle = "#9c856b";
+		ctx.beginPath();
+		ctx.ellipse(s * 0.16, 0, s * 0.38, s * 0.11, 0, 0, TAU);
+		ctx.fill();
+
+		ctx.strokeStyle = "rgba(156, 134, 108, 0.45)";
+		ctx.lineWidth = 1.05;
+		for (const side of [-1, 1]) {
 			ctx.beginPath();
-			ctx.ellipse(s * 0.22, 0, s * 0.52, s * 0.44, 0, 0, TAU);
-			ctx.fill();
+			ctx.moveTo(-s * 0.14, side * s * 0.26);
+			ctx.quadraticCurveTo(s * 0.2, side * s * 0.36, s * 0.5, side * s * 0.22);
+			ctx.stroke();
 		}
 
-		// 6. Four Glossy Wolf Spider Eyes catching amber light
-		ctx.fillStyle = "#e8a848";
+		if (hitGlow > 0.08) {
+			ctx.fillStyle = `rgba(255, 196, 152, ${(hitGlow * 0.42).toFixed(3)})`;
+			ctx.beginPath();
+			ctx.ellipse(s * 0.22, 0, s * 0.54, s * 0.45, 0, 0, TAU);
+			ctx.fill();
+		}
+		ctx.strokeStyle = "#120d0b";
+		ctx.lineWidth = 1.45;
 		ctx.beginPath();
-		ctx.arc(s * 0.6, -s * 0.14, 1.85, 0, TAU);
-		ctx.arc(s * 0.6, s * 0.14, 1.85, 0, TAU);
-		ctx.arc(s * 0.48, -s * 0.26, 1.2, 0, TAU);
-		ctx.arc(s * 0.48, s * 0.26, 1.2, 0, TAU);
+		ctx.ellipse(s * 0.22, 0, s * 0.54, s * 0.45, 0, 0, TAU);
+		ctx.stroke();
+
+		// 7. Wolf Spider Ocular Cluster (6 amber eyes catching warm light with crisp glints!)
+		// Dark eye-ridge socket shadow
+		ctx.fillStyle = "rgba(10, 7, 5, 0.72)";
+		ctx.beginPath();
+		ctx.ellipse(s * 0.56, 0, s * 0.16, s * 0.32, 0, 0, TAU);
 		ctx.fill();
 
-		// 7. Captured curled ant prey gripped cleanly in the spider's chelicerae
+		// Two large primary front-median eyes + two posterior-lateral eyes + two tiny anterior glints
+		const eyeColor = isLunging ? "#ffbe52" : "#eba844";
+		ctx.fillStyle = eyeColor;
+		ctx.beginPath();
+		ctx.arc(s * 0.59, -s * 0.13, 1.95, 0, TAU);
+		ctx.arc(s * 0.59, s * 0.13, 1.95, 0, TAU);
+		ctx.arc(s * 0.47, -s * 0.26, 1.25, 0, TAU);
+		ctx.arc(s * 0.47, s * 0.26, 1.25, 0, TAU);
+		ctx.arc(s * 0.68, -s * 0.06, 0.85, 0, TAU);
+		ctx.arc(s * 0.68, s * 0.06, 0.85, 0, TAU);
+		ctx.fill();
+
+		// Crisp white corneal reflections on primary eyes
+		ctx.fillStyle = "rgba(255, 252, 236, 0.88)";
+		ctx.beginPath();
+		ctx.arc(s * 0.62, -s * 0.15, 0.68, 0, TAU);
+		ctx.arc(s * 0.62, s * 0.11, 0.68, 0, TAU);
+		ctx.arc(s * 0.49, -s * 0.27, 0.42, 0, TAU);
+		ctx.arc(s * 0.49, s * 0.25, 0.42, 0, TAU);
+		ctx.fill();
+
+		// 8. Captured curled ant prey gripped cleanly in the spider's chelicerae
 		if (spider.carryingPrey) {
-			const preyCol = spider.preyCaste === "soldier" ? "#6b2218" : "#874020";
+			const preyCol = spider.preyCaste === "soldier" ? "#7a261b" : "#994922";
 			ctx.save();
 			ctx.translate(s * 0.96, 0);
 			ctx.rotate(Math.PI * 0.5);
+			// Curled prey legs
+			ctx.strokeStyle = "#1c0b05";
+			ctx.lineWidth = 1.05;
+			for (const side of [-1, 1]) {
+				for (const lx of [-1.2, 0.5, 2.0]) {
+					ctx.beginPath();
+					ctx.moveTo(lx, side * 1.1);
+					ctx.lineTo(lx + 0.5, side * 3.4);
+					ctx.lineTo(lx - 0.6, side * 2.5);
+					ctx.stroke();
+				}
+			}
+			// Prey gaster, thorax, head
 			ctx.fillStyle = preyCol;
 			ctx.strokeStyle = "#1f0d06";
-			ctx.lineWidth = 0.95;
+			ctx.lineWidth = 0.9;
 			ctx.beginPath();
-			ctx.ellipse(-3.2, 0, 3.2, 2.3, 0, 0, TAU);
-			ctx.ellipse(0.6, 0, 2.2, 1.7, 0, 0, TAU);
-			ctx.ellipse(3.6, 0, 2.1, 1.8, 0, 0, TAU);
+			ctx.ellipse(-3.1, 0, 3.1, 2.2, 0.15, 0, TAU);
+			ctx.fill();
+			ctx.stroke();
+			ctx.beginPath();
+			ctx.ellipse(0.6, 0, 2.1, 1.55, 0, 0, TAU);
+			ctx.fill();
+			ctx.stroke();
+			ctx.beginPath();
+			ctx.ellipse(3.4, 0.2, 1.95, 1.65, -0.15, 0, TAU);
 			ctx.fill();
 			ctx.stroke();
 			ctx.restore();
 		}
 
-		// Subtle earthen dust arc when spider executes a defensive leg sweep
+		// 9. Dynamic Multi-Streak Earthen Dust-Kick Sweep Arc (replaces plain grey parenthesis!)
 		if (spider.sweepFlash > 0.05) {
-			ctx.strokeStyle = `rgba(218, 190, 152, ${(spider.sweepFlash * 0.45).toFixed(3)})`;
-			ctx.lineWidth = 3.2;
+			const t = 1 - spider.sweepFlash;
+			const a = spider.sweepFlash;
+			const baseR = s * (1.72 + t * 0.92);
+
+			// Tapered sickle-crescent earthen shockwave (offset inner arc tapers naturally to razor-sharp tips!)
+			ctx.fillStyle = `rgba(226, 198, 156, ${(a * 0.3).toFixed(3)})`;
 			ctx.beginPath();
-			ctx.arc(0, 0, s * (1.8 + (1 - spider.sweepFlash) * 0.75), -1.35, 1.35);
-			ctx.stroke();
+			ctx.arc(0, 0, baseR + 2.8, -1.25, 1.25);
+			ctx.quadraticCurveTo(
+				(baseR - 3.6 * a) * Math.cos(0),
+				0,
+				(baseR + 2.8) * Math.cos(-1.25),
+				(baseR + 2.8) * Math.sin(-1.25),
+			);
+			ctx.closePath();
+			ctx.fill();
+
+			// 3 crisp offset leg-sweep motion streaks with tapered round caps
+			const streaks = [
+				{ dr: 1.4, span: 1.16, lw: 2.0 * a, alpha: a * 0.62, col: "242, 218, 178" },
+				{ dr: -2.2, span: 0.9, lw: 1.35 * a, alpha: a * 0.45, col: "212, 176, 130" },
+				{ dr: 4.2, span: 0.68, lw: 1.0 * a, alpha: a * 0.34, col: "252, 236, 206" },
+			];
+			for (const st of streaks) {
+				ctx.strokeStyle = `rgba(${st.col}, ${st.alpha.toFixed(3)})`;
+				ctx.lineWidth = Math.max(0.6, st.lw);
+				ctx.beginPath();
+				ctx.arc(0, 0, baseR + st.dr, -st.span, st.span);
+				ctx.stroke();
+			}
+
+			// Kicked soil dust flecks flying outward from the sweep
+			ctx.fillStyle = `rgba(224, 190, 144, ${(a * 0.65).toFixed(3)})`;
+			for (let k = -3; k <= 3; k += 1) {
+				const ka = k * 0.34 + (k % 2) * 0.08;
+				const kr = baseR + 2 + Math.abs(k) * 1.4 + t * 5;
+				ctx.beginPath();
+				ctx.arc(Math.cos(ka) * kr, Math.sin(ka) * kr, 1.25 * a + 0.45, 0, TAU);
+				ctx.fill();
+			}
 		}
 
 		ctx.restore();
