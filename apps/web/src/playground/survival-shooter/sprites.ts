@@ -587,59 +587,63 @@ const WRAITH_FRAME_2 = [
 	"....................",
 ];
 
-// --- 6c. BLOATER: Cinder Husk / Volatile Fiend (18x18, 2-frame heavy lurch) ---
-// Charred obsidian-ash hulk with glowing cracked molten amber-orange belly — telegraphs explosiveness at a glance!
+// --- 6c. BLOATER: Cinder Husk / Volatile Fiend (20x20, 2-frame heavy lurch with swelling magma sacs) ---
+// Hunched volcanic pumice-ash boomer with rupturing lava hump, distended pulsing molten belly, glowing ember jaw & lurching stride!
 const BLOATER_PALETTE: Record<string, string> = {
-	k: "#0e0708", // soot outline
-	d: "#291c22", // charred ash hide dark
-	m: "#4a3238", // ashen skin mid
-	l: "#735054", // highlight ridge
-	r: "#b82820", // ember crack outer
-	o: "#f26b21", // glowing molten belly
-	y: "#fde047", // incandescent core
-	w: "#fff9d6", // white-hot glint
+	k: "#0b070a", // charred soot outline & deep crust crease
+	d: "#2b242e", // dark volcanic ash hide
+	m: "#524654", // charred pumice mid-skin
+	l: "#857685", // crisp ashen rim highlight
+	r: "#c92a1d", // deep molten ember rim
+	o: "#f97316", // blazing lava bulge
+	y: "#fde047", // incandescent volatile core
+	w: "#fffef0", // white-hot rupture peak
 };
 
 const BLOATER_FRAME_1 = [
-	".....kkkkkkkk.....",
-	"....kllmmmmllk....",
-	"...klmdykkydmlk...",
-	"...kmddddddddmk...",
-	"..kkmmddrrddmmkk..",
-	".kllmmroooormmllk.",
-	"kllmmrooyyoorrmllk",
-	"kmmdmrooywyoorrmdk",
-	"kmmdmrooyyyoorrmdk",
-	"kdddkmroooormkdddk",
-	".kddkmmrrrrmmkddk.",
-	"..kk.kmmddmmk.kk..",
-	".....kmdrrddk.....",
-	"....kmmk..kmmk....",
-	"....kddk..kddk....",
-	"...kdddk..kdddk...",
-	"...kkkk....kkkk...",
-	"..................",
+	"...kkkkkk...........",
+	"..krooyookk.........",
+	".kroywyyorkkkk......",
+	".kroyyyorkllllk.....",
+	"kdmrooorlkmykyk.....",
+	"kdmrrmmllkmdmkk.....",
+	"kddmmrmmmkddork.....",
+	"kddmmroooormmllkk...",
+	"kmdmrooyyoorrmmmlk..",
+	"kmdrooywyoorrmkmmk..",
+	"kdkmrooyyyoorrkddk..",
+	".kkdmrrooooorrmkk...",
+	"..kddmmrrrrrmmk.....",
+	"...kddmmddmmmk......",
+	"..kddmk..kmmmk......",
+	".kddmk....kmmk......",
+	".kddk......kddk.....",
+	"..kk........kk......",
+	"....................",
+	"....................",
 ];
 
 const BLOATER_FRAME_2 = [
-	"..................",
-	".....kkkkkkkk.....",
-	"....kllmmmmllk....",
-	"...klmdykkydmlk...",
-	"...kmddddddddmk...",
-	"..kkmmddrrddmmkk..",
-	".kllmmroooormmllk.",
-	"kllmmrooyyyoorrmlk",
-	"kmmdmrooywyoorrmdk",
-	"kmmdmrooyyyoorrmdk",
-	"kdddkmroooormkdddk",
-	".kddkmmrrrrmmkddk.",
-	"..kk.kmmddmmk.kk..",
-	".....kmdrrddk.....",
-	".....kmmkkmmk.....",
-	"....kddk..kddk....",
-	"....kkkk..kkkk....",
-	"..................",
+	"..kkkkkkk...........",
+	".krooywookk.........",
+	"kroywwyyorkkkk......",
+	"kroywyyorkllllk.....",
+	"kdmrooyorkmykyk.....",
+	"kdmrrmmllkmdmkk.....",
+	"kddmmrrooyddork.....",
+	"kddmmrooyyormmllkk..",
+	"kmdmrooywyyorrmmmlk.",
+	"kmdrooywwyyorrmkmmk.",
+	"kdkmrooyyyyoorrkddk.",
+	".kkdmrrooooorrmmkk..",
+	"..kddmmrrrrrmmk.....",
+	"...kddmmddmmmk......",
+	"....kddmkmmmk.......",
+	"....kddkkmmk........",
+	"...kddk..kddk.......",
+	"...kkk....kkk.......",
+	"....................",
+	"....................",
 ];
 
 // --- 6d. KNIGHT: Fallen Iron Templar (18x18, 2-frame disciplined armored march) ---
