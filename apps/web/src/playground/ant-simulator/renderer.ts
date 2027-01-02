@@ -26,6 +26,10 @@ export class AntTerrariumRenderer {
 	private pheroCanvas: HTMLCanvasElement | null = null;
 	private pheroCtx: CanvasRenderingContext2D | null = null;
 	private pheroImg: ImageData | null = null;
+	private vigGrad: CanvasGradient | null = null;
+	private vigCtx: CanvasRenderingContext2D | null = null;
+	private vigW = 0;
+	private vigH = 0;
 
 	private ensureTerrain(engine: AntColonyEngine): {
 		soil: HTMLCanvasElement;
@@ -1204,22 +1208,45 @@ export class AntTerrariumRenderer {
 				continue;
 			}
 
-			const fA = clamp(fv * 0.82, 0, 0.72);
-			const hA = clamp(hv * 0.34, 0, 0.24);
-			const aA = clamp(av * 0.9, 0, 0.72);
+			// Asymptotic soft-shoulder tone curves prevent flat blown-out chalk plateaus on heavy highways
+			const fSat = fv > 0.015 ? 1 - Math.exp(-fv * 1.1) : 0;
+			const hSat = hv > 0.025 ? 1 - Math.exp(-hv * 0.95) : 0;
+			const aSat = av > 0.02 ? 1 - Math.exp(-av * 1.35) : 0;
+
+			// Smooth gossamer outer edge + restrained ceiling so soil grain, ants, and food always stay crisp
+			const fA = Math.pow(fSat, 1.22) * 0.48;
+			const hA = Math.pow(hSat, 1.12) * 0.24;
+			const aA = Math.pow(aSat, 1.15) * 0.54;
+
+			// Core-to-edge chromatic richness: keep blue low on food & green/blue low on alarm so screen blend stays jewel-vivid
+			const fCore = fSat * fSat;
+			const frC = fr * (0.9 + 0.1 * fCore) + fCore * 14;
+			const fgC = fg * (0.76 + 0.24 * fCore) + fCore * 14;
+			const fbC = fb * (0.42 + 0.34 * fCore);
+
+			const aCore = aSat * aSat;
+			const arC = ar * (0.92 + 0.08 * aCore) + aCore * 18;
+			const agC = ag * (0.62 + 0.24 * aCore);
+			const abC = ab * (0.58 + 0.2 * aCore);
+
 			const sum = fA + hA + aA;
 			const inv = sum > 0.0001 ? 1 / sum : 0;
 
-			data[off] = Math.round((fr * fA + hr * hA + ar * aA) * inv);
-			data[off + 1] = Math.round((fg * fA + hg * hA + ag * aA) * inv);
-			data[off + 2] = Math.round((fb * fA + hb * hA + ab * aA) * inv);
-			data[off + 3] = Math.round(clamp(Math.max(fA, hA * 0.85, aA), 0, 0.78) * 255);
+			data[off] = Math.min(255, Math.round((frC * fA + hr * hA + arC * aA) * inv));
+			data[off + 1] = Math.min(255, Math.round((fgC * fA + hg * hA + agC * aA) * inv));
+			data[off + 2] = Math.min(255, Math.round((fbC * fA + hb * hA + abC * aA) * inv));
+
+			// Screen-style alpha union combines overlapping trails gracefully without muddy darkening
+			const unionA = 1 - (1 - fA) * (1 - hA * 0.9) * (1 - aA);
+			data[off + 3] = Math.round(clamp(unionA, 0, 0.56) * 255);
 		}
 
 		this.pheroCtx.putImageData(this.pheroImg, 0, 0);
 
 		ctx.save();
 		ctx.imageSmoothingEnabled = true;
+		ctx.imageSmoothingQuality = "high";
+		ctx.globalCompositeOperation = "screen";
 		ctx.drawImage(this.pheroCanvas, 0, 0, engine.worldW, engine.worldH);
 		ctx.restore();
 	}
@@ -2239,18 +2266,24 @@ export class AntTerrariumRenderer {
 
 		ctx.restore();
 
-		// 8. Subtle warm terrarium glass edge vignette
-		const vig = ctx.createRadialGradient(
-			cssW * 0.5,
-			cssH * 0.5,
-			Math.min(cssW, cssH) * 0.36,
-			cssW * 0.5,
-			cssH * 0.5,
-			Math.max(cssW, cssH) * 0.74,
-		);
-		vig.addColorStop(0, "rgba(10, 7, 5, 0)");
-		vig.addColorStop(1, "rgba(10, 7, 5, 0.42)");
-		ctx.fillStyle = vig;
+		// 8. Subtle warm terrarium glass edge vignette (cached per canvas size)
+		if (this.vigCtx !== ctx || this.vigW !== cssW || this.vigH !== cssH || !this.vigGrad) {
+			const vig = ctx.createRadialGradient(
+				cssW * 0.5,
+				cssH * 0.5,
+				Math.min(cssW, cssH) * 0.36,
+				cssW * 0.5,
+				cssH * 0.5,
+				Math.max(cssW, cssH) * 0.74,
+			);
+			vig.addColorStop(0, "rgba(10, 7, 5, 0)");
+			vig.addColorStop(1, "rgba(10, 7, 5, 0.42)");
+			this.vigGrad = vig;
+			this.vigCtx = ctx;
+			this.vigW = cssW;
+			this.vigH = cssH;
+		}
+		ctx.fillStyle = this.vigGrad;
 		ctx.fillRect(0, 0, cssW, cssH);
 	}
 }
