@@ -1627,28 +1627,28 @@ const OSSUARY_SKULL_2 = [
 	"................",
 ];
 
-// Dusk Raven Shadow Feather (13x7, facing +X)
+// Dusk Raven Shadow Feather (18x7, facing +X — slender quill stem, staggered barb notches & needle-sharp tip)
 const RAVEN_FEATHER_GRID = [
-	".....kkkk....",
-	"..kkdvvvvkk..",
-	"kddvvVwwwvvkk",
-	".kdvVwwwwwwVk",
-	"kddvvVwwwvvkk",
-	"..kkdvvvvkk..",
-	".....kkkk....",
+	".....kk..kkkkk....",
+	"....kdvkkvVVVVkk..",
+	"kkkkdvvvvVVVVwwkk.",
+	"kwwwVwwwwwwwwwwwwk",
+	"kkkkdvvvVVVkvwwkk.",
+	"....kdvvvVk.kVkk..",
+	".....kkkkk...kk...",
 ];
 
-// Evolved Eclipse Sovereign Golden Plume (15x9, facing +X)
+// Evolved Eclipse Sovereign Golden Plume (20x9, facing +X — royal eclipse-violet to solar-gold razor quill)
 const ECLIPSE_FEATHER_GRID = [
-	"......kkkk.....",
-	"...kkggGGgkk...",
-	".kkggGGwwGGgkk.",
-	"kggGGwwwwwwwGGk",
-	".kGGwwwwwwwwwGk",
-	"kggGGwwwwwwwGGk",
-	".kkggGGwwGGgkk.",
-	"...kkggGGgkk...",
-	"......kkkk.....",
+	"......kk..kkkkkk....",
+	".....kppkkggGGGGkk..",
+	"....kpoggkggGGGGwkk.",
+	"kkkkpoogggggGGwwwwkk",
+	"kwwwGwwwwwwwwwwwwwwk",
+	"kkkkpoogggGGkGwwwwkk",
+	"....kpogggGGkGGGwkk.",
+	".....kppggGk.kGGkk..",
+	"......kkkkk...kkk...",
 ];
 
 // Orbiting Familiar: Dusk Raven & Solar Arch-Raven (16x14, 2-frame soaring side-profile wingbeat, facing +X)
@@ -2708,15 +2708,17 @@ export function getSurvivalAtlas(): SurvivalAtlas {
 			}),
 		],
 		ravenFeather: renderPixelGrid(RAVEN_FEATHER_GRID, {
-			k: "#0e071a",
-			d: "#3b1766",
+			k: "#0b0514",
+			d: "#33125c",
 			v: "#7c3aed",
 			V: "#c4b5fd",
 			w: "#f5f3ff",
 		}),
 		eclipseFeather: renderPixelGrid(ECLIPSE_FEATHER_GRID, {
-			k: "#160d05",
-			g: "#d97706",
+			k: "#120714",
+			p: "#7e22ce",
+			o: "#c2590c",
+			g: "#f59e0b",
 			G: "#fde047",
 			w: "#ffffff",
 		}),
