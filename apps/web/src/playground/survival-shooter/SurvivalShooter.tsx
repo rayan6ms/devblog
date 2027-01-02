@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
 	FaArrowsRotate,
 	FaBan,
@@ -34,7 +34,7 @@ import {
 	playWhipSound,
 } from "./audio";
 import { MAX_DT, type SimCallbacks, SurvivalSimEngine } from "./engine";
-import { type TouchStickVisual, renderSurvivalWorld } from "./renderer";
+import { type RenderWorldInput, type TouchStickVisual, renderSurvivalWorld } from "./renderer";
 import {
 	ALL_SKILL_IDS,
 	HP_PER_LEVEL,
@@ -45,7 +45,6 @@ import {
 	SKILL_DEFS,
 	WEAPON_IDS,
 	canEvolveWeapon,
-	getAstralMagnetStats,
 	getLevelDraftMilestone,
 	getPlayerLevelBonuses,
 } from "./skills";
@@ -90,7 +89,11 @@ function formatTimer(seconds: number): string {
 	return `${m}:${s.toString().padStart(2, "0")}`;
 }
 
-function GoldGemPixelSprite({ className = "h-7 w-7" }: { className?: string }) {
+const GoldGemPixelSprite = memo(function GoldGemPixelSprite({
+	className = "h-7 w-7",
+}: {
+	className?: string;
+}) {
 	const ref = useRef<HTMLCanvasElement | null>(null);
 	useLayoutEffect(() => {
 		const c = ref.current;
@@ -111,7 +114,7 @@ function GoldGemPixelSprite({ className = "h-7 w-7" }: { className?: string }) {
 			className={`shrink-0 [image-rendering:pixelated] ${className}`}
 		/>
 	);
-}
+});
 
 /**
  * 60fps Pixel-Art Vampire Survivors–style Chest Jackpot Stage:
@@ -800,7 +803,7 @@ function CategoryIcon({
 	);
 }
 
-function SkillPixelIcon({
+const SkillPixelIcon = memo(function SkillPixelIcon({
 	id,
 	evolved = false,
 	className = "h-8 w-8",
@@ -830,7 +833,7 @@ function SkillPixelIcon({
 			className={`shrink-0 [image-rendering:pixelated] ${className}`}
 		/>
 	);
-}
+});
 
 export default function SurvivalShooter({ className = "" }: { className?: string }) {
 	const stageRef = useRef<HTMLDivElement | null>(null);
@@ -1107,13 +1110,59 @@ export default function SurvivalShooter({ className = "" }: { className?: string
 	useEffect(() => {
 		const canvas = canvasRef.current;
 		if (!canvas) return;
-		const ctx = canvas.getContext("2d");
+		const ctx = canvas.getContext("2d", { alpha: false });
 		if (!ctx) return;
 
 		let rafId = 0;
 		let lastNow = performance.now();
 		let lastHudPush = 0;
+		let lastHudElapsed = -1;
+		let lastHudHp = -1;
+		let lastHudMaxHp = -1;
+		let lastHudXp = -1;
+		let lastHudXpNext = -1;
+		let lastHudLevel = -1;
+		let lastHudKills = -1;
+		let lastHudScore = -1;
+		let lastHudBossHp = -1;
+		let lastHudBossMaxHp = -1;
+		let lastHudBanner: string | null = null;
+		let lastHudBuildVer = -1;
+		let lastFrozenKey = "";
+
 		const inputVec = { moveX: 0, moveY: 0 };
+		const initEng = engineRef.current;
+		const initState = initEng.state;
+		const renderInput: RenderWorldInput = {
+			ctx,
+			width: viewportRef.current.width,
+			height: viewportRef.current.height,
+			dpr: viewportRef.current.dpr,
+			clock: initState.clock,
+			camX: initState.camX,
+			camY: initState.camY,
+			shakeX: 0,
+			shakeY: 0,
+			player: initState.player,
+			magnetRadius: initEng.getMagnetRadius(),
+			aura: initEng.getAuraVisualInfo(),
+			enemies: initState.enemies,
+			projectiles: initState.projectiles,
+			whipSlashes: initState.whipSlashes,
+			pools: initState.pools,
+			hazards: initState.hazards,
+			lightnings: initState.lightnings,
+			novas: initState.novas,
+			gems: initState.gems,
+			pickups: initState.pickups,
+			particles: initState.particles,
+			scorches: initState.scorches,
+			texts: initState.texts,
+			blades: initEng.blades,
+			ravens: initEng.ravens,
+			stick: stickRef.current,
+			activeBoss: initEng.spatial.activeBoss,
+		};
 
 		const renderLoop = (now: number) => {
 			const dt = Math.min(MAX_DT, Math.max(0.001, (now - lastNow) / 1000));
@@ -1123,82 +1172,137 @@ export default function SurvivalShooter({ className = "" }: { className?: string
 			const s = eng.state;
 			const vp = viewportRef.current;
 
-			// Read keyboard + mouse/touch steering into reusable input vector
-			const keys = keysRef.current;
-			let moveX =
-				(keys.has("KeyD") || keys.has("ArrowRight") ? 1 : 0) -
-				(keys.has("KeyA") || keys.has("ArrowLeft") ? 1 : 0);
-			let moveY =
-				(keys.has("KeyS") || keys.has("ArrowDown") ? 1 : 0) -
-				(keys.has("KeyW") || keys.has("ArrowUp") ? 1 : 0);
-
-			const st = stickRef.current;
-			if (st.active && moveX === 0 && moveY === 0) {
-				if (st.mode === "mouse") {
-					const heroScreenX = s.player.x - s.camX;
-					const heroScreenY = s.player.y - s.camY;
-					const dx = st.curX - heroScreenX;
-					const dy = st.curY - heroScreenY;
-					const d = Math.hypot(dx, dy);
-					if (d > 12) {
-						const scale = clamp((d - 12) / 30, 0.25, 1);
-						moveX = (dx / d) * scale;
-						moveY = (dy / d) * scale;
-					}
-				} else {
-					const dx = st.curX - st.originX;
-					const dy = st.curY - st.originY;
-					const d = Math.hypot(dx, dy);
-					if (d > 3) {
-						const scale = Math.min(1, d / st.maxRadius);
-						moveX = (dx / d) * scale;
-						moveY = (dy / d) * scale;
-					}
+			// When paused or inside a modal (levelUp / chest / victory / gameover), paint once and sleep
+			// until resized or resumed — avoids burning 60fps GPU/CPU behind static overlays!
+			const isAnimatedPhase = s.phase === "playing" || s.phase === "intro";
+			if (!isAnimatedPhase) {
+				const frozenKey = `${s.phase}|${vp.width}x${vp.height}@${vp.dpr}|${s.clock.toFixed(2)}`;
+				if (frozenKey === lastFrozenKey) {
+					rafId = window.requestAnimationFrame(renderLoop);
+					return;
 				}
+				lastFrozenKey = frozenKey;
+			} else {
+				lastFrozenKey = "";
 			}
 
-			inputVec.moveX = moveX;
-			inputVec.moveY = moveY;
+			// Read keyboard + mouse/touch steering into reusable input vector
+			if (s.phase === "playing") {
+				const keys = keysRef.current;
+				let moveX =
+					(keys.has("KeyD") || keys.has("ArrowRight") ? 1 : 0) -
+					(keys.has("KeyA") || keys.has("ArrowLeft") ? 1 : 0);
+				let moveY =
+					(keys.has("KeyS") || keys.has("ArrowDown") ? 1 : 0) -
+					(keys.has("KeyW") || keys.has("ArrowUp") ? 1 : 0);
 
-			eng.step(dt, inputVec, vp, callbacksRef.current);
+				const st = stickRef.current;
+				if (st.active && moveX === 0 && moveY === 0) {
+					if (st.mode === "mouse") {
+						const heroScreenX = s.player.x - s.camX;
+						const heroScreenY = s.player.y - s.camY;
+						const dx = st.curX - heroScreenX;
+						const dy = st.curY - heroScreenY;
+						const d = Math.sqrt(dx * dx + dy * dy);
+						if (d > 12) {
+							const scale = clamp((d - 12) / 30, 0.25, 1);
+							moveX = (dx / d) * scale;
+							moveY = (dy / d) * scale;
+						}
+					} else {
+						const dx = st.curX - st.originX;
+						const dy = st.curY - st.originY;
+						const d = Math.sqrt(dx * dx + dy * dy);
+						if (d > 3) {
+							const scale = Math.min(1, d / st.maxRadius);
+							moveX = (dx / d) * scale;
+							moveY = (dy / d) * scale;
+						}
+					}
+				}
 
-			const magnetR = getAstralMagnetStats(s.skills.astralMagnet ?? 0).pickupRadius;
-			const shakeX = s.shakeTime > 0 ? (Math.random() - 0.5) * 2 * s.shakeMag : 0;
-			const shakeY = s.shakeTime > 0 ? (Math.random() - 0.5) * 2 * s.shakeMag : 0;
+				inputVec.moveX = moveX;
+				inputVec.moveY = moveY;
+				eng.step(dt, inputVec, vp, callbacksRef.current);
+			} else if (s.phase === "intro") {
+				inputVec.moveX = 0;
+				inputVec.moveY = 0;
+				eng.step(dt, inputVec, vp, callbacksRef.current);
+			}
 
-			renderSurvivalWorld({
-				ctx,
-				width: vp.width,
-				height: vp.height,
-				dpr: vp.dpr,
-				clock: s.clock,
-				camX: s.camX,
-				camY: s.camY,
-				shakeX,
-				shakeY,
-				player: s.player,
-				magnetRadius: magnetR,
-				aura: eng.getAuraVisualInfo(),
-				enemies: s.enemies,
-				projectiles: s.projectiles,
-				whipSlashes: s.whipSlashes,
-				pools: s.pools,
-				hazards: s.hazards,
-				lightnings: s.lightnings,
-				novas: s.novas,
-				gems: s.gems,
-				pickups: s.pickups,
-				particles: s.particles,
-				scorches: s.scorches,
-				texts: s.texts,
-				blades: eng.blades,
-				ravens: eng.ravens,
-				stick: stickRef.current,
-			});
+			const curS = eng.state;
+			const shakeX = curS.shakeTime > 0 ? (Math.random() - 0.5) * 2 * curS.shakeMag : 0;
+			const shakeY = curS.shakeTime > 0 ? (Math.random() - 0.5) * 2 * curS.shakeMag : 0;
 
-			if (now - lastHudPush > 90) {
+			renderInput.width = vp.width;
+			renderInput.height = vp.height;
+			renderInput.dpr = vp.dpr;
+			renderInput.clock = curS.clock;
+			renderInput.camX = curS.camX;
+			renderInput.camY = curS.camY;
+			renderInput.shakeX = shakeX;
+			renderInput.shakeY = shakeY;
+			renderInput.player = curS.player;
+			renderInput.magnetRadius = eng.getMagnetRadius();
+			renderInput.aura = eng.getAuraVisualInfo();
+			renderInput.enemies = curS.enemies;
+			renderInput.projectiles = curS.projectiles;
+			renderInput.whipSlashes = curS.whipSlashes;
+			renderInput.pools = curS.pools;
+			renderInput.hazards = curS.hazards;
+			renderInput.lightnings = curS.lightnings;
+			renderInput.novas = curS.novas;
+			renderInput.gems = curS.gems;
+			renderInput.pickups = curS.pickups;
+			renderInput.particles = curS.particles;
+			renderInput.scorches = curS.scorches;
+			renderInput.texts = curS.texts;
+			renderInput.blades = eng.blades;
+			renderInput.ravens = eng.ravens;
+			renderInput.stick = stickRef.current;
+			renderInput.activeBoss = eng.spatial.activeBoss;
+
+			renderSurvivalWorld(renderInput);
+
+			// Dirty-checked HUD sync ONLY during active gameplay (phase transitions sync immediately via onPhaseChange)
+			if (curS.phase === "playing" && now - lastHudPush > 100) {
 				lastHudPush = now;
-				syncHud();
+				const p = curS.player;
+				const boss = eng.spatial.activeBoss;
+				const elSec = Math.floor(curS.elapsed);
+				const hpCeil = Math.ceil(p.hp);
+				const xpFloor = Math.floor(p.xp);
+				const bossHp = boss && boss.hp > 0 ? Math.ceil(boss.hp) : 0;
+				const bossMaxHp = boss && boss.hp > 0 ? boss.maxHp : 0;
+
+				if (
+					elSec !== lastHudElapsed ||
+					hpCeil !== lastHudHp ||
+					p.maxHp !== lastHudMaxHp ||
+					xpFloor !== lastHudXp ||
+					p.xpToNext !== lastHudXpNext ||
+					p.level !== lastHudLevel ||
+					p.kills !== lastHudKills ||
+					p.score !== lastHudScore ||
+					bossHp !== lastHudBossHp ||
+					bossMaxHp !== lastHudBossMaxHp ||
+					curS.banner !== lastHudBanner ||
+					eng.hudBuildVersion !== lastHudBuildVer
+				) {
+					lastHudElapsed = elSec;
+					lastHudHp = hpCeil;
+					lastHudMaxHp = p.maxHp;
+					lastHudXp = xpFloor;
+					lastHudXpNext = p.xpToNext;
+					lastHudLevel = p.level;
+					lastHudKills = p.kills;
+					lastHudScore = p.score;
+					lastHudBossHp = bossHp;
+					lastHudBossMaxHp = bossMaxHp;
+					lastHudBanner = curS.banner;
+					lastHudBuildVer = eng.hudBuildVersion;
+					syncHud();
+				}
 			}
 
 			rafId = window.requestAnimationFrame(renderLoop);
@@ -1244,7 +1348,7 @@ export default function SurvivalShooter({ className = "" }: { className?: string
 		if (st.mode === "touch") {
 			const dx = st.curX - st.originX;
 			const dy = st.curY - st.originY;
-			const d = Math.hypot(dx, dy);
+			const d = Math.sqrt(dx * dx + dy * dy);
 			if (d > st.maxRadius) {
 				st.originX = st.curX - (dx / d) * st.maxRadius;
 				st.originY = st.curY - (dy / d) * st.maxRadius;
@@ -1456,10 +1560,10 @@ export default function SurvivalShooter({ className = "" }: { className?: string
 					className="block h-full w-full cursor-default touch-none"
 				/>
 
-				{/* Dedicated Slim Boss HP Bar (leaves clear lane below for Boss-bar-aware chest indicators) */}
+				{/* Dedicated Slim Boss HP Bar (solid dark backing avoids per-frame GPU backdrop-blur over 60fps canvas) */}
 				{hud.bossName && hud.bossMaxHp > 0 && hud.phase === "playing" ? (
 					<div className="pointer-events-none absolute inset-x-4 top-2.5 flex justify-center">
-						<div className="w-full max-w-sm rounded-xl bg-[#13141c]/92 px-3 py-1.5 shadow-xl ring-1 ring-inset ring-rose-500/30 backdrop-blur">
+						<div className="w-full max-w-sm rounded-xl bg-[#11121a]/95 px-3 py-1.5 shadow-xl ring-1 ring-inset ring-rose-500/35">
 							<div className="mb-1 flex items-center justify-between text-xs font-semibold text-wheat">
 								<span className="inline-flex items-center gap-1.5">
 									<FaCrown className="h-3 w-3 text-rose-400" aria-hidden="true" />
@@ -1488,7 +1592,7 @@ export default function SurvivalShooter({ className = "" }: { className?: string
 							hud.bossName ? "top-16" : "top-3"
 						}`}
 					>
-						<span className="inline-flex min-h-7 items-center justify-center rounded-lg bg-[#12131c]/88 px-3 py-1 text-center text-xs font-medium leading-none text-wheat shadow-lg backdrop-blur">
+						<span className="inline-flex min-h-7 items-center justify-center rounded-lg bg-[#11121a]/94 px-3 py-1 text-center text-xs font-medium leading-none text-wheat shadow-lg ring-1 ring-inset ring-white/[0.08]">
 							{hud.banner}
 						</span>
 					</div>

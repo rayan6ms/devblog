@@ -78,7 +78,7 @@ import {
 } from "./types";
 
 export const MAX_DT = 0.05;
-export const SPATIAL_CELL = 36;
+export const SPATIAL_CELL = 64;
 export const MAX_ENEMIES = 120;
 export const MAX_LATE_ENEMIES = 185;
 export const MAX_POOLS = 84;
@@ -86,6 +86,10 @@ export const MAX_PARTICLES = 220;
 export const MAX_SCORCHES = 48;
 export const MAX_TEXTS = 60;
 export const MAX_GEMS = 150;
+export const MAX_NOVAS = 22;
+export const MAX_HAZARDS = 20;
+export const MAX_LIGHTNINGS = 14;
+export const MAX_WHIP_SLASHES = 12;
 /** Number of distinct floating passive relics scattered around the gothic map each run (Vampire Survivors stage pickups). */
 export const STAGE_PASSIVE_COUNT = 4;
 /** 7-minute Vampire Survivors–style chapter cadence with Bosses at 1:45, 3:30, 5:15, and Final Overlord at 7:00. */
@@ -110,6 +114,58 @@ export function pickWaveEnemyKind(wave: WaveProfile, roll: number): EnemyKind {
 	return table[table.length - 1]?.[0] ?? "ghoul";
 }
 
+const WAVE_TABLE_1: ReadonlyArray<readonly [EnemyKind, number]> = [
+	["swarmer", 0.44],
+	["ghoul", 1.0],
+];
+const WAVE_TABLE_2: ReadonlyArray<readonly [EnemyKind, number]> = [
+	["wraith", 0.44],
+	["ghoul", 0.78],
+	["swarmer", 1.0],
+];
+const WAVE_TABLE_3: ReadonlyArray<readonly [EnemyKind, number]> = [
+	["charger", 0.3],
+	["spitter", 0.56],
+	["gargoyle", 0.78],
+	["wraith", 0.9],
+	["ghoul", 1.0],
+];
+const WAVE_TABLE_4: ReadonlyArray<readonly [EnemyKind, number]> = [
+	["knight", 0.3],
+	["bloater", 0.56],
+	["vampire", 0.78],
+	["gargoyle", 0.9],
+	["charger", 1.0],
+];
+const WAVE_TABLE_5: ReadonlyArray<readonly [EnemyKind, number]> = [
+	["golem", 0.2],
+	["necromancer", 0.42],
+	["executioner", 0.62],
+	["vampire", 0.78],
+	["knight", 0.9],
+	["bloater", 1.0],
+];
+const WAVE_TABLE_6: ReadonlyArray<readonly [EnemyKind, number]> = [
+	["knight", 0.16],
+	["vampire", 0.3],
+	["executioner", 0.44],
+	["gargoyle", 0.56],
+	["bloater", 0.68],
+	["spitter", 0.78],
+	["necromancer", 0.88],
+	["golem", 1.0],
+];
+const WAVE_TABLE_7: ReadonlyArray<readonly [EnemyKind, number]> = [
+	["executioner", 0.18],
+	["vampire", 0.34],
+	["knight", 0.48],
+	["bloater", 0.6],
+	["necromancer", 0.72],
+	["golem", 0.84],
+	["gargoyle", 0.92],
+	["charger", 1.0],
+];
+
 /**
  * 7 distinct 60-second themed chapters (plus Endless) modeled after Vampire Survivors' Mad Forest:
  * Each minute spotlights 1-2 new enemy archetypes so players genuinely learn each mob's rhythm
@@ -125,10 +181,7 @@ export function getWaveProfile(elapsed: number): WaveProfile {
 			spawnRate: 1.55 + p * 0.95,
 			maxEnemies: 95,
 			eliteInterval: 55,
-			spawnTable: [
-				["swarmer", 0.44],
-				["ghoul", 1.0],
-			],
+			spawnTable: WAVE_TABLE_1,
 		};
 	}
 	if (t < 120) {
@@ -139,11 +192,7 @@ export function getWaveProfile(elapsed: number): WaveProfile {
 			spawnRate: 2.5 + p * 1.15,
 			maxEnemies: 115,
 			eliteInterval: 46,
-			spawnTable: [
-				["wraith", 0.44],
-				["ghoul", 0.78],
-				["swarmer", 1.0],
-			],
+			spawnTable: WAVE_TABLE_2,
 		};
 	}
 	if (t < 180) {
@@ -154,13 +203,7 @@ export function getWaveProfile(elapsed: number): WaveProfile {
 			spawnRate: 3.65 + p * 1.25,
 			maxEnemies: 132,
 			eliteInterval: 42,
-			spawnTable: [
-				["charger", 0.3],
-				["spitter", 0.56],
-				["gargoyle", 0.78],
-				["wraith", 0.9],
-				["ghoul", 1.0],
-			],
+			spawnTable: WAVE_TABLE_3,
 		};
 	}
 	if (t < 240) {
@@ -171,13 +214,7 @@ export function getWaveProfile(elapsed: number): WaveProfile {
 			spawnRate: 4.9 + p * 1.2,
 			maxEnemies: 148,
 			eliteInterval: 38,
-			spawnTable: [
-				["knight", 0.3],
-				["bloater", 0.56],
-				["vampire", 0.78],
-				["gargoyle", 0.9],
-				["charger", 1.0],
-			],
+			spawnTable: WAVE_TABLE_4,
 		};
 	}
 	if (t < 300) {
@@ -188,14 +225,7 @@ export function getWaveProfile(elapsed: number): WaveProfile {
 			spawnRate: 6.1 + p * 1.2,
 			maxEnemies: 162,
 			eliteInterval: 36,
-			spawnTable: [
-				["golem", 0.2],
-				["necromancer", 0.42],
-				["executioner", 0.62],
-				["vampire", 0.78],
-				["knight", 0.9],
-				["bloater", 1.0],
-			],
+			spawnTable: WAVE_TABLE_5,
 		};
 	}
 	if (t < 360) {
@@ -206,16 +236,7 @@ export function getWaveProfile(elapsed: number): WaveProfile {
 			spawnRate: 7.3 + p * 1.2,
 			maxEnemies: 175,
 			eliteInterval: 34,
-			spawnTable: [
-				["knight", 0.16],
-				["vampire", 0.3],
-				["executioner", 0.44],
-				["gargoyle", 0.56],
-				["bloater", 0.68],
-				["spitter", 0.78],
-				["necromancer", 0.88],
-				["golem", 1.0],
-			],
+			spawnTable: WAVE_TABLE_6,
 		};
 	}
 	if (t < VICTORY_BOSS_TIME) {
@@ -226,16 +247,7 @@ export function getWaveProfile(elapsed: number): WaveProfile {
 			spawnRate: 8.5 + p * 1.3,
 			maxEnemies: MAX_LATE_ENEMIES,
 			eliteInterval: 32,
-			spawnTable: [
-				["executioner", 0.18],
-				["vampire", 0.34],
-				["knight", 0.48],
-				["bloater", 0.6],
-				["necromancer", 0.72],
-				["golem", 0.84],
-				["gargoyle", 0.92],
-				["charger", 1.0],
-			],
+			spawnTable: WAVE_TABLE_7,
 		};
 	}
 	const endlessMin = (t - VICTORY_BOSS_TIME) / 60;
@@ -245,16 +257,7 @@ export function getWaveProfile(elapsed: number): WaveProfile {
 		spawnRate: clamp(9.8 + endlessMin * 0.95, 9.8, 12.8),
 		maxEnemies: MAX_LATE_ENEMIES,
 		eliteInterval: 30,
-		spawnTable: [
-			["executioner", 0.18],
-			["vampire", 0.34],
-			["knight", 0.48],
-			["bloater", 0.6],
-			["necromancer", 0.72],
-			["golem", 0.84],
-			["gargoyle", 0.92],
-			["charger", 1.0],
-		],
+		spawnTable: WAVE_TABLE_7,
 	};
 }
 
@@ -658,10 +661,25 @@ export class SurvivalSimEngine {
 	private readonly scorchPool: ScorchMark[] = [];
 	private readonly projectilePool: Projectile[] = [];
 	private readonly gemPool: XpGem[] = [];
+	private readonly enemyPool: EnemyState[] = [];
+	private readonly novaPool: NovaWave[] = [];
+	private readonly hazardPool: HazardZone[] = [];
+	private readonly groundPoolPool: GroundPool[] = [];
+	private readonly whipSlashPool: WhipSlash[] = [];
 
 	private particleEvictIdx = 0;
 	private textEvictIdx = 0;
 	private scorchEvictIdx = 0;
+	private novaEvictIdx = 0;
+
+	/** Monotonic counter bumped when build/draft/chest/map-relic state changes (avoids redundant HUD pushes). */
+	hudBuildVersion = 0;
+
+	/** Reusable aura visual payload (avoids per-frame object allocation for renderer). */
+	private readonly auraVisual = { radius: 0, evolved: false, pulseFlash: 0 };
+
+	/** Fingerprint of inputs to syncDerivedSkillStats() so we skip 13+ stat object allocations when unchanged. */
+	private derivedStatsKey = -1;
 
 	/** Cached per-tick derived stats (avoids allocating stat objects inside hot damage loops). */
 	private focusDmgMult = 1;
@@ -685,16 +703,58 @@ export class SurvivalSimEngine {
 	private dodgeChance = 0;
 	private spawnRateMult = 1;
 	private crownXpMult = 1;
+	private regenPerSec = 0;
+	private moveSpeed = 182;
+	private magnetRadius = 74;
+	private magnetXpMult = 1;
+	private venomSlowMult = 1;
+	private auraBaseRadius = 0;
+	private auraEvolved = false;
+	private requiemHealEveryKills = 7;
+	private mireBurstRadius = 72;
+	private mireBurstDamage = 26;
+	private crucibleBurstDamage = 38;
 
 	constructor(bestScore = 0, phase: GamePhase = "intro") {
 		this.state = createInitialSim(bestScore, phase);
-		this.syncDerivedSkillStats();
+		this.syncDerivedSkillStats(true);
 	}
 
-	private syncDerivedSkillStats(): void {
-		const sk = this.state.skills;
+	private computeDerivedStatsKey(): number {
+		const s = this.state;
+		const sk = s.skills;
+		const ev = s.evolved;
+		let h = s.player.level | 0;
+		h = Math.imul(h ^ (sk.focusLens ?? 0), 31);
+		h = Math.imul(h ^ (sk.fortuneClover ?? 0), 31);
+		h = Math.imul(h ^ (sk.echoRing ?? 0), 31);
+		h = Math.imul(h ^ (sk.mirrorShard ?? 0), 31);
+		h = Math.imul(h ^ (sk.cursedSkull ?? 0), 31);
+		h = Math.imul(h ^ (sk.royalCrown ?? 0), 31);
+		h = Math.imul(h ^ (sk.chronoHourglass ?? 0), 31);
+		h = Math.imul(h ^ (sk.ritualCenser ?? 0), 31);
+		h = Math.imul(h ^ (sk.ironAegis ?? 0), 31);
+		h = Math.imul(h ^ (sk.soulChalice ?? 0), 31);
+		h = Math.imul(h ^ (sk.warBracer ?? 0), 31);
+		h = Math.imul(h ^ (sk.duskSeal ?? 0), 31);
+		h = Math.imul(h ^ (sk.vitalHeart ?? 0), 31);
+		h = Math.imul(h ^ (sk.swiftBoots ?? 0), 31);
+		h = Math.imul(h ^ (sk.astralMagnet ?? 0), 31);
+		h = Math.imul(h ^ (sk.crimsonAura ?? 0), 31);
+		h = Math.imul(h ^ (sk.venomTrail ?? 0), 31);
+		const evBits = (ev.crimsonAura ? 1 : 0) | (ev.venomTrail ? 2 : 0) | (ev.blightFlask ? 4 : 0);
+		return Math.imul(h ^ evBits, 31) >>> 0;
+	}
+
+	private syncDerivedSkillStats(force = false): void {
+		const key = this.computeDerivedStatsKey();
+		if (!force && key === this.derivedStatsKey) return;
+		this.derivedStatsKey = key;
+
+		const s = this.state;
+		const sk = s.skills;
 		const focus = getFocusLensStats(sk.focusLens ?? 0);
-		const levelBonus = getPlayerLevelBonuses(this.state.player.level);
+		const levelBonus = getPlayerLevelBonuses(s.player.level);
 		const clover = getFortuneCloverStats(sk.fortuneClover ?? 0);
 		const echo = getEchoRingStats(sk.echoRing ?? 0);
 		const mirror = getMirrorShardStats(sk.mirrorShard ?? 0);
@@ -732,6 +792,40 @@ export class SurvivalSimEngine {
 		const dusk = getDuskSealStats(sk.duskSeal ?? 0);
 		this.durationMult = dusk.durationMult;
 		this.knockbackMult = dusk.knockbackMult;
+
+		this.regenPerSec = getVitalHeartStats(sk.vitalHeart ?? 0).regenPerSec;
+		this.moveSpeed = getSwiftBootsStats(sk.swiftBoots ?? 0).moveSpeed;
+		const magnet = getAstralMagnetStats(sk.astralMagnet ?? 0);
+		this.magnetRadius = magnet.pickupRadius;
+		this.magnetXpMult = magnet.xpMult;
+
+		const trailLv = sk.venomTrail ?? 0;
+		const evolvedTrail = Boolean(s.evolved.venomTrail);
+		this.venomSlowMult = trailLv > 0 ? getVenomTrailStats(trailLv, evolvedTrail).slowFactor : 1;
+		if (evolvedTrail) {
+			const mireStats = getVenomTrailStats(5, true);
+			this.mireBurstRadius = mireStats.burstRadius;
+			this.mireBurstDamage = mireStats.burstDamage;
+		}
+
+		const auraLv = sk.crimsonAura ?? 0;
+		this.auraEvolved = Boolean(s.evolved.crimsonAura);
+		if (auraLv > 0) {
+			const auraStats = getCrimsonAuraStats(auraLv, this.auraEvolved);
+			this.auraBaseRadius = auraStats.radius;
+			this.requiemHealEveryKills = auraStats.healEveryKills;
+		} else {
+			this.auraBaseRadius = 0;
+		}
+
+		if (s.evolved.blightFlask) {
+			this.crucibleBurstDamage = getBlightFlaskStats(5, true).burstDamage;
+		}
+	}
+
+	getMagnetRadius(): number {
+		this.syncDerivedSkillStats();
+		return this.magnetRadius;
 	}
 
 	showBanner(text: string, duration = 2.2): void {
@@ -739,18 +833,20 @@ export class SurvivalSimEngine {
 		this.state.bannerTimer = duration;
 	}
 
-	/** Current effective Sanctum Aura radius (0 if unowned), used by renderer. */
+	/** Current effective Sanctum Aura radius (0 if unowned), used by renderer (reuses object). */
 	getAuraVisualInfo(): { radius: number; evolved: boolean; pulseFlash: number } {
-		const s = this.state;
-		const lv = s.skills.crimsonAura ?? 0;
-		if (lv <= 0) return { radius: 0, evolved: false, pulseFlash: 0 };
-		const evolved = Boolean(s.evolved.crimsonAura);
-		const stats = getCrimsonAuraStats(lv, evolved);
-		return {
-			radius: stats.radius * this.areaMult,
-			evolved,
-			pulseFlash: s.auraPulseFlash,
-		};
+		this.syncDerivedSkillStats();
+		const out = this.auraVisual;
+		if (this.auraBaseRadius <= 0) {
+			out.radius = 0;
+			out.evolved = false;
+			out.pulseFlash = 0;
+		} else {
+			out.radius = this.auraBaseRadius * this.areaMult;
+			out.evolved = this.auraEvolved;
+			out.pulseFlash = this.state.auraPulseFlash;
+		}
+		return out;
 	}
 
 	snapshotHud(): HudSnapshot {
@@ -894,8 +990,10 @@ export class SurvivalSimEngine {
 		this.particleEvictIdx = 0;
 		this.textEvictIdx = 0;
 		this.scorchEvictIdx = 0;
+		this.novaEvictIdx = 0;
 		this.spatial.clear();
-		this.syncDerivedSkillStats();
+		this.syncDerivedSkillStats(true);
+		this.hudBuildVersion += 1;
 		this.showBanner(`Starting Weapon · ${SKILL_DEFS[starter].name}`, 2.4);
 	}
 
@@ -905,6 +1003,7 @@ export class SurvivalSimEngine {
 		if (!def.evolution || s.evolved[weaponId]) return;
 
 		s.evolved[weaponId] = true;
+		this.hudBuildVersion += 1;
 		s.player.score += 300;
 		if (s.player.score > s.bestScore) {
 			s.bestScore = s.player.score;
@@ -1019,7 +1118,8 @@ export class SurvivalSimEngine {
 			callbacks.onBestScore?.(s.bestScore);
 		}
 
-		this.syncDerivedSkillStats();
+		this.syncDerivedSkillStats(true);
+		this.hudBuildVersion += 1;
 
 		// Late-game QoL: if a chest only grants score/heal/reroll (no evolutions or skill upgrades),
 		// auto-collect it seamlessly in-world instead of interrupting combat with a roulette modal.
@@ -1088,21 +1188,19 @@ export class SurvivalSimEngine {
 		// Drop an immediate welcome puff when first unlocking Nightshade Trail
 		if (skillId === "venomTrail" && prev === 0) {
 			const vStats = getVenomTrailStats(1, false);
-			this.pushGroundPool({
-				kind: "venom",
-				x: s.player.x,
-				y: s.player.y,
-				radius: vStats.poolRadius * this.areaMult,
-				dps: vStats.poolDps,
-				life: vStats.poolDuration * this.durationMult,
-				maxLife: vStats.poolDuration * this.durationMult,
-				slowFactor: vStats.slowFactor,
-				seed: Math.random() * 100,
-				burstTimer: 0,
-			});
+			this.pushGroundPool(
+				"venom",
+				s.player.x,
+				s.player.y,
+				vStats.poolRadius * this.areaMult,
+				vStats.poolDps,
+				vStats.poolDuration * this.durationMult,
+				vStats.slowFactor,
+			);
 		}
 
-		this.syncDerivedSkillStats();
+		this.syncDerivedSkillStats(true);
+		this.hudBuildVersion += 1;
 		return next;
 	}
 
@@ -1211,6 +1309,7 @@ export class SurvivalSimEngine {
 
 		s.banned[choice.id] = true;
 		s.banishes -= 1;
+		this.hudBuildVersion += 1;
 		callbacks.onBanishSound?.();
 		this.showBanner(`Banished · ${SKILL_DEFS[choice.id].name}`, 2.0);
 		this.openNextDraftOrResume(callbacks);
@@ -1291,10 +1390,19 @@ export class SurvivalSimEngine {
 		return this.ravens;
 	}
 
-	private pushGroundPool(pool: GroundPool): void {
+	private pushGroundPool(
+		kind: GroundPool["kind"],
+		x: number,
+		y: number,
+		radius: number,
+		dps: number,
+		life: number,
+		slowFactor: number,
+		burstTimer = 0,
+	): void {
 		const pools = this.state.pools;
 		if (pools.length >= MAX_POOLS) {
-			// Evict oldest trail puddle first so flask pools aren't starved
+			// Evict oldest trail puddle first so flask pools aren't starved (O(1) swap-remove + reuse)
 			let evictIdx = 0;
 			for (let i = 0; i < pools.length; i += 1) {
 				if (pools[i].kind === "venom" || pools[i].kind === "abyssalMire") {
@@ -1302,9 +1410,196 @@ export class SurvivalSimEngine {
 					break;
 				}
 			}
-			pools.splice(evictIdx, 1);
+			const reused = pools[evictIdx];
+			reused.kind = kind;
+			reused.x = x;
+			reused.y = y;
+			reused.radius = radius;
+			reused.dps = dps;
+			reused.life = life;
+			reused.maxLife = life;
+			reused.slowFactor = slowFactor;
+			reused.seed = Math.random() * 100;
+			reused.burstTimer = burstTimer;
+			return;
 		}
-		pools.push(pool);
+		const pool = this.groundPoolPool.pop();
+		if (pool) {
+			pool.kind = kind;
+			pool.x = x;
+			pool.y = y;
+			pool.radius = radius;
+			pool.dps = dps;
+			pool.life = life;
+			pool.maxLife = life;
+			pool.slowFactor = slowFactor;
+			pool.seed = Math.random() * 100;
+			pool.burstTimer = burstTimer;
+			pools.push(pool);
+		} else {
+			pools.push({
+				kind,
+				x,
+				y,
+				radius,
+				dps,
+				life,
+				maxLife: life,
+				slowFactor,
+				seed: Math.random() * 100,
+				burstTimer,
+			});
+		}
+	}
+
+	private pushNova(
+		x: number,
+		y: number,
+		radius: number,
+		maxRadius: number,
+		color: string,
+		life: number,
+		kind: NovaWave["kind"],
+	): void {
+		const novas = this.state.novas;
+		if (novas.length >= MAX_NOVAS) {
+			const idx = this.novaEvictIdx % novas.length;
+			this.novaEvictIdx = (idx + 1) % MAX_NOVAS;
+			const n = novas[idx];
+			n.x = x;
+			n.y = y;
+			n.radius = radius;
+			n.maxRadius = maxRadius;
+			n.color = color;
+			n.life = life;
+			n.maxLife = life;
+			n.kind = kind;
+			return;
+		}
+		const n = this.novaPool.pop();
+		if (n) {
+			n.x = x;
+			n.y = y;
+			n.radius = radius;
+			n.maxRadius = maxRadius;
+			n.color = color;
+			n.life = life;
+			n.maxLife = life;
+			n.kind = kind;
+			novas.push(n);
+		} else {
+			novas.push({ x, y, radius, maxRadius, color, life, maxLife: life, kind });
+		}
+	}
+
+	private pushHazard(
+		kind: HazardZone["kind"],
+		x: number,
+		y: number,
+		casterX: number,
+		casterY: number,
+		radius: number,
+		damage: number,
+		timer: number,
+		enemySplashDamage?: number,
+	): void {
+		const hazards = this.state.hazards;
+		if (hazards.length >= MAX_HAZARDS) {
+			if (kind === "cinderBlast") {
+				// Reuse the oldest cinderBlast instead of starving or evicting boss sigils
+				let evictIdx = -1;
+				for (let i = 0; i < hazards.length; i += 1) {
+					if (hazards[i].kind === "cinderBlast") {
+						evictIdx = i;
+						break;
+					}
+				}
+				if (evictIdx < 0) return;
+				const h = hazards[evictIdx];
+				h.kind = kind;
+				h.x = x;
+				h.y = y;
+				h.casterX = casterX;
+				h.casterY = casterY;
+				h.radius = radius;
+				h.damage = damage;
+				h.enemySplashDamage = enemySplashDamage;
+				h.timer = timer;
+				h.maxTimer = timer;
+				h.detonated = false;
+				h.linger = 0;
+				return;
+			}
+		}
+		const h = this.hazardPool.pop();
+		if (h) {
+			h.kind = kind;
+			h.x = x;
+			h.y = y;
+			h.casterX = casterX;
+			h.casterY = casterY;
+			h.radius = radius;
+			h.damage = damage;
+			h.enemySplashDamage = enemySplashDamage;
+			h.timer = timer;
+			h.maxTimer = timer;
+			h.detonated = false;
+			h.linger = 0;
+			hazards.push(h);
+		} else {
+			hazards.push({
+				kind,
+				x,
+				y,
+				casterX,
+				casterY,
+				radius,
+				damage,
+				enemySplashDamage,
+				timer,
+				maxTimer: timer,
+				detonated: false,
+				linger: 0,
+			});
+		}
+	}
+
+	private pushWhipSlash(
+		x: number,
+		y: number,
+		dirX: 1 | -1,
+		width: number,
+		height: number,
+		evolved: boolean,
+		life: number,
+	): void {
+		const slashes = this.state.whipSlashes;
+		if (slashes.length >= MAX_WHIP_SLASHES) {
+			const w = slashes[0];
+			w.x = x;
+			w.y = y;
+			w.dirX = dirX;
+			w.width = width;
+			w.height = height;
+			w.evolved = evolved;
+			w.life = life;
+			w.maxLife = life;
+			return;
+		}
+		const w = this.whipSlashPool.pop();
+		if (w) {
+			w.x = x;
+			w.y = y;
+			w.dirX = dirX;
+			w.width = width;
+			w.height = height;
+			w.evolved = evolved;
+			w.life = life;
+			w.maxLife = life;
+			slashes.push(w);
+		} else {
+			slashes.push({ x, y, dirX, width, height, evolved, life, maxLife: life });
+		}
 	}
 
 	private pushParticle(
@@ -1560,7 +1855,7 @@ export class SurvivalSimEngine {
 				const e = this.burstScratch[i];
 				const dx = e.x - p.x;
 				const dy = e.y - p.y;
-				const d = Math.hypot(dx, dy) || 1;
+				const d = Math.sqrt(dx * dx + dy * dy) || 1;
 				this.damageEnemy(
 					e,
 					this.thornsDamage,
@@ -1651,38 +1946,73 @@ export class SurvivalSimEngine {
 		if (kind !== "boss" && !elite && s.enemies.length >= wave.maxEnemies) return;
 
 		const stats = computeEnemyStats(kind, s.elapsed, elite, s.endless);
-		s.enemies.push({
-			id: s.nextId++,
-			kind,
-			x,
-			y,
-			vx: 0,
-			vy: 0,
-			kbX: 0,
-			kbY: 0,
-			radius: stats.radius,
-			hp: stats.maxHp,
-			maxHp: stats.maxHp,
-			speed: stats.speed,
-			damage: stats.damage,
-			xpValue: stats.xpValue,
-			elite,
-			hitFlash: 0,
-			chillTimer: 0,
-			curseTimer: 0,
-			poisonTimer: 0,
-			animPhase: Math.random() * TAU,
-			actionTimer: kind === "boss" ? 2.1 : 1.4 + Math.random() * 1.4,
-			telegraphTimer: 0,
-			dashDirX: 0,
-			dashDirY: 0,
-			dashTime: 0,
-			bossPattern: 0,
-			bladeCooldown: 0,
-			poolCooldown: 0,
-			auraCooldown: 0,
-			trailCooldown: 0,
-		});
+		const reused = this.enemyPool.pop();
+		if (reused) {
+			reused.id = s.nextId++;
+			reused.kind = kind;
+			reused.x = x;
+			reused.y = y;
+			reused.vx = 0;
+			reused.vy = 0;
+			reused.kbX = 0;
+			reused.kbY = 0;
+			reused.radius = stats.radius;
+			reused.hp = stats.maxHp;
+			reused.maxHp = stats.maxHp;
+			reused.speed = stats.speed;
+			reused.damage = stats.damage;
+			reused.xpValue = stats.xpValue;
+			reused.elite = elite;
+			reused.hitFlash = 0;
+			reused.chillTimer = 0;
+			reused.curseTimer = 0;
+			reused.poisonTimer = 0;
+			reused.animPhase = Math.random() * TAU;
+			reused.actionTimer = kind === "boss" ? 2.1 : 1.4 + Math.random() * 1.4;
+			reused.telegraphTimer = 0;
+			reused.dashDirX = 0;
+			reused.dashDirY = 0;
+			reused.dashTime = 0;
+			reused.bossPattern = 0;
+			reused.bladeCooldown = 0;
+			reused.poolCooldown = 0;
+			reused.auraCooldown = 0;
+			reused.trailCooldown = 0;
+			s.enemies.push(reused);
+		} else {
+			s.enemies.push({
+				id: s.nextId++,
+				kind,
+				x,
+				y,
+				vx: 0,
+				vy: 0,
+				kbX: 0,
+				kbY: 0,
+				radius: stats.radius,
+				hp: stats.maxHp,
+				maxHp: stats.maxHp,
+				speed: stats.speed,
+				damage: stats.damage,
+				xpValue: stats.xpValue,
+				elite,
+				hitFlash: 0,
+				chillTimer: 0,
+				curseTimer: 0,
+				poisonTimer: 0,
+				animPhase: Math.random() * TAU,
+				actionTimer: kind === "boss" ? 2.1 : 1.4 + Math.random() * 1.4,
+				telegraphTimer: 0,
+				dashDirX: 0,
+				dashDirY: 0,
+				dashTime: 0,
+				bossPattern: 0,
+				bladeCooldown: 0,
+				poolCooldown: 0,
+				auraCooldown: 0,
+				trailCooldown: 0,
+			});
+		}
 	}
 
 	private spawnOutsideViewport(kind: EnemyKind, vp: SimViewport, elite = false): void {
@@ -1790,9 +2120,8 @@ export class SurvivalSimEngine {
 
 			// Evolved Soul Requiem life-drain on cursed kills
 			if (s.evolved.crimsonAura && enemy.curseTimer > 0) {
-				const rStats = getCrimsonAuraStats(5, true);
 				s.requiemKillAcc += 1;
-				if (s.requiemKillAcc >= rStats.healEveryKills) {
+				if (s.requiemKillAcc >= this.requiemHealEveryKills) {
 					s.requiemKillAcc = 0;
 					if (s.player.hp < s.player.maxHp) {
 						s.player.hp = Math.min(s.player.maxHp, s.player.hp + 2);
@@ -1804,18 +2133,8 @@ export class SurvivalSimEngine {
 
 			// Evolved Abyssal Mire toxic detonation when poisoned foes die!
 			if (allowDeathBurst && s.evolved.venomTrail && enemy.poisonTimer > 0) {
-				const vStats = getVenomTrailStats(5, true);
-				const burstR = vStats.burstRadius * this.areaMult;
-				s.novas.push({
-					x: enemy.x,
-					y: enemy.y,
-					radius: 10,
-					maxRadius: burstR,
-					color: "#f43f8e",
-					life: 0.26,
-					maxLife: 0.26,
-					kind: "venomBurst",
-				});
+				const burstR = this.mireBurstRadius * this.areaMult;
+				this.pushNova(enemy.x, enemy.y, 10, burstR, "#f43f8e", 0.26, "venomBurst");
 				this.spawnParticles(enemy.x, enemy.y, "#f43f8e", 8, 135);
 				this.spawnParticles(enemy.x, enemy.y, "#fde047", 4, 95);
 				const nearby = this.spatial.collectWithinRadius(
@@ -1829,26 +2148,23 @@ export class SurvivalSimEngine {
 				for (let bi = 0; bi < nearby; bi += 1) {
 					const other = this.deathBurstScratch[bi];
 					if (other.id === enemy.id || other.hp <= 0) continue;
-					this.damageEnemy(other, vStats.burstDamage, 0, 0, false, callbacks, false);
+					this.damageEnemy(other, this.mireBurstDamage, 0, 0, false, callbacks, false);
 				}
 			}
 
 			// Cinder Husk (bloater) leaves a telegraphed volatile molten core that erupts after 0.72s!
 			if (enemy.kind === "bloater") {
-				s.hazards.push({
-					kind: "cinderBlast",
-					x: enemy.x,
-					y: enemy.y,
-					casterX: enemy.x,
-					casterY: enemy.y,
-					radius: enemy.elite ? 58 : 48,
-					damage: Math.round(enemy.damage * 1.25),
-					enemySplashDamage: Math.round(enemy.maxHp * 0.45),
-					timer: 0.72,
-					maxTimer: 0.72,
-					detonated: false,
-					linger: 0,
-				});
+				this.pushHazard(
+					"cinderBlast",
+					enemy.x,
+					enemy.y,
+					enemy.x,
+					enemy.y,
+					enemy.elite ? 58 : 48,
+					Math.round(enemy.damage * 1.25),
+					0.72,
+					Math.round(enemy.maxHp * 0.45),
+				);
 			}
 
 			const pts =
@@ -1942,13 +2258,20 @@ export class SurvivalSimEngine {
 					callbacks.onPhaseChange?.();
 				}
 			} else if (Math.random() < 0.011 * this.luckMult) {
-				s.pickups.push({
-					id: s.nextId++,
-					x: enemy.x,
-					y: enemy.y,
-					kind: Math.random() < 0.72 ? "heart" : "magnet",
-					age: 0,
-				});
+				let groundDropCount = 0;
+				for (let pi = 0; pi < s.pickups.length; pi += 1) {
+					const k = s.pickups[pi].kind;
+					if (k === "heart" || k === "magnet") groundDropCount += 1;
+				}
+				if (groundDropCount < 28) {
+					s.pickups.push({
+						id: s.nextId++,
+						x: enemy.x,
+						y: enemy.y,
+						kind: Math.random() < 0.72 ? "heart" : "magnet",
+						age: 0,
+					});
+				}
 			}
 		}
 		return isCrit;
@@ -1985,21 +2308,21 @@ export class SurvivalSimEngine {
 		p.hurtFlash = Math.max(0, p.hurtFlash - dt * 3.5);
 
 		// Passive HP regen from Vital Heart
-		const heartStats = getVitalHeartStats(s.skills.vitalHeart ?? 0);
-		if (heartStats.regenPerSec > 0 && p.hp < p.maxHp) {
-			p.hp = Math.min(p.maxHp, p.hp + heartStats.regenPerSec * dt);
+		if (this.regenPerSec > 0 && p.hp < p.maxHp) {
+			p.hp = Math.min(p.maxHp, p.hp + this.regenPerSec * dt);
 		}
 
 		// 1. Player Movement
 		let moveX = input.moveX;
 		let moveY = input.moveY;
-		const mag = Math.hypot(moveX, moveY);
+		const magSq = moveX * moveX + moveY * moveY;
+		const mag = magSq > 0 ? Math.sqrt(magSq) : 0;
 		if (mag > 1) {
 			moveX /= mag;
 			moveY /= mag;
 		}
 
-		const moveSpeed = getSwiftBootsStats(s.skills.swiftBoots ?? 0).moveSpeed;
+		const moveSpeed = this.moveSpeed;
 		const targetVx = moveX * moveSpeed;
 		const targetVy = moveY * moveSpeed;
 		const accelRate = mag > 0.05 ? 21 : 25;
@@ -2015,9 +2338,11 @@ export class SurvivalSimEngine {
 		const prevY = p.y;
 		p.x += p.vx * dt;
 		p.y += p.vy * dt;
-		const movedDist = Math.hypot(p.x - prevX, p.y - prevY);
+		const mdx = p.x - prevX;
+		const mdy = p.y - prevY;
+		const movedDist = Math.sqrt(mdx * mdx + mdy * mdy);
 
-		const curSpeed = Math.hypot(p.vx, p.vy);
+		const curSpeed = Math.sqrt(p.vx * p.vx + p.vy * p.vy);
 		if (mag > 0.08) {
 			p.facingAngle = Math.atan2(moveY, moveX);
 			if (Math.abs(moveX) > 0.12) {
@@ -2062,18 +2387,15 @@ export class SurvivalSimEngine {
 				p.trailDistAcc -= tStats.dropDistance;
 				const backX = curSpeed > 1 ? -(p.vx / curSpeed) * 10 : 0;
 				const backY = curSpeed > 1 ? -(p.vy / curSpeed) * 10 : 0;
-				this.pushGroundPool({
-					kind: evolvedTrail ? "abyssalMire" : "venom",
-					x: p.x + backX + (Math.random() - 0.5) * 6,
-					y: p.y + 8 + backY + (Math.random() - 0.5) * 6,
-					radius: tStats.poolRadius * this.areaMult,
-					dps: tStats.poolDps,
-					life: tStats.poolDuration * this.durationMult,
-					maxLife: tStats.poolDuration * this.durationMult,
-					slowFactor: tStats.slowFactor,
-					seed: Math.random() * 100,
-					burstTimer: 0,
-				});
+				this.pushGroundPool(
+					evolvedTrail ? "abyssalMire" : "venom",
+					p.x + backX + (Math.random() - 0.5) * 6,
+					p.y + 8 + backY + (Math.random() - 0.5) * 6,
+					tStats.poolRadius * this.areaMult,
+					tStats.poolDps,
+					tStats.poolDuration * this.durationMult,
+					tStats.slowFactor,
+				);
 				this.pushParticle(
 					p.x + backX,
 					p.y + 8 + backY,
@@ -2269,7 +2591,7 @@ export class SurvivalSimEngine {
 								e.bladeCooldown = stats.hitCooldown;
 								const ox = e.x - p.x;
 								const oy = e.y - p.y;
-								const outDist = Math.hypot(ox, oy) || 1;
+								const outDist = Math.sqrt(ox * ox + oy * oy) || 1;
 								this.damageEnemy(
 									e,
 									stats.damage,
@@ -2343,16 +2665,7 @@ export class SurvivalSimEngine {
 							const bx = lastHit.x;
 							const by = lastHit.y;
 							this.spawnParticles(bx, by, "#fde68a", 12, 165);
-							s.novas.push({
-								x: bx,
-								y: by,
-								radius: 12,
-								maxRadius: blastR,
-								color: "#fde68a",
-								life: 0.28,
-								maxLife: 0.28,
-								kind: "thunderBlast",
-							});
+							this.pushNova(bx, by, 12, blastR, "#fde68a", 0.28, "thunderBlast");
 							const near = spatial.collectWithinRadius(
 								enemies,
 								bx,
@@ -2369,7 +2682,15 @@ export class SurvivalSimEngine {
 							}
 						}
 
-						s.lightnings.push({ points: pts, life: 0.22, maxLife: 0.22, evolved });
+						if (s.lightnings.length >= MAX_LIGHTNINGS) {
+							const b = s.lightnings[0];
+							b.points = pts;
+							b.life = 0.22;
+							b.maxLife = 0.22;
+							b.evolved = evolved;
+						} else {
+							s.lightnings.push({ points: pts, life: 0.22, maxLife: 0.22, evolved });
+						}
 					}
 					callbacks.onLightningSound?.();
 				}
@@ -2386,16 +2707,15 @@ export class SurvivalSimEngine {
 				const effRadius = stats.radius * areaMult;
 				s.novaTimer = stats.cooldown * cdMult;
 
-				s.novas.push({
-					x: p.x,
-					y: p.y,
-					radius: 16,
-					maxRadius: effRadius,
-					color: evolved ? "#a8ecff" : "#8cd9f0",
-					life: 0.36,
-					maxLife: 0.36,
-					kind: evolved ? "cataclysm" : "frost",
-				});
+				this.pushNova(
+					p.x,
+					p.y,
+					16,
+					effRadius,
+					evolved ? "#a8ecff" : "#8cd9f0",
+					0.36,
+					evolved ? "cataclysm" : "frost",
+				);
 				callbacks.onNovaSound?.();
 
 				const queryR = effRadius + maxEnemyR;
@@ -2617,16 +2937,15 @@ export class SurvivalSimEngine {
 				}
 
 				if (struckAny) {
-					s.novas.push({
-						x: p.x,
-						y: p.y,
-						radius: effRadius * 0.74,
-						maxRadius: effRadius,
-						color: evolved ? "#c084fc" : "#c9304a",
-						life: 0.22,
-						maxLife: 0.22,
-						kind: evolved ? "requiem" : "aura",
-					});
+					this.pushNova(
+						p.x,
+						p.y,
+						effRadius * 0.74,
+						effRadius,
+						evolved ? "#c084fc" : "#c9304a",
+						0.22,
+						evolved ? "requiem" : "aura",
+					);
 				}
 			}
 		}
@@ -2655,16 +2974,7 @@ export class SurvivalSimEngine {
 						const cx = p.x + dirX * (effW * 0.5 + 8);
 						const cy = p.y - 2 + yOff;
 
-						s.whipSlashes.push({
-							x: cx,
-							y: cy,
-							dirX,
-							width: effW,
-							height: effH,
-							evolved,
-							life: slashLife,
-							maxLife: slashLife,
-						});
+						this.pushWhipSlash(cx, cy, dirX, effW, effH, evolved, slashLife);
 
 						const halfW = effW * 0.5;
 						const halfH = effH * 0.5;
@@ -3042,7 +3352,10 @@ export class SurvivalSimEngine {
 		for (let i = 0; i < s.pools.length; i += 1) {
 			const pool = s.pools[i];
 			pool.life -= dt;
-			if (pool.life <= 0) continue;
+			if (pool.life <= 0) {
+				this.groundPoolPool.push(pool);
+				continue;
+			}
 
 			const isTrail = pool.kind === "venom" || pool.kind === "abyssalMire";
 			const queryR = pool.radius + maxEnemyR;
@@ -3061,16 +3374,7 @@ export class SurvivalSimEngine {
 					pool.burstTimer = 1.25;
 					crucibleBurst = true;
 					this.spawnParticles(pool.x, pool.y, "#d9ff70", 10, 140);
-					s.novas.push({
-						x: pool.x,
-						y: pool.y,
-						radius: 14,
-						maxRadius: pool.radius * 1.08,
-						color: "#d9ff70",
-						life: 0.28,
-						maxLife: 0.28,
-						kind: "crucibleBurst",
-					});
+					this.pushNova(pool.x, pool.y, 14, pool.radius * 1.08, "#d9ff70", 0.28, "crucibleBurst");
 				}
 			}
 
@@ -3097,8 +3401,7 @@ export class SurvivalSimEngine {
 									this.damageEnemy(e, tickDmg, 0, 0, false, callbacks);
 								}
 								if (crucibleBurst) {
-									const cStats = getBlightFlaskStats(5, true);
-									this.damageEnemy(e, cStats.burstDamage, 0, 0, true, callbacks);
+									this.damageEnemy(e, this.crucibleBurstDamage, 0, 0, true, callbacks);
 								}
 							}
 						}
@@ -3122,16 +3425,7 @@ export class SurvivalSimEngine {
 						this.spawnParticles(h.x, h.y, "#f97316", 14, 155);
 						this.spawnParticles(h.x, h.y, "#fde047", 8, 110);
 						this.pushScorch(h.x, h.y, h.radius * 0.55, "#2b140d");
-						s.novas.push({
-							x: h.x,
-							y: h.y,
-							radius: 10,
-							maxRadius: h.radius,
-							color: "#f97316",
-							life: 0.26,
-							maxLife: 0.26,
-							kind: "fireBurst",
-						});
+						this.pushNova(h.x, h.y, 10, h.radius, "#f97316", 0.26, "fireBurst");
 						// Cinder Husk explosion also blasts nearby monsters (satisfying tactical chain pop!)
 						if (h.enemySplashDamage && h.enemySplashDamage > 0) {
 							const near = spatial.collectWithinRadius(
@@ -3147,7 +3441,7 @@ export class SurvivalSimEngine {
 								if (other.hp <= 0) continue;
 								const sdx = other.x - h.x;
 								const sdy = other.y - h.y;
-								const sd = Math.hypot(sdx, sdy) || 1;
+								const sd = Math.sqrt(sdx * sdx + sdy * sdy) || 1;
 								this.damageEnemy(
 									other,
 									h.enemySplashDamage,
@@ -3163,16 +3457,7 @@ export class SurvivalSimEngine {
 						this.spawnParticles(h.x, h.y, "#e63956", 14, 145);
 						this.spawnParticles(h.x, h.y, "#f5b85b", 6, 90);
 						this.pushScorch(h.x, h.y, h.radius * 0.55, "#260d18");
-						s.novas.push({
-							x: h.x,
-							y: h.y,
-							radius: 8,
-							maxRadius: h.radius,
-							color: "#e63956",
-							life: 0.25,
-							maxLife: 0.25,
-							kind: "sigilBlast",
-						});
+						this.pushNova(h.x, h.y, 8, h.radius, "#e63956", 0.25, "sigilBlast");
 					}
 					const dx = p.x - h.x;
 					const dy = p.y - h.y;
@@ -3186,6 +3471,8 @@ export class SurvivalSimEngine {
 				h.linger -= dt;
 				if (h.linger > 0) {
 					s.hazards[hazWrite++] = h;
+				} else {
+					this.hazardPool.push(h);
 				}
 			}
 		}
@@ -3252,16 +3539,7 @@ export class SurvivalSimEngine {
 					// Evolved Prism Supernova erupts in a blinding prism blast on every wall bounce!
 					if (proj.kind === "prismStar" && proj.splashRadius > 0) {
 						const blastR = proj.splashRadius;
-						s.novas.push({
-							x: proj.x,
-							y: proj.y,
-							radius: 10,
-							maxRadius: blastR,
-							color: "#fde047",
-							life: 0.24,
-							maxLife: 0.24,
-							kind: "prismBurst",
-						});
+						this.pushNova(proj.x, proj.y, 10, blastR, "#fde047", 0.24, "prismBurst");
 						const nearWall = spatial.collectWithinRadius(
 							enemies,
 							proj.x,
@@ -3285,18 +3563,16 @@ export class SurvivalSimEngine {
 				if (proj.life <= 0) {
 					const dur = proj.poolDuration ?? 3.5;
 					const isCrucible = proj.poolKind === "crucible" || proj.kind === "crucibleFlask";
-					this.pushGroundPool({
-						kind: isCrucible ? "crucible" : "blight",
-						x: proj.x,
-						y: proj.y,
-						radius: proj.poolRadius ?? 64,
-						dps: proj.poolDps ?? 22,
-						life: dur,
-						maxLife: dur,
-						slowFactor: 1,
-						seed: Math.random() * 100,
-						burstTimer: isCrucible ? 0.9 : 0,
-					});
+					this.pushGroundPool(
+						isCrucible ? "crucible" : "blight",
+						proj.x,
+						proj.y,
+						proj.poolRadius ?? 64,
+						proj.poolDps ?? 22,
+						dur,
+						1,
+						isCrucible ? 0.9 : 0,
+					);
 					this.spawnParticles(proj.x, proj.y, isCrucible ? "#d9ff70" : "#62c96b", 10, 95);
 					this.projectilePool.push(proj);
 				} else {
@@ -3407,7 +3683,7 @@ export class SurvivalSimEngine {
 							if (proj.kind === "frostShard") {
 								e.chillTimer = Math.max(e.chillTimer, 2.0 * this.durationMult);
 							}
-							const spd = Math.hypot(proj.vx, proj.vy) || 1;
+							const spd = Math.sqrt(proj.vx * proj.vx + proj.vy * proj.vy) || 1;
 							this.damageEnemy(
 								e,
 								proj.damage,
@@ -3426,22 +3702,15 @@ export class SurvivalSimEngine {
 								const isOssuary = proj.kind === "ossuarySkull";
 								const isFeather = proj.kind === "ravenFeather" || proj.kind === "eclipseFeather";
 								const blastR = proj.splashRadius;
-								s.novas.push({
-									x: proj.x,
-									y: proj.y,
-									radius: 10,
-									maxRadius: blastR,
-									color: isOssuary
-										? "#4ade80"
-										: isFeather
-											? proj.color
-											: isMeteor
-												? "#ff6b35"
-												: "#f97316",
-									life: 0.22,
-									maxLife: 0.22,
-									kind: isOssuary ? "crucibleBurst" : isFeather ? "prismBurst" : "fireBurst",
-								});
+								this.pushNova(
+									proj.x,
+									proj.y,
+									10,
+									blastR,
+									isOssuary ? "#4ade80" : isFeather ? proj.color : isMeteor ? "#ff6b35" : "#f97316",
+									0.22,
+									isOssuary ? "crucibleBurst" : isFeather ? "prismBurst" : "fireBurst",
+								);
 								this.spawnParticles(
 									proj.x,
 									proj.y,
@@ -3466,7 +3735,7 @@ export class SurvivalSimEngine {
 									if (target.id === e.id || target.hp <= 0) continue;
 									const sdx = target.x - proj.x;
 									const sdy = target.y - proj.y;
-									const sd = Math.hypot(sdx, sdy) || 1;
+									const sd = Math.sqrt(sdx * sdx + sdy * sdy) || 1;
 									this.damageEnemy(
 										target,
 										splashDmg,
@@ -3479,6 +3748,7 @@ export class SurvivalSimEngine {
 							}
 
 							// Mob-to-mob ricochet (Crypt Bone & Evolved Ossuary Storm!)
+							let ricocheted = false;
 							if (
 								(proj.kind === "bone" || proj.kind === "ossuarySkull") &&
 								(proj.bouncesLeft ?? 0) > 0
@@ -3488,10 +3758,10 @@ export class SurvivalSimEngine {
 								this.stormHitSet.add(e.id);
 								const nextTarget = spatial.findNearest(enemies, e.x, e.y, 260, this.stormHitSet);
 								if (nextTarget) {
-									const bSpd = Math.hypot(proj.vx, proj.vy) || 400;
+									const bSpd = Math.sqrt(proj.vx * proj.vx + proj.vy * proj.vy) || 400;
 									const ndx = nextTarget.x - e.x;
 									const ndy = nextTarget.y - e.y;
-									const nd = Math.hypot(ndx, ndy) || 1;
+									const nd = Math.sqrt(ndx * ndx + ndy * ndy) || 1;
 									proj.vx = (ndx / nd) * bSpd;
 									proj.vy = (ndy / nd) * bSpd;
 									// Allow hitting previously hit enemies again after bouncing elsewhere!
@@ -3499,12 +3769,16 @@ export class SurvivalSimEngine {
 									proj.hitId0 = e.id;
 									if (proj.extraHitIds) proj.extraHitIds.clear();
 									callbacks.onRicochetSound?.();
+									ricocheted = true;
 								}
 							}
 
 							proj.pierce -= 1;
 							if (proj.pierce <= 0) {
 								consumed = true;
+								break;
+							}
+							if (ricocheted) {
 								break;
 							}
 						}
@@ -3586,8 +3860,7 @@ export class SurvivalSimEngine {
 		}
 
 		// 6b. Archetype AI, movement integration, and player contact damage
-		const venomSlowMult =
-			trailLv > 0 ? getVenomTrailStats(trailLv, Boolean(s.evolved.venomTrail)).slowFactor : 1;
+		const venomSlowMult = this.venomSlowMult;
 
 		for (let i = 0; i < enemyLen; i += 1) {
 			const e = enemies[i];
@@ -3786,19 +4059,7 @@ export class SurvivalSimEngine {
 								hx = px + Math.cos(ang) * dist;
 								hy = py + Math.sin(ang) * dist;
 							}
-							s.hazards.push({
-								kind: "bossSigil",
-								x: hx,
-								y: hy,
-								casterX: e.x,
-								casterY: e.y - 10,
-								radius: 44,
-								damage: sigilDmg,
-								timer: 0.95,
-								maxTimer: 0.95,
-								detonated: false,
-								linger: 0,
-							});
+							this.pushHazard("bossSigil", hx, hy, e.x, e.y - 10, 44, sigilDmg, 0.95);
 						}
 						e.actionTimer = latePhase ? 2.7 : 3.1;
 					} else {
@@ -3867,21 +4128,22 @@ export class SurvivalSimEngine {
 			}
 		}
 
-		// Single O(N) in-place compaction pass for dead & culled enemies
+		// Single O(N) in-place compaction pass for dead & culled enemies (with object recycling)
 		let enemyWrite = 0;
 		for (let i = 0; i < enemies.length; i += 1) {
 			const e = enemies[i];
 			if (e.hp > 0) {
 				enemies[enemyWrite++] = e;
+			} else if (this.enemyPool.length < MAX_LATE_ENEMIES + 64) {
+				this.enemyPool.push(e);
 			}
 		}
 		enemies.length = enemyWrite;
 
 		// 7. XP Gem Magnet Pull & Level-Up Check
-		const magnetStats = getAstralMagnetStats(s.skills.astralMagnet ?? 0);
-		const magnetR2 = magnetStats.pickupRadius * magnetStats.pickupRadius;
+		const magnetR2 = this.magnetRadius * this.magnetRadius;
 		const collectR2 = (pRadius + 10) * (pRadius + 10);
-		const xpMult = magnetStats.xpMult * this.crownXpMult;
+		const xpMult = this.magnetXpMult * this.crownXpMult;
 
 		let gemWrite = 0;
 		for (let i = 0; i < s.gems.length; i += 1) {
@@ -3968,7 +4230,10 @@ export class SurvivalSimEngine {
 				if (prevLv < def.maxLevel) {
 					// Ground passive relics bypass MAX_PASSIVE_SLOTS (authentic Vampire Survivors rule)
 					const nextLv = this.applySkillLevelUp(pid);
-					const ownedPassiveCount = PASSIVE_IDS.filter((id) => (s.skills[id] ?? 0) > 0).length;
+					let ownedPassiveCount = 0;
+					for (let pi = 0; pi < PASSIVE_IDS.length; pi += 1) {
+						if ((s.skills[PASSIVE_IDS[pi]] ?? 0) > 0) ownedPassiveCount += 1;
+					}
 					const exceededLimit = prevLv === 0 && ownedPassiveCount > MAX_PASSIVE_SLOTS;
 					this.spawnParticles(pk.x, pk.y, def.color, 20, 145);
 					this.spawnParticles(pk.x, pk.y, def.accent, 12, 95);
@@ -3990,6 +4255,7 @@ export class SurvivalSimEngine {
 					const heal = Math.round(p.maxHp * 0.15);
 					p.hp = Math.min(p.maxHp, p.hp + heal);
 					p.score += 150;
+					this.hudBuildVersion += 1;
 					if (p.score > s.bestScore) {
 						s.bestScore = p.score;
 						callbacks.onBestScore?.(s.bestScore);
@@ -4008,7 +4274,11 @@ export class SurvivalSimEngine {
 		for (let i = 0; i < s.whipSlashes.length; i += 1) {
 			const w = s.whipSlashes[i];
 			w.life -= dt;
-			if (w.life > 0) s.whipSlashes[whipWrite++] = w;
+			if (w.life > 0) {
+				s.whipSlashes[whipWrite++] = w;
+			} else {
+				this.whipSlashPool.push(w);
+			}
 		}
 		s.whipSlashes.length = whipWrite;
 
@@ -4016,7 +4286,10 @@ export class SurvivalSimEngine {
 		for (let i = 0; i < s.novas.length; i += 1) {
 			const n = s.novas[i];
 			n.life -= dt;
-			if (n.life <= 0) continue;
+			if (n.life <= 0) {
+				this.novaPool.push(n);
+				continue;
+			}
 			const prog = 1 - clamp(n.life / n.maxLife, 0, 1);
 			const invP = 1 - prog;
 			const startR = n.kind === "aura" || n.kind === "requiem" ? n.maxRadius * 0.72 : 14;

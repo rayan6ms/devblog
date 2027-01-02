@@ -1,6 +1,9 @@
 let audioCtx: AudioContext | null = null;
 let gemStreak = 0;
 let lastGemAt = 0;
+let activeVoices = 0;
+const MAX_COMBAT_VOICES = 14;
+const lastPlayedAt: Record<string, number> = {};
 
 function getCtx(): AudioContext | null {
 	if (typeof window === "undefined") return null;
@@ -17,8 +20,31 @@ function getCtx(): AudioContext | null {
 	return audioCtx;
 }
 
+/** Rate-limits noisy combat SFX and enforces a global polyphony cap so swarm storms never clip or stutter. */
+function canPlayCombatSfx(channel: string, cooldownMs: number): boolean {
+	if (activeVoices >= MAX_COMBAT_VOICES) return false;
+	const nowMs = performance.now();
+	const prev = lastPlayedAt[channel] ?? 0;
+	if (nowMs - prev < cooldownMs) return false;
+	lastPlayedAt[channel] = nowMs;
+	return true;
+}
+
+function attachVoiceCleanup(osc: OscillatorNode, gain: GainNode): void {
+	activeVoices += 1;
+	osc.onended = () => {
+		activeVoices = Math.max(0, activeVoices - 1);
+		try {
+			osc.disconnect();
+			gain.disconnect();
+		} catch {
+			// Ignore already-disconnected nodes
+		}
+	};
+}
+
 export function playBoltSound(enabled: boolean) {
-	if (!enabled) return;
+	if (!enabled || !canPlayCombatSfx("bolt", 65)) return;
 	const ctx = getCtx();
 	if (!ctx) return;
 
@@ -32,12 +58,13 @@ export function playBoltSound(enabled: boolean) {
 	gain.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
 	osc.connect(gain);
 	gain.connect(ctx.destination);
+	attachVoiceCleanup(osc, gain);
 	osc.start(now);
 	osc.stop(now + 0.065);
 }
 
 export function playLightningSound(enabled: boolean) {
-	if (!enabled) return;
+	if (!enabled || !canPlayCombatSfx("lightning", 80)) return;
 	const ctx = getCtx();
 	if (!ctx) return;
 
@@ -51,12 +78,13 @@ export function playLightningSound(enabled: boolean) {
 	gain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
 	osc.connect(gain);
 	gain.connect(ctx.destination);
+	attachVoiceCleanup(osc, gain);
 	osc.start(now);
 	osc.stop(now + 0.11);
 }
 
 export function playNovaSound(enabled: boolean) {
-	if (!enabled) return;
+	if (!enabled || !canPlayCombatSfx("nova", 110)) return;
 	const ctx = getCtx();
 	if (!ctx) return;
 
@@ -70,17 +98,20 @@ export function playNovaSound(enabled: boolean) {
 	gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
 	osc.connect(gain);
 	gain.connect(ctx.destination);
+	attachVoiceCleanup(osc, gain);
 	osc.start(now);
 	osc.stop(now + 0.19);
 }
 
 export function playGemSound(enabled: boolean, tier: 1 | 2 | 3 | 4 = 1) {
 	if (!enabled) return;
+	if (activeVoices >= MAX_COMBAT_VOICES + 2) return;
 	const ctx = getCtx();
 	if (!ctx) return;
 
 	const nowMs = performance.now();
-	if (nowMs - lastGemAt < 50 && tier < 3) return; // Gentle throttle during massive magnet sweeps
+	const minGap = tier === 4 ? 25 : tier === 3 ? 38 : 50;
+	if (nowMs - lastGemAt < minGap) return;
 	if (nowMs - lastGemAt < 380) {
 		gemStreak = Math.min(12, gemStreak + 1);
 	} else {
@@ -100,6 +131,7 @@ export function playGemSound(enabled: boolean, tier: 1 | 2 | 3 | 4 = 1) {
 	gain.gain.exponentialRampToValueAtTime(0.001, now + (tier >= 3 ? 0.11 : 0.065));
 	osc.connect(gain);
 	gain.connect(ctx.destination);
+	attachVoiceCleanup(osc, gain);
 	osc.start(now);
 	osc.stop(now + (tier >= 3 ? 0.12 : 0.07));
 
@@ -114,6 +146,7 @@ export function playGemSound(enabled: boolean, tier: 1 | 2 | 3 | 4 = 1) {
 		hiGain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
 		hi.connect(hiGain);
 		hiGain.connect(ctx.destination);
+		attachVoiceCleanup(hi, hiGain);
 		hi.start(now + 0.03);
 		hi.stop(now + 0.16);
 	}
@@ -181,7 +214,7 @@ export function playBossHornSound(enabled: boolean) {
 }
 
 export function playHurtSound(enabled: boolean) {
-	if (!enabled) return;
+	if (!enabled || !canPlayCombatSfx("hurt", 90)) return;
 	const ctx = getCtx();
 	if (!ctx) return;
 
@@ -195,6 +228,7 @@ export function playHurtSound(enabled: boolean) {
 	gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
 	osc.connect(gain);
 	gain.connect(ctx.destination);
+	attachVoiceCleanup(osc, gain);
 	osc.start(now);
 	osc.stop(now + 0.17);
 }
@@ -222,7 +256,7 @@ export function playEvolutionSound(enabled: boolean) {
 }
 
 export function playWhipSound(enabled: boolean) {
-	if (!enabled) return;
+	if (!enabled || !canPlayCombatSfx("whip", 80)) return;
 	const ctx = getCtx();
 	if (!ctx) return;
 
@@ -236,12 +270,13 @@ export function playWhipSound(enabled: boolean) {
 	gain.gain.exponentialRampToValueAtTime(0.001, now + 0.095);
 	osc.connect(gain);
 	gain.connect(ctx.destination);
+	attachVoiceCleanup(osc, gain);
 	osc.start(now);
 	osc.stop(now + 0.1);
 }
 
 export function playThrowSound(enabled: boolean) {
-	if (!enabled) return;
+	if (!enabled || !canPlayCombatSfx("throw", 75)) return;
 	const ctx = getCtx();
 	if (!ctx) return;
 
@@ -256,12 +291,13 @@ export function playThrowSound(enabled: boolean) {
 	gain.gain.exponentialRampToValueAtTime(0.001, now + 0.095);
 	osc.connect(gain);
 	gain.connect(ctx.destination);
+	attachVoiceCleanup(osc, gain);
 	osc.start(now);
 	osc.stop(now + 0.1);
 }
 
 export function playRicochetSound(enabled: boolean) {
-	if (!enabled) return;
+	if (!enabled || !canPlayCombatSfx("ricochet", 55)) return;
 	const ctx = getCtx();
 	if (!ctx) return;
 
@@ -275,12 +311,13 @@ export function playRicochetSound(enabled: boolean) {
 	gain.gain.exponentialRampToValueAtTime(0.001, now + 0.065);
 	osc.connect(gain);
 	gain.connect(ctx.destination);
+	attachVoiceCleanup(osc, gain);
 	osc.start(now);
 	osc.stop(now + 0.07);
 }
 
 export function playFireballSound(enabled: boolean) {
-	if (!enabled) return;
+	if (!enabled || !canPlayCombatSfx("fireball", 85)) return;
 	const ctx = getCtx();
 	if (!ctx) return;
 
@@ -294,6 +331,7 @@ export function playFireballSound(enabled: boolean) {
 	gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
 	osc.connect(gain);
 	gain.connect(ctx.destination);
+	attachVoiceCleanup(osc, gain);
 	osc.start(now);
 	osc.stop(now + 0.15);
 }

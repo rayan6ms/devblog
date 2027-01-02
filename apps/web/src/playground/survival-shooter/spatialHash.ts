@@ -195,25 +195,21 @@ export class EnemySpatialHash {
 		let bestD2 = maxD2;
 		const next = this.nextIdx;
 
-		const scanCell = (cx: number, cy: number) => {
-			let idx = this.bucketHead(cx, cy);
-			while (idx !== -1) {
-				const e = enemies[idx];
-				idx = next[idx];
-				if (e.hp <= 0) continue;
-				if (excludeIds !== undefined && excludeIds.has(e.id)) continue;
-				const dx = e.x - x;
-				const dy = e.y - y;
-				const d2 = dx * dx + dy * dy;
-				if (d2 < bestD2) {
-					bestD2 = d2;
-					best = e;
-				}
+		// Ring 0: center cell (inlined without closure allocation)
+		let idx = this.bucketHead(pcx, pcy);
+		while (idx !== -1) {
+			const e = enemies[idx];
+			idx = next[idx];
+			if (e.hp <= 0) continue;
+			if (excludeIds !== undefined && excludeIds.has(e.id)) continue;
+			const dx = e.x - x;
+			const dy = e.y - y;
+			const d2 = dx * dx + dy * dy;
+			if (d2 < bestD2) {
+				bestD2 = d2;
+				best = e;
 			}
-		};
-
-		// Ring 0: center cell
-		scanCell(pcx, pcy);
+		}
 
 		for (let ring = 1; ring <= maxRing; ring += 1) {
 			// Minimum possible distance from (x, y) to any point in ring `ring` or beyond
@@ -228,12 +224,64 @@ export class EnemySpatialHash {
 			const maxY = pcy + ring;
 
 			for (let cx = minX; cx <= maxX; cx += 1) {
-				scanCell(cx, minY);
-				scanCell(cx, maxY);
+				let topIdx = this.bucketHead(cx, minY);
+				while (topIdx !== -1) {
+					const e = enemies[topIdx];
+					topIdx = next[topIdx];
+					if (e.hp <= 0) continue;
+					if (excludeIds !== undefined && excludeIds.has(e.id)) continue;
+					const dx = e.x - x;
+					const dy = e.y - y;
+					const d2 = dx * dx + dy * dy;
+					if (d2 < bestD2) {
+						bestD2 = d2;
+						best = e;
+					}
+				}
+				let botIdx = this.bucketHead(cx, maxY);
+				while (botIdx !== -1) {
+					const e = enemies[botIdx];
+					botIdx = next[botIdx];
+					if (e.hp <= 0) continue;
+					if (excludeIds !== undefined && excludeIds.has(e.id)) continue;
+					const dx = e.x - x;
+					const dy = e.y - y;
+					const d2 = dx * dx + dy * dy;
+					if (d2 < bestD2) {
+						bestD2 = d2;
+						best = e;
+					}
+				}
 			}
 			for (let cy = minY + 1; cy < maxY; cy += 1) {
-				scanCell(minX, cy);
-				scanCell(maxX, cy);
+				let leftIdx = this.bucketHead(minX, cy);
+				while (leftIdx !== -1) {
+					const e = enemies[leftIdx];
+					leftIdx = next[leftIdx];
+					if (e.hp <= 0) continue;
+					if (excludeIds !== undefined && excludeIds.has(e.id)) continue;
+					const dx = e.x - x;
+					const dy = e.y - y;
+					const d2 = dx * dx + dy * dy;
+					if (d2 < bestD2) {
+						bestD2 = d2;
+						best = e;
+					}
+				}
+				let rightIdx = this.bucketHead(maxX, cy);
+				while (rightIdx !== -1) {
+					const e = enemies[rightIdx];
+					rightIdx = next[rightIdx];
+					if (e.hp <= 0) continue;
+					if (excludeIds !== undefined && excludeIds.has(e.id)) continue;
+					const dx = e.x - x;
+					const dy = e.y - y;
+					const d2 = dx * dx + dy * dy;
+					if (d2 < bestD2) {
+						bestD2 = d2;
+						best = e;
+					}
+				}
 			}
 		}
 
