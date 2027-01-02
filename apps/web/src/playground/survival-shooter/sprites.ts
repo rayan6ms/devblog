@@ -762,56 +762,63 @@ const NECROMANCER_FRAME_2 = [
 	"......................",
 ];
 
-// --- 6f. GARGOYLE: Stone Cathedral Gargoyle (20x18, 2-frame winged swoop) ---
+// --- 6f. GARGOYLE: Stone Cathedral Gargoyle (24x20, 2-frame wide-winged swoop) ---
+// Weathered gothic cathedral limestone demon with outward-curving stone horns, flaring ruby eyes, massive scalloped bat-wings & clawed talons!
 const GARGOYLE_PALETTE: Record<string, string> = {
-	k: "#0a0a12",
-	d: "#272c38", // dark basalt shadow
-	m: "#485166", // slate body mid
-	l: "#7c88a3", // chiseled wing ridge
-	w: "#bcc6db", // stone horn glint
-	e: "#ff4764", // glowing ruby eyes
+	k: "#0b090c", // deep chiseled outline & wing crease
+	d: "#3d373a", // deep carved stone shadow
+	m: "#6e6664", // weathered cathedral stone mid
+	l: "#a69c94", // sunlit chiseled stone edge
+	w: "#e3dbd0", // sharp horn, wing-spine & talon highlight
+	r: "#b81d3d", // deep ruby eye embers
+	e: "#ff3b5f", // blazing ruby eyes
+	p: "#ffd6df", // fierce white-pink eye flare on downstroke
 };
 
 const GARGOYLE_FRAME_1 = [
-	".kkk............kkk.",
-	"kllmk...k..k...kmllk",
-	"klmmmk.kwkkwk.kmmmlk",
-	".kdmmdkmmmmmmkdmmdk.",
-	".kdmmmkmeemmekmmmdk.",
-	"..kdddkmmmmmmkdddk..",
-	"...kkdmmllllmmdkk...",
-	".....kmmdmmdmmk.....",
-	".....kmmddddmmk.....",
-	"....kddkmmmmkddk....",
-	"....kdk.kmmk.kdk....",
-	".....k..kddk..k.....",
-	".......kdkkdk.......",
-	"......kdk..kdk......",
-	"......kk....kk......",
-	"....................",
-	"....................",
-	"....................",
+	".kkk....k......k....kkk.",
+	"kwwllkkkwk....kwkkkllwwk",
+	"kllmmllkllk..kllkllmmllk",
+	"kdmmdmmlkllllllklmmdmmdk",
+	".kdmdmmmdmmllmmddmmdmdk.",
+	".kddkmmkrekmmkerkmmkddk.",
+	"..kk.kdmmkdkkdkmmdk.kk..",
+	".....kkdmmllllmmdkk.....",
+	"......kmmlmddmlmmk......",
+	".....kllmkmmmmkmllk.....",
+	"....kllmk.kddk.kmllk....",
+	"....kwmk.kmmddk.kmwk....",
+	".....kk..kdmmdk..kk.....",
+	"........kdk..kdk........",
+	".......kdk....kdk.......",
+	"......kwlk....klwk......",
+	".......kk......kk.......",
+	"........................",
+	"........................",
+	"........................",
 ];
 
 const GARGOYLE_FRAME_2 = [
-	"....................",
-	"........k..k........",
-	".......kwkkwk.......",
-	"......kmmmmmmk......",
-	"...kkdkmeemmekdkk...",
-	"..kllmkmmmmmmkmllk..",
-	".klmmmdmllllmdmmmlk.",
-	"klmmddkmmdmmdkddmmlk",
-	"kdmmk.kmmddddk.kmmdk",
-	".kdk..kddmmddk..kdk.",
-	"..k....kdkkdk....k..",
-	".......kdkkdk.......",
-	"......kdk..kdk......",
-	"......kk....kk......",
-	"....................",
-	"....................",
-	"....................",
-	"....................",
+	"........................",
+	"........k......k........",
+	".......kwk....kwk.......",
+	"........kllmmllk........",
+	".......kmmllllmmk.......",
+	"...kkkkkdepkkpedkkkkk...",
+	"..kkwwllkmdkkdkmllwwkk..",
+	".kwwlmmllmmllmmllmmlwwk.",
+	"kllmmdmmmlmddmlmmmdmmllk",
+	"kdmmdkmmkmmmmmmkmmkdmmdk",
+	"kdmk.kdkkllmmllkkdk.kmdk",
+	".kk...k.kwmddmwk.k...kk.",
+	".........kdmmdk.........",
+	"........kdk..kdk........",
+	".......kdk....kdk.......",
+	"......kwlk....klwk......",
+	".......kk......kk.......",
+	"........................",
+	"........................",
+	"........................",
 ];
 
 // --- 6g. VAMPIRE: Crimson Count Aristocrat (24x20, 2-frame gothic opera-cape glide with silver dueling rapier) ---
