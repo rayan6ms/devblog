@@ -527,57 +527,63 @@ const GOLEM_FRAME_2 = [
 	"......................",
 ];
 
-// --- 6b. WRAITH: Spectral Banshee Phantom (16x18, 2-frame eerie ghostly float) ---
-// Tattered pale cyan-violet shroud, glowing hollow eyes, wispy drifting tail — reads unmistakably as a ghost!
+// --- 6b. WRAITH: Spectral Banshee Phantom (20x20, 2-frame haunting ghostly glide) ---
+// Draped gothic cowl with blazing hollow eyes, reaching tattered spectral claw, and sweeping cyan-to-violet comet tail!
 const WRAITH_PALETTE: Record<string, string> = {
-	k: "#09101c", // deep phantom outline
-	d: "#1d3a54", // deep shroud shadow
-	m: "#3b7699", // mid etheric shroud
-	l: "#8cd9f0", // bright ghostly cyan rim
-	p: "#7c67b8", // subtle spectral violet underside
-	w: "#ecfeff", // glowing eyes & icy highlight
+	k: "#080b16", // abyssal phantom outline & hollow cowl void
+	v: "#2d1e54", // deep twilight violet tail fade
+	p: "#6547a6", // spectral violet shadow & wispy edge
+	d: "#205075", // deep etheric teal-blue fold
+	m: "#469bc2", // mid ghostly cyan shroud
+	l: "#92e4fa", // bright luminous cyan rim
+	c: "#dcf8ff", // pale icy highlight & claw glow
+	w: "#ffffff", // blazing spectral eyes
 };
 
 const WRAITH_FRAME_1 = [
-	".....kkkkkk.....",
-	"....kllllllk....",
-	"...klmmmmmmlk...",
-	"..klmkkkkkkmlk..",
-	"..kdkwdkkdwkdk..",
-	"..kdkkkkkkkkdk..",
-	"..kdmllllllmdk..",
-	".kdmmllllllmmdk.",
-	".kdm.kmmmmk.mdk.",
-	".kpk.kmmmmk.kpk.",
-	"..k..kdmmmk..k..",
-	"....kddmmmdk....",
-	"....kpdmmddk....",
-	"...kppkddkppk...",
-	"...kpk.kdk.kk...",
-	"....k..kpk......",
-	"........k.......",
-	"................",
+	"......kkkk..........",
+	"....kkclllk.........",
+	"...kclmllmlk........",
+	"..kdlmkkkkmlk.......",
+	"..kdmkkkwkwkk.......",
+	"...kdkkkkkkk........",
+	"...kdlmmkkkk........",
+	"..kdlmmmlllk...kk...",
+	".kpdmmllmmllkklclk..",
+	"kvpdmmmlmmmlllmlkck.",
+	"kppdmmddppmk.kdk..k.",
+	".kpkpmddppk..kpk....",
+	"..k.kppdppk...k.....",
+	"...kppvppk..........",
+	"..kppvvpk...........",
+	".kppvvpk............",
+	"kppvkk..............",
+	"kvk.................",
+	".k..................",
+	"....................",
 ];
 
 const WRAITH_FRAME_2 = [
-	"................",
-	".....kkkkkk.....",
-	"....kllllllk....",
-	"...klmmmmmmlk...",
-	"..klmkkkkkkmlk..",
-	"..kdkwdkkdwkdk..",
-	"..kdkkkkkkkkdk..",
-	"..kdmllllllmdk..",
-	".kdmmllllllmmdk.",
-	".kpk.kmmmmk.kpk.",
-	"..k..kmmmmk..k..",
-	"....kddmmmdk....",
-	"...kppdmmddk....",
-	"...kpk.kddkpk...",
-	"....k..kpk.kk...",
-	"......kpk.......",
-	".......k........",
-	"................",
+	"....................",
+	"......kkkk..........",
+	"....kkclllk.........",
+	"...kclmllmlk........",
+	"..kdlmkkkkmlk.......",
+	"..kdmkkkwkwkk.......",
+	"...kdkkkkkkk........",
+	"...kdlmmkkkk........",
+	"..kdlmmmlllkk..kk...",
+	".kpdmmllmmllkklclk..",
+	"kvpdmmmlmmmlllmlkck.",
+	"kppdmmddppmk.kdk..k.",
+	".kpkpmddppk..kpk....",
+	"..k.kppvppk...k.....",
+	"...kppvvpk..........",
+	"...kvppvk...........",
+	"..kvvvkk............",
+	".kvkk...............",
+	"..kk................",
+	"....................",
 ];
 
 // --- 6c. BLOATER: Cinder Husk / Volatile Fiend (18x18, 2-frame heavy lurch) ---
