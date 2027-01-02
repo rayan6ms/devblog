@@ -13,6 +13,7 @@ import {
 	FaVolumeXmark,
 } from "react-icons/fa6";
 import {
+	playAuraPulseSound,
 	playBanishSound,
 	playBoltSound,
 	playBossHornSound,
@@ -20,17 +21,34 @@ import {
 	playChestSlotLockSound,
 	playChestSound,
 	playChestSpinTick,
+	playCrossSound,
+	playDaggerSound,
+	playDodgeSound,
+	playEliteAlertSound,
+	playEnemyDeathSound,
+	playEnemyHitSound,
 	playEvolutionSound,
+	playExplosionSound,
 	playFireballSound,
+	playFlaskShatterSound,
+	playGameOverSound,
 	playGemSound,
+	playHealSound,
 	playHurtSound,
 	playLevelUpSound,
 	playLightningSound,
+	playMagnetSound,
 	playNovaSound,
+	playPauseSound,
+	playRavenSound,
+	playRelicSound,
 	playRerollSound,
 	playRicochetSound,
+	playSelectSkillSound,
 	playSkipSound,
+	playStartRunSound,
 	playThrowSound,
+	playVictorySound,
 	playWhipSound,
 } from "./audio";
 import { MAX_DT, type SimCallbacks, SurvivalSimEngine } from "./engine";
@@ -866,22 +884,38 @@ export default function SurvivalShooter({ className = "" }: { className?: string
 
 	const callbacksRef = useRef<SimCallbacks>({});
 	callbacksRef.current = {
+		onAuraPulseSound: (evolved) => playAuraPulseSound(soundRef.current, evolved),
 		onBanishSound: () => playBanishSound(soundRef.current),
 		onBestScore: saveBestScore,
 		onBoltSound: () => playBoltSound(soundRef.current),
 		onBossHornSound: () => playBossHornSound(soundRef.current),
 		onChestSound: () => playChestSound(soundRef.current),
+		onCrossSound: (evolved) => playCrossSound(soundRef.current, evolved),
+		onDaggerSound: (evolved) => playDaggerSound(soundRef.current, evolved),
+		onDodgeSound: () => playDodgeSound(soundRef.current),
+		onEliteAlertSound: () => playEliteAlertSound(soundRef.current),
+		onEnemyDeathSound: (tier) => playEnemyDeathSound(soundRef.current, tier),
+		onEnemyHitSound: (crit) => playEnemyHitSound(soundRef.current, crit),
 		onEvolutionSound: () => playEvolutionSound(soundRef.current),
+		onExplosionSound: (heavy) => playExplosionSound(soundRef.current, heavy),
 		onFireballSound: () => playFireballSound(soundRef.current),
+		onFlaskShatterSound: (evolved) => playFlaskShatterSound(soundRef.current, evolved),
+		onGameOverSound: () => playGameOverSound(soundRef.current),
 		onGemSound: (tier) => playGemSound(soundRef.current, tier),
+		onHealSound: () => playHealSound(soundRef.current),
 		onHurtSound: () => playHurtSound(soundRef.current),
 		onLevelUpSound: () => playLevelUpSound(soundRef.current),
 		onLightningSound: () => playLightningSound(soundRef.current),
+		onMagnetSound: () => playMagnetSound(soundRef.current),
 		onNovaSound: () => playNovaSound(soundRef.current),
+		onRavenSound: (evolved) => playRavenSound(soundRef.current, evolved),
+		onRelicSound: () => playRelicSound(soundRef.current),
 		onRerollSound: () => playRerollSound(soundRef.current),
 		onRicochetSound: () => playRicochetSound(soundRef.current),
+		onSelectSkillSound: () => playSelectSkillSound(soundRef.current),
 		onSkipSound: () => playSkipSound(soundRef.current),
 		onThrowSound: () => playThrowSound(soundRef.current),
+		onVictorySound: () => playVictorySound(soundRef.current),
 		onWhipSound: () => playWhipSound(soundRef.current),
 		onPhaseChange: () => {
 			if (engineRef.current.state.phase === "gameover") {
@@ -929,6 +963,7 @@ export default function SurvivalShooter({ className = "" }: { className?: string
 		engineRef.current.startNewRun(viewportRef.current);
 		stickRef.current.active = false;
 		stickRef.current.pointerId = -1;
+		playStartRunSound(soundRef.current);
 		syncHud();
 	}, [syncHud]);
 
@@ -939,10 +974,12 @@ export default function SurvivalShooter({ className = "" }: { className?: string
 			startNewRun();
 		} else if (s.phase === "paused") {
 			s.phase = "playing";
+			playPauseSound(soundRef.current, false);
 			syncHud();
 		} else if (s.phase === "victory") {
 			s.endless = true;
 			s.phase = "playing";
+			playStartRunSound(soundRef.current);
 			eng.showBanner("Endless Mode Engaged!", 2.2);
 			syncHud();
 		} else if (s.phase === "gameover") {
@@ -954,9 +991,11 @@ export default function SurvivalShooter({ className = "" }: { className?: string
 		const s = engineRef.current.state;
 		if (s.phase === "playing") {
 			s.phase = "paused";
+			playPauseSound(soundRef.current, true);
 			syncHud();
 		} else if (s.phase === "paused") {
 			s.phase = "playing";
+			playPauseSound(soundRef.current, false);
 			syncHud();
 		}
 	}, [syncHud]);

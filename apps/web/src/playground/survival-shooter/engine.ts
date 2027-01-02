@@ -418,23 +418,39 @@ export type SimViewport = {
 };
 
 export type SimCallbacks = {
+	onAuraPulseSound?: (evolved: boolean) => void;
 	onBanishSound?: () => void;
 	onBestScore?: (score: number) => void;
 	onBoltSound?: () => void;
 	onBossHornSound?: () => void;
 	onChestSound?: () => void;
+	onCrossSound?: (evolved: boolean) => void;
+	onDaggerSound?: (evolved: boolean) => void;
+	onDodgeSound?: () => void;
+	onEliteAlertSound?: () => void;
+	onEnemyDeathSound?: (tier: "normal" | "elite" | "boss") => void;
+	onEnemyHitSound?: (crit: boolean) => void;
 	onEvolutionSound?: () => void;
+	onExplosionSound?: (heavy: boolean) => void;
 	onFireballSound?: () => void;
+	onFlaskShatterSound?: (evolved: boolean) => void;
+	onGameOverSound?: () => void;
 	onGemSound?: (tier?: 1 | 2 | 3 | 4) => void;
+	onHealSound?: () => void;
 	onHurtSound?: () => void;
 	onLevelUpSound?: () => void;
 	onLightningSound?: () => void;
+	onMagnetSound?: () => void;
 	onNovaSound?: () => void;
 	onPhaseChange?: () => void;
+	onRavenSound?: (evolved: boolean) => void;
+	onRelicSound?: () => void;
 	onRerollSound?: () => void;
 	onRicochetSound?: () => void;
+	onSelectSkillSound?: () => void;
 	onSkipSound?: () => void;
 	onThrowSound?: () => void;
+	onVictorySound?: () => void;
 	onWhipSound?: () => void;
 };
 
@@ -1328,6 +1344,7 @@ export class SurvivalSimEngine {
 		}
 
 		const next = this.applySkillLevelUp(choice.id);
+		callbacks.onSelectSkillSound?.();
 		this.showBanner(`${SKILL_DEFS[choice.id].name} Lv ${next}${next === 5 ? " · MAX!" : ""}`, 1.8);
 		this.openNextDraftOrResume(callbacks);
 	}
@@ -1830,6 +1847,7 @@ export class SurvivalSimEngine {
 			p.invulnTimer = 0.28;
 			this.addText(p.x, p.y - 20, "DODGE", "#7dd3fc", true);
 			this.spawnParticles(p.x, p.y, "#38bdf8", 8, 120);
+			callbacks.onDodgeSound?.();
 			return;
 		}
 
@@ -2096,9 +2114,13 @@ export class SurvivalSimEngine {
 			isCrit ? "#fde047" : enemy.curseTimer > 0 ? "#fda4af" : "#f8fafc",
 			isCrit,
 		);
+		callbacks.onEnemyHitSound?.(isCrit);
 
 		if (enemy.hp <= 0) {
 			s.player.kills += 1;
+			callbacks.onEnemyDeathSound?.(
+				enemy.kind === "boss" ? "boss" : enemy.elite ? "elite" : "normal",
+			);
 
 			// Blood Chalice deterministic kill siphon
 			if (this.chaliceKillsPerHeal > 0) {
@@ -2137,6 +2159,7 @@ export class SurvivalSimEngine {
 				this.pushNova(enemy.x, enemy.y, 10, burstR, "#f43f8e", 0.26, "venomBurst");
 				this.spawnParticles(enemy.x, enemy.y, "#f43f8e", 8, 135);
 				this.spawnParticles(enemy.x, enemy.y, "#fde047", 4, 95);
+				callbacks.onExplosionSound?.(false);
 				const nearby = this.spatial.collectWithinRadius(
 					s.enemies,
 					enemy.x,
@@ -2254,7 +2277,7 @@ export class SurvivalSimEngine {
 				if (enemy.kind === "boss" && s.elapsed >= VICTORY_BOSS_TIME - 5 && !s.victoryTriggered) {
 					s.victoryTriggered = true;
 					s.phase = "victory";
-					callbacks.onChestSound?.();
+					callbacks.onVictorySound?.();
 					callbacks.onPhaseChange?.();
 				}
 			} else if (Math.random() < 0.011 * this.luckMult) {
@@ -2449,6 +2472,7 @@ export class SurvivalSimEngine {
 									: ["knight", "vampire", "executioner", "bloater", "necromancer", "golem"];
 			const eliteKind = elitePool[Math.floor(Math.random() * elitePool.length)];
 			this.spawnOutsideViewport(eliteKind, vp, true);
+			callbacks.onEliteAlertSound?.();
 			this.showBanner("Gilded Elite Spotted!", 1.8);
 		}
 
@@ -2880,7 +2904,7 @@ export class SurvivalSimEngine {
 						);
 					}
 				}
-				callbacks.onBoltSound?.();
+				callbacks.onDaggerSound?.(evolved);
 			}
 		}
 
@@ -2946,6 +2970,7 @@ export class SurvivalSimEngine {
 						0.22,
 						evolved ? "requiem" : "aura",
 					);
+					callbacks.onAuraPulseSound?.(evolved);
 				}
 			}
 		}
@@ -3135,7 +3160,7 @@ export class SurvivalSimEngine {
 						stats.bonusCrit,
 					);
 				}
-				callbacks.onThrowSound?.();
+				callbacks.onCrossSound?.(evolved);
 			}
 		}
 
@@ -3340,7 +3365,7 @@ export class SurvivalSimEngine {
 							);
 						}
 					}
-					callbacks.onBoltSound?.();
+					callbacks.onRavenSound?.(evolved);
 				}
 			}
 		} else {
@@ -3375,6 +3400,7 @@ export class SurvivalSimEngine {
 					crucibleBurst = true;
 					this.spawnParticles(pool.x, pool.y, "#d9ff70", 10, 140);
 					this.pushNova(pool.x, pool.y, 14, pool.radius * 1.08, "#d9ff70", 0.28, "crucibleBurst");
+					callbacks.onExplosionSound?.(false);
 				}
 			}
 
@@ -3426,6 +3452,7 @@ export class SurvivalSimEngine {
 						this.spawnParticles(h.x, h.y, "#fde047", 8, 110);
 						this.pushScorch(h.x, h.y, h.radius * 0.55, "#2b140d");
 						this.pushNova(h.x, h.y, 10, h.radius, "#f97316", 0.26, "fireBurst");
+						callbacks.onExplosionSound?.(true);
 						// Cinder Husk explosion also blasts nearby monsters (satisfying tactical chain pop!)
 						if (h.enemySplashDamage && h.enemySplashDamage > 0) {
 							const near = spatial.collectWithinRadius(
@@ -3458,6 +3485,7 @@ export class SurvivalSimEngine {
 						this.spawnParticles(h.x, h.y, "#f5b85b", 6, 90);
 						this.pushScorch(h.x, h.y, h.radius * 0.55, "#260d18");
 						this.pushNova(h.x, h.y, 8, h.radius, "#e63956", 0.25, "sigilBlast");
+						callbacks.onExplosionSound?.(true);
 					}
 					const dx = p.x - h.x;
 					const dy = p.y - h.y;
@@ -3574,6 +3602,7 @@ export class SurvivalSimEngine {
 						isCrucible ? 0.9 : 0,
 					);
 					this.spawnParticles(proj.x, proj.y, isCrucible ? "#d9ff70" : "#62c96b", 10, 95);
+					callbacks.onFlaskShatterSound?.(isCrucible);
 					this.projectilePool.push(proj);
 				} else {
 					s.projectiles[projWrite++] = proj;
@@ -3720,6 +3749,7 @@ export class SurvivalSimEngine {
 								);
 								if (!isFeather) {
 									this.pushScorch(proj.x, proj.y, blastR * 0.42, "#29120e");
+									callbacks.onExplosionSound?.(isMeteor);
 								}
 								const nearSplash = spatial.collectWithinRadius(
 									enemies,
@@ -4216,11 +4246,11 @@ export class SurvivalSimEngine {
 				const heal = Math.round(p.maxHp * 0.2);
 				p.hp = Math.min(p.maxHp, p.hp + heal);
 				this.addText(px, py - 20, `+${heal} HP`, "#4ade80", true);
-				callbacks.onGemSound?.();
+				callbacks.onHealSound?.();
 			} else if (pk.kind === "magnet") {
 				for (let gi = 0; gi < s.gems.length; gi += 1) s.gems[gi].magnetized = true;
 				this.showBanner("Astral Vacuum · Pulling All XP!", 1.8);
-				callbacks.onChestSound?.();
+				callbacks.onMagnetSound?.();
 			} else if (pk.kind === "chest") {
 				s.pendingChests += 1;
 			} else if (pk.kind === "passive" && pk.passiveId) {
@@ -4250,7 +4280,7 @@ export class SurvivalSimEngine {
 							: `Map Relic · ${def.name} Lv ${nextLv}`,
 						2.4,
 					);
-					callbacks.onChestSound?.();
+					callbacks.onRelicSound?.();
 				} else {
 					const heal = Math.round(p.maxHp * 0.15);
 					p.hp = Math.min(p.maxHp, p.hp + heal);
@@ -4263,7 +4293,7 @@ export class SurvivalSimEngine {
 					this.spawnParticles(pk.x, pk.y, def.accent, 14, 110);
 					this.addText(px, py - 22, "+150 Score", "#fde047", true);
 					this.showBanner(`${def.name} Maxed · +150 Score · +${heal} HP`, 2.0);
-					callbacks.onGemSound?.();
+					callbacks.onHealSound?.();
 				}
 			}
 		}
@@ -4355,6 +4385,7 @@ export class SurvivalSimEngine {
 				callbacks.onBestScore?.(s.bestScore);
 			}
 			s.phase = "gameover";
+			callbacks.onGameOverSound?.();
 			callbacks.onPhaseChange?.();
 			return;
 		}

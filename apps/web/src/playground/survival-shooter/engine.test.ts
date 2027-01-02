@@ -221,7 +221,7 @@ describe("Loadout slot limits & weapon evolutions", () => {
 			{ moveX: 0, moveY: 0 },
 			{ width: 800, height: 600 },
 			{
-				onChestSound: () => {
+				onRelicSound: () => {
 					pickupSound = true;
 				},
 			},
