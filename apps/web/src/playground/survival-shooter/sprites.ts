@@ -857,64 +857,66 @@ const VAMPIRE_FRAME_2 = [
 	"..................",
 ];
 
-// --- 6h. EXECUTIONER: Chain Executioner Juggernaut (20x20, 2-frame heavy cleaver march) ---
+// --- 6h. EXECUTIONER: Gothic Hooded Executioner Juggernaut (22x20, 2-frame heavy march with colossal bearded greataxe) ---
 const EXECUTIONER_PALETTE: Record<string, string> = {
-	k: "#0a070b",
-	d: "#1d1822", // black hood shadow
-	m: "#342c3d", // hood mid
-	r: "#7a1c28", // bloodstained leather apron
-	R: "#b82e3d", // crimson splash
-	u: "#593b28", // wood haft & straps
-	s: "#7c889c", // heavy cleaver iron
-	S: "#cbd5e1", // honed cleaver edge
-	w: "#f8fafc", // steel glint
+	k: "#09060b",
+	d: "#201a28", // deep hood & cloth shadow
+	m: "#3b314a", // hood & tunic mid
+	l: "#605275", // crisp hood rim highlight (pops off stone floor)
+	r: "#7f1d2d", // bloodstained leather apron dark
+	R: "#c92a42", // fresh crimson blood splash & blade streak
+	u: "#5c3924", // oak haft & leather straps dark
+	U: "#a66d46", // oak haft highlight & belt buckle
+	s: "#6b798f", // heavy forged axe & pauldron steel
+	S: "#cbd5e1", // honed steel bevel
+	w: "#f8fafc", // razor white axe edge & steel rivets
 	e: "#fbbf24", // narrow glowing eye slits
 };
 
 const EXECUTIONER_FRAME_1 = [
-	".......kkkkkk.......",
-	"......kmmmmmmk......",
-	".....kmmddddmmk..kkk",
-	".....kmdeddedmk.kSSk",
-	".....kmddddddmk.kSwk",
-	"....kkddddddddkkSSwk",
-	"...kddmmrrrrdddkSSwk",
-	"..kddmmrRRRRrdddSSwk",
-	".kddm.krrrrrrk.ksskk",
-	".kddk.krrRRrrk.kuk..",
-	"..kk..krrrrrrk.kuk..",
-	".....kddrrrrddkkuk..",
-	".....kddrrrrddk.kk..",
-	".....kddmmmmddk.....",
-	"....kddmk..kmddk....",
-	"....kddk....kddk....",
-	"...kdddk....kdddk...",
-	"...kkkk......kkkk...",
-	"....................",
-	"....................",
+	".......kk......kkkk...",
+	"......klmk...kkSSwwk..",
+	".....klmmmk.kssSSwwwk.",
+	"....klmdmdmkssSSswwwk.",
+	"....kmdedekmsssSkwwRk.",
+	"....kmdddddkkUuskRwwk.",
+	"..kkkllmmllk.kUk.kSk..",
+	".kSsmmUrrUmSkkUk..k...",
+	"kSssmmrRRrmssSUk......",
+	"kssmmkrrrrkmmkSk......",
+	".kmmkkrRRrkmmkUk......",
+	"..kk.kUUuUk.kkUk......",
+	".....krrrrk..ksk......",
+	"....kddrrddk..kk......",
+	"....kmmddmmk..........",
+	"...kmmk..kmmk.........",
+	"..kmmk....kmmk........",
+	".kSsdk.....kddk.......",
+	".kkkk.......kkk.......",
+	"......................",
 ];
 
 const EXECUTIONER_FRAME_2 = [
-	".......kkkkkk.......",
-	"......kmmmmmmk......",
-	".....kmmddddmmk.....",
-	".....kmdeddedmk..kkk",
-	".....kmddddddmk.kSSk",
-	"....kkddddddddkkSSwk",
-	"...kddmmrrrrdddkSSwk",
-	"..kddmmrRRRRrdddSSwk",
-	".kddm.krrrrrrk.ksskk",
-	".kddk.krrRRrrk.kuk..",
-	"..kk..krrrrrrk.kuk..",
-	".....kddrrrrddkkuk..",
-	".....kddrrrrddk.kk..",
-	".....kddmmmmddk.....",
-	".....kddmkkmdkk.....",
-	"....kddk....kddk....",
-	"....kkkk....kkkk....",
-	"....................",
-	"....................",
-	"....................",
+	"......................",
+	".......kk.............",
+	"......klmk......kkkk..",
+	".....klmmmk...kkSSwwk.",
+	"....klmdmdmk.kssSSwwwk",
+	"....kmdedekmkssSSswwwk",
+	"....kmdddddkkUusSkwwRk",
+	"..kkkllmmllk.kUk.kRwwk",
+	".kSsmmUrrUmSkkUk..kSk.",
+	"kSssmmrRRrmssSUk...k..",
+	"kssmmkrrrrkmmkSk......",
+	".kmmkkrRRrkmmkUk......",
+	"..kk.kUUuUk.kkUk......",
+	".....krrrrk..ksk......",
+	"....kddrrddk..kk......",
+	"....kmmddmmk..........",
+	"....kmmkkmmk..........",
+	"....kddk.kSsdk........",
+	"....kkk...kkkk........",
+	"......................",
 ];
 
 // --- 7. BOSS: Dread Warden Arch-Reaper (26x26, 2-frame ominous float with giant crimson war-scythe) ---
