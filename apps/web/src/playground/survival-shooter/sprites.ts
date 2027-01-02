@@ -127,128 +127,136 @@ function buildFrameSet(
 	};
 }
 
-// --- 1. HERO: Gothic Vampire Hunter (20x22, 4-frame idle + crisp running stride) ---
-// Iconic witch-hunter tricorn with scarlet plume, silver-trimmed wide brim, layered crimson mantle,
-// crisscrossed brass-buckled leather bandolier, charcoal tailcoat, and silver gothic flintlock.
+// --- 1. HERO: Gothic Vampire Hunter (22x24, 4-frame idle + crisp running stride) ---
+// Iconic plumed witch-hunter tricorn, shadowed determined gaze, billowing scarlet hunter mantle,
+// crisscrossed brass-buckled leather bandolier, steel-indigo tailcoat, and silver-bracered hunter gloves.
 const HERO_PALETTE: Record<string, string> = {
-	k: "#09070f", // deep obsidian outline
-	h: "#211f33", // hat/coat shadow
-	m: "#3c3957", // coat mid
-	l: "#7f7ea1", // silver-slate rim highlight
-	W: "#e6ecf5", // crisp silver glint (hat rim / barrel / pauldron)
-	r: "#9e1f32", // crimson mantle dark
-	R: "#e6455c", // scarlet mantle & feather highlight
-	p: "#ff8c9e", // bright feather tip
-	s: "#e6cfb2", // face parchment
-	e: "#ffea99", // warm lantern-lit eyes
-	g: "#d9a441", // antique gold hatband / buckle / clasp
-	G: "#fff0b8", // bright gold specular
-	u: "#694128", // leather bandolier & grip
-	b: "#171421", // tall hunter boots
+	k: "#09070f", // deep obsidian outline & brim shadow
+	h: "#272742", // deep steel-indigo coat & hat shadow
+	m: "#464870", // hunter trenchcoat mid
+	l: "#8d94bf", // moonlight steel-slate rim highlight
+	W: "#eef4ff", // crisp silver hat-rim & bracer glint
+	r: "#a31b34", // rich crimson mantle & scarf shadow
+	R: "#f03c5d", // vivid scarlet cloak & feather plume
+	p: "#ff99ab", // bright feather plume tip & cloak highlight
+	s: "#edd4b6", // warm hunter visage
+	e: "#fff9d6", // piercing determined eyes under shadowed brim
+	g: "#d99b38", // antique gold hatband, buckles & boot cuffs
+	G: "#fde68a", // gleaming gold clasp specular
+	u: "#75472a", // leather cross-bandolier & hunter gloves
+	b: "#1d1a2c", // tall leather hunter boots
 };
 
-// Frame 0: Balanced hunter stance (scarlet plume arched, cloak poised, flintlock steady)
+// Frame 0: Balanced hunter stance (scarlet plume arched, crimson mantle poised, tall boots planted)
 const HERO_FRAME_IDLE = [
-	"........kkkkk.......",
-	".....kkkRppRRk......",
-	"....kRRrkllhhhk.....",
-	"....kkkllmmmmhhk....",
-	"....kgGGGgggggggk...",
-	"..kkWlllllllllllWkk.",
-	".kWWkkkkkkkkkkkkkWWk",
-	"..kk..kkssessskk.kk.",
-	"....kkrrRRRRRRrrkk..",
-	"...krrRRWguugmRRrrk.",
-	"..krrRhhmggummhhRrrk",
-	"..krrhhmmmuGmmhhkWWk",
-	".krrkhhmmummmmhkWggk",
-	".krrkhhmhhmmhhhkWuk.",
-	"..kk.khhmhmmhhk..kk.",
-	".....khhmhhhhhk.....",
-	".....khhk..khhk.....",
-	".....kbbk..kbbk.....",
-	".....kbgk..kbgk.....",
-	".....kbbk..kbbk.....",
-	"......kk....kk......",
-	"....................",
+	"......kkkkk...........",
+	"....kkRpRRkk..........",
+	"...kRRrkkllhhk........",
+	"..kRrk.kllmmhhk.......",
+	"..krk..kggGGgggk......",
+	"...k.kkWllllllWkk.....",
+	"....kllkkkkkkkkllk....",
+	".....kkkskekekkkk.....",
+	".....krrksssskrk......",
+	"...kkrrRRRRRRrrkk.....",
+	"..krrRRhhmggmhhRrk....",
+	".krrRRhhmugGmmhhRrk...",
+	".krrkhhmmmuummhhkWuk..",
+	"krrk.khhmmumhhk.kuuk..",
+	"krk..khhmGGmhhk..kk...",
+	".k...khhmmmmhhk.......",
+	".....khhmhhmhhk.......",
+	".....khhk..khhk.......",
+	".....kbgk..kbgk.......",
+	".....kbbk..kbbk.......",
+	".....kbbk..kbbk.......",
+	"......kk....kk........",
+	"......................",
+	"......................",
 ];
 
-// Frame 1: Left-leg forward stride, crimson mantle & tailcoat streaming back, plume trailing
+// Frame 1: Left-leg forward stride, scarlet mantle & hat plume streaming back-left
 const HERO_FRAME_RUN_A = [
-	"....................",
-	".......kkkkkk.......",
-	"....kkkRppRRkk......",
-	"...kRRrkllhhhk......",
-	"....kkkllmmmmhhk....",
-	"....kgGGGgggggggk...",
-	"..kkWlllllllllllWkk.",
-	".kWWkkkkkkkkkkkkkWWk",
-	"..kk..kkssessskk.kk.",
-	"...kkrrrRRRRRRrrkk..",
-	"..krrrRRWguugmRRrrk.",
-	".krrrRhhmggummhhkWWk",
-	"krrrhhmmmmuGmmhkWggk",
-	"krrk.khhmummhhhkWuk.",
-	".kk..khhmhmmhhk..kk.",
-	"....khhmhk.khhhk....",
-	"....khhk....khhk....",
-	"...kbgk......kbgk...",
-	"...kbbk......kbbk...",
-	"...kkk........kbbk..",
-	"...............kk...",
-	"....................",
+	"......................",
+	".....kkkkkk...........",
+	"...kkRpRRRkk..........",
+	"..kRRrkkllhhk.........",
+	".kRrk..kllmmhhk.......",
+	"..kk...kggGGgggk......",
+	".....kkWllllllWkk.....",
+	"....kllkkkkkkkkllk....",
+	".....kkkskekekkkk.....",
+	"...krrrrksssskrk......",
+	"..krrrrRRRRRRrrkk.....",
+	".krrrRRhhmggmhhRrk....",
+	"krrrRRhhmugGmmhhWuk...",
+	"krrkhhmmmuummhhkuuk...",
+	"krk..khhmGGmhhk..kk...",
+	".k...khhmmmmhhk.......",
+	"....khhmhk.khhmhk.....",
+	"....khhk....khhk......",
+	"...kbgk......kbgk.....",
+	"...kbbk......kbbk.....",
+	"...kkk........kbbk....",
+	"...............kk.....",
+	"......................",
+	"......................",
 ];
 
-// Frame 2: Mid-stride passing lift (taller silhouette, legs crossing under billowing coat)
+// Frame 2: Mid-stride passing lift (taller silhouette, legs crossing cleanly under flaring coat)
 const HERO_FRAME_RUN_PASS = [
-	"........kkkkk.......",
-	".....kkkRppRRk......",
-	"....kRRrkllhhhk.....",
-	"....kkkllmmmmhhk....",
-	"....kgGGGgggggggk...",
-	"..kkWlllllllllllWkk.",
-	".kWWkkkkkkkkkkkkkWWk",
-	"..kk..kkssessskk.kk.",
-	"...kkrrrRRRRRRrrkk..",
-	"..krrrRRWguugmRRrrk.",
-	".krrRRhhmggummhhRrrk",
-	".krrkhhmmmuGmmhhkWWk",
-	"..kk.khhmmummmhkWggk",
-	".....khhmhmhhhk.Wuk.",
-	"......khhmhhhk...kk.",
-	"......khhkhhk.......",
-	"......kbgkbgk.......",
-	"......kbbkbbk.......",
-	".......kbbkk........",
-	"........kk..........",
-	"....................",
-	"....................",
+	"......kkkkk...........",
+	"....kkRpRRkk..........",
+	"...kRRrkkllhhk........",
+	"..kRrk.kllmmhhk.......",
+	"..krk..kggGGgggk......",
+	"...k.kkWllllllWkk.....",
+	"....kllkkkkkkkkllk....",
+	".....kkkskekekkkk.....",
+	"...krrrrksssskrk......",
+	"..krrrrRRRRRRrrkk.....",
+	".krrrRRhhmggmhhRrk....",
+	".krrkhhmmugGmmhhRrk...",
+	"..kk.khhmmuummhhkWuk..",
+	".....khhmGGmhhk.kuuk..",
+	".....khhmmmmhhk..kk...",
+	"......khhmhhhk........",
+	"......khhkhhk.........",
+	"......kbgkbgk.........",
+	"......kbbkbbk.........",
+	".......kbbkk..........",
+	"........kk............",
+	"......................",
+	"......................",
+	"......................",
 ];
 
-// Frame 3: Right-leg forward stride, cloak flaring wide, flintlock thrust slightly forward
+// Frame 3: Right-leg forward stride, scarlet cape flaring wide, opposite arm swing
 const HERO_FRAME_RUN_B = [
-	"....................",
-	".......kkkkkk.......",
-	"....kkkRppRRkk......",
-	"...kRRrkllhhhk......",
-	"....kkkllmmmmhhk....",
-	"....kgGGGgggggggk...",
-	"..kkWlllllllllllWkk.",
-	".kWWkkkkkkkkkkkkkWWk",
-	"..kk..kkssessskk.kk.",
-	"...kkrrrRRRRRRrrkk..",
-	"..krrrRRWguugmRRrrk.",
-	".krrRRhhmggummhhkWWk",
-	"krrrhhmmmmuGmmhkWggk",
-	".krrkhhmmummhhhkWuk.",
-	"..kk.khhmhmmhhk..kk.",
-	".....khhhk.kmhhk....",
-	"....khhk....khhk....",
-	"...kbgk......kbgk...",
-	"...kbbk......kbbk...",
-	"...kbbk.......kkk...",
-	"....kk..............",
-	"....................",
+	"......................",
+	".....kkkkkk...........",
+	"...kkRpRRRkk..........",
+	"..kRRrkkllhhk.........",
+	".kRrk..kllmmhhk.......",
+	"..kk...kggGGgggk......",
+	".....kkWllllllWkk.....",
+	"....kllkkkkkkkkllk....",
+	".....kkkskekekkkk.....",
+	"...krrrrksssskrk......",
+	"..krrrrRRRRRRrrkk.....",
+	".krrrRRhhmggmhhRrk....",
+	"krrrRhhmmugGmmhhRrk...",
+	".krrkhhmmuummhhkWuk...",
+	"..kk.khhmGGmhhk.kk....",
+	".....khhmmmmhhk.......",
+	"....khhmhk.kmhhk......",
+	"....khhk....khhk......",
+	"...kbgk......kbgk.....",
+	"...kbbk......kbbk.....",
+	"...kbbk.......kkk.....",
+	"....kk................",
+	"......................",
+	"......................",
 ];
 
 // --- 2. SWARMER: Gothic Crypt Bat (22x14, 2-frame wide scalloped crimson wingbeat) ---
