@@ -410,64 +410,64 @@ const HOUND_FRAME_2 = [
 	"........................",
 ];
 
-// --- 5. SPITTER: Plague Doctor Cultist (18x20, 2-frame swaying alchemist) ---
-// Pointed hooded plague-doctor beak mask, glowing toxic-lime lenses, brass mantle clasp & dripping blight staff!
+// --- 5. SPITTER: Plague Doctor Cultist (22x20, 2-frame swaying alchemist with dripping brass censer) ---
+// Wide-brimmed gothic plague hat, curved ivory beak mask, glowing toxic lime lens, layered emerald capelet & crooked brass blight censer-staff!
 const CULTIST_PALETTE: Record<string, string> = {
-	k: "#090e0d",
-	d: "#152e27", // deep cowl shadow
-	m: "#234f42", // emerald alchemist robe
-	l: "#397a63", // robe highlight
-	s: "#9ba8a3", // bone-grey beak mask
-	S: "#d7e3de", // beak highlight
-	e: "#8df06c", // glowing plague lenses & brew
-	w: "#ecffe0", // specular glint
-	g: "#c9963e", // brass clasp & lantern staff
+	k: "#080d0b", // deep gothic outline
+	d: "#18382d", // deep emerald cloak shadow
+	m: "#2a6650", // rich viridian alchemist coat
+	l: "#4da881", // bright emerald-jade capelet & hat brim rim
+	s: "#9aa8a0", // shadowed bone beak
+	S: "#e3ede7", // crisp pale ivory plague beak
+	e: "#8df052", // glowing toxic plague lens, belt vial & censer brew
+	w: "#f2ffe0", // blazing specular core & flare
+	g: "#d49a3a", // antique brass hatband, clasps & censer staff
 };
 
 const CULTIST_FRAME_1 = [
-	".......kkkk.......",
-	"......kmmmmk......",
-	".....kmmllmmk.....",
-	"....kmmkkkkmmk....",
-	"....kdkekekdkk.kk.",
-	"....kdkkSSSkkkkeek",
-	"....kddkssSSkkgwek",
-	"...kddmmggmmddkeek",
-	"..kddmllmmllmmkgk.",
-	"..kdm.kmmmmk.kkgk.",
-	"..kk..kdmmdk..kgk.",
-	".....kddmmddk.kgk.",
-	"....kddmllmddkkgk.",
-	"....kddmmmmddkkgk.",
-	"...kddmmllmmddkgk.",
-	"...kddddddddddkk..",
-	"....kddddddddk....",
-	".....kkkkkkkk.....",
-	"..................",
-	"..................",
+	".....kkkkk.....kkkk...",
+	"....kllmmlk...kggggk..",
+	"..kkmmggmmkk.kgk..kgk.",
+	".kllllmmllllkkgk.keek.",
+	"..kkmdkgeSkkkkgk.kewk.",
+	"...kddkSSSSk.kgk.keek.",
+	"....kdkkssSSkkgk..gk..",
+	"..kkllmggmkk.kgk..k...",
+	".kllmllggllmkkdk......",
+	".kdmllllmmmmllgk......",
+	"kddmddmmmemmmkgk......",
+	"kddmmmmmmgmmmkgk......",
+	"kddmmlmmmmmdkkgk......",
+	".kddmmmmmmmdk.gk......",
+	".kddmmlmmmmdk.gk......",
+	"..kddmmmmddk..gk......",
+	"..kddkdmmdk...gk......",
+	"..kdk.kddk....k.......",
+	"...k...kk.............",
+	"......................",
 ];
 
 const CULTIST_FRAME_2 = [
-	".......kkkk.......",
-	"......kmmmmk......",
-	".....kmmllmmk..kk.",
-	"....kmmkkkkmmkkeek",
-	"....kdkekekdkkgwek",
-	"....kdkkSSSkkkkeek",
-	"....kddkssSSkkkgk.",
-	"...kddmmggmmddkgk.",
-	"..kddmllmmllmmkgk.",
-	"..kdm.kmmmmk.kkgk.",
-	"..kk..kdmmdk..kgk.",
-	".....kddmmddk.kgk.",
-	"....kddmllmddkkgk.",
-	"....kddmmmmddk.k..",
-	"....kddmllmddk....",
-	"....kddddddddk....",
-	".....kddddddk.....",
-	"......kkkkkk......",
-	"..................",
-	"..................",
+	"...............kkkk...",
+	".....kkkkk....kggggk..",
+	"....kllmmlk..kgk..kgk.",
+	"..kkmmggmmkk.kgk.kewk.",
+	".kllllmmllllkkgk.kwwk.",
+	"..kkmdkgwSkkkkgk.keek.",
+	"...kddkSSSSk.kgk..gk..",
+	"....kdkkssSSkkgk..ek..",
+	"..kkllmggmkk.kgk..k...",
+	".kllmllggllmkkdk......",
+	".kdmllllmmmmllgk......",
+	"kddmddmmmemmmkgk......",
+	"kddmmmmmmgmmmkgk......",
+	".kddmmlmmmmdkkgk......",
+	".kddmmmmmmmdk.gk......",
+	"..kddmmlmmddk.gk......",
+	"..kddkdmmdk...k.......",
+	"...kk.kddk............",
+	".......kk.............",
+	"......................",
 ];
 
 // --- 6. GOLEM: Runed Stone Titan (24x22, 2-frame heavy mossy monolith stomp) ---
