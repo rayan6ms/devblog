@@ -917,119 +917,255 @@ export class AntTerrariumRenderer {
 		rock: RockObstacle,
 		b: AntColonyEngine["biome"],
 	): void {
+		const verts = rock.vertices;
+		const vn = verts.length;
+		if (vn < 3) return;
+		const seed = Math.floor(rock.seed);
+
+		// Trace weathered rounded boulder contour matching the physics polygon without sharp low-poly kinks
+		const traceWeatheredRock = (ox = 0, oy = 0, scale = 1) => {
+			ctx.beginPath();
+			for (let i = 0; i < vn; i += 1) {
+				const prev = verts[(i - 1 + vn) % vn];
+				const curr = verts[i];
+				const next = verts[(i + 1) % vn];
+				// Softly chamfered corner curve (28% toward neighbors) keeps natural boulder facets without harsh corners
+				const p1x = ox + (curr.x * 0.72 + prev.x * 0.28) * scale;
+				const p1y = oy + (curr.y * 0.72 + prev.y * 0.28) * scale;
+				const p2x = ox + (curr.x * 0.72 + next.x * 0.28) * scale;
+				const p2y = oy + (curr.y * 0.72 + next.y * 0.28) * scale;
+				if (i === 0) ctx.moveTo(p1x, p1y);
+				else ctx.lineTo(p1x, p1y);
+				ctx.quadraticCurveTo(ox + curr.x * scale, oy + curr.y * scale, p2x, p2y);
+			}
+			ctx.closePath();
+		};
+
 		ctx.save();
 		ctx.translate(rock.x, rock.y);
 
-		// Ground drop shadow
-		ctx.save();
-		ctx.translate(4, 6);
-		ctx.fillStyle = "rgba(8, 6, 4, 0.46)";
+		// 1. Grounded soil contact shadow + crisp directional boulder cast shadow
+		const aoGrad = ctx.createRadialGradient(
+			rock.radius * 0.06,
+			rock.radius * 0.08,
+			rock.radius * 0.58,
+			rock.radius * 0.08,
+			rock.radius * 0.1,
+			rock.radius * 1.18,
+		);
+		aoGrad.addColorStop(0, "rgba(7, 5, 3, 0.42)");
+		aoGrad.addColorStop(0.68, "rgba(7, 5, 3, 0.16)");
+		aoGrad.addColorStop(1, "rgba(7, 5, 3, 0)");
+		ctx.fillStyle = aoGrad;
 		ctx.beginPath();
-		for (let i = 0; i < rock.vertices.length; i += 1) {
-			const v = rock.vertices[i];
-			if (i === 0) ctx.moveTo(v.x, v.y);
-			else ctx.lineTo(v.x, v.y);
-		}
-		ctx.closePath();
+		ctx.arc(rock.radius * 0.08, rock.radius * 0.1, rock.radius * 1.18, 0, TAU);
 		ctx.fill();
-		ctx.restore();
 
-		// Rock volume gradient (sunlit top-left -> shaded bottom-right)
-		const rGrad = ctx.createLinearGradient(-rock.radius, -rock.radius, rock.radius, rock.radius);
+		ctx.fillStyle = "rgba(8, 6, 4, 0.46)";
+		traceWeatheredRock(3.5, 4.8, 1.0);
+		ctx.fill();
+
+		// Tiny soil-embedded base pebbles & dirt clods tucking the boulder into the forest floor
+		for (let p = 0; p < 5; p += 1) {
+			const v = verts[(p * 2 + (seed % vn)) % vn];
+			const px = v.x * 0.99;
+			const py = v.y * 0.99;
+			const pr = 1.5 + hash2(seed + p * 11, 23) * 1.7;
+			ctx.fillStyle = "rgba(10, 7, 5, 0.42)";
+			ctx.beginPath();
+			ctx.ellipse(px + 0.7, py + 1.0, pr * 1.2, pr * 0.85, p * 0.9, 0, TAU);
+			ctx.fill();
+			ctx.fillStyle = p % 2 === 0 ? b.rockShadow : b.moundOuter;
+			ctx.beginPath();
+			ctx.ellipse(px, py, pr * 1.1, pr * 0.76, p * 0.9, 0, TAU);
+			ctx.fill();
+		}
+
+		// 2. Sculpted stone body with 3D sunlit radial-directional volume
+		const rGrad = ctx.createRadialGradient(
+			-rock.radius * 0.34,
+			-rock.radius * 0.34,
+			rock.radius * 0.08,
+			rock.radius * 0.12,
+			rock.radius * 0.14,
+			rock.radius * 1.24,
+		);
 		rGrad.addColorStop(0, b.rockHighlight);
 		rGrad.addColorStop(0.55, b.rockFill);
 		rGrad.addColorStop(1, b.rockShadow);
 
 		ctx.fillStyle = rGrad;
-		ctx.strokeStyle = "rgba(18, 15, 12, 0.72)";
-		ctx.lineWidth = 1.6;
-		ctx.lineJoin = "round";
-		ctx.beginPath();
-		for (let i = 0; i < rock.vertices.length; i += 1) {
-			const v = rock.vertices[i];
-			if (i === 0) ctx.moveTo(v.x, v.y);
-			else ctx.lineTo(v.x, v.y);
-		}
-		ctx.closePath();
+		traceWeatheredRock(0, 0, 1.0);
 		ctx.fill();
-		ctx.stroke();
 
-		// Internal chiseled stone facets, speckles & organic multi-tuft moss
+		// 3. Clipped internal geological strata, weathered crevices, mineral grain, lichen & velvet moss
 		ctx.save();
+		traceWeatheredRock(0, 0, 1.0);
 		ctx.clip();
 
-		// Sunlit upper-left sculpted bevel plane
-		ctx.fillStyle = "rgba(255, 245, 228, 0.14)";
+		// Soft organic upper-left sunlit stone dome
+		const dome = ctx.createRadialGradient(
+			-rock.radius * 0.38,
+			-rock.radius * 0.36,
+			rock.radius * 0.04,
+			-rock.radius * 0.22,
+			-rock.radius * 0.22,
+			rock.radius * 0.92,
+		);
+		dome.addColorStop(0, "rgba(255, 246, 228, 0.22)");
+		dome.addColorStop(0.55, "rgba(255, 246, 228, 0.04)");
+		dome.addColorStop(1, "rgba(255, 246, 228, 0)");
+		ctx.fillStyle = dome;
+		ctx.fillRect(-rock.radius * 1.3, -rock.radius * 1.3, rock.radius * 2.6, rock.radius * 2.6);
+
+		// Organic stratified stone shelf with cohesive weathered crevice along its seam
+		const ridgeAng = (hash2(seed, 5) - 0.5) * 0.65 - 0.35;
+		ctx.save();
+		ctx.rotate(ridgeAng);
+		ctx.fillStyle = "rgba(10, 8, 6, 0.22)";
 		ctx.beginPath();
-		ctx.moveTo(-rock.radius * 1.1, -rock.radius * 1.1);
-		ctx.lineTo(rock.radius * 0.85, -rock.radius * 0.55);
-		ctx.lineTo(rock.radius * 0.08, rock.radius * 0.12);
-		ctx.lineTo(-rock.radius * 0.72, rock.radius * 0.42);
+		ctx.moveTo(-rock.radius * 1.25, rock.radius * 0.16);
+		ctx.quadraticCurveTo(0, -rock.radius * 0.05, rock.radius * 1.25, rock.radius * 0.12);
+		ctx.lineTo(rock.radius * 1.25, rock.radius * 1.3);
+		ctx.lineTo(-rock.radius * 1.25, rock.radius * 1.3);
 		ctx.closePath();
 		ctx.fill();
 
-		// Shaded lower-right underside facet
-		ctx.fillStyle = "rgba(10, 8, 6, 0.24)";
+		// Sunlit upper shoulder glint just above the stratified shelf
+		ctx.strokeStyle = "rgba(255, 244, 220, 0.15)";
+		ctx.lineWidth = 1.5;
+		ctx.lineCap = "round";
 		ctx.beginPath();
-		ctx.moveTo(rock.radius * 0.08, rock.radius * 0.12);
-		ctx.lineTo(rock.radius * 1.1, -rock.radius * 0.2);
-		ctx.lineTo(rock.radius * 1.1, rock.radius * 1.1);
-		ctx.lineTo(-rock.radius * 0.65, rock.radius * 1.1);
-		ctx.closePath();
-		ctx.fill();
-
-		// Subtle carved stone crack & mineral speckles
-		ctx.strokeStyle = "rgba(14, 11, 9, 0.35)";
-		ctx.lineWidth = 1.1;
-		ctx.beginPath();
-		ctx.moveTo(-rock.radius * 0.32, -rock.radius * 0.18);
-		ctx.lineTo(rock.radius * 0.04, rock.radius * 0.08);
-		ctx.lineTo(rock.radius * 0.28, rock.radius * 0.02);
+		ctx.moveTo(-rock.radius * 0.72, rock.radius * 0.08);
+		ctx.quadraticCurveTo(
+			-rock.radius * 0.04,
+			-rock.radius * 0.08,
+			rock.radius * 0.68,
+			rock.radius * 0.06,
+		);
 		ctx.stroke();
 
-		for (let sp = 0; sp < 10; sp += 1) {
-			const sx = (hash2(sp * 7, Math.floor(rock.seed)) - 0.5) * rock.radius * 1.5;
-			const sy = (hash2(Math.floor(rock.seed), sp * 11) - 0.5) * rock.radius * 1.5;
-			ctx.fillStyle = sp % 2 === 0 ? "rgba(255,245,230,0.09)" : "rgba(12,10,8,0.18)";
+		// Weathered fissure following the stratified shadow seam + short spur crack
+		ctx.strokeStyle = "rgba(14, 10, 8, 0.38)";
+		ctx.lineWidth = 0.95;
+		ctx.beginPath();
+		ctx.moveTo(-rock.radius * 0.42, rock.radius * 0.04);
+		ctx.quadraticCurveTo(0, -rock.radius * 0.02, rock.radius * 0.38, rock.radius * 0.06);
+		ctx.moveTo(rock.radius * 0.04, 0);
+		ctx.lineTo(rock.radius * 0.16, rock.radius * 0.28);
+		ctx.stroke();
+		ctx.restore();
+
+		// Fine granite/sandstone mineral pitting & quartz flecks
+		for (let sp = 0; sp < 20; sp += 1) {
+			const sx = (hash2(sp * 7 + 2, seed) - 0.5) * rock.radius * 1.65;
+			const sy = (hash2(seed + 13, sp * 11 + 4) - 0.5) * rock.radius * 1.65;
+			const sr = 0.65 + hash2(sp, seed + 3) * 1.3;
+			ctx.fillStyle = sp % 3 === 0 ? "rgba(255, 244, 224, 0.11)" : "rgba(12, 9, 7, 0.2)";
 			ctx.beginPath();
-			ctx.arc(sx, sy, 1 + hash2(sp, 3) * 1.5, 0, TAU);
+			ctx.arc(sx, sy, sr, 0, TAU);
 			ctx.fill();
 		}
 
-		// Organic clustered velvet moss cushion on the shaded flank of the boulder
-		const mossBaseX = Math.cos(rock.mossAngle) * rock.radius * 0.42;
-		const mossBaseY = Math.sin(rock.mossAngle) * rock.radius * 0.42;
-		const tufts = 11;
-		for (let m = 0; m < tufts; m += 1) {
-			const hA = hash2(m * 13 + 3, Math.floor(rock.seed) + 7);
-			const hR = hash2(Math.floor(rock.seed) + 19, m * 17 + 5);
-			const hS = hash2(m * 29, Math.floor(rock.seed) + 41);
-			const localA = hA * TAU;
-			const localD = hR * rock.radius * 0.36;
-			const tx = mossBaseX + Math.cos(localA) * localD;
-			const ty = mossBaseY + Math.sin(localA) * localD;
-			const tr = rock.radius * (0.1 + hS * 0.14);
-
-			ctx.fillStyle = "rgba(24, 38, 17, 0.55)";
-			ctx.beginPath();
-			ctx.arc(tx + 1, ty + 1.4, tr * 1.12, 0, TAU);
-			ctx.fill();
-
-			ctx.fillStyle = b.mossColor;
-			ctx.globalAlpha = 0.78;
-			ctx.beginPath();
-			ctx.arc(tx, ty, tr, 0, TAU);
-			ctx.fill();
-
-			if (m % 2 === 0) {
-				ctx.fillStyle = "rgba(156, 194, 102, 0.42)";
+		// Subtle matte crustose lichen micro-clusters on the dry sunlit flank (no outlines)
+		const lichenAng = rock.mossAngle + Math.PI * 0.9;
+		for (let lc = 0; lc < 2; lc += 1) {
+			const la = lichenAng + (lc - 0.5) * 0.72;
+			const ld = rock.radius * (0.3 + lc * 0.14);
+			const cx = Math.cos(la) * ld;
+			const cy = Math.sin(la) * ld;
+			ctx.fillStyle = "rgba(184, 194, 148, 0.22)";
+			for (let dot = 0; dot < 5; dot += 1) {
+				const da = (dot / 5) * TAU + hash2(seed + lc, dot * 7);
+				const dr = rock.radius * (0.02 + hash2(dot, seed + lc * 11) * 0.05);
+				const rad = rock.radius * (0.025 + hash2(dot * 3, seed) * 0.032);
 				ctx.beginPath();
-				ctx.arc(tx - tr * 0.22, ty - tr * 0.22, tr * 0.46, 0, TAU);
+				ctx.arc(cx + Math.cos(da) * dr, cy + Math.sin(da) * dr, rad, 0, TAU);
+				ctx.fill();
+			}
+		}
+
+		// Lush organic velvet woodland moss cushion draping across the damp boulder shoulder
+		const mossDirX = Math.cos(rock.mossAngle);
+		const mossDirY = Math.sin(rock.mossAngle);
+		const mossTanX = -mossDirY;
+		const mossTanY = mossDirX;
+		const mossBaseX = mossDirX * rock.radius * 0.34;
+		const mossBaseY = mossDirY * rock.radius * 0.34;
+
+		// Soft dark damp moss under-bed clinging to the stone
+		const mossBed = ctx.createRadialGradient(
+			mossBaseX,
+			mossBaseY,
+			rock.radius * 0.06,
+			mossBaseX,
+			mossBaseY,
+			rock.radius * 0.56,
+		);
+		mossBed.addColorStop(0, "rgba(22, 38, 16, 0.62)");
+		mossBed.addColorStop(0.65, "rgba(26, 44, 19, 0.28)");
+		mossBed.addColorStop(1, "rgba(26, 44, 19, 0)");
+		ctx.fillStyle = mossBed;
+		ctx.beginPath();
+		ctx.arc(mossBaseX, mossBaseY, rock.radius * 0.56, 0, TAU);
+		ctx.fill();
+
+		// Organic scalloped moss pillows fanning tangentially & slightly inward over the boulder crest
+		const tufts = 18;
+		for (let m = 0; m < tufts; m += 1) {
+			const hTan = (hash2(m * 13 + 3, seed + 7) - 0.5) * 2;
+			const hRad = hash2(seed + 19, m * 17 + 5) - 0.42; // spans inward (-0.42) to rim (+0.58)
+			const hS = hash2(m * 29, seed + 41);
+			const tx =
+				mossBaseX + mossTanX * hTan * rock.radius * 0.44 + mossDirX * hRad * rock.radius * 0.32;
+			const ty =
+				mossBaseY + mossTanY * hTan * rock.radius * 0.44 + mossDirY * hRad * rock.radius * 0.32;
+			const tr = rock.radius * (0.08 + hS * 0.115) * (1 - Math.abs(hTan) * 0.25);
+
+			// Contact micro-shadow beneath each velvet pillow
+			ctx.fillStyle = "rgba(14, 26, 10, 0.5)";
+			ctx.beginPath();
+			ctx.ellipse(tx + 0.9, ty + 1.2, tr * 1.15, tr * 0.92, rock.mossAngle + hTan * 0.5, 0, TAU);
+			ctx.fill();
+
+			// Mid forest-velvet moss body
+			ctx.fillStyle = b.mossColor;
+			ctx.globalAlpha = 0.88;
+			ctx.beginPath();
+			ctx.ellipse(tx, ty, tr * 1.08, tr * 0.86, rock.mossAngle + hTan * 0.5, 0, TAU);
+			ctx.fill();
+
+			// Warm sunlit chartreuse moss crest highlight
+			if (m % 2 === 0) {
+				ctx.fillStyle = "rgba(176, 214, 106, 0.48)";
+				ctx.beginPath();
+				ctx.arc(tx - tr * 0.22, ty - tr * 0.24, tr * 0.46, 0, TAU);
+				ctx.fill();
+			}
+			// Tiny bright velvet tip stipples
+			if (m % 3 === 0) {
+				ctx.fillStyle = "rgba(218, 240, 152, 0.46)";
+				ctx.beginPath();
+				ctx.arc(tx - tr * 0.1, ty - tr * 0.28, Math.max(0.7, tr * 0.2), 0, TAU);
 				ctx.fill();
 			}
 			ctx.globalAlpha = 1;
 		}
+
+		// Subtle inner sunlit rim highlight tracing the top-left stone edge
+		ctx.strokeStyle = "rgba(255, 246, 224, 0.2)";
+		ctx.lineWidth = 1.8;
+		traceWeatheredRock(-0.7, -0.7, 0.97);
+		ctx.stroke();
+
 		ctx.restore();
+
+		// Crisp dark stone contact outline (slightly softer than harsh vector ink)
+		ctx.strokeStyle = "rgba(18, 14, 10, 0.72)";
+		ctx.lineWidth = 1.35;
+		ctx.lineJoin = "round";
+		traceWeatheredRock(0, 0, 1.0);
+		ctx.stroke();
 
 		ctx.restore();
 	}
