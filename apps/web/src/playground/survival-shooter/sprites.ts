@@ -2168,24 +2168,28 @@ const PILLAR_GRID = [
 	"................",
 ];
 
-// Ornate gothic arched gravestone with cross relief & moss (14x16)
+// Pointed gothic cathedral headstone with chipped corner, carved cross relief, fracture & crypt moss (16x20)
 const GRAVESTONE_GRID = [
-	"....kkkkkk....",
-	"..kkllllllkk..",
-	".kllmmmmmmllk.",
-	".klmmmlmmmmlk.",
-	".klmmmddmmmlk.",
-	".klmddddddmlk.",
-	".klmmmddmmmlk.",
-	".klmmmddmmmlk.",
-	".kmmmmmmmmddk.",
-	".kmmmddmmmddk.",
-	".kmmddddmmddk.",
-	".kggmmmmmmddk.",
-	"kkggddddddddkk",
-	"kggddddddddddk",
-	".kkkkkkkkkkkk.",
-	"..............",
+	"......kkkk......",
+	"....kksllskk....",
+	"...kslmmmmddk...",
+	"..kslmmllmmddk..",
+	"..klmmlddlmmkk..",
+	".kslmmlddlmmk...",
+	".klmlddddddlmk..",
+	".klmlllddlmmddk.",
+	".klmmmlddlmmddk.",
+	".klmmmlddlmmddk.",
+	".klmmmmddmmmddk.",
+	".klmmkmmmmmmddk.",
+	".klmmmkddmmmddk.",
+	".kggmmmmkmmmddk.",
+	".kGggmmmmmmmddk.",
+	"kkggGdddddddddkk",
+	"ksllmmmmmmdddddk",
+	"kddddddddddddddk",
+	".kkkkkkkkkkkkkk.",
+	"................",
 ];
 
 // Craggy fractured cathedral stone rubble with crypt moss & scattered masonry chips (20x12)
@@ -2886,7 +2890,15 @@ export function getSurvivalAtlas(): SurvivalAtlas {
 			renderPixelGrid(BRAZIER_FRAME_3, brazierPal),
 		],
 		pillar: renderPixelGrid(PILLAR_GRID, stonePal),
-		gravestone: renderPixelGrid(GRAVESTONE_GRID, stonePal),
+		gravestone: renderPixelGrid(GRAVESTONE_GRID, {
+			k: "#0b0a12",
+			d: "#252436",
+			m: "#44435c",
+			l: "#71708f",
+			s: "#9493b3",
+			g: "#284737",
+			G: "#467859",
+		}),
 		rubble: renderPixelGrid(RUBBLE_GRID, {
 			k: "#0b0a12",
 			d: "#252436",
