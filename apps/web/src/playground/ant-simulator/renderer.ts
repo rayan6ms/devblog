@@ -850,12 +850,33 @@ export class AntTerrariumRenderer {
 			ctx.stroke();
 
 			if (st.moss) {
-				ctx.fillStyle = b.mossColor;
-				ctx.globalAlpha = 0.72;
+				ctx.save();
 				ctx.beginPath();
-				ctx.arc(-st.rx * 0.25, -st.ry * 0.2, st.ry * 0.55, 0, TAU);
+				ctx.ellipse(0, 0, st.rx, st.ry, 0, 0, TAU);
+				ctx.clip();
+				const mx0 = -st.rx * 0.28;
+				const my0 = -st.ry * 0.22;
+				ctx.fillStyle = "rgba(20, 34, 15, 0.52)";
+				ctx.beginPath();
+				ctx.ellipse(mx0 + 0.5, my0 + 0.6, st.rx * 0.52, st.ry * 0.46, 0.25, 0, TAU);
 				ctx.fill();
-				ctx.globalAlpha = 1;
+				for (let ms = 0; ms < 14; ms += 1) {
+					const ma = hash2(ms * 7 + 1, Math.round(st.a * 100)) * TAU;
+					const md = Math.sqrt(hash2(ms * 11 + 3, 19)) * st.ry * 0.62;
+					const px = mx0 + Math.cos(ma) * md * 1.15;
+					const py = my0 + Math.sin(ma) * md * 0.9;
+					const pr = 0.7 + hash2(ms, 43) * 1.05;
+					ctx.fillStyle =
+						ms % 3 === 0
+							? "rgba(154, 192, 96, 0.55)"
+							: ms % 3 === 1
+								? b.mossColor
+								: "rgba(28, 48, 20, 0.72)";
+					ctx.beginPath();
+					ctx.arc(px, py, pr, 0, TAU);
+					ctx.fill();
+				}
+				ctx.restore();
 			}
 			ctx.restore();
 		}
@@ -1089,78 +1110,226 @@ export class AntTerrariumRenderer {
 			}
 		}
 
-		// Lush organic velvet woodland moss cushion draping across the damp boulder shoulder
-		const mossDirX = Math.cos(rock.mossAngle);
-		const mossDirY = Math.sin(rock.mossAngle);
-		const mossTanX = -mossDirY;
-		const mossTanY = mossDirX;
-		const mossBaseX = mossDirX * rock.radius * 0.34;
-		const mossBaseY = mossDirY * rock.radius * 0.34;
-
-		// Soft dark damp moss under-bed clinging to the stone
-		const mossBed = ctx.createRadialGradient(
-			mossBaseX,
-			mossBaseY,
-			rock.radius * 0.06,
-			mossBaseX,
-			mossBaseY,
-			rock.radius * 0.56,
-		);
-		mossBed.addColorStop(0, "rgba(22, 38, 16, 0.62)");
-		mossBed.addColorStop(0.65, "rgba(26, 44, 19, 0.28)");
-		mossBed.addColorStop(1, "rgba(26, 44, 19, 0)");
-		ctx.fillStyle = mossBed;
-		ctx.beginPath();
-		ctx.arc(mossBaseX, mossBaseY, rock.radius * 0.56, 0, TAU);
-		ctx.fill();
-
-		// Organic scalloped moss pillows fanning tangentially & slightly inward over the boulder crest
-		const tufts = 18;
-		for (let m = 0; m < tufts; m += 1) {
-			const hTan = (hash2(m * 13 + 3, seed + 7) - 0.5) * 2;
-			const hRad = hash2(seed + 19, m * 17 + 5) - 0.42; // spans inward (-0.42) to rim (+0.58)
-			const hS = hash2(m * 29, seed + 41);
-			const tx =
-				mossBaseX + mossTanX * hTan * rock.radius * 0.44 + mossDirX * hRad * rock.radius * 0.32;
-			const ty =
-				mossBaseY + mossTanY * hTan * rock.radius * 0.44 + mossDirY * hRad * rock.radius * 0.32;
-			const tr = rock.radius * (0.08 + hS * 0.115) * (1 - Math.abs(hTan) * 0.25);
-
-			// Contact micro-shadow beneath each velvet pillow
-			ctx.fillStyle = "rgba(14, 26, 10, 0.5)";
-			ctx.beginPath();
-			ctx.ellipse(tx + 0.9, ty + 1.2, tr * 1.15, tr * 0.92, rock.mossAngle + hTan * 0.5, 0, TAU);
-			ctx.fill();
-
-			// Mid forest-velvet moss body
-			ctx.fillStyle = b.mossColor;
-			ctx.globalAlpha = 0.88;
-			ctx.beginPath();
-			ctx.ellipse(tx, ty, tr * 1.08, tr * 0.86, rock.mossAngle + hTan * 0.5, 0, TAU);
-			ctx.fill();
-
-			// Warm sunlit chartreuse moss crest highlight
-			if (m % 2 === 0) {
-				ctx.fillStyle = "rgba(176, 214, 106, 0.48)";
-				ctx.beginPath();
-				ctx.arc(tx - tr * 0.22, ty - tr * 0.24, tr * 0.46, 0, TAU);
-				ctx.fill();
-			}
-			// Tiny bright velvet tip stipples
-			if (m % 3 === 0) {
-				ctx.fillStyle = "rgba(218, 240, 152, 0.46)";
-				ctx.beginPath();
-				ctx.arc(tx - tr * 0.1, ty - tr * 0.28, Math.max(0.7, tr * 0.2), 0, TAU);
-				ctx.fill();
-			}
-			ctx.globalAlpha = 1;
-		}
-
-		// Subtle inner sunlit rim highlight tracing the top-left stone edge
+		// Subtle inner sunlit rim highlight tracing the top-left stone edge (underneath moss so moss drapes over it!)
 		ctx.strokeStyle = "rgba(255, 246, 224, 0.2)";
 		ctx.lineWidth = 1.8;
 		traceWeatheredRock(-0.7, -0.7, 0.97);
 		ctx.stroke();
+
+		// Organic velvety woodland moss carpet creeping naturally across the damp boulder flank
+		const mossDirX = Math.cos(rock.mossAngle);
+		const mossDirY = Math.sin(rock.mossAngle);
+		const mossTanX = -mossDirY;
+		const mossTanY = mossDirX;
+		const mossBaseX = mossDirX * rock.radius * 0.44;
+		const mossBaseY = mossDirY * rock.radius * 0.44;
+
+		// Helper: multi-harmonic ragged organic bryophyte silhouette (zero circular/elliptical coin shapes!)
+		const traceRaggedMoss = (
+			cx: number,
+			cy: number,
+			rx: number,
+			ry: number,
+			rot: number,
+			mSeed: number,
+			ox = 0,
+			oy = 0,
+		) => {
+			const n = 32;
+			const cosR = Math.cos(rot);
+			const sinR = Math.sin(rot);
+			const pts: Array<{ x: number; y: number }> = [];
+			for (let i = 0; i < n; i += 1) {
+				const a = (i / n) * TAU;
+				const jag =
+					1 +
+					0.19 * Math.sin(a * 3 + mSeed * 1.3) +
+					0.15 * Math.cos(a * 5 - mSeed * 2.1) +
+					0.11 * Math.sin(a * 8 + mSeed * 0.7) +
+					0.08 * Math.cos(a * 13 + mSeed * 3.1);
+				const lx = Math.cos(a) * rx * jag;
+				const ly = Math.sin(a) * ry * jag;
+				pts.push({
+					x: cx + ox + lx * cosR - ly * sinR,
+					y: cy + oy + lx * sinR + ly * cosR,
+				});
+			}
+			ctx.beginPath();
+			for (let i = 0; i < n; i += 1) {
+				const curr = pts[i];
+				const next = pts[(i + 1) % n];
+				const mx = (curr.x + next.x) * 0.5;
+				const my = (curr.y + next.y) * 0.5;
+				if (i === 0) {
+					const prev = pts[n - 1];
+					ctx.moveTo((prev.x + curr.x) * 0.5, (prev.y + curr.y) * 0.5);
+				}
+				ctx.quadraticCurveTo(curr.x, curr.y, mx, my);
+			}
+			ctx.closePath();
+		};
+
+		// 1. Subtle damp cool-olive stone stain beneath and slightly beyond the moss carpet
+		const dampGrad = ctx.createRadialGradient(
+			mossBaseX,
+			mossBaseY,
+			rock.radius * 0.08,
+			mossBaseX,
+			mossBaseY,
+			rock.radius * 0.74,
+		);
+		dampGrad.addColorStop(0, "rgba(18, 30, 14, 0.5)");
+		dampGrad.addColorStop(0.62, "rgba(22, 34, 16, 0.2)");
+		dampGrad.addColorStop(1, "rgba(22, 34, 16, 0)");
+		ctx.fillStyle = dampGrad;
+		ctx.beginPath();
+		ctx.arc(mossBaseX, mossBaseY, rock.radius * 0.74, 0, TAU);
+		ctx.fill();
+
+		// 2. Define 2 overlapping primary ragged moss mats + 2 smaller creeping edge colonies
+		const mossPatches = [
+			{
+				cx: mossBaseX + mossTanX * rock.radius * 0.06 - mossDirX * rock.radius * 0.04,
+				cy: mossBaseY + mossTanY * rock.radius * 0.06 - mossDirY * rock.radius * 0.04,
+				rx: rock.radius * 0.34,
+				ry: rock.radius * 0.52,
+				rot: rock.mossAngle + 0.14,
+				s: seed + 11,
+				grains: 120,
+			},
+			{
+				cx: mossBaseX - mossTanX * rock.radius * 0.26 + mossDirX * rock.radius * 0.06,
+				cy: mossBaseY - mossTanY * rock.radius * 0.26 + mossDirY * rock.radius * 0.06,
+				rx: rock.radius * 0.24,
+				ry: rock.radius * 0.32,
+				rot: rock.mossAngle - 0.32,
+				s: seed + 37,
+				grains: 64,
+			},
+			{
+				cx: mossBaseX + mossTanX * rock.radius * 0.4 - mossDirX * rock.radius * 0.1,
+				cy: mossBaseY + mossTanY * rock.radius * 0.4 - mossDirY * rock.radius * 0.1,
+				rx: rock.radius * 0.14,
+				ry: rock.radius * 0.18,
+				rot: rock.mossAngle + 0.55,
+				s: seed + 71,
+				grains: 30,
+			},
+			{
+				cx: mossBaseX - mossDirX * rock.radius * 0.3 + mossTanX * rock.radius * 0.16,
+				cy: mossBaseY - mossDirY * rock.radius * 0.3 + mossTanY * rock.radius * 0.16,
+				rx: rock.radius * 0.12,
+				ry: rock.radius * 0.15,
+				rot: rock.mossAngle - 0.65,
+				s: seed + 97,
+				grains: 24,
+			},
+		];
+
+		// Soft velvet thickness contact shadow cast slightly bottom-right onto the boulder
+		ctx.fillStyle = "rgba(12, 22, 9, 0.44)";
+		for (const mp of mossPatches) {
+			traceRaggedMoss(mp.cx, mp.cy, mp.rx * 1.03, mp.ry * 1.03, mp.rot, mp.s, 1.2, 1.6);
+			ctx.fill();
+		}
+
+		// Render each continuous ragged velvet moss carpet with soft pillow topography + fine velvety bryophyte grain
+		for (const mp of mossPatches) {
+			ctx.save();
+			traceRaggedMoss(mp.cx, mp.cy, mp.rx, mp.ry, mp.rot, mp.s);
+			ctx.clip();
+
+			// Base directional velvet moss gradient (sunlit top-left olive -> biome moss -> deep damp forest shadow)
+			const span = Math.max(mp.rx, mp.ry) * 1.25;
+			const baseMoss = ctx.createLinearGradient(
+				mp.cx - span * 0.75,
+				mp.cy - span * 0.75,
+				mp.cx + span * 0.8,
+				mp.cy + span * 0.8,
+			);
+			baseMoss.addColorStop(0, b.mossColor);
+			baseMoss.addColorStop(0.6, b.mossColor);
+			baseMoss.addColorStop(1, "#1e3315");
+			ctx.fillStyle = baseMoss;
+			ctx.fillRect(mp.cx - span * 1.4, mp.cy - span * 1.4, span * 2.8, span * 2.8);
+
+			// Soft organic pillowy light/shadow undulations (smooth velvety depth, zero hard rings)
+			for (let u = 0; u < 6; u += 1) {
+				const ua = hash2(u * 13 + 2, mp.s) * TAU;
+				const ud = hash2(mp.s + 7, u * 19) * Math.min(mp.rx, mp.ry) * 0.62;
+				const ux = mp.cx + Math.cos(ua) * ud;
+				const uy = mp.cy + Math.sin(ua) * ud;
+				const ur = Math.max(mp.rx, mp.ry) * (0.36 + hash2(u, mp.s + 3) * 0.24);
+				const ug = ctx.createRadialGradient(ux, uy, 0, ux, uy, ur);
+				if (u % 2 === 0) {
+					ug.addColorStop(0, "rgba(168, 206, 94, 0.3)");
+					ug.addColorStop(1, "rgba(168, 206, 94, 0)");
+				} else {
+					ug.addColorStop(0, "rgba(15, 29, 11, 0.32)");
+					ug.addColorStop(1, "rgba(15, 29, 11, 0)");
+				}
+				ctx.fillStyle = ug;
+				ctx.beginPath();
+				ctx.arc(ux, uy, ur, 0, TAU);
+				ctx.fill();
+			}
+
+			// Fine velvety bryophyte pile texture (subtle low-contrast micro-fibers rather than noisy confetti dots!)
+			for (let g = 0; g < mp.grains; g += 1) {
+				const ga = hash2(g * 17 + 5, mp.s + 13) * TAU;
+				const gr = Math.sqrt(hash2(mp.s + 29, g * 23 + 11));
+				const cosR = Math.cos(mp.rot);
+				const sinR = Math.sin(mp.rot);
+				const lx = Math.cos(ga) * mp.rx * 1.06 * gr;
+				const ly = Math.sin(ga) * mp.ry * 1.06 * gr;
+				const gx = mp.cx + lx * cosR - ly * sinR;
+				const gy = mp.cy + lx * sinR + ly * cosR;
+				const sz = 0.55 + hash2(g * 7, mp.s + 41) * 0.72;
+				const sunBias = (mp.cx - gx) * 0.022 + (mp.cy - gy) * 0.022;
+				const pick = hash2(g * 31, mp.s + 53) + sunBias;
+
+				if (pick > 0.78) {
+					ctx.fillStyle = "rgba(192, 222, 118, 0.34)";
+				} else if (pick > 0.46) {
+					ctx.fillStyle = "rgba(140, 180, 80, 0.32)";
+				} else if (pick > 0.2) {
+					ctx.fillStyle = "rgba(26, 46, 18, 0.32)";
+				} else {
+					ctx.fillStyle = "rgba(16, 30, 11, 0.34)";
+				}
+				ctx.beginPath();
+				ctx.ellipse(gx, gy, sz * 1.15, sz * 0.75, ga, 0, TAU);
+				ctx.fill();
+			}
+
+			ctx.restore();
+		}
+
+		// 3. Tight feathered ragged moss fuzz hugging the mat edge (no stray detached dots far across bare rock)
+		for (let f = 0; f < 30; f += 1) {
+			const fa = hash2(f * 19 + 3, seed + 131) * TAU;
+			const spread = 0.56 + hash2(seed + 149, f * 23) * 0.4;
+			const fx =
+				mossBaseX +
+				mossTanX * Math.cos(fa) * rock.radius * 0.54 * spread +
+				mossDirX * Math.sin(fa) * rock.radius * 0.4 * spread;
+			const fy =
+				mossBaseY +
+				mossTanY * Math.cos(fa) * rock.radius * 0.54 * spread +
+				mossDirY * Math.sin(fa) * rock.radius * 0.4 * spread;
+			const fr = 0.65 + hash2(f * 7, seed + 173) * 1.05;
+			ctx.fillStyle =
+				f % 3 === 0
+					? "rgba(140, 178, 80, 0.42)"
+					: f % 3 === 1
+						? b.mossColor
+						: "rgba(30, 50, 20, 0.46)";
+			ctx.globalAlpha = 0.62;
+			ctx.beginPath();
+			ctx.ellipse(fx, fy, fr * 1.2, fr * 0.8, fa, 0, TAU);
+			ctx.fill();
+			ctx.globalAlpha = 1;
+		}
 
 		ctx.restore();
 
