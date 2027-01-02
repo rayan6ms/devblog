@@ -1805,49 +1805,97 @@ export class AntTerrariumRenderer {
 	// ---- Subtle Natural Fallen Ant Remains (Curled legs, gently fading into the soil) ----
 	private drawFallenAnt(ctx: CanvasRenderingContext2D, fa: FallenAnt): void {
 		const lifeT = clamp(fa.age / fa.maxAge, 0, 1);
-		const alpha = lifeT < 0.55 ? 0.72 : 0.72 * (1 - (lifeT - 0.55) / 0.45);
+		const alpha = lifeT < 0.58 ? 0.82 : 0.82 * (1 - (lifeT - 0.58) / 0.42);
 		if (alpha <= 0.02) return;
 
-		const s = fa.size * 0.88;
-		const mutedBody = fa.caste === "soldier" ? "#542a22" : "#5e3824";
-		const mutedDark = "#24140c";
+		const s = fa.size * 0.9;
+		const isSoldier = fa.caste === "soldier";
+		const mutedBody = isSoldier ? "#69352a" : fa.caste === "scout" ? "#8a5c32" : "#75452b";
+		const mutedRim = isSoldier ? "#995c48" : "#ad7c52";
+		const mutedDark = "#21120a";
 
 		ctx.save();
 		ctx.translate(fa.x, fa.y);
 		ctx.rotate(fa.angle);
 		ctx.globalAlpha = alpha;
 
-		// Soft curled legs tucked close to the thorax
-		ctx.strokeStyle = mutedDark;
-		ctx.lineWidth = 1.25;
+		// Soft ground shadow anchoring the curled husk onto the soil
+		ctx.fillStyle = "rgba(8, 5, 3, 0.42)";
+		ctx.beginPath();
+		ctx.ellipse(0.6, 1.4, s * 1.28, s * 0.72, 0.1, 0, TAU);
+		ctx.fill();
+
+		// Curled brittle legs tucked inward toward the thorax (outlined + pale dry-chitin highlight)
 		ctx.lineCap = "round";
+		ctx.lineJoin = "round";
 		for (const side of [-1, 1]) {
-			for (const ax of [-s * 0.3, 0, s * 0.32]) {
+			for (const [ax, curl] of [
+				[-s * 0.3, -0.18],
+				[0, -0.05],
+				[s * 0.32, 0.16],
+			] as const) {
+				const kx = ax + s * (0.12 + curl);
+				const ky = side * s * 0.88;
+				const fx = ax - s * (0.14 - curl * 0.4);
+				const fy = side * s * 0.62;
+				ctx.strokeStyle = mutedDark;
+				ctx.lineWidth = isSoldier ? 1.8 : 1.45;
 				ctx.beginPath();
-				ctx.moveTo(ax, side * s * 0.25);
-				ctx.quadraticCurveTo(ax + s * 0.1, side * s * 0.95, ax - s * 0.12, side * s * 0.78);
+				ctx.moveTo(ax, side * s * 0.2);
+				ctx.lineTo(kx, ky);
+				ctx.lineTo(fx, fy);
+				ctx.stroke();
+
+				ctx.strokeStyle = mutedRim;
+				ctx.lineWidth = 0.65;
 				ctx.stroke();
 			}
 		}
 
-		// Muted curled 3-segment body
+		// Curled gaster with subtle dry tergite bands
 		ctx.fillStyle = mutedBody;
 		ctx.strokeStyle = mutedDark;
-		ctx.lineWidth = 0.95;
+		ctx.lineWidth = 0.9;
 		ctx.beginPath();
-		ctx.ellipse(-s * 0.72, s * 0.08, s * 0.58, s * 0.42, 0.22, 0, TAU);
+		ctx.ellipse(-s * 0.76, s * 0.12, s * 0.58, s * 0.42, 0.26, 0, TAU);
 		ctx.fill();
 		ctx.stroke();
 
+		// Subtle pale dusty-chitin highlight so fallen ants read cleanly on dark soil without looking glossy/alive
+		ctx.fillStyle = "rgba(218, 184, 146, 0.28)";
 		ctx.beginPath();
-		ctx.ellipse(0, 0, s * 0.38, s * 0.28, 0, 0, TAU);
+		ctx.ellipse(-s * 0.74, s * 0.0, s * 0.28, s * 0.12, 0.22, 0, TAU);
+		ctx.fill();
+
+		// Tiny petiole node + thorax
+		ctx.fillStyle = mutedBody;
+		ctx.beginPath();
+		ctx.arc(-s * 0.3, s * 0.04, s * 0.12, 0, TAU);
+		ctx.fill();
+
+		ctx.beginPath();
+		ctx.ellipse(0, 0, s * 0.38, s * 0.27, 0, 0, TAU);
 		ctx.fill();
 		ctx.stroke();
 
+		// Tilted head
 		ctx.beginPath();
-		ctx.ellipse(s * 0.62, s * 0.08, s * 0.36, s * 0.32, -0.2, 0, TAU);
+		ctx.ellipse(
+			s * 0.62,
+			s * 0.1,
+			s * (isSoldier ? 0.44 : 0.35),
+			s * (isSoldier ? 0.42 : 0.31),
+			-0.22,
+			0,
+			TAU,
+		);
 		ctx.fill();
 		ctx.stroke();
+
+		ctx.fillStyle = "rgba(218, 184, 146, 0.24)";
+		ctx.beginPath();
+		ctx.ellipse(s * 0.6, s * 0.02, s * 0.16, s * 0.09, -0.2, 0, TAU);
+		ctx.fill();
 
 		ctx.restore();
 	}
@@ -1858,27 +1906,29 @@ export class AntTerrariumRenderer {
 		const isSoldier = ant.caste === "soldier";
 		const isScout = ant.caste === "scout";
 
-		const bodyDark = isSoldier ? "#3d120d" : isScout ? "#6e3e12" : "#52210e";
-		const bodyMain = isSoldier ? "#912c20" : isScout ? "#d48a37" : "#b55528";
-		const bodyHighlight = isSoldier ? "#cc5743" : isScout ? "#f5be6b" : "#e0854a";
-		const legColor = isSoldier ? "#6e291e" : isScout ? "#9c682e" : "#804523";
+		const bodyDark = isSoldier ? "#300d09" : isScout ? "#5c310c" : "#42180a";
+		const bodyShadow = isSoldier ? "#631b13" : isScout ? "#9e5c1b" : "#803416";
+		const bodyMain = isSoldier ? "#992e20" : isScout ? "#d98d36" : "#bd5726";
+		const bodyHighlight = isSoldier ? "#de6a52" : isScout ? "#fad07d" : "#eb9457";
+		const legColor = isSoldier ? "#782b1e" : isScout ? "#ab7230" : "#8f4a24";
+		const legHighlight = isSoldier ? "#a84434" : isScout ? "#d99d52" : "#bd6b3a";
 
 		ctx.save();
 		ctx.translate(ant.x, ant.y);
 		ctx.rotate(ant.angle);
 
-		// 1. Soft ground shadow
-		ctx.fillStyle = "rgba(8, 5, 3, 0.38)";
+		// 1. Soft grounded contact shadow
+		ctx.fillStyle = "rgba(8, 5, 3, 0.4)";
 		ctx.beginPath();
-		ctx.ellipse(0, 2.2, s * 1.65, s * 0.82, 0, 0, TAU);
+		ctx.ellipse(-s * 0.06, 2.2, s * 1.62, s * 0.84, 0, 0, TAU);
 		ctx.fill();
 
-		// 2. Authentic 6-Leg Alternating Tripod Gait (2-segment femur -> tibia, visible over dark soil!)
+		// 2. Authentic 6-Leg Alternating Tripod Gait (tapered muscular femur -> slender tibia/tarsus)
 		const swing = Math.sin(ant.stridePhase);
 		const legSpecs = [
-			{ ax: s * 0.34, dirX: 0.74, spreadY: 1.08, reachY: 1.62, group: 1 }, // Front pair
-			{ ax: -s * 0.04, dirX: 0.02, spreadY: 1.18, reachY: 1.72, group: -1 }, // Mid pair
-			{ ax: -s * 0.38, dirX: -0.8, spreadY: 1.12, reachY: 1.68, group: 1 }, // Rear pair
+			{ ax: s * 0.34, dirX: 0.74, spreadY: 1.06, reachY: 1.64, group: 1 }, // Front pair
+			{ ax: -s * 0.03, dirX: 0.02, spreadY: 1.16, reachY: 1.74, group: -1 }, // Mid pair
+			{ ax: -s * 0.36, dirX: -0.82, spreadY: 1.1, reachY: 1.7, group: 1 }, // Rear pair
 		];
 
 		ctx.lineCap = "round";
@@ -1888,147 +1938,281 @@ export class AntTerrariumRenderer {
 			const spec = legSpecs[i];
 			for (const side of [-1, 1]) {
 				const phase = swing * spec.group * side;
-				const kneeX = spec.ax + s * (spec.dirX * 0.65 + phase * 0.28);
+				const coxaY = side * s * 0.22;
+				const kneeX = spec.ax + s * (spec.dirX * 0.64 + phase * 0.28);
 				const kneeY = side * s * spec.spreadY;
-				const footX = spec.ax + s * (spec.dirX * 1.12 + phase * 0.44);
+				const footX = spec.ax + s * (spec.dirX * 1.14 + phase * 0.44);
 				const footY = side * s * spec.reachY;
 
-				// Subtle dark outline under each leg + warm chitin highlight
-				ctx.strokeStyle = "rgba(14, 8, 4, 0.72)";
-				ctx.lineWidth = isSoldier ? 2.4 : 1.95;
+				// Muscular femur segment (coxa -> knee)
+				ctx.strokeStyle = "rgba(14, 8, 4, 0.76)";
+				ctx.lineWidth = isSoldier ? 2.6 : 2.1;
 				ctx.beginPath();
-				ctx.moveTo(spec.ax, side * s * 0.24);
+				ctx.moveTo(spec.ax, coxaY);
 				ctx.lineTo(kneeX, kneeY);
-				ctx.lineTo(footX, footY);
 				ctx.stroke();
 
 				ctx.strokeStyle = legColor;
-				ctx.lineWidth = isSoldier ? 1.35 : 1.1;
+				ctx.lineWidth = isSoldier ? 1.55 : 1.25;
+				ctx.stroke();
+
+				// Slender tibia/tarsus segment (knee -> tarsus tip)
+				ctx.strokeStyle = "rgba(14, 8, 4, 0.7)";
+				ctx.lineWidth = isSoldier ? 1.7 : 1.4;
 				ctx.beginPath();
-				ctx.moveTo(spec.ax, side * s * 0.24);
-				ctx.lineTo(kneeX, kneeY);
+				ctx.moveTo(kneeX, kneeY);
 				ctx.lineTo(footX, footY);
+				ctx.stroke();
+
+				ctx.strokeStyle = legHighlight;
+				ctx.lineWidth = isSoldier ? 0.92 : 0.76;
 				ctx.stroke();
 			}
 		}
 
-		// 3. Sweeping Articulated Antennae (scape + funiculus tip!)
+		// 3. Sweeping Articulated Antennae (scape + nimble funiculus, extra-long on Scouts)
 		const antWave = Math.sin(ant.antennaPhase) * 0.24;
-		ctx.strokeStyle = legColor;
-		ctx.lineWidth = 0.95;
 		for (const side of [-1, 1]) {
 			const baseX = s * 0.92;
 			const baseY = side * s * 0.22;
-			const elbowX = s * (1.36 + (isScout ? 0.2 : 0));
+			const elbowX = s * (1.36 + (isScout ? 0.22 : 0));
 			const elbowY = side * s * (0.58 + antWave * side * 0.4);
-			const tipX = s * (1.76 + (isScout ? 0.35 : 0));
+			const tipX = s * (1.76 + (isScout ? 0.36 : 0));
 			const tipY = side * s * (0.34 + antWave * side);
+
+			ctx.strokeStyle = "rgba(14, 8, 4, 0.65)";
+			ctx.lineWidth = 1.55;
 			ctx.beginPath();
 			ctx.moveTo(baseX, baseY);
 			ctx.lineTo(elbowX, elbowY);
 			ctx.lineTo(tipX, tipY);
 			ctx.stroke();
-		}
 
-		// 4. Curved Mandibles (prominent pincers on Soldiers, open wide when biting!)
-		const jawOpen = 0.16 + ant.jawPhase * 0.36;
-		ctx.strokeStyle = isSoldier ? "#240a07" : "#30140a";
-		ctx.lineWidth = isSoldier ? 1.85 : 1.1;
-		for (const side of [-1, 1]) {
-			const mx = s * 1.02;
-			const my = side * s * (isSoldier ? 0.32 : 0.18);
-			const tipX = s * (isSoldier ? 1.56 : 1.26);
-			const tipY = side * s * (jawOpen + (isSoldier ? 0.14 : 0.04));
-			ctx.beginPath();
-			ctx.moveTo(mx, my);
-			ctx.quadraticCurveTo(
-				s * (isSoldier ? 1.42 : 1.18),
-				side * s * (isSoldier ? 0.56 : 0.32),
-				tipX,
-				tipY,
-			);
+			ctx.strokeStyle = legHighlight;
+			ctx.lineWidth = 0.85;
 			ctx.stroke();
 		}
 
-		// 5. Sculpted 3-Segment Chitin Body: Gaster (Abdomen), Petiole+Thorax, Head
+		// 4. Sculpted Curved Mandibles (heavy serrated armored pincers on Major Soldiers!)
+		const jawOpen = 0.14 + ant.jawPhase * 0.36;
+		for (const side of [-1, 1]) {
+			if (isSoldier) {
+				// Filled curved tapered soldier pincer with inner shear edge
+				const bx = s * 0.98;
+				const byOut = side * s * 0.39;
+				const byIn = side * s * 0.19;
+				const tipX = s * 1.62;
+				const tipY = side * s * (jawOpen + 0.1);
+				ctx.fillStyle = "#2b0c08";
+				ctx.strokeStyle = "#160604";
+				ctx.lineWidth = 0.7;
+				ctx.beginPath();
+				ctx.moveTo(bx, byOut);
+				ctx.quadraticCurveTo(s * 1.48, side * s * 0.56, tipX, tipY);
+				ctx.quadraticCurveTo(s * 1.32, side * s * (jawOpen + 0.26), bx, byIn);
+				ctx.closePath();
+				ctx.fill();
+				ctx.stroke();
+
+				// Warm metallic-chitin edge sheen along outer pincer curve
+				ctx.strokeStyle = "rgba(210, 108, 78, 0.48)";
+				ctx.lineWidth = 0.55;
+				ctx.beginPath();
+				ctx.moveTo(bx + s * 0.08, byOut * 0.92);
+				ctx.quadraticCurveTo(s * 1.4, side * s * 0.48, tipX - s * 0.08, tipY);
+				ctx.stroke();
+			} else {
+				ctx.strokeStyle = "#291108";
+				ctx.lineWidth = 1.25;
+				ctx.beginPath();
+				ctx.moveTo(s * 1.0, side * s * 0.18);
+				ctx.quadraticCurveTo(s * 1.22, side * s * 0.34, s * 1.3, side * s * (jawOpen + 0.04));
+				ctx.stroke();
+			}
+		}
+
+		// 5. Sculpted 4-Part Chitin Body: Gaster, Petiole Node, Thorax, Head
 		const hitWhite = ant.hitFlash > 0.25;
 
-		// Gaster (rear oval with tergite stripes)
-		ctx.fillStyle = hitWhite ? "#f5e2d0" : bodyMain;
-		ctx.strokeStyle = bodyDark;
-		ctx.lineWidth = 1.1;
-		ctx.beginPath();
-		ctx.ellipse(-s * 0.82, 0, s * 0.68, s * 0.5, 0, 0, TAU);
-		ctx.fill();
-		ctx.stroke();
-
-		if (!hitWhite) {
-			// Tergite abdomen bands
-			ctx.strokeStyle = "rgba(25, 10, 5, 0.38)";
-			ctx.lineWidth = 0.9;
-			ctx.beginPath();
-			ctx.moveTo(-s * 0.72, -s * 0.42);
-			ctx.lineTo(-s * 0.72, s * 0.42);
-			ctx.moveTo(-s * 1.02, -s * 0.36);
-			ctx.lineTo(-s * 1.02, s * 0.36);
-			ctx.stroke();
-
-			// Glossy chitin highlight on gaster
-			ctx.fillStyle = bodyHighlight;
-			ctx.globalAlpha = 0.55;
-			ctx.beginPath();
-			ctx.ellipse(-s * 0.78, -s * 0.16, s * 0.32, s * 0.14, -0.15, 0, TAU);
-			ctx.fill();
-			ctx.globalAlpha = 1;
-		}
-
-		// Thorax (sleek oval waist)
-		ctx.fillStyle = hitWhite ? "#f5e2d0" : bodyMain;
+		// 5a. Gaster (rear teardrop-oval abdomen with 3D lower shadow + curved tergite plates + specular gloss)
+		ctx.fillStyle = hitWhite ? "#f5e2d0" : bodyShadow;
 		ctx.strokeStyle = bodyDark;
 		ctx.lineWidth = 1.05;
 		ctx.beginPath();
-		ctx.ellipse(s * 0.04, 0, s * 0.46, s * 0.34, 0, 0, TAU);
+		ctx.moveTo(-s * 1.56, 0);
+		ctx.bezierCurveTo(-s * 1.48, -s * 0.52, -s * 0.56, -s * 0.56, -s * 0.36, 0);
+		ctx.bezierCurveTo(-s * 0.56, s * 0.56, -s * 1.48, s * 0.52, -s * 1.56, 0);
+		ctx.closePath();
 		ctx.fill();
-		ctx.stroke();
 
-		// Head (broad armored skull on Major Soldiers!)
-		ctx.fillStyle = hitWhite ? "#f5e2d0" : isSoldier ? "#6e1d15" : bodyMain;
+		if (!hitWhite) {
+			// Sunlit dorsal chitin shell offset toward top-left
+			ctx.fillStyle = bodyMain;
+			ctx.beginPath();
+			ctx.ellipse(-s * 0.92, -s * 0.06, s * 0.54, s * 0.39, -0.05, 0, TAU);
+			ctx.fill();
+
+			// Curved anatomical tergite plates wrapping around the rounded gaster
+			ctx.strokeStyle = "rgba(24, 9, 4, 0.44)";
+			ctx.lineWidth = 0.85;
+			for (const gx of [-0.74, -1.04, -1.28]) {
+				const hh = gx === -1.28 ? 0.26 : gx === -1.04 ? 0.41 : 0.43;
+				ctx.beginPath();
+				ctx.moveTo(s * gx, -s * hh);
+				ctx.quadraticCurveTo(s * (gx + 0.14), 0, s * gx, s * hh);
+				ctx.stroke();
+			}
+
+			// Warm chitin specular sheen + crisp glossy pinpoint glint
+			ctx.fillStyle = bodyHighlight;
+			ctx.globalAlpha = 0.62;
+			ctx.beginPath();
+			ctx.ellipse(-s * 0.84, -s * 0.18, s * 0.32, s * 0.13, -0.14, 0, TAU);
+			ctx.fill();
+			ctx.fillStyle = "rgba(255, 246, 224, 0.72)";
+			ctx.beginPath();
+			ctx.ellipse(-s * 0.76, -s * 0.21, s * 0.13, s * 0.055, -0.14, 0, TAU);
+			ctx.fill();
+			ctx.globalAlpha = 1;
+		}
 		ctx.strokeStyle = bodyDark;
-		ctx.lineWidth = 1.1;
+		ctx.lineWidth = 1.05;
 		ctx.beginPath();
-		ctx.ellipse(
-			s * 0.72,
-			0,
-			s * (isSoldier ? 0.52 : 0.4),
-			s * (isSoldier ? 0.54 : 0.36),
-			0,
-			0,
-			TAU,
-		);
+		ctx.moveTo(-s * 1.56, 0);
+		ctx.bezierCurveTo(-s * 1.48, -s * 0.52, -s * 0.56, -s * 0.56, -s * 0.36, 0);
+		ctx.bezierCurveTo(-s * 0.56, s * 0.56, -s * 1.48, s * 0.52, -s * 1.56, 0);
+		ctx.closePath();
+		ctx.stroke();
+
+		// 5b. Sculpted Petiole Waist Node (iconic ant silhouette between gaster & thorax)
+		ctx.fillStyle = hitWhite ? "#f5e2d0" : bodyShadow;
+		ctx.strokeStyle = bodyDark;
+		ctx.lineWidth = 0.9;
+		ctx.beginPath();
+		ctx.ellipse(-s * 0.34, 0, s * 0.15, s * 0.14, 0, 0, TAU);
 		ctx.fill();
 		ctx.stroke();
 
-		// Glossy compound eyes
-		ctx.fillStyle = "#120a07";
+		// 5c. Thorax (sleek muscular mesosoma with dorsal highlight ridge)
+		ctx.fillStyle = hitWhite ? "#f5e2d0" : bodyShadow;
+		ctx.strokeStyle = bodyDark;
+		ctx.lineWidth = 1.0;
 		ctx.beginPath();
-		ctx.arc(s * 0.84, -s * (isSoldier ? 0.32 : 0.22), s * 0.12, 0, TAU);
-		ctx.arc(s * 0.84, s * (isSoldier ? 0.32 : 0.22), s * 0.12, 0, TAU);
+		ctx.ellipse(s * 0.06, 0, s * 0.44, s * 0.32, 0, 0, TAU);
+		ctx.fill();
+		if (!hitWhite) {
+			ctx.fillStyle = bodyMain;
+			ctx.beginPath();
+			ctx.ellipse(s * 0.08, -s * 0.04, s * 0.36, s * 0.24, 0, 0, TAU);
+			ctx.fill();
+			ctx.fillStyle = bodyHighlight;
+			ctx.globalAlpha = 0.52;
+			ctx.beginPath();
+			ctx.ellipse(s * 0.12, -s * 0.11, s * 0.22, s * 0.09, -0.08, 0, TAU);
+			ctx.fill();
+			ctx.globalAlpha = 1;
+		}
+		ctx.beginPath();
+		ctx.ellipse(s * 0.06, 0, s * 0.44, s * 0.32, 0, 0, TAU);
+		ctx.stroke();
+
+		// 5d. Head (broad armored shield-plate skull on Major Soldiers, sleek tapered oval on Workers/Scouts)
+		ctx.fillStyle = hitWhite ? "#f5e2d0" : isSoldier ? "#691912" : bodyShadow;
+		ctx.strokeStyle = bodyDark;
+		ctx.lineWidth = 1.05;
+		if (isSoldier) {
+			ctx.beginPath();
+			ctx.moveTo(s * 1.18, 0);
+			ctx.bezierCurveTo(s * 1.18, -s * 0.48, s * 0.62, -s * 0.64, s * 0.38, -s * 0.36);
+			ctx.quadraticCurveTo(s * 0.48, 0, s * 0.38, s * 0.36);
+			ctx.bezierCurveTo(s * 0.62, s * 0.64, s * 1.18, s * 0.48, s * 1.18, 0);
+			ctx.closePath();
+			ctx.fill();
+			if (!hitWhite) {
+				ctx.fillStyle = "#8a261b";
+				ctx.beginPath();
+				ctx.ellipse(s * 0.78, -s * 0.06, s * 0.34, s * 0.38, 0, 0, TAU);
+				ctx.fill();
+				// Armored soldier skull central ridge + twin specular lobes
+				ctx.strokeStyle = "rgba(32, 8, 5, 0.48)";
+				ctx.lineWidth = 0.75;
+				ctx.beginPath();
+				ctx.moveTo(s * 0.46, 0);
+				ctx.lineTo(s * 0.96, 0);
+				ctx.stroke();
+				ctx.fillStyle = bodyHighlight;
+				ctx.globalAlpha = 0.48;
+				ctx.beginPath();
+				ctx.ellipse(s * 0.74, -s * 0.24, s * 0.18, s * 0.1, -0.2, 0, TAU);
+				ctx.fill();
+				ctx.globalAlpha = 1;
+			}
+			ctx.strokeStyle = bodyDark;
+			ctx.lineWidth = 1.05;
+			ctx.beginPath();
+			ctx.moveTo(s * 1.18, 0);
+			ctx.bezierCurveTo(s * 1.18, -s * 0.48, s * 0.62, -s * 0.64, s * 0.38, -s * 0.36);
+			ctx.quadraticCurveTo(s * 0.48, 0, s * 0.38, s * 0.36);
+			ctx.bezierCurveTo(s * 0.62, s * 0.64, s * 1.18, s * 0.48, s * 1.18, 0);
+			ctx.closePath();
+			ctx.stroke();
+		} else {
+			ctx.beginPath();
+			ctx.ellipse(s * 0.72, 0, s * 0.4, s * 0.35, 0, 0, TAU);
+			ctx.fill();
+			if (!hitWhite) {
+				ctx.fillStyle = bodyMain;
+				ctx.beginPath();
+				ctx.ellipse(s * 0.74, -s * 0.04, s * 0.32, s * 0.26, 0, 0, TAU);
+				ctx.fill();
+				ctx.fillStyle = bodyHighlight;
+				ctx.globalAlpha = 0.52;
+				ctx.beginPath();
+				ctx.ellipse(s * 0.72, -s * 0.14, s * 0.16, s * 0.08, -0.15, 0, TAU);
+				ctx.fill();
+				ctx.globalAlpha = 1;
+			}
+			ctx.beginPath();
+			ctx.ellipse(s * 0.72, 0, s * 0.4, s * 0.35, 0, 0, TAU);
+			ctx.stroke();
+		}
+
+		// Glossy dark compound eyes with crisp sunlit pinpoint reflection
+		const eyeY = s * (isSoldier ? 0.33 : 0.22);
+		const eyeX = s * (isSoldier ? 0.88 : 0.84);
+		const eyeR = s * (isSoldier ? 0.125 : 0.115);
+		ctx.fillStyle = "#100805";
+		ctx.beginPath();
+		ctx.ellipse(eyeX, -eyeY, eyeR * 1.15, eyeR * 0.9, 0.25, 0, TAU);
+		ctx.ellipse(eyeX, eyeY, eyeR * 1.15, eyeR * 0.9, -0.25, 0, TAU);
+		ctx.fill();
+		ctx.fillStyle = "rgba(255, 248, 232, 0.75)";
+		ctx.beginPath();
+		ctx.arc(eyeX + eyeR * 0.25, -eyeY - eyeR * 0.25, eyeR * 0.34, 0, TAU);
+		ctx.arc(eyeX + eyeR * 0.25, eyeY - eyeR * 0.25, eyeR * 0.34, 0, TAU);
 		ctx.fill();
 
-		// 6. Carried Food Morsel gripped right in the mandibles!
+		// 6. Carried Organic Food Morsel gripped right in the mandibles!
 		if (ant.carrying > 0) {
 			const mr = s * (0.44 + Math.min(0.22, ant.carrying * 0.1));
-			ctx.fillStyle = ant.carryColor;
-			ctx.strokeStyle = "rgba(25, 14, 6, 0.75)";
-			ctx.lineWidth = 1;
+			// Soft shadow beneath morsel
+			ctx.fillStyle = "rgba(10, 6, 3, 0.45)";
 			ctx.beginPath();
-			ctx.arc(s * 1.38, 0, mr, 0, TAU);
+			ctx.ellipse(s * 1.44, 0.9, mr * 1.05, mr * 0.88, 0.2, 0, TAU);
+			ctx.fill();
+
+			// Irregular natural food chunk (not a sterile circle)
+			ctx.fillStyle = ant.carryColor;
+			ctx.strokeStyle = "rgba(24, 13, 5, 0.82)";
+			ctx.lineWidth = 0.95;
+			ctx.beginPath();
+			ctx.ellipse(s * 1.38, 0, mr * 1.08, mr * 0.84, 0.28, 0, TAU);
 			ctx.fill();
 			ctx.stroke();
 
-			ctx.fillStyle = "rgba(255, 250, 225, 0.7)";
+			ctx.fillStyle = "rgba(255, 250, 226, 0.72)";
 			ctx.beginPath();
-			ctx.arc(s * 1.3, -mr * 0.3, mr * 0.32, 0, TAU);
+			ctx.ellipse(s * 1.31, -mr * 0.28, mr * 0.36, mr * 0.22, -0.2, 0, TAU);
 			ctx.fill();
 		}
 
