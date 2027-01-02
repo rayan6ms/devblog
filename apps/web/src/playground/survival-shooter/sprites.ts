@@ -1310,26 +1310,28 @@ const ASTRAL_LANCE_FRAME_2 = [
 	"........kk......",
 ];
 
-// Phantom Dagger (14x7): crisp bevelled silver dagger with gold crossguard & crimson wrap
+// Phantom Dagger (18x7): sleek beveled steel throwing stiletto with sculpted gold crossguard & crimson wrap
 const DAGGER_GRID = [
-	"....kk........",
-	"...kggkkkk....",
-	"krrkggSSwwkkk.",
-	"kRRkgSSwwwwwSk",
-	"krrkggssSSkkk.",
-	"...kggkkkk....",
-	"....kk........",
+	"......kk..........",
+	".....kGGk.........",
+	".kkkkkGgSSwwwwSkk.",
+	"kGRrrRggSSwwwwwwwk",
+	".kkkkkdgssSSSSskk.",
+	".....kdgk.........",
+	"......kk..........",
 ];
 
-// Evolved Wraith Dagger (15x7): barbed crimson-violet spectral blade with bright white edge
+// Evolved Wraith Dagger (20x9): sweeping crescent-guard spectral teal-cyan soulblade with glowing diamond pommel
 const WRAITH_DAGGER_GRID = [
-	"....kkk........",
-	"..kkvVgkkkk....",
-	"kRRkvVgVVwwkkk.",
-	"krrkggVVwwwwwwk",
-	"kRRkvVgvVwwkkk.",
-	"..kkvVgkkkk....",
-	"....kkk........",
+	".......kkk..........",
+	"......kGGVk.........",
+	"..kk.kGgk.kkkkkkk...",
+	".kVtkkGgRRVVwwwwVkk.",
+	"kVRRttGgGVVwwwwwwwwk",
+	".kvtkkdgtvRRVVVVRkk.",
+	"..kk.kdgk.kkkkkkk...",
+	"......kdgRk.........",
+	".......kkk..........",
 ];
 
 // Alchemical Blight Flask (10x12): corked glass flask with bubbling green liquid
@@ -2558,21 +2560,25 @@ export function getSurvivalAtlas(): SurvivalAtlas {
 		],
 		dagger: renderPixelGrid(DAGGER_GRID, {
 			k: "#0d0912",
-			r: "#8f1e32",
-			R: "#e0485e",
-			g: "#d9a441",
-			s: "#7d889e",
-			S: "#c5d0e3",
-			w: "#f8fafc",
+			r: "#8f1d32",
+			R: "#e84a63",
+			d: "#9c661c",
+			g: "#d9a036",
+			G: "#fde047",
+			s: "#6e7c96",
+			S: "#c3d0e6",
+			w: "#ffffff",
 		}),
 		wraithDagger: renderPixelGrid(WRAITH_DAGGER_GRID, {
-			k: "#061416",
-			r: "#0f766e",
-			R: "#2dd4bf",
-			g: "#fde047",
+			k: "#051216",
+			t: "#0d5760",
 			v: "#0891b2",
+			R: "#2dd4bf",
 			V: "#99f6e4",
 			w: "#ffffff",
+			d: "#9c661c",
+			g: "#d99b26",
+			G: "#fde047",
 		}),
 		flask: renderPixelGrid(FLASK_GRID, {
 			k: "#0b120d",
