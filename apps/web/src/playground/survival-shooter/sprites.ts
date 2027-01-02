@@ -2142,34 +2142,34 @@ const BRAZIER_FRAME_3 = [
 	"................",
 ];
 
-// Broken gothic stone pillar ruin (16x26)
+// Shattered gothic cathedral stone column with jagged broken crown, carved collar band, fluted shaft & crypt moss (18x26)
 const PILLAR_GRID = [
-	"....kkkkkk......",
-	"...kllllllkk....",
-	"..klmmllmmllk...",
-	"..kmmllllmmmk...",
-	".kkllmmmmmmddk..",
-	".kllllmmmmdddk..",
-	"..kkddddddddkk..",
-	"...klmddmmddk...",
-	"...klmdmmdmdk...",
-	"...klmdmmggdk...",
-	"...klmdmggmdk...",
-	"...klmdmmdmdk...",
-	"...klmddmdmdk...",
-	"...klmdmmdmdk...",
-	"...klmdmmdmdk...",
-	"...klmdmddmdk...",
-	"...klmdmmdmdk...",
-	"...kggdmmdmdk...",
-	"..kggmmddmmddk..",
-	".kllllmmmmddddk.",
-	".klmmmmmmmmdddk.",
-	"kkllllllllmddddk",
-	"kllmmmmmmmmddddk",
-	"kddddddddddddddk",
-	".kkkkkkkkkkkkkk.",
-	"................",
+	"....kkk...........",
+	"...kssmk..........",
+	"...kslmdkkk.......",
+	"...kslmddlmkk.....",
+	"...kslmdllmdmkk...",
+	"...kslmdllmdGgk...",
+	"..kkllmmllmmgGdk..",
+	"..ksllmmmmmmdddk..",
+	"...kddddddddmdk...",
+	"...kslmdllmdmdk...",
+	"...kslmdllmdGgk...",
+	"...kslmdllmgGdk...",
+	"...klmdkddggmdk...",
+	"...kslmdllmdmdk...",
+	"...kslmdllmdmdk...",
+	"...kslmdllmdmdk...",
+	"...klmmdllmdmdk...",
+	"...kGgmdllmdmdk...",
+	"..kggGmdllmmddkk..",
+	".kssllmmmmmmddddk.",
+	".kslmmmmmmmmddddk.",
+	"kkssllllmmmmddddkk",
+	"kslmmmmmmmmmmddddk",
+	"kggGdddddddddddddk",
+	".kkkkkkkkkkkkkkkk.",
+	"..................",
 ];
 
 // Pointed gothic cathedral headstone with chipped corner, carved cross relief, fracture & crypt moss (16x20)
@@ -2361,12 +2361,13 @@ export function getSurvivalAtlas(): SurvivalAtlas {
 	};
 
 	const stonePal = {
-		k: "#0c0b13",
-		d: "#242332",
-		m: "#3b3a4f",
-		l: "#5b5973",
-		g: "#273d32",
-		b: "#cfc6b4",
+		k: "#0b0a12",
+		d: "#252436",
+		m: "#44435c",
+		l: "#71708f",
+		s: "#9493b3",
+		g: "#284737",
+		G: "#467859",
 	};
 
 	cachedAtlas = {
@@ -2901,24 +2902,8 @@ export function getSurvivalAtlas(): SurvivalAtlas {
 			renderPixelGrid(BRAZIER_FRAME_3, brazierPal),
 		],
 		pillar: renderPixelGrid(PILLAR_GRID, stonePal),
-		gravestone: renderPixelGrid(GRAVESTONE_GRID, {
-			k: "#0b0a12",
-			d: "#252436",
-			m: "#44435c",
-			l: "#71708f",
-			s: "#9493b3",
-			g: "#284737",
-			G: "#467859",
-		}),
-		rubble: renderPixelGrid(RUBBLE_GRID, {
-			k: "#0b0a12",
-			d: "#252436",
-			m: "#44435c",
-			l: "#71708f",
-			s: "#9493b3",
-			g: "#284737",
-			G: "#467859",
-		}),
+		gravestone: renderPixelGrid(GRAVESTONE_GRID, stonePal),
+		rubble: renderPixelGrid(RUBBLE_GRID, stonePal),
 		floorTile: buildGothicFloorTile(),
 	};
 
