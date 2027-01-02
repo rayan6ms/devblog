@@ -1260,25 +1260,29 @@ const HEX_BOLT_FRAME_2 = [
 	"......kk.....",
 ];
 
-// Arc Bolt (13x7): razor arcane arrow-lance with glowing cyan core & violet spark tail
+// Arc Bolt (18x9, 2-frame crackling arcane lightning bolt with alternating electric plasma sparks)
 const ARC_BOLT_FRAME_1 = [
-	"......kkk....",
-	"..kk.kccckk..",
-	"kppkkccbwcckk",
-	".kpccbbwwwwck",
-	"kppkkccbwcckk",
-	"..kk.kccckk..",
-	"......kkk....",
+	".......p..........",
+	"...........kkk....",
+	"...kkk...kkcbck...",
+	"kkppcckkkccbbwckk.",
+	"kppcccwwwwwwwwwwwk",
+	".kkppcccbbwwwcckk.",
+	"....kkpkccbbckk...",
+	"......k..kkkk...c.",
+	"..................",
 ];
 
 const ARC_BOLT_FRAME_2 = [
-	".......kk....",
-	"...kkcccckk..",
-	".kppkccbwcckk",
-	"kppccbbwwwwck",
-	".kppkccbwcckk",
-	"...kkcccckk..",
-	".......kk....",
+	"..................",
+	"......k..kkkk...c.",
+	"....kkpkccbbckk...",
+	".kkppcccbbwwwcckk.",
+	"kppcccwwwwwwwwwwwk",
+	"kkppcckkkccbbwckk.",
+	"...kkk...kkcbck...",
+	"...........kkk....",
+	".......p..........",
 ];
 
 // Evolved Astral Barrage Lance (16x9): gilded starlight spear with sweeping cyan-gold vanes
@@ -2501,17 +2505,17 @@ export function getSurvivalAtlas(): SurvivalAtlas {
 		],
 		arcBolt: [
 			renderPixelGrid(ARC_BOLT_FRAME_1, {
-				k: "#09101d",
-				p: "#8c6be6",
-				c: "#49b8e0",
-				b: "#9ee8ff",
+				k: "#070d1c",
+				p: "#9366f5",
+				c: "#38bdf8",
+				b: "#bae6fd",
 				w: "#ffffff",
 			}),
 			renderPixelGrid(ARC_BOLT_FRAME_2, {
-				k: "#09101d",
-				p: "#8c6be6",
-				c: "#49b8e0",
-				b: "#9ee8ff",
+				k: "#070d1c",
+				p: "#9366f5",
+				c: "#38bdf8",
+				b: "#bae6fd",
 				w: "#ffffff",
 			}),
 		],
