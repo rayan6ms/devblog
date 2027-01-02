@@ -1091,15 +1091,22 @@ const HEART_GRID = [
 	"....k....",
 ];
 
+// Diagonal Gothic Lodestone Magnet Pickup (14x14 — beveled crimson/sapphire poles with crackling cyan arc)
 const MAGNET_GRID = [
-	"..kkkkk..",
-	".krrrrrk.",
-	"krrkkkrbk",
-	"krrk.kbbk",
-	"krrk.kbbk",
-	"kwwk.kwwk",
-	"kwwk.kwwk",
-	".kk...kk.",
+	"......kkk.....",
+	".....kwwsk.c..",
+	"....kwwsk.cwc.",
+	"...kRRrk..c...",
+	"..kRRrkk...kkk",
+	".kRRrk...kwwsk",
+	"kRRrk...kwwsk.",
+	"kRrrk..kBBbk..",
+	"krrrk.kBBbk...",
+	".krrkkBBbk....",
+	"..krrBBbk.....",
+	"...krbbk......",
+	"....kkk.......",
+	"..............",
 ];
 
 // Ornate Gothic Relic Treasure Chest (18x14 closed, 18x16 open spilling gold coins & ruby jewels!)
@@ -2390,10 +2397,14 @@ export function getSurvivalAtlas(): SurvivalAtlas {
 			w: "#ffd6dc",
 		}),
 		magnet: renderPixelGrid(MAGNET_GRID, {
-			k: "#0d0f1a",
-			r: "#d94350",
-			b: "#3b82d6",
-			w: "#e2e8f0",
+			k: "#090b14",
+			r: "#9e1c36",
+			R: "#f03c58",
+			b: "#1d4ed8",
+			B: "#60a5fa",
+			s: "#94a3b8",
+			w: "#f8fafc",
+			c: "#38bdf8",
 		}),
 		chest: renderPixelGrid(CHEST_GRID, {
 			k: "#10080a",
