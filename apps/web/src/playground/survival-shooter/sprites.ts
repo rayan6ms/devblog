@@ -1453,26 +1453,28 @@ const CROSS_GRID = [
 	"....kkkkkkk....",
 ];
 
-// Evolved Heaven Sword (18x18): colossal gleaming radiant gold-and-white celestial broadsword
+// Evolved Heaven Sword (20x20): radiant platinum-and-gold celestial claymore with swept seraph wings & ruby heart
 const HEAVEN_SWORD_GRID = [
-	".............kkkk.",
-	"............kGwwwk",
-	"...........kGwGwwk",
-	"..........kGwGwwGk",
-	".........kGwGwwGk.",
-	"........kGwGwwGk..",
-	".......kGwGwwGk...",
-	"..kkk.kGwGwwGk....",
-	".kGwwkGwGwwGk.....",
-	"..kGGgGwwGGk......",
-	"...kggGGggk.......",
-	"....kGGggk........",
-	"...krrkGGgk.......",
-	"..krRrk.kGGk......",
-	".kGggk...kGwwk....",
-	".kGwk.....kkk.....",
-	"..kk..............",
-	"..................",
+	".................kk.",
+	"...............kkwwk",
+	"..............klwwlk",
+	".............klwwlk.",
+	"......kk....klwGlsk.",
+	".....kwwk..klwGlsk..",
+	"....kwwwk.klwGlsk...",
+	"....kGGk.klwGlsk....",
+	"...kwGGkklwGlsk.....",
+	"...kGGGGwwGlsk......",
+	"...kGGdwwGlsk.......",
+	"...kgGGRGllk.kk.....",
+	"...kgGGRrlgkkGwk....",
+	"....kggdddgggGGk....",
+	"...kRrddgggGGGk.....",
+	".kkRgrkddgGGkk......",
+	"kwGrrk.kkkkk........",
+	"kGRdk...............",
+	"kGddk...............",
+	".kkk................",
 ];
 
 // Ember Staff Fireball (15x9, 2-frame flickering jagged blazing orb, facing +X)
@@ -2647,12 +2649,15 @@ export function getSurvivalAtlas(): SurvivalAtlas {
 			w: "#ffffff",
 		}),
 		heavenSword: renderPixelGrid(HEAVEN_SWORD_GRID, {
-			k: "#140d07",
-			r: "#8f1d32",
-			R: "#e63956",
-			g: "#b88228",
+			k: "#110b12",
+			d: "#8c5516",
+			g: "#d99a26",
 			G: "#fde047",
+			s: "#7c94b8",
+			l: "#d6ecff",
 			w: "#ffffff",
+			r: "#8f1d32",
+			R: "#f43f5e",
 		}),
 		fireball: [
 			renderPixelGrid(FIREBALL_FRAME_1, {
