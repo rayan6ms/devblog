@@ -359,54 +359,55 @@ const SKELETON_FRAME_2 = [
 	"..................",
 ];
 
-// --- 4. CHARGER: Abyssal Hellhound (20x16, 2-frame ferocious flame-maned gallop) ---
-// Horned wolf-skull silhouette, blazing flame-mane along spine, glowing ember-cracked flanks & bared fangs!
+// --- 4. CHARGER: Abyssal Hellhound (24x16, 2-frame ferocious flame-maned gallop) ---
+// Charred crimson-obsidian dire hound in full bounding stride: pinned ears, open fanged maw, roaring dorsal flame-mane & whipping flame tail!
 const HOUND_PALETTE: Record<string, string> = {
-	k: "#0e070b",
-	d: "#3d1414", // charred hide shadow
-	m: "#7a231c", // crimson-rust hide
-	b: "#c94c24", // fire-lit fur
-	o: "#f58529", // flame-mane orange
-	h: "#e8d2a2", // bone horns & fangs
-	e: "#fef08a", // blazing eyes & flame tips
+	k: "#0a060a", // abyssal outline & jaw void
+	d: "#301620", // charred crimson-black shadow
+	m: "#5e2934", // dark demonic mahogany-crimson hide
+	l: "#964c54", // warm ember-lit fur ridge
+	r: "#e03124", // molten crimson ember & maw glow
+	o: "#fb851e", // blazing hellfire orange
+	y: "#fde047", // incandescent eye & flame tips
+	w: "#fff7d6", // razor-sharp ivory fangs
 };
 
 const HOUND_FRAME_1 = [
-	"............kk..kk..",
-	".....kk....khhkkhhk.",
-	"....keokkk.kbbmmmmk.",
-	"...koeobbbkkbmmemmk.",
-	"..kdoobbbbmmmmmmmmhk",
-	".kddmmmbbobmmmmmmmhk",
-	"kddmmmmmmbmmmmmmddkk",
-	"kddmmmmmmmmmmmmmddk.",
-	".kddmmmddddddmmddk..",
-	"..kddmmk....kmmddk..",
-	".kddmmk......kmmddk.",
-	"kddmk..........kmddk",
-	"kddk............kddk",
-	".kk..............kk.",
-	"....................",
-	"....................",
+	"..............kk.kk.....",
+	".........kk..kllkdlk....",
+	"........kyorkkllmllkk...",
+	".kk....kororrrllmylllkk.",
+	"kyok..krrkdlmllllmllllkk",
+	".korkkddmllmmmmmlmmkkwkk",
+	"..kdmddmmmmmmmddmkrkk.k.",
+	"...kddmmmmmddddmmkkwkk..",
+	"..kddmmk.....kkmmmmlk...",
+	".kddmk........kdmkkmlk..",
+	"kddk...........kdk..klmk",
+	"krk.............kk...krk",
+	".k....................k.",
+	"........................",
+	"........................",
+	"........................",
 ];
 
 const HOUND_FRAME_2 = [
-	"....................",
-	"............kk..kk..",
-	"......kk...khhkkhhk.",
-	".....keokkkkbbmmmmk.",
-	"...kkoeobbkkbmmemmk.",
-	"..kdoobbbbmmmmmmmmhk",
-	".kddmmmbbobmmmmmmmhk",
-	"kddmmmmmmbmmmmmmddkk",
-	"kddmmmmmmmmmmmmmddk.",
-	".kddmmmddddddmmddk..",
-	"...kddmk....kmddk...",
-	"....kddk....kddk....",
-	"....kddk....kddk....",
-	".....kk......kk.....",
-	"....................",
-	"....................",
+	"........................",
+	".......kk....kk.kk......",
+	"......kyok..kllkdlk.....",
+	"..kk..kororkkllmllkk....",
+	".kyokkororrrllmylllkk...",
+	"..korkrrkdlmllllmllllkk.",
+	"...kdmddmllmmmmmlmmkkwkk",
+	"....kddmmmmmmmddmkrkk.k.",
+	"....kddmmmmmdddmmkkwkk..",
+	".....kddmmk...kkmmmlk...",
+	"......kddmmk..kdmmlk....",
+	".......kddmk.klmmk......",
+	"........kddk.klmk.......",
+	".........krk.krk........",
+	"..........k...k.........",
+	"........................",
 ];
 
 // --- 5. SPITTER: Plague Doctor Cultist (18x20, 2-frame swaying alchemist) ---
