@@ -649,72 +649,176 @@ export class AntTerrariumRenderer {
 		}
 
 		if (patch.kind === "seeds") {
-			// Soft feathered ground shadow (no hard circle edge!) + rustic cracked acorn cap
-			const sR = 22 + ratio * 10;
-			const seedShadow = ctx.createRadialGradient(0, 2, 3, 0, 2, sR);
-			seedShadow.addColorStop(0, "rgba(10, 7, 4, 0.34)");
-			seedShadow.addColorStop(0.65, "rgba(10, 7, 4, 0.14)");
+			// Soft feathered ground shadow beneath the cracked oak acorn & scattered woodland seeds
+			const sR = 22 + ratio * 11;
+			const seedShadow = ctx.createRadialGradient(1, 3, 3, 1, 3, sR);
+			seedShadow.addColorStop(0, "rgba(10, 7, 4, 0.42)");
+			seedShadow.addColorStop(0.65, "rgba(10, 7, 4, 0.16)");
 			seedShadow.addColorStop(1, "rgba(10, 7, 4, 0)");
 			ctx.fillStyle = seedShadow;
 			ctx.beginPath();
-			ctx.arc(0, 2, sR, 0, TAU);
+			ctx.arc(1, 3, sR, 0, TAU);
 			ctx.fill();
 
-			// Small textured acorn cap tucked at one edge
+			// Sculpted cracked oak acorn (nut + cross-hatched cupule cap + exposed golden kernel)
 			ctx.save();
 			ctx.rotate(patch.angle);
-			ctx.translate(-11, -7);
-			ctx.fillStyle = "#5c3f26";
-			ctx.strokeStyle = "#291b0f";
-			ctx.lineWidth = 1.2;
+			ctx.translate(-8.5, -4.5);
+			const acornScale = 0.78 + 0.22 * ratio;
+			ctx.scale(acornScale, acornScale);
+
+			// Contact shadow under acorn
+			ctx.fillStyle = "rgba(8, 5, 3, 0.44)";
 			ctx.beginPath();
-			ctx.arc(0, 0, 8.5, Math.PI * 0.85, Math.PI * 2.15);
+			ctx.ellipse(2, 3.2, 10.5, 7.6, 0.15, 0, TAU);
+			ctx.fill();
+
+			// Warm chestnut oak acorn nut body
+			const nutGrad = ctx.createRadialGradient(-1, -1.5, 1, 2, 1, 10.5);
+			nutGrad.addColorStop(0, "#b87a3d");
+			nutGrad.addColorStop(0.55, "#7d491e");
+			nutGrad.addColorStop(1, "#3d200c");
+			ctx.fillStyle = nutGrad;
+			ctx.strokeStyle = "#261408";
+			ctx.lineWidth = 1.15;
+			ctx.beginPath();
+			ctx.moveTo(-2, -6.2);
+			ctx.quadraticCurveTo(8.5, -5.8, 10.6, 0);
+			ctx.quadraticCurveTo(8.5, 5.8, -2, 6.2);
 			ctx.closePath();
 			ctx.fill();
 			ctx.stroke();
-			// Tiny acorn stem
-			ctx.strokeStyle = "#47301d";
-			ctx.lineWidth = 1.8;
+
+			// Exposed golden-cream split acorn kernel along the cracked tip (shrinks as harvested!)
+			if (ratio > 0.2) {
+				const kScale = 0.5 + 0.5 * ratio;
+				ctx.fillStyle = "#f2dfa6";
+				ctx.strokeStyle = "#5c3b18";
+				ctx.lineWidth = 0.8;
+				ctx.beginPath();
+				ctx.ellipse(5.8, 0.6, 4.4 * kScale, 2.7 * kScale, -0.18, 0, TAU);
+				ctx.fill();
+				ctx.stroke();
+
+				ctx.fillStyle = "rgba(255, 250, 232, 0.7)";
+				ctx.beginPath();
+				ctx.ellipse(5.1, -0.2, 2.2 * kScale, 1.0 * kScale, -0.2, 0, TAU);
+				ctx.fill();
+			}
+
+			// Glossy longitudinal chestnut highlight on upper shell
+			ctx.strokeStyle = "rgba(245, 205, 150, 0.34)";
+			ctx.lineWidth = 1.25;
+			ctx.lineCap = "round";
 			ctx.beginPath();
-			ctx.moveTo(0, -8);
-			ctx.lineTo(1, -12);
+			ctx.moveTo(0.2, -3.6);
+			ctx.quadraticCurveTo(4.2, -4.1, 7.2, -2.2);
+			ctx.stroke();
+
+			// Textured cross-hatched acorn cupule cap seated firmly on the nut base
+			const capGrad = ctx.createRadialGradient(-4.5, -2.5, 1, -3.2, 0, 8.5);
+			capGrad.addColorStop(0, "#7d5938");
+			capGrad.addColorStop(0.6, "#543922");
+			capGrad.addColorStop(1, "#2b1b0e");
+			ctx.fillStyle = capGrad;
+			ctx.strokeStyle = "#1f130a";
+			ctx.lineWidth = 1.15;
+			ctx.beginPath();
+			ctx.arc(-1.8, 0, 7.2, Math.PI * 0.52, Math.PI * 1.48);
+			ctx.quadraticCurveTo(
+				0.2,
+				0,
+				-1.8 + Math.cos(Math.PI * 0.52) * 7.2,
+				Math.sin(Math.PI * 0.52) * 7.2,
+			);
+			ctx.closePath();
+			ctx.fill();
+			ctx.stroke();
+
+			// Cross-hatched botanical cupule scales clipped cleanly inside the cap
+			ctx.save();
+			ctx.clip();
+			ctx.strokeStyle = "rgba(222, 184, 134, 0.28)";
+			ctx.lineWidth = 0.75;
+			for (let g = -7; g <= 7; g += 2.6) {
+				ctx.beginPath();
+				ctx.moveTo(-9, g - 3);
+				ctx.lineTo(1, g + 3);
+				ctx.moveTo(-9, g + 3);
+				ctx.lineTo(1, g - 3);
+				ctx.stroke();
+			}
+			ctx.restore();
+
+			// Curved woody acorn stem peduncle
+			ctx.strokeStyle = "#2b190c";
+			ctx.lineWidth = 2.4;
+			ctx.lineCap = "round";
+			ctx.beginPath();
+			ctx.moveTo(-8.8, 0);
+			ctx.quadraticCurveTo(-11.8, -0.8, -13.2, -2.6);
+			ctx.stroke();
+			ctx.strokeStyle = "#6e4b2c";
+			ctx.lineWidth = 1.25;
 			ctx.stroke();
 			ctx.restore();
 
-			// Tapered sunflower / woodland seeds with dark stripe hulls
+			// Spilled striped sunflower seeds & golden honey kernels tightly clustered around the cracked acorn
 			for (const crumb of patch.crumbs) {
-				const cRatio = clamp(crumb.amount / crumb.maxAmount, 0.25, 1);
-				const rx = crumb.radius * 1.32 * (0.55 + 0.45 * cRatio);
-				const ry = crumb.radius * 0.66 * (0.55 + 0.45 * cRatio);
+				const cRatio = clamp(crumb.amount / crumb.maxAmount, 0.28, 1);
+				const isKernel = crumb.shade > 0.62;
+				const rx = crumb.radius * (isKernel ? 1.05 : 1.38) * (0.58 + 0.42 * cRatio);
+				const ry = crumb.radius * (isKernel ? 0.68 : 0.66) * (0.58 + 0.42 * cRatio);
 				const rot = crumb.shade * TAU;
+				// Gently pull outer seeds closer to the acorn so nothing looks stranded
+				const sx = crumb.dx * 0.86 + 2.2;
+				const sy = crumb.dy * 0.86 + 1.4;
 
 				ctx.save();
-				ctx.translate(crumb.dx, crumb.dy);
+				ctx.translate(sx, sy);
 				ctx.rotate(rot);
 
-				ctx.fillStyle = "rgba(8, 5, 3, 0.4)";
+				ctx.fillStyle = "rgba(8, 5, 3, 0.44)";
 				ctx.beginPath();
-				ctx.ellipse(1.2, 1.8, rx, ry, 0, 0, TAU);
+				ctx.ellipse(1.1, 1.7, rx, ry, 0, 0, TAU);
 				ctx.fill();
 
-				ctx.fillStyle = crumb.shade > 0.45 ? "#d9c58c" : "#bfa365";
-				ctx.strokeStyle = "#45361d";
-				ctx.lineWidth = 1.05;
-				ctx.beginPath();
-				ctx.moveTo(rx, 0);
-				ctx.quadraticCurveTo(0, -ry * 1.35, -rx, 0);
-				ctx.quadraticCurveTo(0, ry * 1.35, rx, 0);
-				ctx.closePath();
-				ctx.fill();
-				ctx.stroke();
+				if (isKernel) {
+					// Plump golden-amber hulled pine-nut / millet kernel
+					const kg = ctx.createRadialGradient(-rx * 0.25, -ry * 0.25, 0.4, 0, 0, rx * 1.1);
+					kg.addColorStop(0, "#fae7b0");
+					kg.addColorStop(0.6, "#d9ae5e");
+					kg.addColorStop(1, "#8c6528");
+					ctx.fillStyle = kg;
+					ctx.strokeStyle = "#3b280e";
+					ctx.lineWidth = 0.95;
+					ctx.beginPath();
+					ctx.ellipse(0, 0, rx, ry, 0, 0, TAU);
+					ctx.fill();
+					ctx.stroke();
+				} else {
+					// Crisp dark-striped sunflower seed with pale pointed tip
+					ctx.fillStyle = "#3e3226";
+					ctx.strokeStyle = "#1c150e";
+					ctx.lineWidth = 1.0;
+					ctx.beginPath();
+					ctx.moveTo(rx, 0);
+					ctx.quadraticCurveTo(0, -ry * 1.4, -rx, 0);
+					ctx.quadraticCurveTo(0, ry * 1.4, rx, 0);
+					ctx.closePath();
+					ctx.fill();
+					ctx.stroke();
 
-				// Characteristic dark hull stripe along seed center
-				ctx.strokeStyle = "rgba(56, 42, 22, 0.55)";
-				ctx.lineWidth = 0.85;
-				ctx.beginPath();
-				ctx.moveTo(-rx * 0.65, 0);
-				ctx.lineTo(rx * 0.65, 0);
-				ctx.stroke();
+					// Signature ivory twin stripes along the hull
+					ctx.strokeStyle = "#e8d8ad";
+					ctx.lineWidth = 1.05;
+					ctx.beginPath();
+					ctx.moveTo(-rx * 0.62, -ry * 0.24);
+					ctx.quadraticCurveTo(0, -ry * 0.48, rx * 0.72, 0);
+					ctx.moveTo(-rx * 0.62, ry * 0.24);
+					ctx.quadraticCurveTo(0, ry * 0.48, rx * 0.72, 0);
+					ctx.stroke();
+				}
 				ctx.restore();
 			}
 
