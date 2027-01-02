@@ -126,22 +126,46 @@ export class AntTerrariumRenderer {
 			ctx.fill();
 		}
 
-		// 5. Subtle fallen twigs & organic leaves (mostly framing edges so trails read clearly!)
-		for (let i = 0; i < 24; i += 1) {
-			const edgeBias = i < 16;
-			let lx = hash2(i * 19 + 3, 27) * W;
-			let ly = hash2(i * 23 + 7, 61) * H;
+		// 5. Biome-specific botanical leaf litter, twigs, fern fronds & clover framing the terrarium
+		const litterCount = b.id === "autumn" ? 36 : b.id === "fern" ? 32 : 28;
+		for (let i = 0; i < litterCount; i += 1) {
+			const edgeBias = i < Math.round(litterCount * 0.72);
+			let lx = hash2(i * 19 + 3, 27 + engine.biomeIdx * 5) * W;
+			let ly = hash2(i * 23 + 7, 61 + engine.biomeIdx * 7) * H;
 			if (edgeBias) {
-				// Push toward perimeter
-				if (i % 4 === 0) lx = 18 + hash2(i, 9) * 85;
-				else if (i % 4 === 1) lx = W - 18 - hash2(i, 11) * 85;
-				else if (i % 4 === 2) ly = 18 + hash2(i, 13) * 75;
-				else ly = H - 18 - hash2(i, 15) * 75;
+				if (i % 4 === 0) lx = 18 + hash2(i, 9) * 105;
+				else if (i % 4 === 1) lx = W - 18 - hash2(i, 11) * 105;
+				else if (i % 4 === 2) ly = 18 + hash2(i, 13) * 85;
+				else ly = H - 18 - hash2(i, 15) * 85;
 			}
 			const ang = hash2(i + 5, 83) * TAU;
-			const len = 12 + hash2(i + 3, 97) * 12;
+			const len = 14 + hash2(i + 3, 97) * 13;
 			const col = b.leafColors[i % b.leafColors.length];
-			this.drawFallenLeaf(ctx, lx, ly, len, ang, col);
+			if (i % 6 === 5) {
+				this.drawTwig(ctx, lx, ly, len * 1.15, ang, b.id === "redclay" ? "#5e3c29" : "#4a3524");
+			} else if (b.id === "fern" && i % 3 !== 2) {
+				if (i % 3 === 0) {
+					this.drawFernFrond(ctx, lx, ly, len * 1.25, ang, col);
+				} else {
+					this.drawCloverTuft(ctx, lx, ly, len * 0.55, ang, col);
+				}
+			} else {
+				const leafKind =
+					b.id === "autumn"
+						? i % 3 === 0
+							? "oak"
+							: "maple"
+						: b.id === "forest"
+							? i % 2 === 0
+								? "oak"
+								: "elm"
+							: b.id === "redclay"
+								? i % 2 === 0
+									? "eucalyptus"
+									: "oak"
+								: "elm";
+				this.drawFallenLeaf(ctx, lx, ly, len, ang, col, leafKind);
+			}
 		}
 
 		// 6. Sculpted Anthill Earthen Mound
@@ -166,31 +190,264 @@ export class AntTerrariumRenderer {
 		len: number,
 		angle: number,
 		color: string,
+		kind: "oak" | "maple" | "elm" | "eucalyptus" = "oak",
 	): void {
 		ctx.save();
 		ctx.translate(x, y);
 		ctx.rotate(angle);
-		ctx.globalAlpha = 0.55;
-		// Shadow
-		ctx.fillStyle = "rgba(8, 5, 3, 0.35)";
-		ctx.beginPath();
-		ctx.ellipse(2, 2.5, len * 0.6, len * 0.28, 0, 0, TAU);
+		ctx.globalAlpha = 0.68;
+
+		const traceLeafPath = (ox: number, oy: number) => {
+			ctx.beginPath();
+			if (kind === "maple") {
+				// Classic 5-lobed palmate autumn maple leaf with notched base
+				const r = len * 0.56;
+				ctx.moveTo(ox - r * 0.72, oy);
+				ctx.lineTo(ox - r * 0.68, oy - r * 0.42);
+				ctx.lineTo(ox - r * 0.34, oy - r * 0.34);
+				ctx.lineTo(ox - r * 0.22, oy - r * 0.88);
+				ctx.lineTo(ox + r * 0.08, oy - r * 0.54);
+				ctx.lineTo(ox + r * 0.32, oy - r * 0.72);
+				ctx.lineTo(ox + r * 0.36, oy - r * 0.34);
+				ctx.lineTo(ox + r * 1.0, oy);
+				ctx.lineTo(ox + r * 0.36, oy + r * 0.34);
+				ctx.lineTo(ox + r * 0.32, oy + r * 0.72);
+				ctx.lineTo(ox + r * 0.08, oy + r * 0.54);
+				ctx.lineTo(ox - r * 0.22, oy + r * 0.88);
+				ctx.lineTo(ox - r * 0.34, oy + r * 0.34);
+				ctx.lineTo(ox - r * 0.68, oy + r * 0.42);
+				ctx.closePath();
+			} else if (kind === "oak") {
+				// Sculpted wavy-lobed woodland oak leaf
+				const r = len * 0.68;
+				ctx.moveTo(ox - r, oy);
+				ctx.quadraticCurveTo(ox - r * 0.62, oy - r * 0.42, ox - r * 0.36, oy - r * 0.24);
+				ctx.quadraticCurveTo(ox - r * 0.1, oy - r * 0.56, ox + r * 0.18, oy - r * 0.3);
+				ctx.quadraticCurveTo(ox + r * 0.48, oy - r * 0.5, ox + r * 0.72, oy - r * 0.22);
+				ctx.quadraticCurveTo(ox + r * 1.04, oy, ox + r * 0.72, oy + r * 0.22);
+				ctx.quadraticCurveTo(ox + r * 0.48, oy + r * 0.5, ox + r * 0.18, oy + r * 0.3);
+				ctx.quadraticCurveTo(ox - r * 0.1, oy + r * 0.56, ox - r * 0.36, oy + r * 0.24);
+				ctx.quadraticCurveTo(ox - r * 0.62, oy + r * 0.42, ox - r, oy);
+				ctx.closePath();
+			} else if (kind === "eucalyptus") {
+				// Slender sickle-curved dry redclay eucalyptus leaf
+				const r = len * 0.78;
+				ctx.moveTo(ox - r, oy + r * 0.12);
+				ctx.quadraticCurveTo(ox - r * 0.08, oy - r * 0.44, ox + r, oy - r * 0.06);
+				ctx.quadraticCurveTo(ox + r * 0.02, oy + r * 0.08, ox - r, oy + r * 0.12);
+				ctx.closePath();
+			} else {
+				// Tapered woodland elm leaf
+				const r = len * 0.66;
+				ctx.moveTo(ox - r, oy);
+				ctx.quadraticCurveTo(ox - r * 0.15, oy - r * 0.56, ox + r, oy);
+				ctx.quadraticCurveTo(ox - r * 0.15, oy + r * 0.56, ox - r, oy);
+				ctx.closePath();
+			}
+		};
+
+		// Soft contact shadow
+		ctx.fillStyle = "rgba(8, 5, 3, 0.38)";
+		traceLeafPath(1.8, 2.2);
 		ctx.fill();
-		// Leaf blade
+
+		// Leaf blade with subtle warm midrib fold shading
 		ctx.fillStyle = color;
-		ctx.beginPath();
-		ctx.moveTo(-len * 0.65, 0);
-		ctx.quadraticCurveTo(0, -len * 0.42, len * 0.65, 0);
-		ctx.quadraticCurveTo(0, len * 0.42, -len * 0.65, 0);
-		ctx.closePath();
-		ctx.fill();
-		// Center vein
-		ctx.strokeStyle = "rgba(255, 240, 210, 0.16)";
+		ctx.strokeStyle = "rgba(18, 11, 6, 0.45)";
 		ctx.lineWidth = 0.8;
-		ctx.beginPath();
-		ctx.moveTo(-len * 0.58, 0);
-		ctx.lineTo(len * 0.5, 0);
+		traceLeafPath(0, 0);
+		ctx.fill();
+
+		// Clipped upper-half sunlit sheen for natural botanical curvature
+		ctx.save();
+		ctx.clip();
+		const sheen = ctx.createLinearGradient(0, -len * 0.55, 0, len * 0.45);
+		sheen.addColorStop(0, "rgba(255, 245, 210, 0.2)");
+		sheen.addColorStop(0.48, "rgba(255, 245, 210, 0.03)");
+		sheen.addColorStop(0.52, "rgba(12, 8, 4, 0.14)");
+		sheen.addColorStop(1, "rgba(12, 8, 4, 0.04)");
+		ctx.fillStyle = sheen;
+		ctx.fillRect(-len, -len, len * 2, len * 2);
+		ctx.restore();
+
+		traceLeafPath(0, 0);
 		ctx.stroke();
+
+		// Crisp petiole stem + anatomically contained botanical veins
+		ctx.strokeStyle = "rgba(255, 240, 210, 0.28)";
+		ctx.lineWidth = 0.8;
+		ctx.lineCap = "round";
+		ctx.beginPath();
+		if (kind === "maple") {
+			const r = len * 0.56;
+			ctx.moveTo(-r * 1.12, 0);
+			ctx.lineTo(r * 0.78, 0);
+			ctx.moveTo(-r * 0.52, 0);
+			ctx.lineTo(-r * 0.2, -r * 0.72);
+			ctx.moveTo(-r * 0.52, 0);
+			ctx.lineTo(-r * 0.2, r * 0.72);
+			ctx.moveTo(-r * 0.58, 0);
+			ctx.lineTo(-r * 0.62, -r * 0.34);
+			ctx.moveTo(-r * 0.58, 0);
+			ctx.lineTo(-r * 0.62, r * 0.34);
+		} else if (kind === "eucalyptus") {
+			// Single curved midrib following the sickle blade cleanly inside its silhouette
+			const r = len * 0.78;
+			ctx.moveTo(-r * 1.18, r * 0.18);
+			ctx.quadraticCurveTo(-r * 0.05, -r * 0.16, r * 0.84, -r * 0.05);
+		} else {
+			const r = len * 0.62;
+			ctx.moveTo(-r * 1.18, 0);
+			ctx.lineTo(r * 0.8, 0);
+			for (const vx of [-0.36, 0.0, 0.34]) {
+				const span = vx === 0 ? 0.24 : 0.18;
+				ctx.moveTo(r * vx, 0);
+				ctx.lineTo(r * (vx + 0.22), -r * span);
+				ctx.moveTo(r * vx, 0);
+				ctx.lineTo(r * (vx + 0.22), r * span);
+			}
+		}
+		ctx.stroke();
+
+		ctx.restore();
+	}
+
+	private drawFernFrond(
+		ctx: CanvasRenderingContext2D,
+		x: number,
+		y: number,
+		len: number,
+		angle: number,
+		color: string,
+	): void {
+		ctx.save();
+		ctx.translate(x, y);
+		ctx.rotate(angle);
+		ctx.globalAlpha = 0.72;
+
+		const pairs = 6;
+		// Shadow under frond
+		ctx.fillStyle = "rgba(6, 10, 6, 0.34)";
+		ctx.beginPath();
+		ctx.ellipse(2, 2.5, len * 0.62, len * 0.24, 0, 0, TAU);
+		ctx.fill();
+
+		// Paired tapered pinnae leaflets along curving stem
+		ctx.fillStyle = color;
+		ctx.strokeStyle = "rgba(14, 24, 12, 0.45)";
+		ctx.lineWidth = 0.65;
+		for (let i = 0; i < pairs; i += 1) {
+			const t = i / (pairs - 1);
+			const bx = -len * 0.52 + t * len * 0.96;
+			const by = Math.sin(t * Math.PI) * 1.6;
+			const leafLen = len * (0.34 - t * 0.2) * (0.7 + 0.3 * Math.sin(t * Math.PI));
+			const leafW = Math.max(1.5, leafLen * 0.32);
+			for (const side of [-1, 1]) {
+				ctx.save();
+				ctx.translate(bx, by);
+				ctx.rotate(side * (1.12 - t * 0.32));
+				ctx.beginPath();
+				ctx.ellipse(leafLen * 0.5, 0, leafLen * 0.55, leafW * 0.55, 0, 0, TAU);
+				ctx.fill();
+				ctx.stroke();
+				ctx.restore();
+			}
+		}
+
+		// Central curved fern rachis stem
+		ctx.strokeStyle = "rgba(182, 224, 148, 0.35)";
+		ctx.lineWidth = 0.95;
+		ctx.lineCap = "round";
+		ctx.beginPath();
+		ctx.moveTo(-len * 0.68, 0);
+		ctx.quadraticCurveTo(0, 2.2, len * 0.52, 0);
+		ctx.stroke();
+
+		ctx.restore();
+	}
+
+	private drawCloverTuft(
+		ctx: CanvasRenderingContext2D,
+		x: number,
+		y: number,
+		radius: number,
+		angle: number,
+		color: string,
+	): void {
+		ctx.save();
+		ctx.translate(x, y);
+		ctx.rotate(angle);
+		ctx.globalAlpha = 0.72;
+
+		ctx.fillStyle = "rgba(6, 10, 6, 0.36)";
+		ctx.beginPath();
+		ctx.arc(1.2, 1.8, radius * 1.05, 0, TAU);
+		ctx.fill();
+
+		for (let i = 0; i < 3; i += 1) {
+			const a = (i / 3) * TAU;
+			ctx.save();
+			ctx.rotate(a);
+			ctx.fillStyle = color;
+			ctx.strokeStyle = "rgba(14, 24, 12, 0.5)";
+			ctx.lineWidth = 0.7;
+			ctx.beginPath();
+			ctx.ellipse(radius * 0.52, 0, radius * 0.54, radius * 0.44, 0, 0, TAU);
+			ctx.fill();
+			ctx.stroke();
+
+			ctx.fillStyle = "rgba(190, 236, 152, 0.28)";
+			ctx.beginPath();
+			ctx.arc(radius * 0.45, -radius * 0.08, radius * 0.18, 0, TAU);
+			ctx.fill();
+			ctx.restore();
+		}
+		ctx.restore();
+	}
+
+	private drawTwig(
+		ctx: CanvasRenderingContext2D,
+		x: number,
+		y: number,
+		len: number,
+		angle: number,
+		color: string,
+	): void {
+		ctx.save();
+		ctx.translate(x, y);
+		ctx.rotate(angle);
+		ctx.globalAlpha = 0.7;
+		ctx.lineCap = "round";
+
+		// Ground shadow
+		ctx.strokeStyle = "rgba(8, 5, 3, 0.4)";
+		ctx.lineWidth = 3.0;
+		ctx.beginPath();
+		ctx.moveTo(-len * 0.55 + 1.5, 2.0);
+		ctx.quadraticCurveTo(1.5, -1.2, len * 0.55 + 1.5, 2.5);
+		ctx.stroke();
+
+		// Bark outline + main woody twig + fork
+		ctx.strokeStyle = "#1c120a";
+		ctx.lineWidth = 2.6;
+		ctx.beginPath();
+		ctx.moveTo(-len * 0.55, 0);
+		ctx.quadraticCurveTo(0, -2.5, len * 0.55, 0.6);
+		ctx.moveTo(len * 0.08, -1.2);
+		ctx.lineTo(len * 0.36, -5.8);
+		ctx.stroke();
+
+		ctx.strokeStyle = color;
+		ctx.lineWidth = 1.45;
+		ctx.stroke();
+
+		ctx.strokeStyle = "rgba(218, 186, 146, 0.22)";
+		ctx.lineWidth = 0.65;
+		ctx.beginPath();
+		ctx.moveTo(-len * 0.48, -0.5);
+		ctx.quadraticCurveTo(0, -2.8, len * 0.45, 0.1);
+		ctx.stroke();
+
 		ctx.restore();
 	}
 
