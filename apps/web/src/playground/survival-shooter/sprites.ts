@@ -2157,16 +2157,20 @@ const GRAVESTONE_GRID = [
 	"..............",
 ];
 
-// Mossy courtyard rubble & bone shard (14x8)
+// Craggy fractured cathedral stone rubble with crypt moss & scattered masonry chips (20x12)
 const RUBBLE_GRID = [
-	".....kkk......",
-	"....klmmk.....",
-	".kkkmdmmdk.kk.",
-	"klmmdmggdkkbbk",
-	"kddddggggkddbk",
-	"kddddddddddddk",
-	".kkkkkkkkkkkk.",
-	"..............",
+	".....kkkkk..........",
+	"....kslllmk.........",
+	"...klmmmmddk........",
+	"...klmkmmddk........",
+	"..kklmgGmmddk.kkk...",
+	"..klmdGggmddkkslmk..",
+	"..kmddkggmddkkmddk..",
+	".kkddksllllmkkdddk..",
+	"klmkdkmmmmddk.kkk...",
+	"kddk.kddddddk..klmk.",
+	".kk...kkkkkk...kddk.",
+	"................kk..",
 ];
 
 function hash2(x: number, y: number): number {
@@ -2845,7 +2849,15 @@ export function getSurvivalAtlas(): SurvivalAtlas {
 		],
 		pillar: renderPixelGrid(PILLAR_GRID, stonePal),
 		gravestone: renderPixelGrid(GRAVESTONE_GRID, stonePal),
-		rubble: renderPixelGrid(RUBBLE_GRID, stonePal),
+		rubble: renderPixelGrid(RUBBLE_GRID, {
+			k: "#0b0a12",
+			d: "#252436",
+			m: "#44435c",
+			l: "#71708f",
+			s: "#9493b3",
+			g: "#284737",
+			G: "#467859",
+		}),
 		floorTile: buildGothicFloorTile(),
 	};
 
