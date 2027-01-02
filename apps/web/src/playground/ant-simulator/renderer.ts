@@ -497,71 +497,131 @@ export class AntTerrariumRenderer {
 
 		if (patch.kind === "apple") {
 			ctx.rotate(patch.angle);
-			const r = 25 * (0.62 + 0.38 * ratio);
+			const r = 25 * (0.68 + 0.32 * ratio);
 
-			// Soft warm moisture stain & shadow under the fallen wedge
-			const stain = ctx.createRadialGradient(2, 4, 3, 2, 4, r * 1.35);
-			stain.addColorStop(0, "rgba(12, 7, 4, 0.48)");
-			stain.addColorStop(0.7, "rgba(42, 22, 10, 0.2)");
+			// Soft warm cider-juice moisture stain & contact shadow under the fallen wedge
+			const stain = ctx.createRadialGradient(3, 4, 3, 3, 4, r * 1.32);
+			stain.addColorStop(0, "rgba(12, 7, 4, 0.5)");
+			stain.addColorStop(0.65, "rgba(56, 28, 12, 0.22)");
 			stain.addColorStop(1, "rgba(12, 7, 4, 0)");
 			ctx.fillStyle = stain;
 			ctx.beginPath();
-			ctx.ellipse(2, 4, r * 1.25, r * 0.9, 0, 0, TAU);
+			ctx.ellipse(3, 4, r * 1.2, r * 0.95, 0, 0, TAU);
 			ctx.fill();
 
-			// Curved crimson-amber apple skin rind along outer arc
-			ctx.fillStyle = "#9e2d22";
-			ctx.strokeStyle = "#47110b";
+			// Tiny curved woody apple stem peeking from the upper crown of the slice
+			const topX = Math.cos(-1.26) * r * 1.04;
+			const topY = Math.sin(-1.26) * r * 1.04;
+			ctx.strokeStyle = "#2b160a";
+			ctx.lineWidth = 2.6;
+			ctx.lineCap = "round";
+			ctx.beginPath();
+			ctx.moveTo(topX, topY);
+			ctx.quadraticCurveTo(topX - 4.2, topY - 4.0, topX - 7.0, topY - 2.2);
+			ctx.stroke();
+			ctx.strokeStyle = "#6e4425";
+			ctx.lineWidth = 1.3;
+			ctx.stroke();
+
+			// Curved Honeycrisp crimson-to-russet outer apple peel rind
+			const skinGrad = ctx.createLinearGradient(0, -r, r * 1.1, r);
+			skinGrad.addColorStop(0, "#d94a30");
+			skinGrad.addColorStop(0.5, "#ab2920");
+			skinGrad.addColorStop(1, "#6b1512");
+			ctx.fillStyle = skinGrad;
+			ctx.strokeStyle = "#3d0d0a";
 			ctx.lineWidth = 1.4;
 			ctx.beginPath();
-			ctx.arc(0, 0, r * 1.06, -1.25, 1.25);
-			ctx.quadraticCurveTo(-r * 0.32, 0, Math.cos(-1.25) * r * 1.06, Math.sin(-1.25) * r * 1.06);
+			ctx.arc(0, 0, r * 1.06, -1.26, 1.26);
+			ctx.quadraticCurveTo(-r * 0.22, 0, Math.cos(-1.26) * r * 1.06, Math.sin(-1.26) * r * 1.06);
 			ctx.closePath();
 			ctx.fill();
 			ctx.stroke();
 
-			// Warm creamy-golden apple flesh inside the rind (visibly narrows as ants nibble it!)
-			const fleshScale = 0.48 + 0.46 * ratio;
-			const fleshGrad = ctx.createRadialGradient(-r * 0.1, -r * 0.15, 2, 0, 0, r);
-			fleshGrad.addColorStop(0, "#fff5db");
-			fleshGrad.addColorStop(0.6, "#ecd095");
-			fleshGrad.addColorStop(1, "#cfa662");
-			ctx.fillStyle = fleshGrad;
-			ctx.beginPath();
-			ctx.arc(0, 0, r * 0.9, -1.18, 1.18);
-			ctx.quadraticCurveTo(
-				r * (0.48 - fleshScale * 0.8),
-				0,
-				Math.cos(-1.18) * r * 0.9,
-				Math.sin(-1.18) * r * 0.9,
-			);
-			ctx.closePath();
-			ctx.fill();
+			// Creamy-golden apple flesh inside the rind with organic scalloped bite edge as ants nibble it!
+			const fleshBackX = r * (0.44 - (0.52 + 0.48 * ratio) * 0.68);
+			const endX = Math.cos(-1.17) * r * 0.88;
+			const endY = Math.sin(-1.17) * r * 0.88;
+			const biteAmp = (1 - ratio) * r * 0.14;
 
-			// Individual organic bite notches & morsel texture from active crumbs
+			const fleshGrad = ctx.createRadialGradient(r * 0.24, -r * 0.18, 2, r * 0.25, 0, r * 0.92);
+			fleshGrad.addColorStop(0, "#fff9e6");
+			fleshGrad.addColorStop(0.58, "#f0d490");
+			fleshGrad.addColorStop(1, "#cca058");
+
+			ctx.save();
+			ctx.beginPath();
+			ctx.arc(0, 0, r * 0.88, -1.17, 1.17);
+			// Organic scalloped inner cut/bite contour from bottom back to top
+			ctx.quadraticCurveTo(fleshBackX + biteAmp, r * 0.45, fleshBackX, r * 0.18);
+			ctx.quadraticCurveTo(fleshBackX + biteAmp * 1.35, 0, fleshBackX, -r * 0.2);
+			ctx.quadraticCurveTo(fleshBackX + biteAmp * 0.9, -r * 0.5, endX, endY);
+			ctx.closePath();
+			ctx.fillStyle = fleshGrad;
+			ctx.fill();
+			ctx.strokeStyle = "rgba(128, 78, 32, 0.35)";
+			ctx.lineWidth = 0.9;
+			ctx.stroke();
+
+			// Clip ALL interior juice/morsel texture strictly inside the apple flesh (fixes crumbs spilling into dirt!)
+			ctx.clip();
+
+			// Subtle juicy translucent core crescent along the inner cut
+			ctx.strokeStyle = "rgba(176, 128, 62, 0.32)";
+			ctx.lineWidth = 1.4;
+			ctx.beginPath();
+			ctx.arc(fleshBackX - r * 0.08, 0, r * 0.34, -1.0, 1.0);
+			ctx.stroke();
+
+			// Crisp internal morsel highlights strictly bounded within the flesh
 			for (const crumb of patch.crumbs) {
 				const cRatio = clamp(crumb.amount / crumb.maxAmount, 0.25, 1);
-				ctx.fillStyle = "rgba(255, 248, 224, 0.45)";
+				const cx = r * 0.28 + clamp(crumb.dx * 0.38, -r * 0.35, r * 0.42);
+				const cy = clamp(crumb.dy * 0.5, -r * 0.65, r * 0.65);
+				ctx.fillStyle =
+					crumb.shade > 0.5 ? "rgba(255, 252, 236, 0.52)" : "rgba(218, 178, 102, 0.35)";
 				ctx.beginPath();
-				ctx.arc(crumb.dx * 0.55, crumb.dy * 0.55, crumb.radius * 0.36 * cRatio, 0, TAU);
+				ctx.arc(cx, cy, crumb.radius * 0.34 * cRatio, 0, TAU);
 				ctx.fill();
 			}
 
-			// Two tiny dark apple pips near the inner core when >35% remains
-			if (ratio > 0.35) {
-				ctx.fillStyle = "#3b1d10";
-				ctx.beginPath();
-				ctx.ellipse(-r * 0.04, -r * 0.22, 2.3, 1.3, 0.4, 0, TAU);
-				ctx.ellipse(-r * 0.04, r * 0.22, 2.3, 1.3, -0.4, 0, TAU);
-				ctx.fill();
-			}
+			// Two distinct glossy mahogany teardrop apple pips nestled cleanly inside the core!
+			if (ratio > 0.32) {
+				const pipX = Math.max(fleshBackX + 4.4, r * 0.14);
+				for (const [py, tilt] of [
+					[-r * 0.19, 0.45],
+					[r * 0.19, -0.45],
+				] as const) {
+					ctx.fillStyle = "#421e0f";
+					ctx.strokeStyle = "#1f0c05";
+					ctx.lineWidth = 0.65;
+					ctx.beginPath();
+					ctx.ellipse(pipX, py, 2.5, 1.35, tilt, 0, TAU);
+					ctx.fill();
+					ctx.stroke();
 
-			// Subtle crisp skin gloss arc
-			ctx.strokeStyle = "rgba(255, 188, 152, 0.45)";
-			ctx.lineWidth = 1.6;
+					ctx.fillStyle = "rgba(232, 178, 134, 0.55)";
+					ctx.beginPath();
+					ctx.ellipse(pipX - 0.4, py - 0.35, 0.9, 0.4, tilt, 0, TAU);
+					ctx.fill();
+				}
+			}
+			ctx.restore();
+
+			// Crisp sunlit skin gloss arc + tiny golden apple lenticel flecks along the peel
+			ctx.strokeStyle = "rgba(255, 204, 168, 0.55)";
+			ctx.lineWidth = 1.65;
+			ctx.lineCap = "round";
 			ctx.beginPath();
-			ctx.arc(0, 0, r * 0.99, -0.95, 0.45);
+			ctx.arc(0, 0, r * 0.97, -0.96, 0.32);
 			ctx.stroke();
+
+			ctx.fillStyle = "rgba(255, 224, 168, 0.45)";
+			for (const a of [-0.7, -0.22, 0.25, 0.72]) {
+				ctx.beginPath();
+				ctx.arc(Math.cos(a) * r * 0.97, Math.sin(a) * r * 0.97, 0.75, 0, TAU);
+				ctx.fill();
+			}
 
 			ctx.restore();
 			return;
