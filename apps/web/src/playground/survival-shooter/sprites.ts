@@ -652,60 +652,64 @@ const BLOATER_FRAME_2 = [
 	"....................",
 ];
 
-// --- 6d. KNIGHT: Fallen Iron Templar (18x18, 2-frame disciplined armored march) ---
-// Tall crimson helmet plume, dark riveted steel plate, glowing amber visor, antique-gold cross heater shield!
+// --- 6d. KNIGHT: Fallen Iron Templar (22x20, 2-frame disciplined armored march with broadsword swing) ---
+// Sweeping crimson plume, visored steel greathelm with blazing amber eyes, crimson-gold cross kite shield & gleaming long broadsword!
 const KNIGHT_PALETTE: Record<string, string> = {
-	k: "#0a0a12", // steel outline
-	r: "#961e32", // crimson plume dark
-	R: "#e63956", // crimson plume bright
-	d: "#2e3545", // plate shadow
-	s: "#5c6880", // steel plate mid
-	S: "#a8b6cc", // polished steel rim
-	w: "#eef2f7", // blade/steel glint
-	g: "#c9963e", // antique gold cross trim
-	G: "#fde08d", // visor / gold highlight
+	k: "#090a12", // deep plate outline & visor void
+	r: "#991b32", // deep crimson plume & heraldic shield field
+	R: "#f03a5c", // vivid crimson plume gleam
+	d: "#2d3547", // dark iron plate shadow
+	s: "#63738f", // burnished steel mid-plate
+	S: "#b6c5de", // polished silver-steel highlight
+	w: "#f5f9ff", // razor blade edge & armor specular
+	g: "#d49535", // antique Templar gold trim, belt & hilt
+	G: "#fde08d", // blazing visor glow & gold cross highlight
 };
 
 const KNIGHT_FRAME_1 = [
-	".......kkkk.......",
-	"......kRRrrk......",
-	".....kRrrkkk......",
-	".....kkkSSSkk.....",
-	"....kSSssssSSk....",
-	"....kSskGGksSk....",
-	"....kSSssssSSk.k..",
-	"..kkkkddssddkkkwk.",
-	".kggggkssssskkwSk.",
-	".kgSSgkssddskkwSk.",
-	".kgGggkssssskkssk.",
-	".kgSSgkddddddkgk..",
-	"..kggk.kssssk.k...",
-	"...kk..kssddk.....",
-	"......kssk.kddk...",
-	"......kddk..kddk..",
-	"......kkkk...kkk..",
-	"..................",
+	"...kkkkk.........k....",
+	"..kRRrrrkk......kwk...",
+	".kRrrkkSSSkk....kwSk..",
+	".krk..kSssSSk...kwSk..",
+	"..k...kskGkGk...kwSk..",
+	"......kSssSSk...kwSk..",
+	"..kkkkkddssdk...kwSk..",
+	".kggggkSssssSk.kgggk..",
+	".kgrGgkssSSssk.kSgk...",
+	".kgGGgkssSSsskkkgk....",
+	".kgrGgkssggsskkdk.....",
+	".kgrrgkddddddkkk......",
+	"..kggkksssssk.........",
+	"...kk.kssddsk.........",
+	".....kSSk.kddk........",
+	"....kssk...kddk.......",
+	"....kddk...kddk.......",
+	"....kkkk....kkk.......",
+	"......................",
+	"......................",
 ];
 
 const KNIGHT_FRAME_2 = [
-	".......kkkk.......",
-	"......kRRrrk......",
-	".....kRrrkkk......",
-	".....kkkSSSkk.....",
-	"....kSSssssSSk....",
-	"....kSskGGksSk....",
-	"....kSSssssSSk....",
-	"..kkkkddssddkk.k..",
-	".kggggkssssskkkwk.",
-	".kgSSgkssddskkwSk.",
-	".kgGggkssssskkwSk.",
-	".kgSSgkddddddkssk.",
-	"..kggk.kssssk.kgk.",
-	"...kk..kssddk..k..",
-	".....kddk.kssk....",
-	"....kddk..kddk....",
-	"....kkk...kkkk....",
-	"..................",
+	"......................",
+	"....kkkkk..........kk.",
+	"..kkRRrrrk........kwSk",
+	".kRrrkkSSSkk.....kwSk.",
+	".krk..kSssSSk...kwSk..",
+	"..k...kskGwGk...kwSk..",
+	"......kSssSSk..kwSk...",
+	"..kkkkkddssdk..kgsk...",
+	".kggggkSssssSkkggGk...",
+	".kgrGgkssSSsskkSgk....",
+	".kgGGgkssSSssk.kdk....",
+	".kgrGgkssggssk..k.....",
+	".kgrrgkddddddk........",
+	"..kggk.kssssk.........",
+	"...kk..kssddk.........",
+	"......kddk.kSSk.......",
+	".....kddk..kddk.......",
+	".....kkk...kkkk.......",
+	"......................",
+	"......................",
 ];
 
 // --- 6e. NECROMANCER: Crypt Necromancer (22x20, 2-frame arcane channeling sway) ---
