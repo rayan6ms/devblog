@@ -10,7 +10,12 @@ export const SITE_NAME = "DevBlog";
 export const SITE_DESCRIPTION =
 	"DevBlog is a personal software development blog with tutorials, opinions, frontend notes, and interactive side projects.";
 
-const DEFAULT_OG_IMAGE = "/og-image.png";
+export const DEFAULT_OG_IMAGE = "/og-image.png?v=2";
+export const DEFAULT_OG_IMAGE_WIDTH = "1200";
+export const DEFAULT_OG_IMAGE_HEIGHT = "630";
+export const DEFAULT_OG_IMAGE_TYPE = "image/png";
+export const DEFAULT_OG_IMAGE_ALT =
+	"DevBlog — Posts about frontend development, UI, and small side projects.";
 
 function normalizeSiteUrl(value?: string | null) {
 	if (!value) {
@@ -106,7 +111,10 @@ export function buildPageHead({
 	keywords,
 }: PageHeadOptions) {
 	const fullTitle = title ? `${title} | ${SITE_NAME}` : SITE_NAME;
-	const absoluteImage = resolveAbsoluteSeoImage(image || DEFAULT_OG_IMAGE);
+	const trimmedImage = image?.trim();
+	const usesDefaultImage = !trimmedImage || trimmedImage.startsWith("data:");
+	const absoluteImage = resolveAbsoluteSeoImage(usesDefaultImage ? DEFAULT_OG_IMAGE : trimmedImage);
+	const imageAlt = usesDefaultImage ? DEFAULT_OG_IMAGE_ALT : title || SITE_NAME;
 	const canonicalUrl = buildLocalizedUrl(path, locale);
 
 	const meta = [
@@ -124,11 +132,23 @@ export function buildPageHead({
 		{ property: "og:url", content: canonicalUrl },
 		{ property: "og:locale", content: getIntlLocale(locale).replace("-", "_") },
 		{ property: "og:image", content: absoluteImage },
+		...(absoluteImage.startsWith("https://")
+			? [{ property: "og:image:secure_url", content: absoluteImage }]
+			: []),
+		...(usesDefaultImage
+			? [
+					{ property: "og:image:type", content: DEFAULT_OG_IMAGE_TYPE },
+					{ property: "og:image:width", content: DEFAULT_OG_IMAGE_WIDTH },
+					{ property: "og:image:height", content: DEFAULT_OG_IMAGE_HEIGHT },
+				]
+			: []),
+		{ property: "og:image:alt", content: imageAlt },
 		{ name: "twitter:card", content: "summary_large_image" },
 		{ name: "twitter:title", content: title || SITE_NAME },
 		{ name: "twitter:description", content: description },
 		{ name: "twitter:creator", content: "@rayan6ms" },
 		{ name: "twitter:image", content: absoluteImage },
+		{ name: "twitter:image:alt", content: imageAlt },
 	];
 
 	const links = [

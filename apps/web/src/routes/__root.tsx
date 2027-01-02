@@ -20,7 +20,14 @@ import {
 import { getLoadedMessages, loadMessages } from "@/lib/i18n-loader";
 import { DEFAULT_LOCALE, LOCALE_COOKIE, type Locale, resolveLocale } from "@/lib/i18n-shared";
 import { isNotFoundMatches } from "@/lib/not-found";
-import { getSiteUrl, SITE_DESCRIPTION, SITE_NAME, serializeJsonLd } from "@/lib/seo";
+import {
+	DEFAULT_OG_IMAGE,
+	DEFAULT_OG_IMAGE_ALT,
+	getSiteUrl,
+	SITE_DESCRIPTION,
+	SITE_NAME,
+	serializeJsonLd,
+} from "@/lib/seo";
 import { getRootBootstrapServerFn } from "@/lib/server-api";
 import globalsCss from "@/styles/globals.css?url";
 
@@ -140,10 +147,12 @@ export const Route = createRootRouteWithContext<RootRouterContext>()({
 				{ property: "og:url", content: siteUrl },
 				{ property: "og:title", content: SITE_NAME },
 				{ property: "og:description", content: SITE_DESCRIPTION },
-				{ property: "og:image", content: `${siteUrl}/og-image.png` },
+				{ property: "og:image", content: `${siteUrl}${DEFAULT_OG_IMAGE}` },
+				{ property: "og:image:alt", content: DEFAULT_OG_IMAGE_ALT },
 				{ name: "twitter:card", content: "summary_large_image" },
 				{ name: "twitter:creator", content: "@rayan6ms" },
-				{ name: "twitter:image", content: `${siteUrl}/og-image.png` },
+				{ name: "twitter:image", content: `${siteUrl}${DEFAULT_OG_IMAGE}` },
+				{ name: "twitter:image:alt", content: DEFAULT_OG_IMAGE_ALT },
 			],
 			links: [
 				...baseLinks,
