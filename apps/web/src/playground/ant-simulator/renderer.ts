@@ -1390,79 +1390,195 @@ export class AntTerrariumRenderer {
 		}
 
 		if (patch.kind === "berry") {
-			// Translucent deep burgundy juice stain seeping into the forest soil
-			const stainR = 16 + ratio * 15;
-			const stain = ctx.createRadialGradient(0, 2, 2, 0, 2, stainR);
-			stain.addColorStop(0, "rgba(76, 14, 28, 0.48)");
-			stain.addColorStop(0.65, "rgba(56, 10, 22, 0.2)");
-			stain.addColorStop(1, "rgba(56, 10, 22, 0)");
+			// Compute centroid & top anchor of remaining berries so stem/leaves NEVER float detached when harvested!
+			let cx = 0;
+			let cy = 0;
+			let topCrumb = patch.crumbs[0];
+			if (patch.crumbs.length > 0) {
+				for (const cr of patch.crumbs) {
+					cx += cr.dx;
+					cy += cr.dy;
+					if (cr.dy < topCrumb.dy) topCrumb = cr;
+				}
+				cx /= patch.crumbs.length;
+				cy /= patch.crumbs.length;
+			}
+
+			// Translucent deep burgundy juice stain seeping organically beneath the remaining berries
+			const stainR = 14 + ratio * 16;
+			const stain = ctx.createRadialGradient(cx, cy + 2, 2, cx, cy + 2, stainR);
+			stain.addColorStop(0, "rgba(82, 12, 30, 0.52)");
+			stain.addColorStop(0.62, "rgba(56, 9, 22, 0.22)");
+			stain.addColorStop(1, "rgba(56, 9, 22, 0)");
 			ctx.fillStyle = stain;
 			ctx.beginPath();
-			ctx.arc(0, 2, stainR, 0, TAU);
+			ctx.arc(cx, cy + 2, stainR, 0, TAU);
 			ctx.fill();
 
-			// Curved woody twig & tiny calyx sepals anchoring the woodland berry cluster
+			// Anchor woody bramble twig & serrated veined woodland leaves directly behind the remaining cluster
+			const anchorX = topCrumb ? (cx + topCrumb.dx) * 0.5 : 0;
+			const anchorY = topCrumb ? Math.min(cy - 5, topCrumb.dy - 3) : -8;
+			const leafScale = 0.72 + 0.28 * ratio;
+
 			ctx.save();
-			ctx.rotate(patch.angle);
-			ctx.strokeStyle = "#4d3624";
-			ctx.lineWidth = 2.0;
-			ctx.lineCap = "round";
-			ctx.beginPath();
-			ctx.moveTo(-14, -10);
-			ctx.quadraticCurveTo(-5, -14, 4, -8);
-			ctx.stroke();
-			// Two tiny sage-green forest calyx leaves
-			ctx.fillStyle = "#4a6e36";
-			ctx.strokeStyle = "#243819";
-			ctx.lineWidth = 0.9;
-			for (const [lx, ly, la] of [
-				[-8, -11, -0.6],
-				[-2, -13, 0.5],
-			] as const) {
+			ctx.translate(anchorX, anchorY);
+			ctx.rotate(patch.angle * 0.22);
+			ctx.scale(leafScale, leafScale);
+
+			// Two sculpted veined woodland bramble leaves fanning cleanly from the twig
+			const drawBrambleLeaf = (lx: number, ly: number, la: number, lLen: number, lWid: number) => {
 				ctx.save();
 				ctx.translate(lx, ly);
 				ctx.rotate(la);
+
+				// Contact shadow
+				ctx.fillStyle = "rgba(8, 5, 4, 0.42)";
 				ctx.beginPath();
-				ctx.ellipse(0, 0, 6.2, 2.8, 0, 0, TAU);
+				ctx.moveTo(1.2, 1.8);
+				ctx.quadraticCurveTo(lLen * 0.45 + 1.2, -lWid + 1.8, lLen + 1.2, 1.8);
+				ctx.quadraticCurveTo(lLen * 0.45 + 1.2, lWid + 1.8, 1.2, 1.8);
+				ctx.closePath();
+				ctx.fill();
+
+				// Pointed tapered woodland leaf blade with warm sunlit upper half
+				const lg = ctx.createLinearGradient(0, -lWid, 0, lWid);
+				lg.addColorStop(0, "#6e9444");
+				lg.addColorStop(0.5, "#486d31");
+				lg.addColorStop(1, "#2a451c");
+				ctx.fillStyle = lg;
+				ctx.strokeStyle = "#1a2b12";
+				ctx.lineWidth = 0.85;
+				ctx.beginPath();
+				ctx.moveTo(0, 0);
+				ctx.quadraticCurveTo(lLen * 0.32, -lWid * 1.05, lLen * 0.65, -lWid * 0.72);
+				ctx.quadraticCurveTo(lLen * 0.86, -lWid * 0.34, lLen, 0);
+				ctx.quadraticCurveTo(lLen * 0.86, lWid * 0.34, lLen * 0.65, lWid * 0.72);
+				ctx.quadraticCurveTo(lLen * 0.32, lWid * 1.05, 0, 0);
+				ctx.closePath();
 				ctx.fill();
 				ctx.stroke();
+
+				// Crisp pale botanical midrib & lateral veins
+				ctx.strokeStyle = "rgba(204, 232, 152, 0.42)";
+				ctx.lineWidth = 0.65;
+				ctx.lineCap = "round";
+				ctx.beginPath();
+				ctx.moveTo(0.8, 0);
+				ctx.lineTo(lLen * 0.84, 0);
+				ctx.moveTo(lLen * 0.32, 0);
+				ctx.lineTo(lLen * 0.56, -lWid * 0.48);
+				ctx.moveTo(lLen * 0.32, 0);
+				ctx.lineTo(lLen * 0.56, lWid * 0.48);
+				ctx.moveTo(lLen * 0.58, 0);
+				ctx.lineTo(lLen * 0.76, -lWid * 0.28);
+				ctx.moveTo(lLen * 0.58, 0);
+				ctx.lineTo(lLen * 0.76, lWid * 0.28);
+				ctx.stroke();
+
 				ctx.restore();
+			};
+
+			drawBrambleLeaf(-3, -2, -2.42, 14.5, 4.8);
+			drawBrambleLeaf(2, -3, -0.58, 13.0, 4.3);
+			if (ratio > 0.42) {
+				drawBrambleLeaf(-1, -4, -1.55, 10.5, 3.6);
 			}
+
+			// Curved woody bramble stem + fine berry pedicel forks tucked into the cluster
+			ctx.lineCap = "round";
+			ctx.strokeStyle = "#24160d";
+			ctx.lineWidth = 2.6;
+			ctx.beginPath();
+			ctx.moveTo(-11, -5);
+			ctx.quadraticCurveTo(-2, -7.5, 6, -1.5);
+			ctx.stroke();
+
+			ctx.strokeStyle = "#66482e";
+			ctx.lineWidth = 1.45;
+			ctx.stroke();
+
+			ctx.strokeStyle = "#4d3822";
+			ctx.lineWidth = 1.0;
+			ctx.beginPath();
+			ctx.moveTo(-3, -5);
+			ctx.lineTo(-4, 2);
+			ctx.moveTo(1, -4.5);
+			ctx.lineTo(2, 3);
+			ctx.stroke();
 			ctx.restore();
 
-			// Plump shaded woodland berry drupelets (each berry genuinely shrinks & disappears as harvested!)
-			for (const crumb of patch.crumbs) {
+			// Painter's-order sorted plump shaded woodland berries (back-to-front 3D overlap!)
+			const sorted =
+				patch.crumbs.length > 1 ? [...patch.crumbs].sort((a, b) => a.dy - b.dy) : patch.crumbs;
+
+			for (const crumb of sorted) {
 				const cRatio = clamp(crumb.amount / crumb.maxAmount, 0.22, 1);
 				const r = crumb.radius * (0.48 + 0.52 * cRatio);
 
-				ctx.fillStyle = "rgba(8, 4, 4, 0.45)";
+				// Soft grounded berry shadow
+				ctx.fillStyle = "rgba(8, 4, 5, 0.48)";
 				ctx.beginPath();
-				ctx.arc(crumb.dx + 1.4, crumb.dy + 2, r, 0, TAU);
+				ctx.arc(crumb.dx + 1.4, crumb.dy + 2.0, r * 1.02, 0, TAU);
 				ctx.fill();
 
+				// Luscious wildberry ruby-to-blackberry radial shading
 				const bg = ctx.createRadialGradient(
-					crumb.dx - r * 0.3,
-					crumb.dy - r * 0.32,
-					r * 0.12,
-					crumb.dx,
-					crumb.dy,
-					r * 1.05,
+					crumb.dx - r * 0.32,
+					crumb.dy - r * 0.34,
+					r * 0.1,
+					crumb.dx + r * 0.08,
+					crumb.dy + r * 0.1,
+					r * 1.08,
 				);
-				bg.addColorStop(0, crumb.shade > 0.5 ? "#d95b6e" : "#bd3e54");
-				bg.addColorStop(0.55, "#7d1c2e");
-				bg.addColorStop(1, "#380914");
+				bg.addColorStop(0, crumb.shade > 0.5 ? "#eb6a80" : "#cf4662");
+				bg.addColorStop(0.45, crumb.shade > 0.5 ? "#a3223c" : "#871b32");
+				bg.addColorStop(0.84, "#4f0c1c");
+				bg.addColorStop(1, "#29050e");
 				ctx.fillStyle = bg;
-				ctx.strokeStyle = "rgba(28, 6, 12, 0.8)";
-				ctx.lineWidth = 1.0;
+				ctx.strokeStyle = "rgba(24, 5, 10, 0.85)";
+				ctx.lineWidth = 0.95;
 				ctx.beginPath();
 				ctx.arc(crumb.dx, crumb.dy, r, 0, TAU);
 				ctx.fill();
 				ctx.stroke();
 
-				// Delicate tiny dimple + berry gloss speck
-				ctx.fillStyle = "rgba(255, 210, 218, 0.55)";
+				// Subtle lower-right bounced ruby rim light for plump translucency
+				ctx.strokeStyle = "rgba(224, 88, 114, 0.28)";
+				ctx.lineWidth = 0.85;
 				ctx.beginPath();
-				ctx.arc(crumb.dx - r * 0.28, crumb.dy - r * 0.3, r * 0.24, 0, TAU);
+				ctx.arc(crumb.dx, crumb.dy, r * 0.84, 0.25, 1.35);
+				ctx.stroke();
+
+				// Tiny dark star-shaped dried blossom calyx crown on the lower-right face of plump berries
+				if (r > 3.2) {
+					const calX = crumb.dx + r * 0.34 * Math.cos(crumb.shade * 2.2 + 0.5);
+					const calY = crumb.dy + r * 0.34 * Math.sin(crumb.shade * 2.2 + 0.5);
+					const calR = r * 0.24;
+					ctx.strokeStyle = "rgba(28, 10, 12, 0.85)";
+					ctx.lineWidth = 0.75;
+					ctx.lineCap = "round";
+					ctx.beginPath();
+					for (let pt = 0; pt < 5; pt += 1) {
+						const pa = (pt / 5) * TAU + crumb.shade * 3;
+						ctx.moveTo(calX, calY);
+						ctx.lineTo(calX + Math.cos(pa) * calR, calY + Math.sin(pa) * calR);
+					}
+					ctx.stroke();
+					ctx.fillStyle = "#1f080c";
+					ctx.beginPath();
+					ctx.arc(calX, calY, calR * 0.42, 0, TAU);
+					ctx.fill();
+				}
+
+				// Crisp double moist berry gloss specular
+				ctx.fillStyle = "rgba(255, 224, 232, 0.72)";
+				ctx.beginPath();
+				ctx.ellipse(crumb.dx - r * 0.3, crumb.dy - r * 0.32, r * 0.26, r * 0.16, -0.65, 0, TAU);
+				ctx.fill();
+
+				ctx.fillStyle = "rgba(255, 250, 252, 0.82)";
+				ctx.beginPath();
+				ctx.arc(crumb.dx - r * 0.38, crumb.dy - r * 0.38, Math.max(0.55, r * 0.1), 0, TAU);
 				ctx.fill();
 			}
 
