@@ -722,45 +722,156 @@ export class AntTerrariumRenderer {
 			return;
 		}
 
-		// CARCASS — Natural curled fallen Wolf Spider husk (fades & shrinks cleanly as ants harvest it!)
+		// CARCASS — High-contrast fallen Wolf Spider husk with curled banded legs, dorsal chevrons & harvestable protein morsels
 		ctx.rotate(patch.angle);
-		const sc = 0.6 + 0.4 * ratio;
-		ctx.globalAlpha = 0.45 + 0.55 * ratio;
+		const sc = 0.72 + 0.28 * ratio;
+		ctx.globalAlpha = 0.74 + 0.26 * ratio;
 		ctx.scale(sc, sc);
 
-		// Ground shadow
-		ctx.fillStyle = "rgba(6, 4, 3, 0.36)";
+		// Soft ground shadow + faint amber hemolymph soil stain
+		const stain = ctx.createRadialGradient(0, 2, 2, 0, 2, 23);
+		stain.addColorStop(0, "rgba(18, 12, 7, 0.56)");
+		stain.addColorStop(0.62, "rgba(68, 52, 26, 0.22)");
+		stain.addColorStop(1, "rgba(12, 8, 5, 0)");
+		ctx.fillStyle = stain;
 		ctx.beginPath();
-		ctx.ellipse(1, 3, 19, 13, 0, 0, TAU);
+		ctx.ellipse(1, 2.5, 22, 16, 0, 0, TAU);
 		ctx.fill();
 
-		// 8 Curled inward arachnid legs (classic natural death curl!)
-		ctx.strokeStyle = "#2b221c";
-		ctx.lineWidth = 2.0;
+		// 8 Anatomically Curled Banded Arachnid Legs (signature Wolf Spider death-curl with pale chitin joints)
+		const legConfigs = [
+			{ bx: 5.5, by: 3.4, kx: 11.5, ky: 11.8, tx: 14.2, ty: 6.4 },
+			{ bx: 2.2, by: 4.2, kx: 5.2, ky: 14.8, tx: 1.8, ty: 10.6 },
+			{ bx: -1.6, by: 4.2, kx: -4.2, ky: 15.2, tx: -7.2, ty: 10.8 },
+			{ bx: -5.4, by: 3.6, kx: -12.6, ky: 13.0, tx: -15.4, ty: 7.4 },
+		];
 		ctx.lineCap = "round";
+		ctx.lineJoin = "round";
 		for (const side of [-1, 1]) {
-			for (const ox of [-7, -2, 3, 8]) {
+			for (let li = 0; li < legConfigs.length; li += 1) {
+				const lg = legConfigs[li];
+				// Dark outline for crisp separation against dark forest floor
+				ctx.strokeStyle = "#140e0a";
+				ctx.lineWidth = 3.1;
 				ctx.beginPath();
-				ctx.moveTo(ox, side * 4);
-				ctx.quadraticCurveTo(ox * 1.35, side * 14, ox * 0.8, side * 10);
+				ctx.moveTo(lg.bx, side * lg.by);
+				ctx.lineTo(lg.kx, side * lg.ky);
+				ctx.lineTo(lg.tx, side * lg.ty);
+				ctx.stroke();
+
+				// Warm-taupe banded femur & tibia segments
+				ctx.strokeStyle = "#6e5a49";
+				ctx.lineWidth = 1.6;
+				ctx.beginPath();
+				ctx.moveTo(lg.bx, side * lg.by);
+				ctx.lineTo(lg.kx, side * lg.ky);
+				ctx.lineTo(lg.tx, side * lg.ty);
+				ctx.stroke();
+
+				// Subtle tapered banded tarsus highlight near knee (natural wolf-spider stripe, not pin dot)
+				ctx.strokeStyle = "#a88f74";
+				ctx.lineWidth = 1.1;
+				ctx.beginPath();
+				ctx.moveTo(lg.bx + (lg.kx - lg.bx) * 0.55, side * (lg.by + (lg.ky - lg.by) * 0.55));
+				ctx.lineTo(lg.kx + (lg.tx - lg.kx) * 0.25, side * (lg.ky + (lg.ty - lg.ky) * 0.25));
 				ctx.stroke();
 			}
+
+			// Curled front pedipalps
+			ctx.strokeStyle = "#140e0a";
+			ctx.lineWidth = 2.1;
+			ctx.beginPath();
+			ctx.moveTo(9.2, side * 2.2);
+			ctx.quadraticCurveTo(13.4, side * 4.4, 12.2, side * 1.4);
+			ctx.stroke();
+			ctx.strokeStyle = "#7a6552";
+			ctx.lineWidth = 1.05;
+			ctx.stroke();
 		}
 
-		// Desaturated weathered spider carapace & shrunken abdomen
-		ctx.fillStyle = "#3d332c";
-		ctx.strokeStyle = "#1a1410";
-		ctx.lineWidth = 1.3;
+		// Sculpted weathered Wolf Spider abdomen (deflates subtly as ants harvest it)
+		const abRx = 10.2 * (0.68 + 0.32 * ratio);
+		const abRy = 7.6 * (0.66 + 0.34 * ratio);
+		const abGrad = ctx.createRadialGradient(-8.5, -2.2, 1.2, -7.2, 0, abRx * 1.15);
+		abGrad.addColorStop(0, "#7d6856");
+		abGrad.addColorStop(0.55, "#4c3e34");
+		abGrad.addColorStop(1, "#241b16");
+		ctx.fillStyle = abGrad;
+		ctx.strokeStyle = "#140e0a";
+		ctx.lineWidth = 1.35;
 		ctx.beginPath();
-		ctx.ellipse(-7, 0, 9.5 * (0.65 + 0.35 * ratio), 7.2 * (0.65 + 0.35 * ratio), 0, 0, TAU);
+		ctx.ellipse(-7.2, 0, abRx, abRy, 0, 0, TAU);
 		ctx.fill();
 		ctx.stroke();
 
-		ctx.fillStyle = "#4a3e35";
+		// Pale parchment dorsal chevrons (matches live Wolf Spider pattern for instant recognition)
+		ctx.strokeStyle = "rgba(196, 172, 140, 0.72)";
+		ctx.lineWidth = 1.25;
+		for (let c = 0; c < 3; c += 1) {
+			const cx = -3.8 - c * 2.9 * (0.72 + 0.28 * ratio);
+			const sp = (3.8 - c * 0.75) * (0.7 + 0.3 * ratio);
+			ctx.beginPath();
+			ctx.moveTo(cx - sp * 0.45, -sp);
+			ctx.lineTo(cx + sp * 0.35, 0);
+			ctx.lineTo(cx - sp * 0.45, sp);
+			ctx.stroke();
+		}
+
+		// Cephalothorax carapace with signature pale median stripe & dimmed eyes
+		const cephGrad = ctx.createRadialGradient(3.2, -1.6, 0.8, 4.2, 0, 7.2);
+		cephGrad.addColorStop(0, "#7c6858");
+		cephGrad.addColorStop(0.6, "#4d3f35");
+		cephGrad.addColorStop(1, "#261e19");
+		ctx.fillStyle = cephGrad;
+		ctx.strokeStyle = "#140e0a";
+		ctx.lineWidth = 1.3;
 		ctx.beginPath();
-		ctx.ellipse(4, 0, 6.2, 5.2, 0, 0, TAU);
+		ctx.ellipse(4.2, 0, 6.4, 5.2, 0, 0, TAU);
 		ctx.fill();
 		ctx.stroke();
+
+		ctx.fillStyle = "rgba(194, 171, 142, 0.68)";
+		ctx.beginPath();
+		ctx.ellipse(3.6, 0, 4.0, 1.35, 0, 0, TAU);
+		ctx.fill();
+
+		// Dimmed lifeless eyes (dull bronze instead of live glowing amber)
+		ctx.fillStyle = "#6e4b24";
+		ctx.beginPath();
+		ctx.arc(8.4, -1.5, 1.15, 0, TAU);
+		ctx.arc(8.4, 1.5, 1.15, 0, TAU);
+		ctx.fill();
+
+		// Subtle cracked chitin breach along lower-left abdomen flank where ants carve protein morsels
+		if (patch.crumbs.length > 0) {
+			ctx.fillStyle = "rgba(38, 22, 12, 0.72)";
+			ctx.beginPath();
+			ctx.ellipse(-8.2, 2.4, 4.8 * (0.5 + 0.5 * ratio), 2.8 * (0.5 + 0.5 * ratio), 0.35, 0, TAU);
+			ctx.fill();
+		}
+
+		// Harvestable organic amber-cream protein morsels nestled along the abdomen breach (clearly edible, zero egg-cluster look)
+		for (let i = 0; i < patch.crumbs.length; i += 1) {
+			const crumb = patch.crumbs[i];
+			const cRatio = clamp(crumb.amount / crumb.maxAmount, 0.25, 1);
+			const rx = clamp(crumb.radius * 0.44 * cRatio, 1.1, 2.1);
+			const ry = rx * 0.72;
+			const mx = -7.8 + clamp(crumb.dx * 0.38, -5.8, 5.4);
+			const my = 1.6 + clamp(crumb.dy * 0.34, -3.6, 4.4);
+			const rot = crumb.shade * TAU;
+			ctx.fillStyle = crumb.shade > 0.5 ? "#e3c488" : "#c79e62";
+			ctx.strokeStyle = "rgba(34, 20, 10, 0.85)";
+			ctx.lineWidth = 0.75;
+			ctx.beginPath();
+			ctx.ellipse(mx, my, rx, ry, rot, 0, TAU);
+			ctx.fill();
+			ctx.stroke();
+
+			ctx.fillStyle = "rgba(255, 246, 220, 0.55)";
+			ctx.beginPath();
+			ctx.arc(mx - rx * 0.22, my - ry * 0.22, rx * 0.28, 0, TAU);
+			ctx.fill();
+		}
 
 		ctx.restore();
 	}
