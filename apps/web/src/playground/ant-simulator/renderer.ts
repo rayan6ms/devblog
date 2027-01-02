@@ -263,52 +263,203 @@ export class AntTerrariumRenderer {
 
 	private drawSpiderBurrow(ctx: CanvasRenderingContext2D, engine: AntColonyEngine): void {
 		const { x, y, radius: r } = engine.spiderDen;
+		const b = engine.biome;
 		ctx.save();
 		ctx.translate(x, y);
 
-		// Delicate silver-gray radial trapdoor web strands anchored into the soil
-		ctx.strokeStyle = "rgba(225, 222, 215, 0.16)";
-		ctx.lineWidth = 0.9;
-		const spokes = 11;
+		// 1. Soft dark sunken soil depression & earthy excavation halo
+		const pitHalo = ctx.createRadialGradient(2, 3, r * 0.25, 0, 0, r * 1.55);
+		pitHalo.addColorStop(0, "rgba(6, 4, 4, 0.72)");
+		pitHalo.addColorStop(0.55, "rgba(18, 13, 10, 0.42)");
+		pitHalo.addColorStop(1, "rgba(18, 13, 10, 0)");
+		ctx.fillStyle = pitHalo;
+		ctx.beginPath();
+		ctx.arc(0, 0, r * 1.55, 0, TAU);
+		ctx.fill();
+
+		// 2. Silky funnel-web mat radiating organically out from the crevice lip
+		const silkMat = ctx.createRadialGradient(-2, -2, r * 0.28, 0, 0, r * 1.38);
+		silkMat.addColorStop(0, "rgba(218, 214, 206, 0.24)");
+		silkMat.addColorStop(0.42, "rgba(204, 198, 190, 0.14)");
+		silkMat.addColorStop(0.78, "rgba(186, 180, 174, 0.05)");
+		silkMat.addColorStop(1, "rgba(186, 180, 174, 0)");
+		ctx.fillStyle = silkMat;
+		ctx.beginPath();
+		for (let i = 0; i <= 20; i += 1) {
+			const a = (i / 20) * TAU;
+			const rr = r * (1.18 + 0.22 * Math.sin(a * 4 + 0.7) + 0.14 * Math.cos(a * 7 - 0.5));
+			const px = Math.cos(a) * rr;
+			const py = Math.sin(a) * rr;
+			if (i === 0) ctx.moveTo(px, py);
+			else ctx.lineTo(px, py);
+		}
+		ctx.closePath();
+		ctx.fill();
+
+		// 3. Delicate organic sagging catenary silk strands anchored to surrounding earth & pebbles
+		const spokes = 12;
+		const spokeAngles: number[] = [];
+		const spokeLens: number[] = [];
 		for (let i = 0; i < spokes; i += 1) {
-			const a = (i / spokes) * TAU + hash2(i, 19) * 0.18;
-			const len = r * (1.55 + hash2(i, 29) * 0.65);
+			const a = (i / spokes) * TAU + (hash2(i, 19) - 0.5) * 0.22;
+			const len = r * (1.35 + hash2(i, 29) * 0.72);
+			spokeAngles.push(a);
+			spokeLens.push(len);
+
+			ctx.strokeStyle = i % 3 === 0 ? "rgba(236, 232, 224, 0.24)" : "rgba(215, 210, 202, 0.14)";
+			ctx.lineWidth = i % 3 === 0 ? 0.95 : 0.65;
 			ctx.beginPath();
-			ctx.moveTo(Math.cos(a) * r * 0.35, Math.sin(a) * r * 0.35);
+			ctx.moveTo(Math.cos(a) * r * 0.34, Math.sin(a) * r * 0.34);
 			ctx.lineTo(Math.cos(a) * len, Math.sin(a) * len);
 			ctx.stroke();
 		}
-		// 3 delicate irregular web rings
-		for (let ring = 0; ring < 3; ring += 1) {
-			const rr = r * (0.72 + ring * 0.38);
-			ctx.beginPath();
-			for (let i = 0; i <= spokes; i += 1) {
-				const a = ((i % spokes) / spokes) * TAU + hash2(i % spokes, 19) * 0.18;
-				const wobble = rr * (0.9 + hash2(i + ring * 13, 41) * 0.18);
-				const px = Math.cos(a) * wobble;
-				const py = Math.sin(a) * wobble;
-				if (i === 0) ctx.moveTo(px, py);
-				else ctx.lineTo(px, py);
+
+		// Sagging catenary cross-threads curving gently inward toward the tunnel (zero rigid octagon!)
+		for (let ring = 0; ring < 4; ring += 1) {
+			const baseFrac = 0.52 + ring * 0.28;
+			ctx.strokeStyle = `rgba(226, 222, 214, ${(0.22 - ring * 0.04).toFixed(3)})`;
+			ctx.lineWidth = ring === 0 ? 0.9 : 0.65;
+			for (let i = 0; i < spokes; i += 1) {
+				if (ring === 3 && hash2(i + 7, 63) < 0.45) continue; // Organic broken outer threads
+				const ni = (i + 1) % spokes;
+				const a0 = spokeAngles[i];
+				const a1 = spokeAngles[ni];
+				const r0 = Math.min(
+					spokeLens[i] * 0.92,
+					r * (baseFrac + (hash2(i, ring + 31) - 0.5) * 0.14),
+				);
+				const r1 = Math.min(
+					spokeLens[ni] * 0.92,
+					r * (baseFrac + (hash2(ni, ring + 31) - 0.5) * 0.14),
+				);
+				const midA = a0 + Math.atan2(Math.sin(a1 - a0), Math.cos(a1 - a0)) * 0.5;
+				const sagR = (r0 + r1) * 0.43; // Catenary sag inward
+				ctx.beginPath();
+				ctx.moveTo(Math.cos(a0) * r0, Math.sin(a0) * r0);
+				ctx.quadraticCurveTo(
+					Math.cos(midA) * sagR,
+					Math.sin(midA) * sagR,
+					Math.cos(a1) * r1,
+					Math.sin(a1) * r1,
+				);
+				ctx.stroke();
 			}
-			ctx.closePath();
-			ctx.stroke();
 		}
 
-		// Dark mossy crevice lip
-		const rimGrad = ctx.createRadialGradient(0, 0, r * 0.2, 0, 0, r * 0.96);
-		rimGrad.addColorStop(0, "#0a0808");
-		rimGrad.addColorStop(0.55, "#1f1918");
-		rimGrad.addColorStop(1, "rgba(25, 20, 18, 0)");
-		ctx.fillStyle = rimGrad;
+		// 4. Sculpted irregular earthen & mossy pebble crevice collar framing the lair mouth
+		const lipGrad = ctx.createRadialGradient(-3, -3, r * 0.3, 0, 0, r * 0.92);
+		lipGrad.addColorStop(0, "#120d0b");
+		lipGrad.addColorStop(0.55, "#2b221c");
+		lipGrad.addColorStop(0.82, "#3d3128");
+		lipGrad.addColorStop(1, "rgba(32, 24, 18, 0)");
+		ctx.fillStyle = lipGrad;
 		ctx.beginPath();
-		ctx.arc(0, 0, r * 0.96, 0, TAU);
+		for (let i = 0; i <= 18; i += 1) {
+			const a = (i / 18) * TAU;
+			const rr = r * (0.82 + 0.11 * Math.sin(a * 3 + 0.8) + 0.06 * Math.cos(a * 5));
+			const px = Math.cos(a) * rr;
+			const py = Math.sin(a) * rr;
+			if (i === 0) ctx.moveTo(px, py);
+			else ctx.lineTo(px, py);
+		}
+		ctx.closePath();
 		ctx.fill();
 
-		// Deep dark burrow cave
-		ctx.fillStyle = "#080607";
+		// 5. Small anchoring crevice stones, gnarled rootlet & tucked silk-wrapped prey cocoon on the rim
+		const rimStones = [
+			{ a: -2.4, d: 0.72, rx: 6.2, ry: 4.3, moss: true },
+			{ a: -1.65, d: 0.76, rx: 4.6, ry: 3.4, moss: false },
+			{ a: -0.45, d: 0.78, rx: 5.5, ry: 3.8, moss: true },
+			{ a: 0.85, d: 0.74, rx: 5.0, ry: 3.5, moss: false },
+			{ a: 2.25, d: 0.78, rx: 6.6, ry: 4.4, moss: true },
+		];
+		for (const st of rimStones) {
+			const sx = Math.cos(st.a) * r * st.d;
+			const sy = Math.sin(st.a) * r * st.d;
+			ctx.save();
+			ctx.translate(sx, sy);
+			ctx.rotate(st.a + 0.7);
+
+			ctx.fillStyle = "rgba(6, 4, 3, 0.52)";
+			ctx.beginPath();
+			ctx.ellipse(1.2, 1.6, st.rx, st.ry, 0, 0, TAU);
+			ctx.fill();
+
+			const sg = ctx.createLinearGradient(-st.rx, -st.ry, st.rx, st.ry);
+			sg.addColorStop(0, b.rockHighlight);
+			sg.addColorStop(0.55, b.rockFill);
+			sg.addColorStop(1, b.rockShadow);
+			ctx.fillStyle = sg;
+			ctx.strokeStyle = "rgba(14, 10, 8, 0.78)";
+			ctx.lineWidth = 0.95;
+			ctx.beginPath();
+			ctx.ellipse(0, 0, st.rx, st.ry, 0, 0, TAU);
+			ctx.fill();
+			ctx.stroke();
+
+			if (st.moss) {
+				ctx.fillStyle = b.mossColor;
+				ctx.globalAlpha = 0.72;
+				ctx.beginPath();
+				ctx.arc(-st.rx * 0.25, -st.ry * 0.2, st.ry * 0.55, 0, TAU);
+				ctx.fill();
+				ctx.globalAlpha = 1;
+			}
+			ctx.restore();
+		}
+
+		// Tiny pale silk-wrapped prey bundle tucked near the lower-right rim (environmental storytelling!)
+		ctx.save();
+		ctx.translate(r * 0.62, r * 0.42);
+		ctx.rotate(-0.55);
+		ctx.fillStyle = "rgba(6, 4, 3, 0.42)";
 		ctx.beginPath();
-		ctx.ellipse(0, 0, r * 0.46, r * 0.36, 0.3, 0, TAU);
+		ctx.ellipse(0.8, 1.2, 4.6, 2.5, 0, 0, TAU);
 		ctx.fill();
+		ctx.fillStyle = "#cfc8bc";
+		ctx.strokeStyle = "rgba(42, 36, 30, 0.65)";
+		ctx.lineWidth = 0.7;
+		ctx.beginPath();
+		ctx.ellipse(0, 0, 4.2, 2.2, 0, 0, TAU);
+		ctx.fill();
+		ctx.stroke();
+		ctx.strokeStyle = "rgba(255, 252, 244, 0.5)";
+		ctx.lineWidth = 0.6;
+		ctx.beginPath();
+		ctx.moveTo(-2.0, -1.6);
+		ctx.lineTo(-1.2, 1.6);
+		ctx.moveTo(0.8, -1.8);
+		ctx.lineTo(1.5, 1.7);
+		ctx.stroke();
+		ctx.restore();
+
+		// 6. Deep recessed silk-lined funnel throat fading into pitch-black burrow abyss
+		const throatGrad = ctx.createRadialGradient(-2, -1.5, r * 0.08, 0, 0, r * 0.52);
+		throatGrad.addColorStop(0, "#040304");
+		throatGrad.addColorStop(0.58, "#0c090a");
+		throatGrad.addColorStop(0.84, "#241d1a");
+		throatGrad.addColorStop(1, "rgba(218, 212, 204, 0.28)");
+		ctx.fillStyle = throatGrad;
+		ctx.beginPath();
+		ctx.ellipse(0, 0, r * 0.52, r * 0.42, 0.25, 0, TAU);
+		ctx.fill();
+
+		// Fine pearlescent silk lip sheen curving inside the tunnel mouth
+		ctx.strokeStyle = "rgba(232, 228, 220, 0.26)";
+		ctx.lineWidth = 1.25;
+		ctx.beginPath();
+		ctx.ellipse(0, 0, r * 0.49, r * 0.39, 0.25, -2.5, -0.4);
+		ctx.stroke();
+
+		// Crisp tiny dewdrop glints catching moonlight on 3 silk threads
+		ctx.fillStyle = "rgba(248, 246, 240, 0.6)";
+		for (const idx of [1, 5, 9]) {
+			const a = spokeAngles[idx];
+			const dd = r * 1.05;
+			ctx.beginPath();
+			ctx.arc(Math.cos(a) * dd, Math.sin(a) * dd, 0.9, 0, TAU);
+			ctx.fill();
+		}
 
 		ctx.restore();
 	}
